@@ -5,7 +5,9 @@ import { Filter } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect } from 'react';
 import { text } from './message.ts';
 import {
+  hiddenOf,
   inScope,
+  isActive,
   measureQuery,
   type Offer,
   type Option,
@@ -46,11 +48,16 @@ const useScope = (): { scope: Scope; choose: (scope: Scope) => void } => {
   return { scope, choose };
 };
 
+/** Whether the scope keeps a reference, for a part of a view outside its `Scoped`. */
+export const useInScope = (): ((ref: string) => boolean) => {
+  const { scope } = useScope();
+  return (ref) => inScope(scope, ref);
+};
+
 /** The scope as the query of the server's measures. */
 export const useMeasureQuery = (): ReturnType<typeof measureQuery> => measureQuery(useScope().scope);
 
 const EVERYTHING: Scope = { orgs: [], repos: [] };
-const isActive = ({ orgs, repos }: Scope): boolean => orgs.length > 0 || repos.length > 0;
 
 /** Where a view offers the references of its items, so the filter offers their organizations and repositories. */
 export const OfferContext = createContext<(offer: Offer | null) => void>(() => undefined);
@@ -58,25 +65,33 @@ export const OfferContext = createContext<(offer: Offer | null) => void>(() => u
 // A list of names kept as one string, so an effect sees a new answer with the same names as no change.
 const listOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
 
-// Offers `refs` and `names` while the view shows.
+// Offers `refs` and `names` while the view shows; the references without a repository go as their number, as the
+// options only count them.
 const useOffer = ({ refs, names }: Offer): void => {
   const set = use(OfferContext);
-  const refsKey = refs?.join(' ') ?? null;
+  const known = refs?.filter((ref) => ref !== null) ?? null;
+  const refsKey = known?.join(' ') ?? null;
+  const unknown = (refs?.length ?? 0) - (known?.length ?? 0);
   const namesKey = names.join(' ');
   useEffect(() => {
-    set({ refs: refsKey === null ? null : listOf(refsKey), names: listOf(namesKey) });
+    const offered = refsKey === null ? null : [...listOf(refsKey), ...Array.from({ length: unknown }, () => null)];
+    set({ refs: offered, names: listOf(namesKey) });
     return () => set(null);
-  }, [set, refsKey, namesKey]);
+  }, [set, refsKey, unknown, namesKey]);
 };
 
-// While a filter is on, the note above a view: what its figures `cover`, or with null that nothing matches, and Clear filter.
-const FilterNote = ({ cover }: { cover: string | null }): ReactNode => {
+// While a filter is on, the note above a view: what its figures `cover`, or with null that nothing matches, how many items
+// without a repository it hides, and Clear filter.
+const FilterNote = ({ cover, hidden }: { cover: string | null; hidden: number }): ReactNode => {
   const { scope, choose } = useScope();
   return (
     isActive(scope) && (
       <Group className="filter-note" gap="xs" mb="md" wrap="nowrap">
         <Filter size={14} aria-hidden />
-        <Text size="sm">{cover ?? text('ui.filter.none')}</Text>
+        <Text size="sm">
+          {cover ?? text('ui.filter.none')}
+          {hidden > 0 && ` ${text('ui.filter.hidden', { count: hidden })}`}
+        </Text>
         {cover === null && (
           <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
             {text('ui.filter.clear')}
@@ -88,26 +103,32 @@ const FilterNote = ({ cover }: { cover: string | null }): ReactNode => {
 };
 
 /**
- * A view's items under the scope: `children` gets whether it keeps a reference, the filter its options from `refs`, the
- * references of every item, and a note above says what the figures count while a filter is on.
+ * A view's items under the scope: `children` gets whether it keeps a reference and whether a filter is on, the filter its
+ * options from `refs`, the references of every item, null for one without a repository, and a note above says what the
+ * figures count while a filter is on, with the `always` items no filter hides.
  */
 export const Scoped = ({
   refs,
+  always = 0,
   children,
 }: {
-  refs: readonly string[];
-  children: (keep: (ref: string) => boolean) => ReactNode;
+  refs: readonly (string | null)[];
+  always?: number;
+  children: (keep: (ref: string | null) => boolean, filtered: boolean) => ReactNode;
 }): ReactNode => {
   const { scope } = useScope();
   useOffer({ refs, names: [] });
-  const keep = (ref: string): boolean => inScope(scope, ref);
-  const kept = refs.filter(keep).length;
+  const keep = (ref: string | null): boolean => inScope(scope, ref);
+  const kept = refs.filter(keep).length + always;
   return (
     <>
       <FilterNote
-        cover={kept === 0 ? null : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length })}
+        cover={
+          kept === 0 ? null : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length + always })
+        }
+        hidden={hiddenOf(scope, refs)}
       />
-      {children(keep)}
+      {children(keep, isActive(scope))}
     </>
   );
 };
@@ -131,19 +152,11 @@ export const ServerScoped = ({
   const matched = names.some((name) => inScope(scope, name));
   return (
     <>
-      <FilterNote cover={matched ? text('ui.filter.narrowed', { names: namesOf(scope) }) : null} />
+      <FilterNote cover={matched ? text('ui.filter.narrowed', { names: namesOf(scope) }) : null} hidden={0} />
       {children}
     </>
   );
 };
-
-/** On a view the filter does not narrow, a note that says so while it is on. */
-export const Unscoped = (): ReactNode =>
-  isActive(useScope().scope) && (
-    <Text className="filter-note" size="sm" mb="md">
-      {text('ui.filter.unscoped')}
-    </Text>
-  );
 
 const namesOf = ({ orgs, repos }: Scope): string => [...orgs, ...repos].join(', ');
 
@@ -237,6 +250,11 @@ export const RepoFilter = ({ offer, applies }: { offer: Offer; applies: boolean 
             {options.repos.length === 0 && !isActive(scope) && (
               <Text size="sm" c="dimmed">
                 {text('ui.filter.all', { filter: 'repo' })}
+              </Text>
+            )}
+            {options.unknown > 0 && (
+              <Text size="sm" c="dimmed">
+                {text('ui.filter.unknown', { count: options.unknown })}
               </Text>
             )}
           </>

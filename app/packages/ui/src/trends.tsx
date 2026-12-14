@@ -1,6 +1,7 @@
 import { SimpleGrid, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { ChartFrame, type Place } from './chart-frame.tsx';
+import { ChartFrame } from './chart-frame.tsx';
+import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
@@ -37,65 +38,6 @@ const calendarOf = (weeks: readonly Week[]): Week[] => {
   });
 };
 
-// The line through the points, broken at a week without a value.
-const lineOf = (points: readonly ({ x: number; y: number } | null)[]): string =>
-  points
-    .map((point, index) => {
-      if (point === null) return '';
-      const joined = index > 0 && (points[index - 1] ?? null) !== null;
-      return `${joined ? 'L' : 'M'}${String(point.x)},${String(point.y)}`;
-    })
-    .join('');
-
-// The line through each week's point, broken at a week without a value, and the last value's text.
-const Line = ({ place: { xOf, yOf }, trend, weeks }: { place: Place; trend: Trend; weeks: Week[] }): ReactNode => {
-  const { format, color } = TRENDS[trend];
-  const last = weeks.findLastIndex((week) => week[trend] !== null);
-  const points = weeks.map((week, index) => {
-    const value = week[trend];
-    return value === null ? null : { x: xOf(index), y: yOf(value) };
-  });
-  const end = points[last];
-  return (
-    <>
-      <path
-        d={lineOf(points)}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      {points.map(
-        (point, index) =>
-          point !== null && (
-            <circle
-              key={weeks[index]?.week}
-              cx={point.x}
-              cy={point.y}
-              r={3.5}
-              fill={color}
-              stroke="var(--cl-page)"
-              strokeWidth={1.5}
-            />
-          ),
-      )}
-      {end !== null && end !== undefined && (
-        // Above the point, or below it where the text of the caption size would cross the top of the chart.
-        <text
-          x={end.x}
-          y={end.y < 20 ? end.y + 8 : end.y - 8}
-          dominantBaseline={end.y < 20 ? 'hanging' : undefined}
-          textAnchor="middle"
-          style={{ fill: 'var(--cl-ink)' }}
-        >
-          {format(weeks[last]?.[trend] ?? null)}
-        </text>
-      )}
-    </>
-  );
-};
-
 // A line through each week's point, labeled with its last value; each week's tooltip names its value.
 const Chart = ({ trend, weeks }: { trend: Trend; weeks: Week[] }): ReactNode => {
   const { format, top, color } = TRENDS[trend];
@@ -114,7 +56,9 @@ const Chart = ({ trend, weeks }: { trend: Trend; weeks: Week[] }): ReactNode => 
           y: week[trend] ?? 0,
           values: [{ name, color, value: format(week[trend]) }],
         }))}
-        marks={(place) => <Line place={place} trend={trend} weeks={weeks} />}
+        marks={(place) => (
+          <ChartLine place={place} values={weeks.map((week) => week[trend])} color={color} format={format} />
+        )}
       />
     </Stack>
   );

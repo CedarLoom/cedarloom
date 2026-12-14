@@ -25,6 +25,7 @@ import { FeatureNotice } from './feature-notice.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
+import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { durationText, percentText, tokensText } from './task-format.ts';
 
@@ -345,9 +346,10 @@ const Suite = ({ runs }: { runs: readonly BenchRun[] }): ReactNode => {
   );
 };
 
-// The suites of the runs, the latest run's shown first.
+// The suites of the runs, the latest run's shown first, and again when the filter leaves the chosen one no run.
 const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string }): ReactNode => {
-  const [suite, setSuite] = useState(latest);
+  const [chosen, setSuite] = useState(latest);
+  const suite = suitesOf(runs).includes(chosen) ? chosen : latest;
   return (
     <Stack>
       <Group align="flex-end">
@@ -364,19 +366,27 @@ const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string })
   );
 };
 
-/** The runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time, from one read; a notice while the feature is off. */
+/**
+ * The runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time, from one read, under the filter by each run's
+ * repository; a notice while the feature is off.
+ */
 export const Bench = ({ client }: { client: Api }): ReactNode => (
   <>
     <FeatureNotice client={client} feature="bench" />
     <Load queryKey={['bench']} request={() => client.GET('/api/bench')}>
-      {({ runs }) => {
-        const latest = runs.at(-1);
-        return latest === undefined ? (
+      {({ runs }) =>
+        runs.length === 0 ? (
           <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
         ) : (
-          <Suites runs={runs} latest={latest.suite} />
-        );
-      }}
+          <Scoped refs={runs.map(({ repo }) => repo)}>
+            {(keep) => {
+              const kept = runs.filter(({ repo }) => keep(repo));
+              const latest = kept.at(-1);
+              return latest !== undefined && <Suites runs={kept} latest={latest.suite} />;
+            }}
+          </Scoped>
+        )
+      }
     </Load>
   </>
 );

@@ -5,6 +5,7 @@ import { Link, useLocation, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { Empty, Listing } from './listing.tsx';
+import { Scoped } from './repo-scope.tsx';
 import { type Answered, dataOf, focused, Load, Pending } from './load.tsx';
 import type { components } from './openapi.d.ts';
 import { Undo } from './undo.tsx';
@@ -112,41 +113,50 @@ export const Change = ({ client, id }: { client: Api; id: string }): ReactNode =
   );
 };
 
-/** The project's changes, newest first as the server lists them; a change's id opens its operations. */
+/**
+ * The project's changes, newest first as the server lists them, under the filter by the repository of the project folder's
+ * origin; a change's id opens its operations.
+ */
 export const Changes = ({ client }: { client: Api }): ReactNode => {
   const change = useLocation({ select: ({ state }) => state.change });
   const { history } = useRouter();
   return (
     // Back from a change whose link cannot come back, the list's alert takes the focus.
     <Load queryKey={['changes']} request={() => client.GET('/api/changes')} focus={change !== undefined}>
-      {({ changes }) =>
+      {({ changes, repo }) =>
         changes.length === 0 ? (
           <Empty below={<Anchor href={DOCS}>{text('ui.changes.docs')}</Anchor>}>{text('ui.changes.empty')}</Empty>
         ) : (
-          <Listing
-            columns={['change', 'action', 'subject', 'status', 'started']}
-            rows={changes.map(({ id, action, subject, status, startedAt }) => [
-              id,
-              <Anchor
-                key={id}
-                renderRoot={(props) => <Link to="/changes/$id" params={{ id }} {...props} />}
-                // Back to this entry from the change, its link takes the focus; flushed, as the history batches it with the push.
-                onClick={() => {
-                  history.replace(history.location.href, { change: id });
-                  history.flush();
-                }}
-                ref={id === change ? focused : undefined}
-              >
-                {id}
-              </Anchor>,
-              action,
-              subject,
-              <StatusBadge kind="change" status={status}>
-                {text('ui.change.status', { status })}
-              </StatusBadge>,
-              <When time={startedAt} />,
-            ])}
-          />
+          <Scoped refs={changes.map(() => repo)}>
+            {(keep) =>
+              keep(repo) && (
+                <Listing
+                  columns={['change', 'action', 'subject', 'status', 'started']}
+                  rows={changes.map(({ id, action, subject, status, startedAt }) => [
+                    id,
+                    <Anchor
+                      key={id}
+                      renderRoot={(props) => <Link to="/changes/$id" params={{ id }} {...props} />}
+                      // Back to this entry from the change, its link takes the focus; flushed, as the history batches it with the push.
+                      onClick={() => {
+                        history.replace(history.location.href, { change: id });
+                        history.flush();
+                      }}
+                      ref={id === change ? focused : undefined}
+                    >
+                      {id}
+                    </Anchor>,
+                    action,
+                    subject,
+                    <StatusBadge kind="change" status={status}>
+                      {text('ui.change.status', { status })}
+                    </StatusBadge>,
+                    <When time={startedAt} />,
+                  ])}
+                />
+              )
+            }
+          </Scoped>
         )
       }
     </Load>

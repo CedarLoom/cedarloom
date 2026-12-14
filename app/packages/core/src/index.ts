@@ -30,10 +30,16 @@ export {
   FeatureEnabled,
   FeatureStates,
   Flow,
+  Improvements,
+  IssueRef,
   JOB_KINDS,
   type JobKind,
   JobRows,
+  LogDocument,
+  LogQuery,
+  LogRead,
   MeasureRows,
+  MishapLog,
   MeasureScope,
   SCOPE_MAX,
   Measures,
@@ -45,6 +51,7 @@ export {
   PeriodMeasures,
   QueueMove,
   RepoName,
+  RubricScores,
   SetupChecks,
   ShownFeature,
   scopeRefusal,
@@ -52,9 +59,13 @@ export {
   StartQueueResult,
   TaskList,
   TaskRecords,
+  UsageReading,
+  UsageReport,
+  UsageResult,
   WatchedRepos,
   WatcherOverview,
   WatcherOverviewResult,
+  WatcherRuns,
 } from './cedarloom.ts';
 export { canonicalHash, canonicalJson, type Hasher, JsonValue } from './canonical-json.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';
@@ -72,5 +83,7 @@ export { nodeSupported } from './node-range.js';
 export { CreateFile, DeleteFile, Hash, PlanOperation, PlanPreview, planHash, ReplaceFile } from './plan.ts';
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
+export { type AccountUsage, type UsageMeter, usageMeters, usagePast } from './usage.ts';
+export { type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';

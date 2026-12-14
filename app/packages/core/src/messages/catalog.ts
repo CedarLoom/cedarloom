@@ -23,7 +23,9 @@ export const MESSAGE_IDS = [
   'attention.poll-stale',
   'attention.pull-needs-owner',
   'attention.task-gave-up',
+  'attention.usage-near',
   'attention.verdict',
+  'attention.watcher-restarted',
   'attention.watcher-stopped',
   'bench.unreadable',
   'change.already-undone',
@@ -99,7 +101,9 @@ export interface MessagePlaceholders {
   'attention.poll-stale': 'limit' | 'minutes';
   'attention.pull-needs-owner': 'pull' | 'reason';
   'attention.task-gave-up': 'outcome' | 'task';
+  'attention.usage-near': 'account' | 'host' | 'line' | 'over' | 'pct' | 'window';
   'attention.verdict': 'complete' | 'problems' | 'waiting';
+  'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
   'bench.unreadable': 'line' | 'path';
   'change.already-undone': 'by' | 'change';

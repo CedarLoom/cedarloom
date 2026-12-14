@@ -289,6 +289,25 @@
           "held": ["Zurückgehaltene Starts"],
           "solve_rate": ["Lösungsquote"],
           "interval": ["95-%-Intervall"],
+          "scorer": ["Bewerter"],
+          "graded": ["Bewertet"],
+          "passed": ["Bestanden"],
+          "rate": ["Bestehensquote"],
+          "label": ["Urteil"],
+          "cause": ["Ursache"],
+          "surface": ["Fläche"],
+          "issue": ["Issue"],
+          "days_7": ["7 Tage"],
+          "days_14": ["14 Tage"],
+          "seen": ["Insgesamt"],
+          "trend": ["Letzte 14 Tage"],
+          "before": ["Pro Woche davor"],
+          "after": ["Pro Woche danach"],
+          "level": ["Stufe"],
+          "line": ["Zeile"],
+          "repeats": ["Anzahl"],
+          "five_hour": ["5-Stunden-Nutzung"],
+          "seven_day": ["7-Tage-Nutzung"],
           "other": [["column"]]
         }
       ]
@@ -443,6 +462,16 @@
     ],
     "ui.filter.clear": ["Filter aufheben"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.hidden": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Eintrag ohne Repository ist ausgeblendet."],
+          "other": ["#", " Einträge ohne Repository sind ausgeblendet."]
+        }
+      ]
+    ],
     "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
     "ui.filter.narrowed": ["Gefiltert auf ", ["names"], ": die Zahlen umfassen nur deren Repositorys."],
     "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
@@ -455,7 +484,10 @@
       ["total"],
       " Einträgen."
     ],
-    "ui.filter.unscoped": ["Der Repository-Filter gilt nicht für diese Ansicht: Sie zeigt alle Repositorys."],
+    "ui.filter.unknown": [
+      "Unbekanntes Repository: ",
+      ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
+    ],
     "ui.findings": ["Befunde"],
     "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
     "ui.flow.section": [
@@ -549,9 +581,25 @@
         }
       ]
     ],
+    "ui.health.tab": [["tab", "select", { "overview": ["Übersicht"], "logs": ["Logs"], "other": [["tab"]] }]],
     "ui.home.before": [["count"], " in der Woche davor"],
     "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
+    "ui.home.logs": ["Letzte Warnungen und Fehler"],
+    "ui.home.logs.all": ["Alle Logzeilen"],
+    "ui.home.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Keine Warnungen oder Fehler der gefilterten Repositorys in den letzten 24 Stunden."],
+          "cut": [
+            "Keine Warnungen oder Fehler der gefilterten Repositorys unter den neuesten Zeilen der letzten 24 Stunden; ältere Zeilen fehlen."
+          ],
+          "other": ["Keine Warnungen oder Fehler in den letzten 24 Stunden."]
+        }
+      ]
+    ],
     "ui.home.tile": [
       [
         "tile",
@@ -565,7 +613,7 @@
         }
       ]
     ],
-    "ui.home.trend": ["Pro Tag der letzten 7: ", ["counts"]],
+    "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
     "ui.job.status": [
       [
         "key",
@@ -579,6 +627,104 @@
         }
       ]
     ],
+    "ui.kaizen.chart": ["Bestehensquote von ", ["scorer"], " je Tag"],
+    "ui.kaizen.dated": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["Neu"],
+          "proposed": ["Vorgeschlagen"],
+          "accepted": ["Angenommen"],
+          "declined": ["Abgelehnt"],
+          "done": ["Erledigt"],
+          "other": ["Andere"]
+        }
+      ],
+      " am ",
+      ["date"]
+    ],
+    "ui.kaizen.empty": [
+      [
+        "section",
+        "select",
+        {
+          "rates": [
+            "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
+          ],
+          "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
+          "causes": [
+            "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Issue an."
+          ],
+          "mishaps": [
+            "Noch keine Panne hat eine Seen-Zeile. Ein Agent protokolliert eine Panne unter ihrer Ursache, wenn ein Job fehlschlägt, der Owner ihn korrigiert, eine Regel seine Arbeit blockiert oder er Aufwand verschwendet, und cedarloom mishaps listet das Protokoll nach Ursache."
+          ],
+          "other": ["Keine."]
+        }
+      ]
+    ],
+    "ui.kaizen.issue": [
+      "#",
+      ["number"],
+      " ",
+      ["state", "select", { "open": ["offen"], "closed": ["geschlossen"], "other": [["state"]] }]
+    ],
+    "ui.kaizen.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "failure": ["Fehlschlag"],
+          "correction": ["Korrektur"],
+          "rule_blocked_work": ["Von einer Regel blockiert"],
+          "waste": ["Verschwendung"],
+          "other": ["Andere"]
+        }
+      ]
+    ],
+    "ui.kaizen.local": ["lokale Sitzung"],
+    "ui.kaizen.section": [
+      [
+        "section",
+        "select",
+        {
+          "rates": ["Bestehensquote je Tag nach Bewerter"],
+          "failed": ["Nicht bestandene Läufe"],
+          "causes": ["Gereihte Ursachen"],
+          "mishaps": ["Ursachen nach Seen-Zeilen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.status": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["Neu"],
+          "proposed": ["Vorgeschlagen"],
+          "accepted": ["Angenommen"],
+          "declined": ["Abgelehnt"],
+          "done": ["Erledigt"],
+          "other": ["Andere"]
+        }
+      ]
+    ],
+    "ui.kaizen.tab": [["tab", "select", { "scores": ["Bewertungen"], "mishaps": ["Pannen"], "other": [["tab"]] }]],
+    "ui.kaizen.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "proposals": ["Vorschläge"],
+          "open": ["Offene Issues"],
+          "closed": ["Geschlossene Issues"],
+          "week": ["Gesehen in den letzten 7 Tagen"],
+          "fortnight": ["Gesehen in den letzten 14 Tagen"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [
       "Die neueste Abfrage ist fehlgeschlagen: ",
@@ -588,6 +734,46 @@
       "."
     ],
     "ui.loading": ["Wird geladen"],
+    "ui.logs.cut": [
+      "Nur die neuesten ",
+      ["count"],
+      " Zeilen dieses Zeitraums; ein kürzerer Zeitraum oder eine höhere Stufe zeigt vielleicht alle."
+    ],
+    "ui.logs.filter": [["filter", "select", { "level": ["Stufen"], "since": ["Zeitraum"], "other": ["Suche"] }]],
+    "ui.logs.hours": ["Zeilen pro Stunde, UTC"],
+    "ui.logs.level": [
+      [
+        "level",
+        "select",
+        { "error": ["Fehler"], "warn": ["Warnung"], "info": ["Info"], "debug": ["Debug"], "other": [["level"]] }
+      ]
+    ],
+    "ui.logs.levels": [
+      [
+        "level",
+        "select",
+        {
+          "error": ["Fehler"],
+          "warn": ["Warnungen und Fehler"],
+          "info": ["Info und darüber"],
+          "other": ["Alle Stufen"]
+        }
+      ]
+    ],
+    "ui.logs.lines": ["Zeilen, Wiederholungen zusammengefasst"],
+    "ui.logs.none": ["Keine Logzeile passt zu Stufen, Zeitraum, Suche und Filter."],
+    "ui.logs.since": [
+      [
+        "since",
+        "select",
+        {
+          "1h": ["Letzte Stunde"],
+          "6h": ["Letzte 6 Stunden"],
+          "24h": ["Letzte 24 Stunden"],
+          "other": ["Letzte 7 Tage"]
+        }
+      ]
+    ],
     "ui.merge-state": [
       [
         "state",
@@ -633,6 +819,7 @@
           "workers": ["Worker-Obergrenze"],
           "ended": ["Letztes Ende"],
           "checks": ["Prüfungen"],
+          "since": ["Läuft seit"],
           "other": [["item"]]
         }
       ]
@@ -877,6 +1064,44 @@
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],
+    "ui.uptime.band": [
+      "Läufe des Watchers der letzten 7 Tage: ",
+      ["running"],
+      " gelaufen, ",
+      ["down"],
+      " ausgefallen, ",
+      ["restarts", "plural", { "one": ["#", " Neustart"], "other": ["#", " Neustarts"] }]
+    ],
+    "ui.uptime.edge": [["edge", "select", { "start": ["vor 7 Tagen"], "other": ["jetzt"] }]],
+    "ui.uptime.state": [
+      [
+        "state",
+        "select",
+        { "running": ["Läuft"], "down": ["Ausgefallen"], "restart": ["Neustart"], "other": [["state"]] }
+      ]
+    ],
+    "ui.uptime.tile": [["tile", "select", { "down": ["Ausfallzeit"], "restarts": ["Neustarts"], "other": [["tile"]] }]],
+    "ui.uptime.title": ["Läufe des Watchers, letzte 7 Tage"],
+    "ui.usage.ago": [["hours", "plural", { "0": ["jetzt"], "other": ["vor ", "#", " Std."] }]],
+    "ui.usage.chart": ["5-Stunden-Nutzung, letzte 24 Stunden"],
+    "ui.usage.line": ["Linie ", ["line"], " %"],
+    "ui.usage.meter": [
+      ["host"],
+      "-Konto ",
+      ["account"],
+      ": ",
+      ["window", "select", { "fiveHour": ["5-Stunden-Nutzung"], "other": ["7-Tage-Nutzung"] }]
+    ],
+    "ui.usage.none": ["Der Watcher hat noch keine Nutzung gelesen."],
+    "ui.usage.resets": [
+      ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
+    ],
+    "ui.usage.series": [["host"], "-Konto ", ["account"]],
+    "ui.usage.since": [
+      "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
+    ],
+    "ui.usage.title": ["Nutzung gegen die Linien"],
+    "ui.usage.value": [["pct"], " %, Linie ", ["line"], " %"],
     "ui.view": [
       [
         "view",
@@ -895,6 +1120,7 @@
           "bench": ["Bench"],
           "agents": ["Agenten"],
           "health": ["Systemzustand"],
+          "kaizen": ["Kaizen"],
           "other": [["view"]]
         }
       ]

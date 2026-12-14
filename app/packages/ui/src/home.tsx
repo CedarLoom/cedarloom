@@ -8,6 +8,7 @@ import { chartColor } from './chart-color.ts';
 import { DayBars } from './day-bars.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
+import { LatestLogLines } from './home-logs.tsx';
 import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
 import { Attention } from './attention.tsx';
@@ -20,6 +21,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf, jobStatusText, START_COLUMNS, startCells, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
+import { useUsage } from './usage-lines.tsx';
 import { numberText, timeText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
 import { endOf } from './watcher-end.ts';
@@ -162,12 +164,26 @@ const Checks = ({ checks }: { checks: SetupChecks['checks'] }): ReactNode => {
   );
 };
 
-const Health = ({ health, checks }: { health: Watched['health']; checks: SetupChecks | null }): ReactNode => (
+// The watcher's health; `started` is when its run started, null while it does not run or before the status answers.
+const Health = ({
+  health,
+  checks,
+  started,
+}: {
+  health: Watched['health'];
+  checks: SetupChecks | null;
+  started: string | null;
+}): ReactNode => (
   <Paper withBorder radius="lg" px="md" py="sm">
     <Group gap="xl">
       <Item item="watcher">
         <WatcherState running={health.running} pid={health.pid} />
       </Item>
+      {health.running && started !== null && (
+        <Item item="since">
+          <When time={started} />
+        </Item>
+      )}
       <Item item="polled">
         <LastPoll polled={health.polled} />
       </Item>
@@ -269,7 +285,7 @@ const overviewRefs = (overview: Watched): string[] => [
 ];
 
 /**
- * What needs the owner, from each read as it answers; then tiles that count and lead to the overview's sections, the
+ * What needs the owner, from each read as it answers, and the latest warning and error lines of the log; then tiles that count and lead to the overview's sections, the
  * watcher's health with the setup checks, its work in progress, the owner's open and merged pull requests, the tasks
  * that ended per day by outcome, held and next starts.
  */
@@ -282,6 +298,9 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
     tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
     steps: useAnswer(['todo'], () => client.GET('/api/todo')),
     thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
+    // usage and status read only local files, as tasks does.
+    usage: useUsage(client),
+    runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
   };
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
@@ -290,6 +309,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   return (
     <Stack>
       <Attention answers={answers} />
+      <LatestLogLines client={client} />
       <Shown {...overview} reads="pulls">
         {(answer) => (
           <Scoped refs={[...overviewRefs(answer), ...(ended ?? []).map(({ repo }) => repo)]}>
@@ -299,6 +319,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
                 keep={keep}
                 tasks={ended?.filter(({ repo }) => keep(repo)) ?? null}
                 checks={dataOf(answers.setup.answered)}
+                started={dataOf(answers.runs.answered)?.started ?? null}
               />
             )}
           </Scoped>
@@ -364,11 +385,13 @@ const Watcher = ({
   keep,
   tasks,
   checks,
+  started,
 }: {
   overview: Watched;
   keep: (ref: string) => boolean;
   tasks: Task[] | null;
   checks: SetupChecks | null;
+  started: string | null;
 }): ReactNode => {
   const now = useNow();
   const trends = tasks === null ? null : trendsOf(tasks, now);
@@ -380,7 +403,7 @@ const Watcher = ({
         waits={pullRequests.filter(({ needsOwner }) => needsOwner !== null).length}
         trends={trends}
       />
-      <Health health={health} checks={checks} />
+      <Health health={health} checks={checks} started={started} />
       <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} />
       <Merged since={since} pulls={merged} />

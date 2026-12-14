@@ -280,6 +280,14 @@ msgid "attention.job-capped"
 msgstr "The job {job} on {at} stopped at its usage cap."
 
 #. js-lingui-explicit-id
+msgid "attention.usage-near"
+msgstr "{host} account {account} used {pct}% of its {window, select, fiveHour {5-hour} other {7-day}} usage, {over, select, true {at or past} other {near}} its line of {line}%."
+
+#. js-lingui-explicit-id
+msgid "attention.watcher-restarted"
+msgstr "The watcher started again {count, plural, one {once} other {# times}} in the last 24 hours; the run before the last start ended {cause, select, null {without an end in its log} other {with {cause}}}."
+
+#. js-lingui-explicit-id
 msgid "attention.job-set-aside"
 msgstr "The job {job} on {task} was set aside after its long wait; its work stays until you look."
 

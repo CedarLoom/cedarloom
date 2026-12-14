@@ -79,7 +79,26 @@ type Column =
   | 'scope'
   | 'workers'
   | 'open_pulls'
-  | 'held';
+  | 'held'
+  | 'scorer'
+  | 'graded'
+  | 'passed'
+  | 'rate'
+  | 'label'
+  | 'cause'
+  | 'surface'
+  | 'issue'
+  | 'days_7'
+  | 'days_14'
+  | 'seen'
+  | 'trend'
+  | 'before'
+  | 'after'
+  | 'level'
+  | 'line'
+  | 'repeats'
+  | 'five_hour'
+  | 'seven_day';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (

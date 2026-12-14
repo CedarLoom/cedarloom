@@ -1,6 +1,16 @@
-import type { AttentionThresholds, OwnerSteps, SetupChecks, TaskRecords, WatcherOverview } from './cedarloom.ts';
+import type {
+  AttentionThresholds,
+  OwnerSteps,
+  SetupChecks,
+  TaskRecords,
+  UsageReport,
+  WatcherOverview,
+  WatcherRuns,
+} from './cedarloom.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
+import { usageMeters } from './usage.ts';
+import { lastRestart } from './watcher-runs.ts';
 
 /** The reads Home rests on, each null until it answers or when it failed. */
 export interface AttentionReads {
@@ -9,6 +19,8 @@ export interface AttentionReads {
   tasks: TaskRecords | null;
   steps: OwnerSteps | null;
   thresholds: AttentionThresholds | null;
+  usage: UsageReport | null;
+  runs: WatcherRuns | null;
 }
 
 /** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
@@ -91,6 +103,25 @@ const cappedItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): F
       amber('attention.job-capped', { job, at: [repo, ...numbers.map((n) => `#${String(n)}`)].join(' ') }),
     );
 
+// Each account's window within the near points of its usage line, or past it.
+const usageItems = (usage: UsageReport | null, thresholds: AttentionThresholds | null, now: number): Finding[] =>
+  usage === null || thresholds === null
+    ? []
+    : usageMeters(usage, thresholds.usageNearPoints, now).flatMap(({ host, account, ...windows }) =>
+        (['fiveHour', 'sevenDay'] as const)
+          .filter((window) => windows[window].near)
+          .map((window) => {
+            const { pct, line } = windows[window];
+            return amber('attention.usage-near', { host, account, window, pct, line, over: pct >= line });
+          }),
+      );
+
+// The watcher's restarts of the last 24 hours, with the cause of the end before the last one.
+const restartItems = (runs: WatcherRuns | null, now: number): Finding[] => {
+  const restart = runs === null ? null : lastRestart(runs, now);
+  return restart === null ? [] : [amber('attention.watcher-restarted', restart)];
+};
+
 // A job the watcher set aside past its wait limit, which cedarloom's list marks waited out: its work stays until the owner
 // looks. Its row links its first issue or pull request, the one a worker's job has.
 const setAsideItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): Finding[] =>
@@ -103,10 +134,11 @@ const setAsideItems = ({ inProgress }: NonNullable<AttentionReads['overview']>):
 /**
  * Home's attention list from the reads that answered, red before amber: the watcher stopped or its last poll older than
  * the threshold, tasks that gave up within the threshold, failed checks; then pull requests that need the owner, owner
- * steps, checks with a warning, capped jobs and set-aside jobs. `now` in milliseconds.
+ * steps, checks with a warning, capped jobs, set-aside jobs, accounts near their usage lines and the watcher's restarts of
+ * the last 24 hours. `now` in milliseconds.
  */
 export const attentionItems = (
-  { overview, setup, tasks, steps, thresholds }: AttentionReads,
+  { overview, setup, tasks, steps, thresholds, usage, runs }: AttentionReads,
   now: number,
 ): Finding[] => {
   const stopped = overview !== null && !overview.health.running;
@@ -118,6 +150,8 @@ export const attentionItems = (
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
+    ...usageItems(usage, thresholds, now),
+    ...restartItems(runs, now),
   ];
 };
 

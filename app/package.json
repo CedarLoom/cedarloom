@@ -24,7 +24,8 @@
   },
   "knip": {
     "ignore": [
-      "site/**"
+      "site/**",
+      "packages/app/scripts/fake-bin/not-recorded.mjs"
     ],
     "ignoreBinaries": [
       "icacls",

@@ -18,9 +18,12 @@ export interface Option {
   count: number | null;
 }
 
-/** What the current view offers the filter: the references of its items, which count them, or null where it counts none, and the repositories it names besides. */
+/**
+ * What the current view offers the filter: the references of its items, which count them, null for an item without a
+ * repository, or null where it counts none, and the repositories it names besides.
+ */
 export interface Offer {
-  refs: readonly string[] | null;
+  refs: readonly (string | null)[] | null;
   names: readonly string[];
 }
 
@@ -30,15 +33,24 @@ const repoOf = (ref: string): string => ref.split('#')[0] ?? '';
 /** The organization of a reference. */
 const ownerOf = (ref: string): string => ref.split('/')[0] ?? '';
 
+/** Whether a filter is on. */
+export const isActive = ({ orgs, repos }: Scope): boolean => orgs.length > 0 || repos.length > 0;
+
+// Whether `names` hold `name`, without case, as GitHub names owners and repositories.
+const holds = (names: readonly string[], name: string): boolean =>
+  names.some((one) => one.toLowerCase() === name.toLowerCase());
+
 /**
- * Whether the scope keeps an item of `ref`: its organization is chosen and its repository is chosen; a reference to an
- * organization alone passes the repository list.
+ * Whether the scope keeps an item of `ref`: its organization is chosen and its repository is chosen, in any case; a
+ * reference to an organization alone passes the repository list, and an item without a repository, null, only an empty
+ * scope.
  */
-export const inScope = ({ orgs, repos }: Scope, ref: string): boolean => {
+export const inScope = ({ orgs, repos }: Scope, ref: string | null): boolean => {
+  if (ref === null) return !isActive({ orgs, repos });
   const repo = repoOf(ref);
   return (
-    (orgs.length === 0 || orgs.includes(ownerOf(repo))) &&
-    (repos.length === 0 || repos.includes(repo) || !repo.includes('/'))
+    (orgs.length === 0 || holds(orgs, ownerOf(repo))) &&
+    (repos.length === 0 || holds(repos, repo) || !repo.includes('/'))
   );
 };
 
@@ -81,12 +93,24 @@ const countsOf = (repos: readonly string[], key: (repo: string) => string): Map<
   return counts;
 };
 
+// How many of `refs` name no repository.
+const unknownOf = (refs: readonly (string | null)[] | null): number => refs?.filter((ref) => ref === null).length ?? 0;
+
+/** How many items without a repository a filter that is on hides. */
+export const hiddenOf = (scope: Scope, refs: readonly (string | null)[]): number =>
+  isActive(scope) ? unknownOf(refs) : 0;
+
 /**
  * The organizations and repositories to choose from: those of the current view's items, `refs`, which count them, and
- * of the repositories it `names`; the repositories only of the chosen organizations.
+ * of the repositories it `names`; the repositories only of the chosen organizations. Without a filter, the items without
+ * a repository count under the unknown one.
  */
-export const optionsFor = ({ refs, names }: Offer, scope: Scope): { orgs: Option[]; repos: Option[] } => {
-  const repos = refs?.map(repoOf).filter((ref) => ref.includes('/')) ?? null;
+export const optionsFor = (
+  { refs, names }: Offer,
+  scope: Scope,
+): { orgs: Option[]; repos: Option[]; unknown: number } => {
+  const repos =
+    refs?.flatMap((ref) => (ref === null ? [] : [repoOf(ref)])).filter((repo) => repo.includes('/')) ?? null;
   const chosen = (repo: string): boolean => scope.orgs.length === 0 || scope.orgs.includes(ownerOf(repo));
   const counts = (key: (repo: string) => string, kept: (repo: string) => boolean) =>
     repos === null ? null : countsOf(repos.filter(kept), key);
@@ -99,6 +123,7 @@ export const optionsFor = ({ refs, names }: Offer, scope: Scope): { orgs: Option
       counts((repo) => repo, chosen),
       [...names.filter(chosen), ...scope.repos],
     ),
+    unknown: isActive(scope) ? 0 : unknownOf(refs),
   };
 };
 

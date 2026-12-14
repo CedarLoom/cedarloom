@@ -10,7 +10,7 @@ export interface Executed {
 }
 
 /** Runs one of the commands the app reads; null when it is not installed. */
-export type Exec = (command: 'cedarloom' | 'gh', args: readonly string[]) => Promise<Executed | null>;
+export type Exec = (command: 'cedarloom' | 'gh' | 'git', args: readonly string[]) => Promise<Executed | null>;
 
 /**
  * The first file of a command in the absolute folders of PATH that `runnable` accepts, or null. By a bare name, Windows

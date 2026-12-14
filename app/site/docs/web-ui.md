@@ -13,7 +13,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on, from `cedarloom` 0.37.0 or later. Without the command, these views say how to install it, and Health shows only the app's own checks:
+Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on, from `cedarloom` 0.37.0 or later, and the usage and watcher runs of Home and Health need 0.38.0 or later. Without the command, these views say how to install it, and Health shows only the app's own checks:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -25,13 +25,15 @@ The app imports no plugin code, and these views change no file of the project. F
 
 ## Filter
 
-The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Tasks, Cost, Flow and Owner steps to the organizations and repositories you choose. With none chosen, they show everything.
+The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Flow, Bench, Owner steps, the Mishaps tab of Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything.
 
 - It offers the repositories the watcher polls and their organizations on every view, as soon as the app opens, and any other the current view holds. Once the view's items arrive, each shows how many it has, where the view counts them.
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
 - Cost and Flow pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Flow, the repositories go without a count.
-- Changes and Bench say the filter does not apply to them: a change names no repository, and a bench task names one only when it came from an issue.
+- A change belongs to the GitHub repository of the project folder's `origin`. A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
+- An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
+- On Kaizen the filter shows on the Mishaps tab only: a pass rate counts the runs of every repository, and a ranked cause names none. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 
 ## Reads
 
@@ -58,9 +60,11 @@ The first view when the app opens, at `/`; the old address `/overview` leads her
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
 - A check of `cedarloom doctor` failed.
 
-Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning and jobs stopped at their usage cap. Both thresholds come from `cedarloom config show`; an older command without them gets the defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview and the tasks are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
+Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, and the watcher's restarts in the last 24 hours, from `cedarloom status`. The thresholds come from `cedarloom config show`; an older command without them gets the defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage and the status are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
-Below, from `cedarloom overview`: the watcher's health, its work in progress, your open and merged pull requests, held starts and the next start. It reads them again every minute.
+Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress, your open and merged pull requests, held starts and the next start. It reads them again every minute.
+
+Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
 ### Board
 
@@ -173,9 +177,31 @@ At `/health`, where the old addresses `/doctor` and `/setup` lead, each read sho
 
 From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
+From `cedarloom status`, read again every minute: the watcher's time down and restarts in the last 7 days, and a band of the week with its running and down stretches and a mark at each restart. A run whose log holds no end counts as running until the next one starts.
+
+From `cedarloom usage`, read again every minute: each host's accounts with their 5-hour and 7-day use as meters, with a tick at the usage line and when the window resets, amber within `app.usageNearPoints` points of the line; then a line chart of each account's 5-hour use over the last 24 hours. `cedarloom usage` gives only the watcher's last reading, so the chart holds the readings the app took while Home or Health was open, and each line breaks where it took none for half an hour.
+
 From `cedarloom measures`: the starts the watcher held in the last 7 days, by the class of their reason, most first.
 
 Then every check, with the passed ones and the advice folded, and a link to the cedarloom plugin.
+
+The Logs tab, at `/health?tab=logs`, where `/logs` leads, shows the watcher's log lines from `cedarloom logs --json` (`cedarloom` 0.38.0 or later), read again every minute: by default the warnings and errors of the last 24 hours. Pick the levels and the window (the last hour, 6 or 24 hours or 7 days), and search the lines' text and repository. A chart counts the lines per UTC hour by level; below it, the lines newest first, each repeat of a line folded into one row with how many times it came. A line of the watcher itself, of no repository, stays under any filter. A window of more than 5,000 lines shows its newest 5,000 and says so.
+
+### Kaizen
+
+See how well the watcher's jobs follow CedarLoom's rubrics and which causes of failure recur.
+
+At `/kaizen`, from `cedarloom` 0.38.0 or later, in two tabs; only the open tab reads.
+
+Scores, the first tab, where `/scores` leads, for the last 7, 30 or 90 days:
+
+- From `cedarloom scores`: each rubric scorer's pass rate per UTC day as a line, broken on a day without a graded run, and its graded and passed runs of the window; then the failed runs, newest first, each with its task on GitHub (or a local session), the judge's label, score and reason.
+- From `cedarloom improvements`: the causes the kaizen skill ranked by runs times severity, with the count of those that yield a proposal and of their issues open and closed, then each cause with its surface, runs, score, issue and why it yields a proposal or not.
+
+Mishaps, at `/kaizen?tab=mishaps`, where `/mishaps` leads, from `cedarloom mishaps`, counting the Seen lines of the filter's repositories, each named as the watcher names it:
+
+- Tiles of the Seen lines of the last 7 and 14 days, today included.
+- Each cause with a Seen line, most in the last 14 days first: its kind, its status with the date it was set, its Seen lines of the last 7 and 14 days and of all time, and a line of its Seen lines per day of the last 14. An accepted or done cause adds its Seen lines per week in the 28 days to its status date and, once they are over, in the 28 days after it, as `cedarloom mishaps --json` rates them. The first 20 causes show, then Show all.
 
 ### Config
 

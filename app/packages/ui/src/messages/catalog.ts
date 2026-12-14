@@ -85,11 +85,12 @@ export const MESSAGE_IDS = [
   'ui.filter.by',
   'ui.filter.clear',
   'ui.filter.count',
+  'ui.filter.hidden',
   'ui.filter.most',
   'ui.filter.narrowed',
   'ui.filter.none',
   'ui.filter.shown',
-  'ui.filter.unscoped',
+  'ui.filter.unknown',
   'ui.findings',
   'ui.flow.from',
   'ui.flow.section',
@@ -101,15 +102,37 @@ export const MESSAGE_IDS = [
   'ui.health.none',
   'ui.health.reason',
   'ui.health.section',
+  'ui.health.tab',
   'ui.home.before',
   'ui.home.cap',
   'ui.home.checks',
+  'ui.home.logs',
+  'ui.home.logs.all',
+  'ui.home.logs.none',
   'ui.home.tile',
   'ui.home.trend',
   'ui.job.status',
+  'ui.kaizen.chart',
+  'ui.kaizen.dated',
+  'ui.kaizen.empty',
+  'ui.kaizen.issue',
+  'ui.kaizen.kind',
+  'ui.kaizen.local',
+  'ui.kaizen.section',
+  'ui.kaizen.status',
+  'ui.kaizen.tab',
+  'ui.kaizen.tile',
   'ui.kept',
   'ui.kept.failed',
   'ui.loading',
+  'ui.logs.cut',
+  'ui.logs.filter',
+  'ui.logs.hours',
+  'ui.logs.level',
+  'ui.logs.levels',
+  'ui.logs.lines',
+  'ui.logs.none',
+  'ui.logs.since',
   'ui.merge-state',
   'ui.nav',
   'ui.nav.group',
@@ -176,6 +199,21 @@ export const MESSAGE_IDS = [
   'ui.undo.settle',
   'ui.undo.settled',
   'ui.unreachable',
+  'ui.uptime.band',
+  'ui.uptime.edge',
+  'ui.uptime.state',
+  'ui.uptime.tile',
+  'ui.uptime.title',
+  'ui.usage.ago',
+  'ui.usage.chart',
+  'ui.usage.line',
+  'ui.usage.meter',
+  'ui.usage.none',
+  'ui.usage.resets',
+  'ui.usage.series',
+  'ui.usage.since',
+  'ui.usage.title',
+  'ui.usage.value',
   'ui.view',
   'ui.view.failed',
   'ui.work',
@@ -263,11 +301,12 @@ export interface MessagePlaceholders {
   'ui.filter.by': 'filter';
   'ui.filter.clear': never;
   'ui.filter.count': 'count';
+  'ui.filter.hidden': 'count';
   'ui.filter.most': 'count';
   'ui.filter.narrowed': 'names';
   'ui.filter.none': never;
   'ui.filter.shown': 'kept' | 'names' | 'total';
-  'ui.filter.unscoped': never;
+  'ui.filter.unknown': 'count';
   'ui.findings': never;
   'ui.flow.from': 'day';
   'ui.flow.section': 'section';
@@ -279,15 +318,37 @@ export interface MessagePlaceholders {
   'ui.health.none': never;
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
+  'ui.health.tab': 'tab';
   'ui.home.before': 'count';
   'ui.home.cap': 'cap';
   'ui.home.checks': 'passed' | 'total';
+  'ui.home.logs': never;
+  'ui.home.logs.all': never;
+  'ui.home.logs.none': 'filtered';
   'ui.home.tile': 'tile';
-  'ui.home.trend': 'counts';
+  'ui.home.trend': 'counts' | 'days';
   'ui.job.status': 'key' | 'status';
+  'ui.kaizen.chart': 'scorer';
+  'ui.kaizen.dated': 'date' | 'status';
+  'ui.kaizen.empty': 'section';
+  'ui.kaizen.issue': 'number' | 'state';
+  'ui.kaizen.kind': 'kind';
+  'ui.kaizen.local': never;
+  'ui.kaizen.section': 'section';
+  'ui.kaizen.status': 'status';
+  'ui.kaizen.tab': 'tab';
+  'ui.kaizen.tile': 'tile';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
   'ui.loading': never;
+  'ui.logs.cut': 'count';
+  'ui.logs.filter': 'filter';
+  'ui.logs.hours': never;
+  'ui.logs.level': 'level';
+  'ui.logs.levels': 'level';
+  'ui.logs.lines': never;
+  'ui.logs.none': never;
+  'ui.logs.since': 'since';
   'ui.merge-state': 'state';
   'ui.nav': never;
   'ui.nav.group': 'group';
@@ -354,6 +415,21 @@ export interface MessagePlaceholders {
   'ui.undo.settle': never;
   'ui.undo.settled': never;
   'ui.unreachable': never;
+  'ui.uptime.band': 'down' | 'restarts' | 'running';
+  'ui.uptime.edge': 'edge';
+  'ui.uptime.state': 'state';
+  'ui.uptime.tile': 'tile';
+  'ui.uptime.title': never;
+  'ui.usage.ago': 'hours';
+  'ui.usage.chart': never;
+  'ui.usage.line': 'line';
+  'ui.usage.meter': 'account' | 'host' | 'window';
+  'ui.usage.none': never;
+  'ui.usage.resets': 'when';
+  'ui.usage.series': 'account' | 'host';
+  'ui.usage.since': never;
+  'ui.usage.title': never;
+  'ui.usage.value': 'line' | 'pct';
   'ui.view': 'view';
   'ui.view.failed': never;
   'ui.work': 'key' | 'work';

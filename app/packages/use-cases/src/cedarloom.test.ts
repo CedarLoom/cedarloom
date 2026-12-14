@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { type AttentionReads, attentionItems, ConfigThresholds, uptimeOf, usageMeters } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import {
   agentSetup,
@@ -6,15 +7,21 @@ import {
   configCompare,
   costReport,
   flow,
+  improvements,
+  mishapLog,
+  logLines,
   needsOwner,
   ownerSteps,
   queueMove,
+  rubricScores,
   setupChecks,
   startQueue,
   taskList,
+  usageReport,
   watchedRepos,
   watcherCommand,
   watcherOverview,
+  watcherRuns,
   watcherState,
 } from './cedarloom.ts';
 import type { Exec, Executed } from './command-runner.ts';
@@ -148,6 +155,54 @@ describe('the watcher reads', () => {
       value: { output: 'no watcher log yet: /state/watcher.log\n' },
     });
     expect(await watcherState(exec, 'list')).toEqual({ ok: true, value: { output: 'no workers\n' } });
+  });
+});
+
+const LOGS = 'cedarloom logs --json --since 24h --level info -n 5001';
+
+// A warning `second` seconds into 2026-12-14.
+const logLine = (second: number) => ({
+  time: new Date(Date.UTC(2026, 11, 14) + second * 1000).toISOString(),
+  level: 'warn',
+  ref: null,
+  text: `line ${String(second)}`,
+});
+
+describe('the log lines', () => {
+  it('gives the lines of cedarloom logs with their time, level, reference and text, without the file and reason', async () => {
+    const { exec, ran } = fake({ [LOGS]: printed(recorded('logs.json')) });
+    const read = await logLines(exec, { since: '24h', level: 'info' });
+    expect(ran).toEqual([LOGS]);
+    expect(read.ok && read.value.cut).toBe(false);
+    expect(read.ok && read.value.lines.slice(2, 5)).toEqual([
+      {
+        time: '2026-12-14T14:30:54.103Z',
+        level: 'info',
+        ref: 'acme/app#45',
+        text: 'acme/app#45 worker 4e9145a5-f682-44e9-8014-e5ab8c5eb40b: merged, kept: uncommitted changes in 4 paths',
+      },
+      {
+        time: '2026-12-14T14:31:29.822Z',
+        level: 'info',
+        ref: 'acme/app#89',
+        text: 'acme/app#89: skip: it waits for the owner (needs-owner)',
+      },
+      {
+        time: '2026-12-14T14:31:48.782Z',
+        level: 'info',
+        ref: 'acme/app',
+        text: 'acme/app ready issues: held: host: claude opus: limit 4, full; load: load 20.5 at or above 18 cores',
+      },
+    ]);
+  });
+
+  it('keeps the newest 5000 lines of a window that holds more and says it left the older out', async () => {
+    const lines = Array.from({ length: 5001 }, (_, second) => logLine(second));
+    const { exec } = fake({ [LOGS]: printed(JSON.stringify({ lines })) });
+    const read = await logLines(exec, { since: '24h', level: 'info' });
+    expect(read.ok && read.value.cut).toBe(true);
+    expect(read.ok && read.value.lines.length).toBe(5000);
+    expect(read.ok && read.value.lines[0]).toEqual(logLine(1));
   });
 });
 
@@ -562,5 +617,127 @@ describe('the flow of cedarloom measures and tasks', () => {
       [0, 0, 0],
     ]);
     expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/app']);
+  });
+});
+
+describe('the kaizen reads', () => {
+  it('kaizen scores: the graded and passed runs per scorer and day, the failed runs, and the ranked causes with their issue counts', async () => {
+    const { exec, ran } = fake({
+      'cedarloom scores --json --since 30d': printed(recorded('scores.json')),
+      'cedarloom improvements --json --since 30d': printed(recorded('improvements.json')),
+    });
+    const scores = await rubricScores(exec, '30d');
+    expect(scores.ok && scores.value.scorers.map(({ scorer, days }) => [scorer, days.length])).toEqual([
+      ['efficiency', 3],
+      ['procedure-compliance', 2],
+    ]);
+    expect(scores.ok && scores.value.failed.map(({ scorer, repo, issue }) => [scorer, repo, issue])).toEqual([
+      ['efficiency', 'acme/app', 42],
+      ['procedure-compliance', 'acme/site', 7],
+      ['procedure-compliance', null, null],
+      ['efficiency', 'acme/app', 40],
+    ]);
+    const ranked = await improvements(exec, '30d');
+    expect(
+      ranked.ok && ranked.value.causes.map(({ cause, score, issue }) => [cause, score, issue?.state ?? null]),
+    ).toEqual([
+      ['gate skipped before push', 9, 'open'],
+      ['repeated failing command', 6, 'closed'],
+      ['unchanged files reread', 1, null],
+    ]);
+    expect(ranked.ok && ranked.value.counts).toEqual({ open: 1, closed: 1 });
+    expect(ran).toEqual(['cedarloom scores --json --since 30d', 'cedarloom improvements --json --since 30d']);
+  });
+});
+
+describe('the mishap log', () => {
+  it('kaizen mishaps: each cause with its kind, status and status date and the date and repository of each Seen line', async () => {
+    const { exec } = fake({ 'cedarloom mishaps --json': printed(recorded('mishaps.json')) });
+    const read = await mishapLog(exec);
+    expect(
+      read.ok &&
+        read.value.causes.map(({ slug, kind, status, status_date, places }) => [
+          slug,
+          kind,
+          status,
+          status_date,
+          places.length,
+        ]),
+    ).toEqual([
+      ['ci-job-red-on-three-pull-requests', 'failure', 'new', null, 19],
+      ['test-timeouts-under-host-load', 'failure', 'done', '2026-11-01', 7],
+      ['background-timeout-default', 'waste', 'proposed', '2026-12-12', 4],
+      ['issue-started-before-precondition-met', 'failure', 'accepted', '2026-12-05', 3],
+      ['spec-allows-stopgap-over-native', 'correction', 'declined', '2026-12-01', 2],
+    ]);
+    expect(read.ok && read.value.causes[4]?.places).toEqual([
+      { date: '2026-11-28', repo: null },
+      { date: '2026-11-30', repo: null },
+    ]);
+  });
+});
+
+// Home's reads with only the thresholds' defaults and the read under test answered.
+const unread: AttentionReads = {
+  overview: null,
+  setup: null,
+  tasks: null,
+  steps: null,
+  thresholds: ConfigThresholds.parse({}),
+  usage: null,
+  runs: null,
+};
+
+// An account of the recorded usage as usageMeters gives it, its lines at 95 and calm unless `near` says so.
+const account = (number: number, fiveHour: object, sevenDay: object) => ({
+  host: 'claude',
+  account: number,
+  fiveHour: { line: 95, near: false, ...fiveHour },
+  sevenDay: { line: 95, near: false, ...sevenDay },
+});
+
+describe('the usage and runs of the watcher', () => {
+  it('usage meters: each account against its lines, the one within 5 points of its 5-hour line near', async () => {
+    const read = await usageReport(fake({ 'cedarloom usage --json': printed(recorded('usage.json')) }).exec);
+    if (!read.ok) throw new Error('usage not read');
+    const now = Date.parse('2026-12-14T15:10:00.000Z');
+    expect(usageMeters(read.value, 5, now)).toEqual([
+      account(
+        2,
+        { pct: 93, resetsAt: '2026-12-14T18:09:59.967Z', near: true },
+        { pct: 68, resetsAt: '2026-12-18T17:59:59.967Z' },
+      ),
+      account(3, { pct: 0, resetsAt: null }, { pct: 83, resetsAt: '2026-12-17T12:00:00.234Z' }),
+      account(6, { pct: 22, resetsAt: '2026-12-14T18:10:00.048Z' }, { pct: 85, resetsAt: '2026-12-19T09:00:00.048Z' }),
+    ]);
+    expect(attentionItems({ ...unread, usage: read.value }, now)).toEqual([
+      {
+        code: 'attention.usage-near',
+        severity: 'warning',
+        params: { host: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, over: false },
+      },
+    ]);
+  });
+
+  it('watcher runs: two runs give their band, the 48 seconds down between them and a restart row', async () => {
+    const read = await watcherRuns(fake({ 'cedarloom status --json': printed(recorded('status.json')) }).exec);
+    if (!read.ok) throw new Error('status not read');
+    const now = Date.parse('2026-12-14T15:10:00.000Z');
+    expect(uptimeOf(read.value, now)).toEqual({
+      since: Date.parse('2026-12-07T15:10:00.000Z'),
+      stretches: [
+        { state: 'running', from: Date.parse('2026-12-14T14:16:19.544Z'), to: Date.parse('2026-12-14T14:29:15.075Z') },
+        { state: 'down', from: Date.parse('2026-12-14T14:29:15.075Z'), to: Date.parse('2026-12-14T14:30:03.183Z') },
+        { state: 'running', from: Date.parse('2026-12-14T14:30:03.183Z'), to: now },
+      ],
+      restarts: [Date.parse('2026-12-14T14:30:03.183Z')],
+      down: 48_108,
+    });
+    expect(read.value.started).toBe('2026-12-14T14:30:03.181Z');
+    expect(attentionItems({ ...unread, runs: read.value }, now)).toEqual([
+      { code: 'attention.watcher-restarted', severity: 'warning', params: { count: 1, cause: 'signal SIGTERM' } },
+    ]);
+    // A day after the restart, no row.
+    expect(attentionItems({ ...unread, runs: read.value }, now + 24 * 60 * 60 * 1000)).toEqual([]);
   });
 });

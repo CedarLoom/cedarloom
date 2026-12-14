@@ -71,7 +71,7 @@ const Bars = ({
 };
 
 /**
- * A bar per day and series, stacked or side by side, or per week when `weekly`, in the chart frame; each band's tooltip
+ * A bar per day (or per hour, as `2026-12-14 09:00`) and series, stacked or side by side, or per week when `weekly`, in the chart frame; each band's tooltip
  * names every series' count.
  */
 export const DayBars = ({

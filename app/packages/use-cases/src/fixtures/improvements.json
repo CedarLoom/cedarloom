@@ -1,0 +1,53 @@
+{
+  "window": {
+    "since": "2026-12-07T14:57:24.583Z",
+    "until": "2026-12-14T14:57:24.583Z"
+  },
+  "causes": [
+    {
+      "cause": "gate skipped before push",
+      "surface": "skills/workflow/SKILL.md",
+      "runs": 3,
+      "severity": 3,
+      "score": 9,
+      "proposal": true,
+      "reason": "seen in 3 runs at severity 3",
+      "change": "Name the full gate as the step before every push.",
+      "issue": {
+        "number": 1310,
+        "url": "https://github.com/acme/kaizen/issues/1310",
+        "state": "open"
+      }
+    },
+    {
+      "cause": "repeated failing command",
+      "surface": "instructions/working-rules.md",
+      "runs": 2,
+      "severity": 3,
+      "score": 6,
+      "proposal": true,
+      "reason": "seen in 2 runs at severity 3",
+      "change": "Stop after the second identical failure and change the approach.",
+      "issue": {
+        "number": 1302,
+        "url": "https://github.com/acme/kaizen/issues/1302",
+        "state": "closed"
+      }
+    },
+    {
+      "cause": "unchanged files reread",
+      "surface": "instructions/working-rules.md",
+      "runs": 1,
+      "severity": 1,
+      "score": 1,
+      "proposal": false,
+      "reason": "seen in 1 run, a proposal needs 2",
+      "change": "Read a file once per task unless it changed.",
+      "issue": null
+    }
+  ],
+  "counts": {
+    "open": 1,
+    "closed": 1
+  }
+}

@@ -23,6 +23,8 @@ import {
   recover,
   type ChangeStore,
   changeDiff,
+  type Exec,
+  originRepo,
   type ChangeView,
   type StoreClock,
   undo,
@@ -108,9 +110,10 @@ const undone = (store: ChangeStore, request: Parameters<typeof undo>[1]): UndoAp
 
 /**
  * GET /api/doctor, GET /api/changes, GET /api/changes/{id} and GET /api/changes/{id}/diff: the checks of this installation, the
- * project's changes newest first, a change with its steps, and the diff of each step; outside a project, the changes refuse.
+ * project's changes newest first with the repository of its folder's origin, which `exec` asks git for, a change with its
+ * steps, and the diff of each step; outside a project, the changes refuse.
  */
-const reads = (app: FastifyInstance, project: Project): void => {
+const reads = (app: FastifyInstance, project: Project, exec: Exec): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/doctor', { schema: { response: { 200: BODIES.doctor, ...ERRORS } } }, async () => {
     const { report, findings } = doctor(project);
@@ -118,7 +121,7 @@ const reads = (app: FastifyInstance, project: Project): void => {
   });
   routes.get('/api/changes', { schema: { response: { 200: BODIES.changes, ...ERRORS } } }, async (_req, reply) => {
     const changes = viewed(project, (view) => view.changes());
-    return changes.ok ? { changes: changes.value } : refuse(reply, changes.refusal);
+    return changes.ok ? { changes: changes.value, repo: await originRepo(exec) } : refuse(reply, changes.refusal);
   });
   const show = { params: ChangePath, response: { 200: BODIES.change, ...ERRORS } };
   routes.get('/api/changes/:id', { schema: show }, async ({ params: { id } }, reply) => {
@@ -172,7 +175,7 @@ const undoRoutes = (app: FastifyInstance, project: Project): void => {
 };
 
 /** The routes over the project's changes and the doctor checks. */
-export const apiRoutes = (app: FastifyInstance, project: Project): void => {
-  reads(app, project);
+export const apiRoutes = (app: FastifyInstance, project: Project, exec: Exec): void => {
+  reads(app, project, exec);
   undoRoutes(app, project);
 };

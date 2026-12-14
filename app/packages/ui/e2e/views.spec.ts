@@ -30,6 +30,11 @@ const opened = async (page: Page, path: string, view: string): Promise<void> => 
   await expect(page.getByRole('alert')).toHaveCount(0);
 };
 
+// The warning and error lines of 2026-12-14 from 11:05 to 14:20 UTC.
+const logLines = JSON.parse(
+  readFileSync(new URL('../src/fixtures/log-lines.json', import.meta.url), 'utf8'),
+) as unknown;
+
 test('the token in the fragment opens the session, leaves the address and each view renders', async ({ page }) => {
   // The printed link pasted into a tab that already shows the page without a session.
   await page.goto(new URL('/', url).href);
@@ -120,10 +125,11 @@ type Answers = Record<string, (() => Reply | Promise<Reply>) | undefined>;
 const changesWith = async (page: Page, answers: Answers, path = '/changes'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf' }],
-    'GET /api/changes': () => [200, { changes: [r1] }],
+    'GET /api/changes': () => [200, { changes: [r1], repo: 'acme/app' }],
     'GET /api/changes/r1': () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
     'GET /api/changes/r1/undo': () => [200, preview],
     'GET /api/changes/r1/diff': () => [200, diff],
+    'GET /api/logs': () => [200, { lines: [], cut: false }],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {
@@ -209,7 +215,9 @@ test('All changes that fails shows an alert that takes the focus', async ({ page
   let listed = 0;
   await changesWith(page, {
     'GET /api/changes': () =>
-      listed++ === 0 ? [200, { changes: [r1] }] : [500, { code: 'store.unreadable', params: { path: 'runs.sqlite' } }],
+      listed++ === 0
+        ? [200, { changes: [r1], repo: 'acme/app' }]
+        : [500, { code: 'store.unreadable', params: { path: 'runs.sqlite' } }],
   });
   await page.getByRole('link', { name: 'r1' }).click();
   await page.getByRole('link', { name: 'All changes' }).click();
@@ -376,6 +384,36 @@ const doctor = {
   ],
   findings: [],
 };
+// An account well under its lines, read twice in the last hours.
+const usage = {
+  hosts: [
+    {
+      host: 'claude',
+      readAt: '2026-11-19T06:05:00.000Z',
+      accounts: [
+        {
+          account: 1,
+          fiveHour: { pct: 40, resetsAt: '2026-11-19T08:00:00.000Z' },
+          sevenDay: { pct: 60, resetsAt: '2026-11-22T06:00:00.000Z' },
+          lines: { fiveHour: 95, weekly: 95 },
+        },
+      ],
+    },
+  ],
+  past: [
+    { host: 'claude', at: '2026-11-19T04:00:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
+    { host: 'claude', at: '2026-11-19T06:05:00.000Z', fiveHour: [{ account: 1, pct: 40 }] },
+  ],
+};
+// The watcher down for an hour four days ago, running since.
+const watcherRuns = {
+  running: true,
+  started: '2026-11-15T06:00:00.000Z',
+  runs: [
+    { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'signal SIGTERM' },
+    { start: '2026-11-15T06:00:00.000Z', end: null, cause: null },
+  ],
+};
 const dashboards: Answers = {
   'GET /api/doctor': () => [200, doctor],
   'GET /api/flow': () => [200, flow],
@@ -383,7 +421,9 @@ const dashboards: Answers = {
   'GET /api/queue': () => [200, queue],
   'GET /api/setup': () => [200, setup],
   'GET /api/tasks': () => [200, { tasks: [] }],
-  'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24 }],
+  'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }],
+  'GET /api/usage': () => [200, usage],
+  'GET /api/watcher/runs': () => [200, watcherRuns],
 };
 
 // The page in a color scheme passes axe.
@@ -472,6 +512,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
     'WaitingOwner step needs-owner acme/docs#7: review threads',
   ]);
   await expect(panel).toContainText('4242');
+  await expect(panel).toContainText('Running since4 days ago');
   await expectHomeTiles(panel);
   await expect(panel.locator('time[datetime="2026-11-19T05:30:00.000Z"]')).toContainText('40 minutes ago');
   await expect(panel).toContainText('signal SIGTERM after 9.5 h, 2 workers alive');
@@ -801,7 +842,7 @@ test('the Queue view moves local entries to the top or the bottom with the queue
 test('each of Changes, Queue and Bench explains an empty view and what fills it', async ({ page }) => {
   await changesWith(page, {
     ...dashboards,
-    'GET /api/changes': () => [200, { changes: [] }],
+    'GET /api/changes': () => [200, { changes: [], repo: null }],
     'GET /api/queue': () => [200, { ...queue, starts: [] }],
     'GET /api/bench': () => [200, { runs: [] }],
   });
@@ -842,11 +883,22 @@ const healthOverview = {
   ],
 };
 
+// The usage of the health view: the account near its 5-hour line.
+const account = usage.hosts[0]?.accounts[0];
+const nearUsage = {
+  ...usage,
+  hosts: [{ ...usage.hosts[0], accounts: [{ ...account, fiveHour: { ...account?.fiveHour, pct: 92 } }] }],
+};
+
 test('the health view lists the failing checks first, meters each scope against its caps and ranks the held starts', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  await changesWith(page, { ...dashboards, 'GET /api/overview': () => [200, healthOverview] }, '/health');
+  const answers: Answers = {
+    'GET /api/overview': () => [200, healthOverview],
+    'GET /api/usage': () => [200, nearUsage],
+  };
+  await changesWith(page, { ...dashboards, ...answers }, '/health');
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
@@ -861,8 +913,20 @@ test('the health view lists the failing checks first, meters each scope against 
     '3 of 3',
   );
   await expect(panel.getByRole('meter', { name: 'repo acme/site: workers' })).toHaveAttribute('aria-valuenow', '1');
-  await expect(table(2).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
-  await expect(table(3).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
+  await expect(panel).toContainText('Time down1 h');
+  await expect(panel).toContainText('Restarts1');
+  await expect(panel.getByRole('img', { name: /^Watcher runs of the last 7 days: / })).toHaveAttribute(
+    'aria-label',
+    'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
+  );
+  const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
+  await expect(fiveHour).toHaveAttribute('aria-valuetext', '92%, line 95%');
+  await expect(fiveHour).toHaveAttribute('data-near', 'true');
+  await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
+  await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
+  await expect(panel.getByRole('img', { name: /^5-hour use, last 24 hours; claude account 1 92%$/ })).toHaveCount(1);
+  await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
+  await expect(table(4).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
   await expect(panel.getByText('3 checks passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await inBothSchemes(page, 'health');
@@ -897,6 +961,66 @@ test('health takes over checks: /doctor and /setup land on Health, which lists t
   await page.goto(new URL('/setup', url).href);
   await expect(page).toHaveURL(new URL('/health', url).href);
   await expect(panel.getByRole('row', { name: /^disk/ }).first()).toBeVisible();
+});
+
+// The view at `path` with the log lines of the fixture, at 15:00 UTC on their day.
+const withLogLines = async (page: Page, path: string): Promise<void> => {
+  await page.clock.install({ time: new Date('2026-12-14T15:00:00.000Z') });
+  await changesWith(page, { ...dashboards, 'GET /api/logs': () => [200, logLines] }, path);
+};
+
+test('/logs leads to the Logs tab of Health, which charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
+  page,
+}) => {
+  await withLogLines(page, '/logs?repo=acme/site');
+  await expect(page).toHaveURL(/\/health\?(?=.*tab=logs)(?=.*repo=acme(%2F|\/)site)/);
+  await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
+  const rows = panel.getByRole('table').locator('tbody tr');
+  // The filter keeps the lines of acme/site and the watcher's own.
+  await expect(rows).toHaveText([
+    /^44 minutes ago.*Warning.*machine check: Podman answers failed \(no answer in time\)2$/,
+    /^55 minutes ago.*Warning.*acme\/site.*secret-scanning alerts: not read.*3$/,
+    /^55 minutes ago.*Warning.*acme\/site.*code-scanning alerts: not read.*3$/,
+    /^2 hours ago.*Error.*started1$/,
+  ]);
+  await accessibleInBoth(page);
+  await page.getByRole('button', { name: 'Clear filter' }).first().click();
+  await expect(rows).toHaveCount(8);
+  await expect(
+    panel.getByRole('img', {
+      name: 'Lines per hour, UTC; 2026-12-14 11:00: Error 2, Warning 3; 2026-12-14 13:00: Error 2, Warning 3; 2026-12-14 14:00: Error 1, Warning 3',
+    }),
+  ).toHaveCount(1);
+  await panel.getByRole('searchbox', { name: 'Search' }).fill('ACME/NOTES');
+  await expect(rows).toHaveCount(2);
+  await panel.getByRole('searchbox', { name: 'Search' }).fill('no such line');
+  await expect(panel).toContainText('No log line matches the levels, window, search and filter.');
+  const asked = page.waitForRequest((request) => request.url().endsWith('/api/logs?since=7d&level=info'));
+  await panel.getByRole('combobox', { name: 'Levels' }).selectOption('Info and above');
+  await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 7 days');
+  await asked;
+  await panel.getByRole('tab', { name: 'Overview' }).click();
+  await expect(page).toHaveURL(new URL('/health', url).href);
+  await expect(panel.getByRole('row', { name: /^disk/ }).first()).toBeVisible();
+});
+
+test('Home shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({
+  page,
+}) => {
+  await withLogLines(page, '/');
+  const section = page.locator('#overview-logs');
+  await expect(section.getByRole('heading')).toHaveText('Latest warnings and errors');
+  await expect(section.locator('tbody tr')).toHaveText([
+    /^39 minutes ago.*Error.*acme\/notes#7.*\(HTTP 503\)1$/,
+    /^44 minutes ago.*Warning.*machine check.*2$/,
+    /secret-scanning.*3$/,
+    /code-scanning.*3$/,
+  ]);
+  await section.getByRole('link', { name: 'All log lines' }).click();
+  await expect(page).toHaveURL(new URL('/health?tab=logs', url).href);
+  await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('a failed read asks again on Try again, says what it reads while it is slow and shows the data', async ({
@@ -1480,6 +1604,123 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
   expect(asked).toEqual(['7d', '30d']);
 });
 
+// The recorded output of a cedarloom read of use-cases' fixtures.
+const recordedRead = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));
+const kaizenAnswers: Answers = {
+  'GET /api/scores': () => [200, recordedRead('scores.json')],
+  'GET /api/improvements': () => [200, recordedRead('improvements.json')],
+  'GET /api/mishaps': () => [200, recordedRead('mishaps.json')],
+};
+
+test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day and lists the failed runs and the ranked causes', async ({
+  page,
+}) => {
+  const asked: (string | null)[] = [];
+  page.on('request', (request) => {
+    const sent = new URL(request.url());
+    if (sent.pathname === '/api/scores') asked.push(sent.searchParams.get('since'));
+  });
+  await changesWith(page, kaizenAnswers, '/scores?repo=acme/app');
+  await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
+  await expect(viewLink(page, 'Kaizen')).toHaveAttribute('aria-current', 'page');
+  const panel = page.getByRole('main');
+  await expectKaizenScores(page, panel);
+  await inBothSchemes(page, 'kaizen');
+  await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
+  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(2);
+  expect(asked).toEqual(['7d', '30d']);
+});
+
+// The pass rates, failed runs and ranked causes of the recorded scores and improvements.
+const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => {
+  await expectTips(page, panel.getByRole('img', { name: 'Pass rate of efficiency per day' }), [
+    '2026-12-07efficiencynone',
+    '2026-12-08efficiency75%',
+    '2026-12-09efficiency100%',
+    '2026-12-10efficiencynone',
+    '2026-12-11efficiency50%',
+    '2026-12-12efficiencynone',
+    '2026-12-13efficiencynone',
+    '2026-12-14efficiencynone',
+  ]);
+  await panel.getByRole('img', { name: 'Pass rate of efficiency per day' }).blur();
+  await expect(panel.getByRole('img', { name: 'Pass rate of procedure-compliance per day' })).toBeVisible();
+  const table = (index: number) => panel.getByRole('table').nth(index).locator('tbody tr');
+  await expect(table(0)).toHaveText(['efficiency11982%', 'procedure-compliance6467%']);
+  await expect(table(1)).toHaveCount(4);
+  await expect(table(1).nth(0).getByRole('link', { name: 'acme/app#42' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/42',
+  );
+  await expect(table(1).nth(2)).toContainText('local session');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Proposals' })).toHaveText('Proposals2');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Open issues' })).toHaveText('Open issues1');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Closed issues' })).toHaveText('Closed issues1');
+  await expect(table(2).locator('td:first-child')).toHaveText([
+    'gate skipped before push',
+    'repeated failing command',
+    'unchanged files reread',
+  ]);
+  await expect(table(2).nth(0).getByRole('link', { name: '#1310 open' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/kaizen/issues/1310',
+  );
+};
+
+// The Mishaps tab's tiles, then each ranked cause's first cell.
+const expectMishaps = async (panel: Locator, [week, fortnight]: [number, number], causes: string[]): Promise<void> => {
+  const tile = (name: string) => panel.getByRole('listitem').filter({ hasText: name });
+  await expect(tile('Seen in the last 7 days')).toHaveText(`Seen in the last 7 days${String(week)}`);
+  await expect(tile('Seen in the last 14 days')).toHaveText(`Seen in the last 14 days${String(fortnight)}`);
+  await expect(panel.getByRole('table').locator('tbody tr td:first-child')).toHaveText(causes);
+};
+
+test('mishaps: /mishaps leads to the Mishaps tab of Kaizen, which ranks the causes by their Seen lines and narrows them to the filter', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-14T12:00:00.000Z') });
+  await changesWith(page, kaizenAnswers, '/mishaps');
+  await expect(page).toHaveURL(new URL('/kaizen?tab=mishaps', url).href);
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('tab', { name: 'Mishaps' })).toHaveAttribute('aria-selected', 'true');
+  await expectMishaps(
+    panel,
+    [24, 26],
+    [
+      'ci-job-red-on-three-pull-requests',
+      'background-timeout-default',
+      'issue-started-before-precondition-met',
+      'test-timeouts-under-host-load',
+      'spec-allows-stopgap-over-native',
+    ],
+  );
+  const row = (cause: string) => panel.getByRole('row', { name: new RegExp(`^${cause}`) });
+  await expect(row('ci-job-red').getByRole('img')).toHaveAccessibleName(
+    'Per day of the last 14: 0, 0, 0, 0, 0, 0, 0, 0, 2, 5, 0, 4, 5, 3',
+  );
+  await expect(row('test-timeouts')).toHaveText(
+    /^test-timeouts-under-host-loadFailureDone on 2026-11-01117.*1\.30\.3$/,
+  );
+  await expect(row('issue-started')).toHaveText(
+    /^issue-started-before-precondition-metFailureAccepted on 2026-12-05123.*0\.5–none$/,
+  );
+  await inBothSchemes(page, 'mishaps');
+  await page.goto(new URL('/kaizen?tab=mishaps&repo=acme/app', url).href);
+  await expect(panel).toContainText(
+    'Filtered to acme/app: the counts and lists cover 17 of 35 items. 6 items without a repository are hidden.',
+  );
+  await expectMishaps(
+    panel,
+    [12, 12],
+    ['ci-job-red-on-three-pull-requests', 'test-timeouts-under-host-load', 'background-timeout-default'],
+  );
+  await expect(row('test-timeouts')).toHaveText(/116.*10\.3$/);
+  await panel.getByRole('tab', { name: 'Scores' }).click();
+  await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
+  await expect(panel.getByRole('img', { name: 'Pass rate of efficiency per day' })).toBeVisible();
+});
+
 test('a chart tooltip names each series value on hover and keyboard focus, and Cost and Flow pass axe with one open', async ({
   page,
 }) => {
@@ -1799,7 +2040,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Bench',
     'Owner steps',
   ]);
-  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health']);
+  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health', 'Kaizen']);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([
     'Config',
     'Agents',

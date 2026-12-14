@@ -52,6 +52,20 @@
     ],
     "attention.pull-needs-owner": [["pull"], " braucht Sie: ", ["reason"]],
     "attention.task-gave-up": [["task"], " hat aufgegeben: ", ["outcome"], "."],
+    "attention.usage-near": [
+      ["host"],
+      "-Konto ",
+      ["account"],
+      " hat ",
+      ["pct"],
+      " % seiner ",
+      ["window", "select", { "fiveHour": ["5-Stunden"], "other": ["7-Tage"] }],
+      "-Nutzung verbraucht, ",
+      ["over", "select", { "true": ["an oder über"], "other": ["nahe"] }],
+      " seiner Linie von ",
+      ["line"],
+      " %."
+    ],
     "attention.verdict": [
       ["problems", "plural", { "0": ["Keine Probleme"], "one": ["#", " Problem"], "other": ["#", " Probleme"] }],
       ", ",
@@ -69,6 +83,13 @@
         "select",
         { "true": [], "other": [" in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet"] }
       ],
+      "."
+    ],
+    "attention.watcher-restarted": [
+      "Der Watcher wurde in den letzten 24 Stunden ",
+      ["count", "plural", { "one": ["einmal"], "other": ["#", " Mal"] }],
+      " neu gestartet; der Lauf vor dem letzten Start endete ",
+      ["cause", "select", { "null": ["ohne Ende in seinem Log"], "other": ["mit ", ["cause"]] }],
       "."
     ],
     "attention.watcher-stopped": ["Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."],

@@ -41,7 +41,18 @@ const task = {
   score: null,
   shares: { time: {}, tokens: null },
 };
-const thresholds = { stalePollMinutes: 10, failedTaskHours: 24 };
+const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
+// The watcher in one run since two days, and an account well under its lines.
+const runs = { running: true, started: ago(48 * 60), runs: [{ start: ago(48 * 60), end: null, cause: null }] };
+const account = (fiveHour: number, sevenDay: number) => ({
+  account: 1,
+  fiveHour: { pct: fiveHour, resetsAt: ago(-60) },
+  sevenDay: { pct: sevenDay, resetsAt: ago(-3 * 24 * 60) },
+  lines: { fiveHour: 95, weekly: 95 },
+});
+const usageOf = (fiveHour: number, sevenDay: number) => ({
+  hosts: [{ host: 'claude', readAt: ago(5), accounts: [account(fiveHour, sevenDay)] }],
+});
 
 // Every read answered, with nothing that needs the owner.
 const calm: AttentionReads = {
@@ -50,6 +61,8 @@ const calm: AttentionReads = {
   tasks: [{ ...task, outcome: 'merged' }],
   steps: { steps: [] },
   thresholds,
+  usage: usageOf(40, 60),
+  runs,
 };
 
 // A read of each kind that needs the owner, beside ones that do not.
@@ -90,6 +103,8 @@ const troubled: AttentionReads = {
     ],
   },
   thresholds,
+  usage: usageOf(40, 60),
+  runs,
 };
 
 // The red row of a task that gave up, with its failure reason.
@@ -185,7 +200,7 @@ const polled = (minutes: number, config: unknown): AttentionReads => ({
 describe('attention thresholds', () => {
   it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
     const config = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 5 } };
-    expect(ConfigThresholds.parse(config)).toEqual({ stalePollMinutes: 30, failedTaskHours: 24 });
+    expect(ConfigThresholds.parse(config)).toEqual({ stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 5 });
     expect(attentionItems(polled(20, config), NOW)).toEqual([]);
     expect(attentionItems(polled(31, config), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 31, limit: 30 } },
@@ -193,7 +208,11 @@ describe('attention thresholds', () => {
   });
 
   it('applies 10 minutes and 24 hours where config show prints no app keys', () => {
-    expect(ConfigThresholds.parse({ models: {} })).toEqual({ stalePollMinutes: 10, failedTaskHours: 24 });
+    expect(ConfigThresholds.parse({ models: {} })).toEqual({
+      stalePollMinutes: 10,
+      failedTaskHours: 24,
+      usageNearPoints: 5,
+    });
     expect(attentionItems(polled(20, { models: {} }), NOW)).toEqual([
       { code: 'attention.poll-stale', severity: 'error', params: { minutes: 20, limit: 10 } },
     ]);
@@ -209,5 +228,30 @@ describe('attention thresholds', () => {
     expect(attentionItems({ ...calm, tasks, thresholds: ConfigThresholds.parse({}) }, NOW)).toEqual([
       gaveUp('acme/app#13', 'failed'),
     ]);
+  });
+});
+
+describe('usage thresholds', () => {
+  it('usage threshold: with app.usageNearPoints at 10 an account 8 points below its line is amber, with the default 5 calm', () => {
+    const near = { ...calm, usage: usageOf(40, 87) };
+    const config = { models: {}, app: { usageNearPoints: 10 } };
+    expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse(config) }, NOW)).toEqual([
+      {
+        code: 'attention.usage-near',
+        severity: 'warning',
+        params: { host: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, over: false },
+      },
+    ]);
+    expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse({ models: {} }) }, NOW)).toEqual([]);
+    // Past its line, an account is amber whatever the points.
+    expect(attentionItems({ ...calm, usage: usageOf(96, 60) }, NOW)).toEqual([
+      {
+        code: 'attention.usage-near',
+        severity: 'warning',
+        params: { host: 'claude', account: 1, window: 'fiveHour', pct: 96, line: 95, over: true },
+      },
+    ]);
+    // Once its window reset, a reading from before it holds no use.
+    expect(attentionItems({ ...calm, overview: null, usage: usageOf(96, 60) }, NOW + 2 * 60 * 60_000)).toEqual([]);
   });
 });

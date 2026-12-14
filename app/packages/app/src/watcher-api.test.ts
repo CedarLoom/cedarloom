@@ -253,9 +253,12 @@ describe('the watcher routes', () => {
   });
 
   it("answers GET /api/thresholds with Home's thresholds of config show, the default of each it does not print", async () => {
-    const shown = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 5 } };
+    const shown = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 8 } };
     const { send } = await served({ 'cedarloom config show --json': JSON.stringify(shown) });
-    expect(await send('GET', '/api/thresholds')).toEqual([200, { stalePollMinutes: 30, failedTaskHours: 24 }]);
+    expect(await send('GET', '/api/thresholds')).toEqual([
+      200,
+      { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 },
+    ]);
   });
 
   it('answers 503 while cedarloom is not installed', async () => {
@@ -555,6 +558,85 @@ describe('the flow route', () => {
   });
 });
 
+describe('the kaizen routes', () => {
+  it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
+    const scores = {
+      window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
+      scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
+      failed: [],
+    };
+    const ranked = { window: scores.window, causes: [], counts: { open: 2, closed: 1 } };
+    const { send, ran } = await served({
+      'cedarloom scores --json --since 90d': JSON.stringify(scores),
+      'cedarloom improvements --json --since 7d': JSON.stringify(ranked),
+    });
+    expect(await send('GET', '/api/scores?since=1y')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
+    ]);
+    expect(await send('GET', '/api/improvements')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/scores?since=90d')).toEqual([200, scores]);
+    expect(await send('GET', '/api/improvements?since=7d')).toEqual([200, ranked]);
+  });
+});
+
+describe('the mishaps route', () => {
+  it('kaizen mishaps: answers the causes of cedarloom mishaps, and 502 for a log of another schema version', async () => {
+    const log = {
+      schema_version: 1,
+      causes: [
+        {
+          slug: 'flaky-test',
+          kind: 'failure',
+          status: 'new',
+          status_date: null,
+          places: [{ date: '2026-12-01', repo: 'acme/app' }],
+        },
+      ],
+    };
+    const { send } = await served({
+      'cedarloom mishaps --json': [JSON.stringify(log), JSON.stringify({ ...log, schema_version: 2 })],
+      'cedarloom --version': '0.39.0',
+    });
+    expect(await send('GET', '/api/mishaps')).toEqual([200, log]);
+    expect(await send('GET', '/api/mishaps')).toEqual([
+      502,
+      {
+        code: 'command.shape',
+        params: {
+          command: 'cedarloom mishaps --json',
+          program: 'cedarloom',
+          field: '$.schema_version',
+          version: '0.39.0',
+          app: '0.9.0',
+        },
+      },
+    ]);
+  });
+});
+
+describe('the log route', () => {
+  it('reads the log lines of the window and level the query names, and runs nothing for another level', async () => {
+    const line = { time: '2026-12-14T14:30:03.183Z', level: 'error', ref: null, text: 'started' };
+    const { send, ran } = await served({
+      'cedarloom logs --json --since 6h --level warn -n 5001': JSON.stringify({
+        file: '/state/watcher.log',
+        lines: [line],
+      }),
+    });
+    expect(await send('GET', '/api/logs?since=6h&level=fatal')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['level'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/logs?since=6h&level=warn')).toEqual([200, { lines: [line], cut: false }]);
+  });
+});
+
 describe('the queue move', () => {
   it('moves an entry to the bottom with cedarloom queue move, then answers the queue', async () => {
     const queue = { starts: [], unreached: ['acme/docs#3', 'acme/site#14'] };
@@ -616,7 +698,7 @@ describe('the bench routes', () => {
       wallMs: 60_000,
     };
     const { send } = await served({}, false, { [BENCH]: `\n${JSON.stringify(run)}` });
-    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [run] }]);
+    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }] }]);
   });
 
   it('adds the task of an issue with cedarloom bench add, and runs nothing for an issue a command could take for a flag', async () => {
@@ -751,5 +833,41 @@ describe('the refused feature changes', () => {
       { code: 'api.bad-fields', params: { issues: [field] } },
     ]);
     expect(ran).toEqual([]);
+  });
+});
+
+describe('the usage route', () => {
+  it('answers GET /api/usage with each reading of the 24 hours before the last one, each once', async () => {
+    const window = { pct: 40, resetsAt: null };
+    const reading = (readAt: string, pct: number) =>
+      JSON.stringify({
+        hosts: [
+          {
+            host: 'claude',
+            readAt,
+            accounts: [
+              { account: 2, fiveHour: { ...window, pct }, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } },
+            ],
+          },
+        ],
+      });
+    const { send } = await served({
+      'cedarloom usage --json': [
+        reading('2026-12-13T09:00:00.000Z', 10),
+        reading('2026-12-14T08:00:00.000Z', 20),
+        reading('2026-12-14T08:00:00.000Z', 20),
+        reading('2026-12-14T10:00:00.000Z', 30),
+      ],
+    });
+    await send('GET', '/api/usage');
+    await send('GET', '/api/usage');
+    await send('GET', '/api/usage');
+    const [status, body] = await send('GET', '/api/usage');
+    expect(status).toBe(200);
+    expect(body.past).toEqual([
+      { host: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
+      { host: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
+    ]);
+    expect(body.hosts[0].accounts[0].fiveHour).toEqual({ pct: 30, resetsAt: null });
   });
 });

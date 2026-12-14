@@ -10,19 +10,26 @@ export {
   featureEnable,
   featureStates,
   flow,
+  improvements,
+  mishapLog,
+  logLines,
   needsOwner,
   ownerSteps,
   queueMove,
+  rubricScores,
   setupChecks,
   startQueue,
   taskList,
+  usageReport,
   watchedRepos,
   watcherCommand,
   watcherOverview,
+  watcherRuns,
   watcherState,
 } from './cedarloom.ts';
 export { type Exec, type Executed, execIn } from './command-runner.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
+export { originRepo } from './origin-repo.ts';
 export { projectRoot } from './project-root.ts';
 export { resolvedStoreDir, storeDir } from './state-dir.ts';
 export {

@@ -889,6 +889,62 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/logs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '1h' | '6h' | '24h' | '7d';
+          level: 'error' | 'warn' | 'info' | 'debug';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['LogRead'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher': {
     parameters: {
       query?: never;
@@ -1495,6 +1551,169 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/scores': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RubricScores'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/improvements': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Improvements'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/mishaps': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MishapLog'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench': {
     parameters: {
       query?: never;
@@ -1715,6 +1934,112 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/usage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Usage'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/watcher/runs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WatcherRuns'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -1857,7 +2182,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -1943,6 +2270,7 @@ export interface components {
         undoes: string | null;
         undoneBy: string | null;
       }[];
+      repo: string | null;
     };
     ChangeInput: {
       id: string;
@@ -2099,7 +2427,9 @@ export interface components {
             | 'attention.poll-stale'
             | 'attention.pull-needs-owner'
             | 'attention.task-gave-up'
+            | 'attention.usage-near'
             | 'attention.verdict'
+            | 'attention.watcher-restarted'
             | 'attention.watcher-stopped'
             | 'bench.unreadable'
             | 'change.already-undone'
@@ -2181,7 +2511,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -2260,7 +2592,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -2370,7 +2704,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -2453,7 +2789,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -2535,7 +2873,9 @@ export interface components {
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
         | 'attention.task-gave-up'
+        | 'attention.usage-near'
         | 'attention.verdict'
+        | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'change.already-undone'
@@ -2614,7 +2954,9 @@ export interface components {
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
         | 'attention.task-gave-up'
+        | 'attention.usage-near'
         | 'attention.verdict'
+        | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'change.already-undone'
@@ -2704,6 +3046,7 @@ export interface components {
     AttentionThresholdsInput: {
       stalePollMinutes: number;
       failedTaskHours: number;
+      usageNearPoints: number;
     };
     OwnerStepsInput: {
       steps: (
@@ -2742,7 +3085,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -2838,7 +3183,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -3012,7 +3359,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -3105,7 +3454,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -3425,10 +3776,83 @@ export interface components {
       }[];
       repos: string[];
     };
+    RubricScoresInput: {
+      window: {
+        /** Format: date-time */
+        since: string;
+        /** Format: date-time */
+        until: string;
+      };
+      scorers: {
+        scorer: string;
+        days: {
+          /** Format: date */
+          day: string;
+          graded: number;
+          passed: number;
+        }[];
+      }[];
+      failed: {
+        /** Format: date-time */
+        at: string;
+        scorer: string;
+        label: string;
+        score: number;
+        reason: string;
+        repo: string | null;
+        issue: number | null;
+        pr: number | null;
+      }[];
+    };
+    ImprovementsInput: {
+      window: {
+        /** Format: date-time */
+        since: string;
+        /** Format: date-time */
+        until: string;
+      };
+      causes: {
+        cause: string;
+        surface: string;
+        runs: number;
+        severity: number;
+        score: number;
+        proposal: boolean;
+        reason: string;
+        issue: {
+          number: number;
+          /** Format: uri */
+          url: string;
+          /** @enum {string} */
+          state: 'open' | 'closed';
+        } | null;
+      }[];
+      counts: {
+        open: number;
+        closed: number;
+      };
+    };
+    MishapLogInput: {
+      /** @constant */
+      schema_version: 1;
+      causes: {
+        slug: string;
+        kind: string;
+        status: string;
+        status_date: string | null;
+        places: {
+          /** Format: date */
+          date: string;
+          repo: string | null;
+        }[];
+      }[];
+    };
     BenchRunsInput: {
       runs: {
         /** Format: date-time */
         at: string;
+        /** @default null */
+        repo: string | null;
         suite: string;
         task: string;
         configuration: {
@@ -3508,7 +3932,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -3573,6 +3999,58 @@ export interface components {
       task: string;
       value: number | ('x2' | 'unlimited');
     };
+    LogReadInput: {
+      lines: {
+        /** Format: date-time */
+        time: string;
+        /** @enum {string} */
+        level: 'error' | 'warn' | 'info' | 'debug';
+        ref: string | null;
+        text: string;
+      }[];
+      cut: boolean;
+    };
+    UsageInput: {
+      hosts: {
+        host: string;
+        /** Format: date-time */
+        readAt: string;
+        accounts: {
+          account: number;
+          fiveHour: {
+            pct: number;
+            resetsAt: string | null;
+          };
+          sevenDay: {
+            pct: number;
+            resetsAt: string | null;
+          };
+          lines: {
+            fiveHour: number;
+            weekly: number;
+          };
+        }[];
+      }[];
+      past: {
+        host: string;
+        /** Format: date-time */
+        at: string;
+        fiveHour: {
+          account: number;
+          pct: number;
+        }[];
+      }[];
+    };
+    WatcherRunsInput: {
+      running: boolean;
+      started: string | null;
+      runs: {
+        /** Format: date-time */
+        start: string;
+        end: string | null;
+        cause: string | null;
+      }[];
+    };
     SessionExchangeInput: {
       token: string;
     };
@@ -3607,7 +4085,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -3693,6 +4173,7 @@ export interface components {
         undoes: string | null;
         undoneBy: string | null;
       }[];
+      repo: string | null;
     };
     Change: {
       id: string;
@@ -3849,7 +4330,9 @@ export interface components {
             | 'attention.poll-stale'
             | 'attention.pull-needs-owner'
             | 'attention.task-gave-up'
+            | 'attention.usage-near'
             | 'attention.verdict'
+            | 'attention.watcher-restarted'
             | 'attention.watcher-stopped'
             | 'bench.unreadable'
             | 'change.already-undone'
@@ -3931,7 +4414,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4010,7 +4495,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4120,7 +4607,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4203,7 +4692,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4285,7 +4776,9 @@ export interface components {
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
         | 'attention.task-gave-up'
+        | 'attention.usage-near'
         | 'attention.verdict'
+        | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'change.already-undone'
@@ -4364,7 +4857,9 @@ export interface components {
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
         | 'attention.task-gave-up'
+        | 'attention.usage-near'
         | 'attention.verdict'
+        | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'change.already-undone'
@@ -4454,6 +4949,7 @@ export interface components {
     AttentionThresholds: {
       stalePollMinutes: number;
       failedTaskHours: number;
+      usageNearPoints: number;
     };
     OwnerSteps: {
       steps: (
@@ -4492,7 +4988,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4588,7 +5086,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4762,7 +5262,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -4855,7 +5357,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -5175,10 +5679,83 @@ export interface components {
       }[];
       repos: string[];
     };
+    RubricScores: {
+      window: {
+        /** Format: date-time */
+        since: string;
+        /** Format: date-time */
+        until: string;
+      };
+      scorers: {
+        scorer: string;
+        days: {
+          /** Format: date */
+          day: string;
+          graded: number;
+          passed: number;
+        }[];
+      }[];
+      failed: {
+        /** Format: date-time */
+        at: string;
+        scorer: string;
+        label: string;
+        score: number;
+        reason: string;
+        repo: string | null;
+        issue: number | null;
+        pr: number | null;
+      }[];
+    };
+    Improvements: {
+      window: {
+        /** Format: date-time */
+        since: string;
+        /** Format: date-time */
+        until: string;
+      };
+      causes: {
+        cause: string;
+        surface: string;
+        runs: number;
+        severity: number;
+        score: number;
+        proposal: boolean;
+        reason: string;
+        issue: {
+          number: number;
+          /** Format: uri */
+          url: string;
+          /** @enum {string} */
+          state: 'open' | 'closed';
+        } | null;
+      }[];
+      counts: {
+        open: number;
+        closed: number;
+      };
+    };
+    MishapLog: {
+      /** @constant */
+      schema_version: 1;
+      causes: {
+        slug: string;
+        kind: string;
+        status: string;
+        status_date: string | null;
+        places: {
+          /** Format: date */
+          date: string;
+          repo: string | null;
+        }[];
+      }[];
+    };
     BenchRuns: {
       runs: {
         /** Format: date-time */
         at: string;
+        /** @default null */
+        repo: string | null;
         suite: string;
         task: string;
         configuration: {
@@ -5258,7 +5835,9 @@ export interface components {
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
           | 'attention.task-gave-up'
+          | 'attention.usage-near'
           | 'attention.verdict'
+          | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'change.already-undone'
@@ -5322,6 +5901,58 @@ export interface components {
     CapChange: {
       task: string;
       value: number | ('x2' | 'unlimited');
+    };
+    LogRead: {
+      lines: {
+        /** Format: date-time */
+        time: string;
+        /** @enum {string} */
+        level: 'error' | 'warn' | 'info' | 'debug';
+        ref: string | null;
+        text: string;
+      }[];
+      cut: boolean;
+    };
+    Usage: {
+      hosts: {
+        host: string;
+        /** Format: date-time */
+        readAt: string;
+        accounts: {
+          account: number;
+          fiveHour: {
+            pct: number;
+            resetsAt: string | null;
+          };
+          sevenDay: {
+            pct: number;
+            resetsAt: string | null;
+          };
+          lines: {
+            fiveHour: number;
+            weekly: number;
+          };
+        }[];
+      }[];
+      past: {
+        host: string;
+        /** Format: date-time */
+        at: string;
+        fiveHour: {
+          account: number;
+          pct: number;
+        }[];
+      }[];
+    };
+    WatcherRuns: {
+      running: boolean;
+      started: string | null;
+      runs: {
+        /** Format: date-time */
+        start: string;
+        end: string | null;
+        cause: string | null;
+      }[];
     };
     SessionExchange: {
       token: string;

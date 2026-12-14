@@ -2,8 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openStore } from '@cedarloom/use-cases';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { type Exec, openStore } from '@cedarloom/use-cases';
+import { describe, expect, it, onTestFinished, test } from 'vitest';
 import { recordChange } from '../scripts/recorded-change.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
@@ -37,8 +37,8 @@ const r1 = {
 };
 
 // A project whose store holds change r1, and a server with an exchanged session: cookie secret-1, CSRF value secret-2.
-// `begun` runs as a change is recorded, after the checks before it.
-const served = async (begun: (notes: string) => void = () => undefined) => {
+// `begun` runs as a change is recorded, after the checks before it; `exec` runs the commands of the project folder.
+const served = async (begun: (notes: string) => void = () => undefined, exec: Exec = idleMachine.exec) => {
   const root = folder();
   mkdirSync(join(root, '.git'));
   const storeDir = folder();
@@ -52,7 +52,7 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId };
   const project = { tree: { root, storeDir }, clock, node: '26.13.0', required: '>=26', cwd: root };
-  const machine = idleMachine;
+  const machine = { ...idleMachine, exec };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
@@ -85,7 +85,7 @@ describe('reads', () => {
 
   it('answers GET /api/changes with the change summaries', async () => {
     const { app } = await served();
-    expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1] }]);
+    expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1], repo: null }]);
   });
 
   it('answers GET /api/changes/{id} with the change and its steps', async () => {
@@ -106,6 +106,17 @@ describe('reads', () => {
       { steps: [{ path: '.claude/notes.md', diff }] },
     ]);
   });
+});
+
+// A project folder whose origin is acme/app on GitHub.
+const withOrigin: Exec = async (command, args) =>
+  [command, ...args].join(' ') === 'git remote get-url origin'
+    ? { exitCode: 0, stdout: 'https://github.com/acme/app.git\n', stderr: '' }
+    : null;
+
+test('answers GET /api/changes with the repository of the project folder origin, which git reads', async () => {
+  const { app } = await served(undefined, withOrigin);
+  expect(answer(await get(app, '/api/changes'))).toEqual([200, { changes: [r1], repo: 'acme/app' }]);
 });
 
 describe('change ids', () => {
@@ -320,7 +331,7 @@ describe('undo apply refusals', () => {
     const { app, notes } = await served();
     expect(answer(await post(app, '/api/changes/r1/undo', STALE))).toEqual([409, { code: 'plan.stale', params: {} }]);
     expect(existsSync(notes)).toBe(true);
-    expect((await get(app, '/api/changes')).json()).toEqual({ changes: [r1] });
+    expect((await get(app, '/api/changes')).json()).toEqual({ changes: [r1], repo: null });
   });
 
   it('refuses POST without a plan hash with 400 api.bad-fields naming planHash', async () => {

@@ -12,6 +12,8 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { Tiles } from './tiles.tsx';
+import { Uptime } from './uptime.tsx';
+import { UsageLines } from './usage-lines.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 
 type Schemas = components['schemas'];
@@ -157,8 +159,8 @@ const AllChecks = ({ checks: { shown, folded } }: { checks: CheckList<Check> }):
 
 /**
  * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
- * each scope's limits as meters against their caps from `cedarloom overview`; the held starts of the last 7 days by the
- * class of their reason; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
+ * each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
+ * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
  * The checks are the app's own and those of `cedarloom doctor`, each shown once it answers, so the app's show without
  * the command. Each read loads on its own.
  */
@@ -200,6 +202,8 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
           )}
         </Shown>
       </Section>
+      <Uptime client={client} />
+      <UsageLines client={client} />
       <Section title={text('ui.health.section', { section: 'held' })}>
         <Shown {...flow}>{({ heldByReason }) => <Held byReason={heldByReason} />}</Shown>
       </Section>

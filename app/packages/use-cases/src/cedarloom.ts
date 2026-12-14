@@ -15,9 +15,14 @@ import {
   type FeatureStates,
   type Finding,
   type Flow,
+  Improvements,
   JobRows,
+  LogDocument,
+  type LogQuery,
+  type LogRead,
   MeasureRows,
   Measures,
+  MishapLog,
   type MeasureWindow,
   type NeedsOwner,
   OwnerSteps,
@@ -25,13 +30,16 @@ import {
   type QueueMove,
   type Refusal,
   RepoName,
+  RubricScores,
   SetupChecks,
   scopeRefusal,
   StartQueue,
   type TaskList,
   TaskRecords,
+  UsageReport,
   type WatchedRepos,
   WatcherOverview,
+  WatcherRuns,
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type Exec, stoppedEarly } from './command-runner.ts';
@@ -226,6 +234,18 @@ export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
 };
 
+/** Each rubric scorer's graded and passed runs per UTC day of the window and the failed runs, from `cedarloom scores --json`. */
+export const rubricScores = (exec: Exec, since: MeasureWindow): Promise<Opened<RubricScores>> =>
+  whole(exec, 'cedarloom', ['scores', '--json', '--since', since], RubricScores);
+
+/** The kaizen skill's ranked causes of the window with their issues and the issues by state, from `cedarloom improvements --json`. */
+export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>
+  whole(exec, 'cedarloom', ['improvements', '--json', '--since', since], Improvements);
+
+/** The mishap log by cause with the date and repository of each Seen line, from `cedarloom mishaps --json`. */
+export const mishapLog = (exec: Exec): Promise<Opened<MishapLog>> =>
+  whole(exec, 'cedarloom', ['mishaps', '--json'], MishapLog);
+
 /** The repositories and owners a measure narrows to: an item of any of them counts; with none, every item counts. */
 interface RepoScope {
   repos: readonly string[];
@@ -346,6 +366,14 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
   return read.ok ? { ok: true, value: read.value.data } : read;
 };
 
+/** Each host's accounts with their 5-hour and 7-day use and usage lines, from `cedarloom usage --json`, which reads only local files. */
+export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
+  whole(exec, 'cedarloom', ['usage', '--json'], UsageReport);
+
+/** Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json`. */
+export const watcherRuns = (exec: Exec): Promise<Opened<WatcherRuns>> =>
+  whole(exec, 'cedarloom', ['status', '--json'], WatcherRuns);
+
 // The largest position cedarloom queue move takes; it moves an entry past the end to the end.
 const BOTTOM = '999999';
 
@@ -378,6 +406,21 @@ const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['
 export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {
   const done = await printed(exec, 'cedarloom', WATCHER_STATE[part]);
   return done.ok ? { ok: true, value: { output: done.value } } : done;
+};
+
+// The most lines a read of the log answers: a day of the watcher's info lines runs to several thousand.
+const LOG_LINES = 5000;
+
+/**
+ * The newest lines of the watcher's log of a window and least level from `cedarloom logs --json`, oldest first, and
+ * whether older lines of the window were left out.
+ */
+export const logLines = async (exec: Exec, { since, level }: LogQuery): Promise<Opened<LogRead>> => {
+  const args = ['logs', '--json', '--since', since, '--level', level, '-n', String(LOG_LINES + 1)];
+  const read = await whole(exec, 'cedarloom', args, LogDocument);
+  if (!read.ok) return read;
+  const { lines } = read.value;
+  return { ok: true, value: { lines: lines.slice(-LOG_LINES), cut: lines.length > LOG_LINES } };
 };
 
 /** The open pull requests labeled needs-owner in the repositories of these owners, whoever opened them. */

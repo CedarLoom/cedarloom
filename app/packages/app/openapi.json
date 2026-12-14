@@ -44,7 +44,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -174,9 +176,15 @@
               "required": ["id", "kind", "action", "subject", "status", "startedAt", "endedAt", "undoes", "undoneBy"],
               "additionalProperties": false
             }
+          },
+          "repo": {
+            "anyOf": [
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+              { "type": "null" }
+            ]
           }
         },
-        "required": ["changes"],
+        "required": ["changes", "repo"],
         "additionalProperties": false
       },
       "ChangeInput": {
@@ -462,7 +470,9 @@
                             "attention.poll-stale",
                             "attention.pull-needs-owner",
                             "attention.task-gave-up",
+                            "attention.usage-near",
                             "attention.verdict",
+                            "attention.watcher-restarted",
                             "attention.watcher-stopped",
                             "bench.unreadable",
                             "change.already-undone",
@@ -570,7 +580,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -670,7 +682,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -830,7 +844,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -938,7 +954,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1041,7 +1059,9 @@
               "attention.poll-stale",
               "attention.pull-needs-owner",
               "attention.task-gave-up",
+              "attention.usage-near",
               "attention.verdict",
+              "attention.watcher-restarted",
               "attention.watcher-stopped",
               "bench.unreadable",
               "change.already-undone",
@@ -1138,7 +1158,9 @@
               "attention.poll-stale",
               "attention.pull-needs-owner",
               "attention.task-gave-up",
+              "attention.usage-near",
               "attention.verdict",
+              "attention.watcher-restarted",
               "attention.watcher-stopped",
               "bench.unreadable",
               "change.already-undone",
@@ -1279,9 +1301,10 @@
         "type": "object",
         "properties": {
           "stalePollMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+          "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "usageNearPoints": { "type": "number", "minimum": 0 }
         },
-        "required": ["stalePollMinutes", "failedTaskHours"],
+        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
       "OwnerStepsInput": {
@@ -1340,7 +1363,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1480,7 +1505,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1813,7 +1840,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1953,7 +1982,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -2950,6 +2981,199 @@
         "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "days", "repos"],
         "additionalProperties": false
       },
+      "RubricScoresInput": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["since", "until"]
+          },
+          "scorers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scorer": { "type": "string" },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "graded": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "passed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["day", "graded", "passed"]
+                  }
+                }
+              },
+              "required": ["scorer", "days"]
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "scorer": { "type": "string" },
+                "label": { "type": "string" },
+                "score": { "type": "number" },
+                "reason": { "type": "string" },
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "issue": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "pr": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["at", "scorer", "label", "score", "reason", "repo", "issue", "pr"]
+            }
+          }
+        },
+        "required": ["window", "scorers", "failed"]
+      },
+      "ImprovementsInput": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["since", "until"]
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cause": { "type": "string" },
+                "surface": { "type": "string" },
+                "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "severity": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "score": { "type": "number" },
+                "proposal": { "type": "boolean" },
+                "reason": { "type": "string" },
+                "issue": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "url": { "type": "string", "format": "uri" },
+                        "state": { "type": "string", "enum": ["open", "closed"] }
+                      },
+                      "required": ["number", "url", "state"]
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["cause", "surface", "runs", "severity", "score", "proposal", "reason", "issue"]
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "open": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "closed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+            },
+            "required": ["open", "closed"]
+          }
+        },
+        "required": ["window", "causes", "counts"]
+      },
+      "MishapLogInput": {
+        "type": "object",
+        "properties": {
+          "schema_version": { "type": "number", "const": 1 },
+          "causes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": { "type": "string" },
+                "kind": { "type": "string" },
+                "status": { "type": "string" },
+                "status_date": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "places": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "repo": {
+                        "anyOf": [
+                          { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["date", "repo"]
+                  }
+                }
+              },
+              "required": ["slug", "kind", "status", "status_date", "places"]
+            }
+          }
+        },
+        "required": ["schema_version", "causes"]
+      },
       "BenchRunsInput": {
         "type": "object",
         "properties": {
@@ -2962,6 +3186,13 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "repo": {
+                  "default": null,
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
                 },
                 "suite": { "type": "string" },
                 "task": { "type": "string" },
@@ -3128,7 +3359,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -3224,6 +3457,171 @@
         "required": ["task", "value"],
         "additionalProperties": false
       },
+      "LogReadInput": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "level": { "type": "string", "enum": ["error", "warn", "info", "debug"] },
+                "ref": { "type": ["string", "null"] },
+                "text": { "type": "string" }
+              },
+              "required": ["time", "level", "ref", "text"]
+            }
+          },
+          "cut": { "type": "boolean" }
+        },
+        "required": ["lines", "cut"],
+        "additionalProperties": false
+      },
+      "UsageInput": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "host": { "type": "string" },
+                "readAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "accounts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "fiveHour": {
+                        "type": "object",
+                        "properties": {
+                          "pct": { "type": "number", "minimum": 0 },
+                          "resetsAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        },
+                        "required": ["pct", "resetsAt"]
+                      },
+                      "sevenDay": {
+                        "type": "object",
+                        "properties": {
+                          "pct": { "type": "number", "minimum": 0 },
+                          "resetsAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        },
+                        "required": ["pct", "resetsAt"]
+                      },
+                      "lines": {
+                        "type": "object",
+                        "properties": { "fiveHour": { "type": "number" }, "weekly": { "type": "number" } },
+                        "required": ["fiveHour", "weekly"]
+                      }
+                    },
+                    "required": ["account", "fiveHour", "sevenDay", "lines"]
+                  }
+                }
+              },
+              "required": ["host", "readAt", "accounts"]
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "host": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fiveHour": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "pct": { "type": "number", "minimum": 0 }
+                    },
+                    "required": ["account", "pct"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["host", "at", "fiveHour"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["hosts", "past"]
+      },
+      "WatcherRunsInput": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "started": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "cause": { "type": ["string", "null"] }
+              },
+              "required": ["start", "end", "cause"]
+            }
+          }
+        },
+        "required": ["running", "started", "runs"]
+      },
       "SessionExchangeInput": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -3277,7 +3675,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -3407,9 +3807,15 @@
               "required": ["id", "kind", "action", "subject", "status", "startedAt", "endedAt", "undoes", "undoneBy"],
               "additionalProperties": false
             }
+          },
+          "repo": {
+            "anyOf": [
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+              { "type": "null" }
+            ]
           }
         },
-        "required": ["changes"],
+        "required": ["changes", "repo"],
         "additionalProperties": false
       },
       "Change": {
@@ -3695,7 +4101,9 @@
                             "attention.poll-stale",
                             "attention.pull-needs-owner",
                             "attention.task-gave-up",
+                            "attention.usage-near",
                             "attention.verdict",
+                            "attention.watcher-restarted",
                             "attention.watcher-stopped",
                             "bench.unreadable",
                             "change.already-undone",
@@ -3803,7 +4211,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -3903,7 +4313,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -4063,7 +4475,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -4171,7 +4585,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -4274,7 +4690,9 @@
               "attention.poll-stale",
               "attention.pull-needs-owner",
               "attention.task-gave-up",
+              "attention.usage-near",
               "attention.verdict",
+              "attention.watcher-restarted",
               "attention.watcher-stopped",
               "bench.unreadable",
               "change.already-undone",
@@ -4371,7 +4789,9 @@
               "attention.poll-stale",
               "attention.pull-needs-owner",
               "attention.task-gave-up",
+              "attention.usage-near",
               "attention.verdict",
+              "attention.watcher-restarted",
               "attention.watcher-stopped",
               "bench.unreadable",
               "change.already-undone",
@@ -4514,9 +4934,10 @@
         "type": "object",
         "properties": {
           "stalePollMinutes": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
-          "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
+          "failedTaskHours": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "usageNearPoints": { "type": "number", "minimum": 0 }
         },
-        "required": ["stalePollMinutes", "failedTaskHours"],
+        "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
       "OwnerSteps": {
@@ -4577,7 +4998,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -4718,7 +5141,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -5063,7 +5488,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -5205,7 +5632,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -6245,6 +6674,212 @@
         "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "days", "repos"],
         "additionalProperties": false
       },
+      "RubricScores": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["since", "until"],
+            "additionalProperties": false
+          },
+          "scorers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scorer": { "type": "string" },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "graded": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "passed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": ["day", "graded", "passed"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["scorer", "days"],
+              "additionalProperties": false
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "scorer": { "type": "string" },
+                "label": { "type": "string" },
+                "score": { "type": "number" },
+                "reason": { "type": "string" },
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "issue": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "pr": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["at", "scorer", "label", "score", "reason", "repo", "issue", "pr"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["window", "scorers", "failed"],
+        "additionalProperties": false
+      },
+      "Improvements": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "since": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": ["since", "until"],
+            "additionalProperties": false
+          },
+          "causes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cause": { "type": "string" },
+                "surface": { "type": "string" },
+                "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "severity": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "score": { "type": "number" },
+                "proposal": { "type": "boolean" },
+                "reason": { "type": "string" },
+                "issue": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        "url": { "type": "string", "format": "uri" },
+                        "state": { "type": "string", "enum": ["open", "closed"] }
+                      },
+                      "required": ["number", "url", "state"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["cause", "surface", "runs", "severity", "score", "proposal", "reason", "issue"],
+              "additionalProperties": false
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "open": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "closed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+            },
+            "required": ["open", "closed"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["window", "causes", "counts"],
+        "additionalProperties": false
+      },
+      "MishapLog": {
+        "type": "object",
+        "properties": {
+          "schema_version": { "type": "number", "const": 1 },
+          "causes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": { "type": "string" },
+                "kind": { "type": "string" },
+                "status": { "type": "string" },
+                "status_date": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "places": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      "repo": {
+                        "anyOf": [
+                          { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["date", "repo"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["slug", "kind", "status", "status_date", "places"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["schema_version", "causes"],
+        "additionalProperties": false
+      },
       "BenchRuns": {
         "type": "object",
         "properties": {
@@ -6257,6 +6892,13 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "repo": {
+                  "default": null,
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
                 },
                 "suite": { "type": "string" },
                 "task": { "type": "string" },
@@ -6305,6 +6947,7 @@
               },
               "required": [
                 "at",
+                "repo",
                 "suite",
                 "task",
                 "configuration",
@@ -6427,7 +7070,9 @@
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
                     "attention.task-gave-up",
+                    "attention.usage-near",
                     "attention.verdict",
+                    "attention.watcher-restarted",
                     "attention.watcher-stopped",
                     "bench.unreadable",
                     "change.already-undone",
@@ -6521,6 +7166,180 @@
           }
         },
         "required": ["task", "value"],
+        "additionalProperties": false
+      },
+      "LogRead": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "level": { "type": "string", "enum": ["error", "warn", "info", "debug"] },
+                "ref": { "type": ["string", "null"] },
+                "text": { "type": "string" }
+              },
+              "required": ["time", "level", "ref", "text"],
+              "additionalProperties": false
+            }
+          },
+          "cut": { "type": "boolean" }
+        },
+        "required": ["lines", "cut"],
+        "additionalProperties": false
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "host": { "type": "string" },
+                "readAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "accounts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "fiveHour": {
+                        "type": "object",
+                        "properties": {
+                          "pct": { "type": "number", "minimum": 0 },
+                          "resetsAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        },
+                        "required": ["pct", "resetsAt"],
+                        "additionalProperties": false
+                      },
+                      "sevenDay": {
+                        "type": "object",
+                        "properties": {
+                          "pct": { "type": "number", "minimum": 0 },
+                          "resetsAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              { "type": "null" }
+                            ]
+                          }
+                        },
+                        "required": ["pct", "resetsAt"],
+                        "additionalProperties": false
+                      },
+                      "lines": {
+                        "type": "object",
+                        "properties": { "fiveHour": { "type": "number" }, "weekly": { "type": "number" } },
+                        "required": ["fiveHour", "weekly"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["account", "fiveHour", "sevenDay", "lines"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["host", "readAt", "accounts"],
+              "additionalProperties": false
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "host": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "fiveHour": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "account": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      "pct": { "type": "number", "minimum": 0 }
+                    },
+                    "required": ["account", "pct"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["host", "at", "fiveHour"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["hosts", "past"],
+        "additionalProperties": false
+      },
+      "WatcherRuns": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "started": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              { "type": "null" }
+            ]
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "cause": { "type": ["string", "null"] }
+              },
+              "required": ["start", "end", "cause"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["running", "started", "runs"],
         "additionalProperties": false
       },
       "SessionExchange": {
@@ -6898,6 +7717,38 @@
         }
       }
     },
+    "/api/logs": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["1h", "6h", "24h", "7d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "enum": ["error", "warn", "info", "debug"] },
+            "in": "query",
+            "name": "level",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LogRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
     "/api/watcher": {
       "get": {
         "responses": {
@@ -7207,6 +8058,76 @@
         }
       }
     },
+    "/api/scores": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RubricScores" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/improvements": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Improvements" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/mishaps": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MishapLog" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
     "/api/bench": {
       "get": {
         "responses": {
@@ -7275,6 +8196,42 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeatureEnabled" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/usage": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Usage" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/runs": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatcherRuns" } } }
           },
           "4XX": {
             "description": "Default Response",

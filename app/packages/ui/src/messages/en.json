@@ -279,6 +279,25 @@
           "held": ["Held starts"],
           "solve_rate": ["Solve rate"],
           "interval": ["95% interval"],
+          "scorer": ["Scorer"],
+          "graded": ["Graded"],
+          "passed": ["Passed"],
+          "rate": ["Pass rate"],
+          "label": ["Label"],
+          "cause": ["Cause"],
+          "surface": ["Surface"],
+          "issue": ["Issue"],
+          "days_7": ["7 days"],
+          "days_14": ["14 days"],
+          "seen": ["All time"],
+          "trend": ["Last 14 days"],
+          "before": ["Per week before"],
+          "after": ["Per week after"],
+          "level": ["Level"],
+          "line": ["Line"],
+          "repeats": ["Times"],
+          "five_hour": ["5-hour use"],
+          "seven_day": ["7-day use"],
           "other": [["column"]]
         }
       ]
@@ -424,6 +443,16 @@
     ],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.hidden": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " item without a repository is hidden."],
+          "other": ["#", " items without a repository are hidden."]
+        }
+      ]
+    ],
     "ui.filter.most": ["At most ", ["count"], " at once."],
     "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
@@ -436,7 +465,10 @@
       ["total"],
       " items."
     ],
-    "ui.filter.unscoped": ["The repository filter does not apply to this view: it shows every repository."],
+    "ui.filter.unknown": [
+      "Unknown repository: ",
+      ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
+    ],
     "ui.findings": ["Findings"],
     "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
     "ui.flow.section": [
@@ -530,9 +562,25 @@
         }
       ]
     ],
+    "ui.health.tab": [["tab", "select", { "overview": ["Overview"], "logs": ["Logs"], "other": [["tab"]] }]],
     "ui.home.before": [["count"], " the week before"],
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
+    "ui.home.logs": ["Latest warnings and errors"],
+    "ui.home.logs.all": ["All log lines"],
+    "ui.home.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["No warnings or errors of the filtered repositories in the last 24 hours."],
+          "cut": [
+            "No warnings or errors of the filtered repositories among the newest lines of the last 24 hours; older lines were left out."
+          ],
+          "other": ["No warnings or errors in the last 24 hours."]
+        }
+      ]
+    ],
     "ui.home.tile": [
       [
         "tile",
@@ -546,7 +594,7 @@
         }
       ]
     ],
-    "ui.home.trend": ["Per day of the last 7: ", ["counts"]],
+    "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
     "ui.job.status": [
       [
         "key",
@@ -560,9 +608,137 @@
         }
       ]
     ],
+    "ui.kaizen.chart": ["Pass rate of ", ["scorer"], " per day"],
+    "ui.kaizen.dated": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["New"],
+          "proposed": ["Proposed"],
+          "accepted": ["Accepted"],
+          "declined": ["Declined"],
+          "done": ["Done"],
+          "other": ["Other"]
+        }
+      ],
+      " on ",
+      ["date"]
+    ],
+    "ui.kaizen.empty": [
+      [
+        "section",
+        "select",
+        {
+          "rates": [
+            "No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers."
+          ],
+          "failed": ["No graded run failed in this window."],
+          "causes": [
+            "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs."
+          ],
+          "mishaps": [
+            "No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause."
+          ],
+          "other": ["None."]
+        }
+      ]
+    ],
+    "ui.kaizen.issue": [
+      "#",
+      ["number"],
+      " ",
+      ["state", "select", { "open": ["open"], "closed": ["closed"], "other": [["state"]] }]
+    ],
+    "ui.kaizen.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "failure": ["Failure"],
+          "correction": ["Correction"],
+          "rule_blocked_work": ["Rule blocked work"],
+          "waste": ["Waste"],
+          "other": ["Other"]
+        }
+      ]
+    ],
+    "ui.kaizen.local": ["local session"],
+    "ui.kaizen.section": [
+      [
+        "section",
+        "select",
+        {
+          "rates": ["Pass rate per day by scorer"],
+          "failed": ["Failed runs"],
+          "causes": ["Ranked causes"],
+          "mishaps": ["Causes by Seen lines"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.status": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["New"],
+          "proposed": ["Proposed"],
+          "accepted": ["Accepted"],
+          "declined": ["Declined"],
+          "done": ["Done"],
+          "other": ["Other"]
+        }
+      ]
+    ],
+    "ui.kaizen.tab": [["tab", "select", { "scores": ["Scores"], "mishaps": ["Mishaps"], "other": [["tab"]] }]],
+    "ui.kaizen.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "proposals": ["Proposals"],
+          "open": ["Open issues"],
+          "closed": ["Closed issues"],
+          "week": ["Seen in the last 7 days"],
+          "fortnight": ["Seen in the last 14 days"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
     "ui.loading": ["Loading"],
+    "ui.logs.cut": [
+      "Only the newest ",
+      ["count"],
+      " lines of this window; a shorter window or a higher level may show them all."
+    ],
+    "ui.logs.filter": [["filter", "select", { "level": ["Levels"], "since": ["Window"], "other": ["Search"] }]],
+    "ui.logs.hours": ["Lines per hour, UTC"],
+    "ui.logs.level": [
+      [
+        "level",
+        "select",
+        { "error": ["Error"], "warn": ["Warning"], "info": ["Info"], "debug": ["Debug"], "other": [["level"]] }
+      ]
+    ],
+    "ui.logs.levels": [
+      [
+        "level",
+        "select",
+        { "error": ["Errors"], "warn": ["Warnings and errors"], "info": ["Info and above"], "other": ["Every level"] }
+      ]
+    ],
+    "ui.logs.lines": ["Lines, repeats folded"],
+    "ui.logs.none": ["No log line matches the levels, window, search and filter."],
+    "ui.logs.since": [
+      [
+        "since",
+        "select",
+        { "1h": ["Last hour"], "6h": ["Last 6 hours"], "24h": ["Last 24 hours"], "other": ["Last 7 days"] }
+      ]
+    ],
     "ui.merge-state": [
       [
         "state",
@@ -608,6 +784,7 @@
           "workers": ["Worker cap"],
           "ended": ["Last end"],
           "checks": ["Checks"],
+          "since": ["Running since"],
           "other": [["item"]]
         }
       ]
@@ -839,6 +1016,36 @@
     "ui.undo.settle": ["Settle"],
     "ui.undo.settled": ["The interrupted changes are settled as far as possible, and the undo below is planned again."],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
+    "ui.uptime.band": [
+      "Watcher runs of the last 7 days: ",
+      ["running"],
+      " running, ",
+      ["down"],
+      " down, ",
+      ["restarts", "plural", { "one": ["#", " restart"], "other": ["#", " restarts"] }]
+    ],
+    "ui.uptime.edge": [["edge", "select", { "start": ["7 days ago"], "other": ["now"] }]],
+    "ui.uptime.state": [
+      ["state", "select", { "running": ["Running"], "down": ["Down"], "restart": ["Restart"], "other": [["state"]] }]
+    ],
+    "ui.uptime.tile": [["tile", "select", { "down": ["Time down"], "restarts": ["Restarts"], "other": [["tile"]] }]],
+    "ui.uptime.title": ["Watcher runs, last 7 days"],
+    "ui.usage.ago": [["hours", "plural", { "0": ["now"], "other": ["#", " h ago"] }]],
+    "ui.usage.chart": ["5-hour use, last 24 hours"],
+    "ui.usage.line": ["Line ", ["line"], "%"],
+    "ui.usage.meter": [
+      ["host"],
+      " account ",
+      ["account"],
+      ": ",
+      ["window", "select", { "fiveHour": ["5-hour use"], "other": ["7-day use"] }]
+    ],
+    "ui.usage.none": ["The watcher has read no usage yet."],
+    "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
+    "ui.usage.series": [["host"], " account ", ["account"]],
+    "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.title": ["Usage against the lines"],
+    "ui.usage.value": [["pct"], "%, line ", ["line"], "%"],
     "ui.view": [
       [
         "view",
@@ -857,6 +1064,7 @@
           "bench": ["Bench"],
           "agents": ["Agents"],
           "health": ["Health"],
+          "kaizen": ["Kaizen"],
           "other": [["view"]]
         }
       ]

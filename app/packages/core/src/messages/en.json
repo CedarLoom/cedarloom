@@ -50,6 +50,20 @@
     ],
     "attention.pull-needs-owner": [["pull"], " needs you: ", ["reason"]],
     "attention.task-gave-up": [["task"], " gave up: ", ["outcome"], "."],
+    "attention.usage-near": [
+      ["host"],
+      " account ",
+      ["account"],
+      " used ",
+      ["pct"],
+      "% of its ",
+      ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
+      " usage, ",
+      ["over", "select", { "true": ["at or past"], "other": ["near"] }],
+      " its line of ",
+      ["line"],
+      "%."
+    ],
     "attention.verdict": [
       ["problems", "plural", { "0": ["No problems"], "one": ["#", " problem"], "other": ["#", " problems"] }],
       ", ",
@@ -59,6 +73,13 @@
         { "0": ["nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
       ],
       ["complete", "select", { "true": [], "other": [" in the reads that answered; the others did not answer"] }],
+      "."
+    ],
+    "attention.watcher-restarted": [
+      "The watcher started again ",
+      ["count", "plural", { "one": ["once"], "other": ["#", " times"] }],
+      " in the last 24 hours; the run before the last start ended ",
+      ["cause", "select", { "null": ["without an end in its log"], "other": ["with ", ["cause"]] }],
       "."
     ],
     "attention.watcher-stopped": ["The watcher is not running. Start it with cedarloom start."],

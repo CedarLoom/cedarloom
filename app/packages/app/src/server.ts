@@ -184,7 +184,7 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   });
   errors(app, log);
   sessionRoutes(app, session);
-  apiRoutes(app, project);
+  apiRoutes(app, project, machine.exec);
   watcherRoutes(app, machine, (error) => log(printed(error)));
   uiRoutes(app, ui);
   return app;

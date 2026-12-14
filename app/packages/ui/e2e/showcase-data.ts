@@ -4,6 +4,7 @@ import {
   DoctorResult,
   FeatureStates,
   Flow,
+  LogRead,
   OwnerStepsResult,
   Change,
   ChangeDiff,
@@ -12,7 +13,9 @@ import {
   StartQueueResult,
   TaskList,
   UndoPreview,
+  UsageResult,
   WatcherOverviewResult,
+  WatcherRuns,
   BenchRuns,
 } from '@cedarloom/core';
 
@@ -528,6 +531,7 @@ const benchRun =
     const input = Math.round(18_000 * scale);
     return {
       at: iso(Date.UTC(2026, 11, 9, hour, taskIndex * 12 + run * 4)),
+      repo: task.split('#')[0] ?? null,
       suite: 'default',
       task,
       configuration,
@@ -886,6 +890,79 @@ const undo = {
   findings: [],
 };
 
+// The warnings and errors of the watcher's log in the last hours, oldest first, as Home shows the newest.
+const logLine = (minutes: number, level: 'warn' | 'error', ref: string | null, text: string) => ({
+  time: minutesBefore(minutes),
+  level,
+  ref,
+  text,
+});
+const SCANNING = `${FIELD} code-scanning alerts: not read: gh: no analysis found (HTTP 404)`;
+const logs = {
+  lines: [
+    logLine(250, 'warn', FIELD, SCANNING),
+    logLine(
+      190,
+      'error',
+      `${TIDE}#98`,
+      `${TIDE}#98: not merged: GitHub's test merge 4c1d2e9 is not of the head into the base's tip`,
+    ),
+    logLine(130, 'warn', FIELD, SCANNING),
+    logLine(95, 'warn', null, 'machine check: Podman answers failed (no answer in time)'),
+    logLine(70, 'warn', FIELD, SCANNING),
+    logLine(
+      35,
+      'error',
+      `${APP}#57`,
+      `${APP}#57: gh: No server is currently available to service your request. (HTTP 503)`,
+    ),
+    logLine(10, 'warn', FIELD, SCANNING),
+  ],
+  cut: false,
+};
+
+const HALF_HOUR = 30 * MINUTE;
+const DAY = 24 * 60;
+
+// The 5-hour use of two accounts every half hour of the last day, each climbing through its window until it resets.
+const usagePast = Array.from({ length: 48 }, (_, index) => ({
+  host: 'claude',
+  at: iso(NOW.getTime() - (47 - index) * HALF_HOUR - 4 * MINUTE),
+  fiveHour: [
+    { account: 1, pct: ((index + 5) * 7) % 80 },
+    { account: 2, pct: ((index + 9) * 3) % 45 },
+  ],
+}));
+
+const usageAccount = (account: number, fiveHour: number, sevenDay: number) => ({
+  account,
+  fiveHour: { pct: fiveHour, resetsAt: minutesBefore(-130) },
+  sevenDay: { pct: sevenDay, resetsAt: minutesBefore(-3 * DAY) },
+  lines: { fiveHour: 90, weekly: 95 },
+});
+
+const usage = {
+  hosts: [
+    {
+      host: 'claude',
+      readAt: usagePast.at(-1)?.at,
+      accounts: [usageAccount(1, 44, 62), usageAccount(2, 33, 38)],
+    },
+  ],
+  past: usagePast,
+};
+
+// A crash three days ago that the supervisor restarted after 25 minutes, and an update the day after.
+const watcherRuns = {
+  running: true,
+  started: minutesBefore(2 * DAY - 1),
+  runs: [
+    { start: minutesBefore(9 * DAY), end: minutesBefore(3 * DAY + 25), cause: 'exit code 1' },
+    { start: minutesBefore(3 * DAY), end: minutesBefore(2 * DAY), cause: 'signal SIGTERM' },
+    { start: minutesBefore(2 * DAY - 1), end: null, cause: null },
+  ],
+};
+
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
@@ -907,7 +984,9 @@ export const ANSWERS: Record<string, unknown> = {
       { id: 'watcher', status: 'pass', text: 'watcher running' },
     ],
   }),
-  'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24 }),
+  'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 }),
+  'GET /api/usage': UsageResult.parse(usage),
+  'GET /api/watcher/runs': WatcherRuns.parse(watcherRuns),
   'GET /api/tasks': TaskList.parse({ tasks }),
   'GET /api/cost': CostReport.parse({
     periods: DAYS.map(periodOf),
@@ -917,13 +996,14 @@ export const ANSWERS: Record<string, unknown> = {
     repos: flow.repos,
   }),
   'GET /api/flow': Flow.parse(flow),
+  'GET /api/logs': LogRead.parse(logs),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',
     repo: 'acme/app',
     features: { bench: { on: true, layer: 'user' } },
   }),
-  'GET /api/changes': ChangeList.parse({ changes }),
+  'GET /api/changes': ChangeList.parse({ changes, repo: APP }),
   [`GET /api/changes/${CHANGE}`]: Change.parse(change),
   [`GET /api/changes/${CHANGE}/diff`]: ChangeDiff.parse(diff),
   [`GET /api/changes/${CHANGE}/undo`]: UndoPreview.parse(undo),

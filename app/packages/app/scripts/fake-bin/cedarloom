@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // A cedarloom for Schemathesis and the UI's e2e tests, first on their PATH: the recorded documents of use-cases' fixtures,
 // and fixed text for the watcher's commands, so it needs no installed cedarloom and changes no real watcher.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { notRecorded } from './not-recorded.mjs';
 
 const recorded = (name) => readFileSync(new URL(`../../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8');
 const args = process.argv.slice(2);
@@ -14,6 +15,12 @@ const answers = {
   'overview --json': () => recorded('overview.json'),
   'queue --json': () => recorded('queue.json'),
   'tasks --json': () => recorded('tasks.json'),
+  // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
+  'scores --json': () => recorded('scores.json'),
+  'improvements --json': () => recorded('improvements.json'),
+  'mishaps --json': () => recorded('mishaps.json'),
+  'usage --json': () => recorded('usage.json'),
+  'status --json': () => recorded('status.json'),
   'queue move': () => `1. ${args[2]}\n`,
   'bench add': () => `added ${args[2]} to the default suite\n`,
   'config set --scope user features.bench true': () => 'written: /home/owner/.config/cedarloom/cedarloom.json\n',
@@ -36,16 +43,14 @@ const measures = {
   '--by week': () => `[${recorded('measures.json')}]`,
   '--rows': () => recorded('measures-rows.json'),
 };
+// logs --json with any window and level: the recorded lines.
+const logs = () => recorded('logs.json');
 const answer =
   answers[args.join(' ')] ??
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
+  (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
-if (answer === undefined) {
-  const missed = `not recorded: cedarloom ${args.join(' ')}\n`;
-  if (process.env.FAKE_BIN_MISSES) appendFileSync(process.env.FAKE_BIN_MISSES, missed);
-  process.stderr.write(missed);
-  process.exit(2);
-}
+if (answer === undefined) notRecorded('cedarloom', args, 2);
 process.stdout.write(answer());

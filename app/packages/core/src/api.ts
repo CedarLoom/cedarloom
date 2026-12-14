@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Finding, Refusal } from './finding.ts';
 import { Hash, PlanPreview } from './plan.ts';
 import { ChangeId, ChangeSummary } from './change.ts';
+import { RepoName } from './cedarloom.ts';
 
 /** The checks of this installation; the findings carry the details of each failed check. */
 export const DoctorReport = z.strictObject({
@@ -16,7 +17,8 @@ export type DoctorReport = z.infer<typeof DoctorReport>;
 
 // The bodies of the local server's routes.
 export const DoctorResult = DoctorReport.extend({ findings: z.array(Finding) });
-export const ChangeList = z.strictObject({ changes: z.array(ChangeSummary) });
+/** The project's changes, and the GitHub repository of its folder's origin, which they belong to; null without one. */
+export const ChangeList = z.strictObject({ changes: z.array(ChangeSummary), repo: RepoName.nullable() });
 
 /**
  * Each step of a change in plan order: the unified diff from the text it found to the text it wrote, or why none shows:

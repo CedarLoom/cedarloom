@@ -54,14 +54,18 @@ export const ConfigShow = z.object({
 });
 export type ConfigShow = z.infer<typeof ConfigShow>;
 
-/** When Home marks the watcher's last poll and a task that gave up red: past these minutes, within these hours. */
+/**
+ * When Home marks the watcher's last poll and a task that gave up red: past these minutes, within these hours; and an
+ * account's use amber: within these points of its usage line.
+ */
 export const AttentionThresholds = z.strictObject({
   stalePollMinutes: z.int().positive(),
   failedTaskHours: z.int().positive(),
+  usageNearPoints: z.number().nonnegative(),
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 
-const THRESHOLD_DEFAULTS: AttentionThresholds = { stalePollMinutes: 10, failedTaskHours: 24 };
+const THRESHOLD_DEFAULTS: AttentionThresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 
 /** The thresholds of `cedarloom config show --json`; a command that prints none of them gets the defaults. */
 export const ConfigThresholds = z
@@ -70,6 +74,7 @@ export const ConfigThresholds = z
       .object({
         stalePollMinutes: z.int().positive().default(THRESHOLD_DEFAULTS.stalePollMinutes),
         failedTaskHours: z.int().positive().default(THRESHOLD_DEFAULTS.failedTaskHours),
+        usageNearPoints: z.number().nonnegative().default(THRESHOLD_DEFAULTS.usageNearPoints),
       })
       .default(THRESHOLD_DEFAULTS),
   })
@@ -141,6 +146,23 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 /** What a watcher command printed. */
 export const CommandOutput = z.strictObject({ output: z.string() });
 export type CommandOutput = z.infer<typeof CommandOutput>;
+
+// A level of the watcher's log, most severe first; `cedarloom logs --level` keeps that level and those above it.
+const LogLevel = z.enum(['error', 'warn', 'info', 'debug']);
+
+/** A read of the watcher's log: how far back it goes and its least level, each as `cedarloom logs` takes it. */
+export const LogQuery = z.strictObject({ since: z.enum(['1h', '6h', '24h', '7d']), level: LogLevel });
+export type LogQuery = z.infer<typeof LogQuery>;
+
+// A log line: its time, level, task (`owner/repo#12`) or repository, null for the watcher's own, and its text.
+const LogLine = z.object({ time: z.iso.datetime(), level: LogLevel, ref: z.string().nullable(), text: z.string() });
+
+/** `cedarloom logs --json`: the lines of the window and levels asked for, oldest first. */
+export const LogDocument = z.object({ lines: z.array(LogLine) });
+
+/** The newest lines of a read of the log, oldest first, and whether older lines of its window were left out. */
+export const LogRead = z.strictObject({ lines: z.array(LogLine), cut: z.boolean() });
+export type LogRead = z.infer<typeof LogRead>;
 
 /** A start of the watcher's start order: held with its reason, or null when it started. */
 const Start = z.object({
@@ -253,8 +275,56 @@ export const SetupChecks = z.object({
 });
 export type SetupChecks = z.infer<typeof SetupChecks>;
 
+// An account's use of a usage window in percent, and when the window resets: null while it holds no use.
+const UsageWindow = z.object({ pct: z.number().min(0), resetsAt: z.iso.datetime().nullable() });
+
+/**
+ * `cedarloom usage --json` (0.38.0 or later): each host's accounts by number with their 5-hour and 7-day use and the usage
+ * lines in force, in percent, from the watcher's last reading of the host at readAt.
+ */
+export const UsageReport = z.object({
+  hosts: z.array(
+    z.object({
+      host: z.string(),
+      readAt: z.iso.datetime(),
+      accounts: z.array(
+        z.object({
+          account: z.int(),
+          fiveHour: UsageWindow,
+          sevenDay: UsageWindow,
+          lines: z.object({ fiveHour: z.number(), weekly: z.number() }),
+        }),
+      ),
+    }),
+  ),
+});
+export type UsageReport = z.infer<typeof UsageReport>;
+
+/** A reading of a host's usage the app took: the 5-hour use of each account at its time. */
+export const UsageReading = z.strictObject({
+  host: z.string(),
+  at: z.iso.datetime(),
+  fiveHour: z.array(z.strictObject({ account: z.int(), pct: z.number().min(0) })),
+});
+export type UsageReading = z.infer<typeof UsageReading>;
+
+/** The usage report, and the readings of the 24 hours before each host's last one that the app took, oldest first. */
+export const UsageResult = UsageReport.extend({ past: z.array(UsageReading) });
+export type UsageResult = z.infer<typeof UsageResult>;
+
+/**
+ * `cedarloom status --json` (0.38.0 or later): whether the watcher runs, when its run started, and its runs of the last 7
+ * days, oldest first; a run's end and cause are null while it runs and where its log holds no end.
+ */
+export const WatcherRuns = z.object({
+  running: z.boolean(),
+  started: z.iso.datetime().nullable(),
+  runs: z.array(z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable(), cause: z.string().nullable() })),
+});
+export type WatcherRuns = z.infer<typeof WatcherRuns>;
+
 /** An issue as owner/repo#number; it starts with no dash, so no command takes it for a flag. */
-const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
+export const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
 
 /** A task's new usage cap, as `cedarloom cap` takes it: a tokens cap, each cap doubled, or none. */
 const CapValue = z.union([z.int().min(1).max(999_999_999_999), z.enum(['x2', 'unlimited'])]);
@@ -451,12 +521,14 @@ export const CostReport = z.object({
 export type CostReport = z.infer<typeof CostReport>;
 
 /**
- * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its suite, task and
- * configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error (such a
- * run counts in no cell), its tokens and its wall time.
+ * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its repository, suite,
+ * task and configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error
+ * (such a run counts in no cell), its tokens and its wall time.
  */
 export const BenchRun = z.object({
   at: z.iso.datetime(),
+  // The origin of the folder the run ran in, null without a GitHub one; a line before cedarloom 0.38 has none.
+  repo: RepoName.nullable().default(null),
   suite: z.string(),
   task: z.string(),
   configuration: z.object({
@@ -554,3 +626,74 @@ export const scopeRefusal = (
 /** The features after a change turned one on, with a warning when the watcher was not woken to read it. */
 export const FeatureEnabled = FeatureStates.extend({ findings: z.array(Finding) });
 export type FeatureEnabled = z.infer<typeof FeatureEnabled>;
+
+const Window = z.object({ since: z.iso.datetime(), until: z.iso.datetime() });
+
+/**
+ * `cedarloom scores --json`: each rubric scorer's graded and passed runs per UTC day with a run, and the failed runs,
+ * newest first, each with the judge's reason and its repository, issue and pull request (null for a local session).
+ */
+export const RubricScores = z.object({
+  window: Window,
+  scorers: z.array(
+    z.object({
+      scorer: z.string(),
+      days: z.array(z.object({ day: z.iso.date(), graded: z.int().positive(), passed: z.int().nonnegative() })),
+    }),
+  ),
+  failed: z.array(
+    z.object({
+      at: z.iso.datetime(),
+      scorer: z.string(),
+      label: z.string(),
+      score: z.number(),
+      reason: z.string(),
+      repo: RepoName.nullable(),
+      issue: z.int().positive().nullable(),
+      pr: z.int().positive().nullable(),
+    }),
+  ),
+});
+export type RubricScores = z.infer<typeof RubricScores>;
+
+/**
+ * `cedarloom improvements --json`: the kaizen skill's causes, ranked by score (runs times severity), each with whether it
+ * yields a proposal and why, and its issue (null before it is filed); and the issues counted by state.
+ */
+export const Improvements = z.object({
+  window: Window,
+  causes: z.array(
+    z.object({
+      cause: z.string(),
+      surface: z.string(),
+      runs: z.int().nonnegative(),
+      severity: z.int().nonnegative(),
+      score: z.number(),
+      proposal: z.boolean(),
+      reason: z.string(),
+      issue: z
+        .object({ number: z.int().positive(), url: z.url({ protocol: /^https$/ }), state: z.enum(['open', 'closed']) })
+        .nullable(),
+    }),
+  ),
+  counts: z.object({ open: z.int().nonnegative(), closed: z.int().nonnegative() }),
+});
+export type Improvements = z.infer<typeof Improvements>;
+
+/**
+ * `cedarloom mishaps --json`: the mishap log by cause, most Seen lines first, each with its kind, its status and the date
+ * the owner set it, and the date and repository of each Seen line (null where it names none).
+ */
+export const MishapLog = z.object({
+  schema_version: z.literal(1),
+  causes: z.array(
+    z.object({
+      slug: z.string(),
+      kind: z.string(),
+      status: z.string(),
+      status_date: z.iso.date().nullable(),
+      places: z.array(z.object({ date: z.iso.date(), repo: RepoName.nullable() })),
+    }),
+  ),
+});
+export type MishapLog = z.infer<typeof MishapLog>;

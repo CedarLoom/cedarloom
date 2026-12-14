@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inScope, measureQuery, optionsFor, scopeOf, searchOf, withOrgs } from './repo-filter.ts';
+import { hiddenOf, inScope, measureQuery, optionsFor, scopeOf, searchOf, withOrgs } from './repo-filter.ts';
 
 describe('the repository filter', () => {
   it('keeps everything while empty, else the chosen organizations narrowed by the chosen repositories', () => {
@@ -44,6 +44,7 @@ describe('the repository filter', () => {
         { value: 'acme/site', count: 1 },
         { value: 'beta/api', count: 1 },
       ],
+      unknown: 0,
     });
     expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: ['acme/gone'] }).repos).toEqual([
       { value: 'acme/app', count: 2 },
@@ -51,6 +52,29 @@ describe('the repository filter', () => {
       { value: 'acme/site', count: 1 },
     ]);
   });
+});
+
+describe('records without a repository', () => {
+  it('groups them as the unknown repository while no filter is on, and hides and counts them while one is', () => {
+    const refs = ['acme/app', null, 'acme/app#2', null];
+    expect(optionsFor({ refs, names: [] }, { orgs: [], repos: [] })).toEqual({
+      orgs: [{ value: 'acme', count: 2 }],
+      repos: [{ value: 'acme/app', count: 2 }],
+      unknown: 2,
+    });
+    expect(refs.filter((ref) => inScope({ orgs: [], repos: [] }, ref))).toEqual(refs);
+    expect(refs.filter((ref) => inScope({ orgs: ['acme'], repos: [] }, ref))).toEqual(['acme/app', 'acme/app#2']);
+    expect(refs.filter((ref) => inScope({ orgs: [], repos: ['beta/api'] }, ref))).toEqual([]);
+    expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: [] }).unknown).toBe(0);
+    expect(hiddenOf({ orgs: [], repos: [] }, refs)).toBe(0);
+    expect(hiddenOf({ orgs: ['acme'], repos: [] }, refs)).toBe(2);
+  });
+});
+
+it('matches organizations and repositories in any case', () => {
+  expect(inScope({ orgs: ['acme'], repos: ['acme/app'] }, 'Acme/App#3')).toBe(true);
+  expect(inScope({ orgs: ['ACME'], repos: [] }, 'acme/site')).toBe(true);
+  expect(inScope({ orgs: [], repos: ['acme/app'] }, 'Acme/Site')).toBe(false);
 });
 
 describe('the options a view names', () => {
@@ -65,6 +89,7 @@ describe('the options a view names', () => {
         { value: 'acme/site', count: 2 },
         { value: 'beta/api', count: 0 },
       ],
+      unknown: 0,
     });
     expect(optionsFor({ refs: null, names }, { orgs: ['beta'], repos: [] })).toEqual({
       orgs: [
@@ -72,6 +97,7 @@ describe('the options a view names', () => {
         { value: 'beta', count: null },
       ],
       repos: [{ value: 'beta/api', count: null }],
+      unknown: 0,
     });
   });
 });

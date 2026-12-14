@@ -13,19 +13,28 @@ import {
   FeatureEnabled,
   FeatureStates,
   Flow,
+  Improvements,
+  LogQuery,
+  LogRead,
   MeasureScope,
   MeasureWindow,
+  MishapLog,
   NeedsOwner,
   Owner,
   OwnerStepsResult,
   QueueMove,
   type Refusal,
   RepoName,
+  RubricScores,
   SetupChecks,
   StartQueueResult,
   TaskList,
+  type UsageReading,
+  UsageResult,
+  usagePast,
   WatchedRepos,
   WatcherOverviewResult,
+  WatcherRuns,
 } from '@cedarloom/core';
 import {
   agentSetup,
@@ -38,17 +47,23 @@ import {
   featureEnable,
   featureStates,
   flow,
+  improvements,
+  mishapLog,
+  logLines,
   needsOwner,
   type Exec,
   type Opened,
   ownerSteps,
   queueMove,
+  rubricScores,
   setupChecks,
   startQueue,
   taskList,
+  usageReport,
   watchedRepos,
   watcherCommand,
   watcherOverview,
+  watcherRuns,
   watcherState,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -91,6 +106,9 @@ const BODIES = {
   tasks: TaskList.meta({ id: 'TaskList' }),
   cost: CostReport.meta({ id: 'CostReport' }),
   flow: Flow.meta({ id: 'Flow' }),
+  scores: RubricScores.meta({ id: 'RubricScores' }),
+  improvements: Improvements.meta({ id: 'Improvements' }),
+  mishaps: MishapLog.meta({ id: 'MishapLog' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
@@ -98,6 +116,9 @@ const BODIES = {
   enable: FeatureEnable.meta({ id: 'FeatureEnable' }),
   enabled: FeatureEnabled.meta({ id: 'FeatureEnabled' }),
   cap: CapChange.meta({ id: 'CapChange' }),
+  logs: LogRead.meta({ id: 'LogRead' }),
+  usage: UsageResult.meta({ id: 'Usage' }),
+  runs: WatcherRuns.meta({ id: 'WatcherRuns' }),
 };
 
 // A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
@@ -160,6 +181,23 @@ const featureRoutes = (app: FastifyInstance, { exec, version }: Machine): void =
   );
 };
 
+// GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
+// GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. Both read only local files.
+const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  // shortcut: cedarloom usage gives only the last reading, so the readings live in this server's memory, taken while a
+  // page asks; read them from cedarloom once it prints its readings of the day.
+  let past: UsageReading[] = [];
+  routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => {
+    const done = await usageReport(exec);
+    if (!done.ok) return answer(reply, done);
+    past = usagePast(past, done.value);
+    return { ...done.value, past };
+  });
+  routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
+};
+
 // A scope of one value arrives as a string, of several as an array.
 const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: string[] } => ({
   repos: repo === undefined ? [] : [repo].flat(),
@@ -186,6 +224,25 @@ const measureRoutes = (app: FastifyInstance, { exec, version }: Machine): void =
   routes.get('/api/flow', window, async ({ query: { since, ...scope } }, reply) =>
     answer(reply, await flow(exec, since, scopeOf(scope))),
   );
+};
+
+// A read of a window as ?since=7d: only these values reach the command line.
+const windowRead = <T extends z.ZodType>(body: T) => ({
+  schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: body, ...ERRORS } },
+});
+
+// GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
+// /api/mishaps: the mishap log by cause.
+const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/scores', windowRead(BODIES.scores), async ({ query: { since } }, reply) =>
+    answer(reply, await rubricScores(exec, since)),
+  );
+  routes.get('/api/improvements', windowRead(BODIES.improvements), async ({ query: { since } }, reply) =>
+    answer(reply, await improvements(exec, since)),
+  );
+  routes.get('/api/mishaps', read(BODIES.mishaps), async (_req, reply) => answer(reply, await mishapLog(exec)));
 };
 
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
@@ -233,8 +290,10 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
- * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost
- * /api/flow and /api/features: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
+ * /api/flow, /api/scores, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and /api/logs (the
+ * watcher's log lines of a window and least level): the reads of the cedarloom command and gh. GET /api/bench: the bench's
+ * recorded runs.
  * The config, todo, status, repos, overview and setup reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
@@ -259,10 +318,15 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (erro
   const setup = lastAnswer(() => setupChecks(exec), machine.now);
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
+  // Only a window and a level of the fixed lists reach the command line.
+  const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
+  routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
   shortcutRoutes(app, machine, log);
   measureRoutes(app, machine);
+  kaizenRoutes(app, machine);
   benchRoutes(app, machine);
   featureRoutes(app, machine);
+  usageRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
   routes.post('/api/queue/move', move, async ({ body }, reply) => {
