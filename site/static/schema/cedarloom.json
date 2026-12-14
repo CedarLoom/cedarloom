@@ -233,16 +233,6 @@
       "description": "Files or folders from the repository root, each covering everything below it, that the watcher never merges a change to, besides its built-in list. Entries add up over the config layers; no wildcards. Add the paths whose changes you review yourself, such as deploy configuration or a script a secret-holding workflow runs.",
       "examples": [["infra", "deploy/prod/"]]
     },
-    "hotFiles": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^*?\\\\]+$"
-      },
-      "description": "Files from the repository root, each one literal path, that park a worker's pull request: a worker whose change touches one another open pull request changes opens a draft labelled cl:parked, which the watcher resumes once no other open pull request changes it. Entries add up over the config layers; no folders or wildcards. Add a file only from its conflict history (merge conflicts, conflict follow-ups or fix rounds it caused), never by guess.",
-      "examples": [["CHANGELOG.md", "docs/config.md"]]
-    },
     "trustedAuthors": {
       "type": "array",
       "items": {

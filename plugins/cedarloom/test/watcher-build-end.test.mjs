@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const state = mkdtempSync(join(tmpdir(), 'watcher-park-'));
+const state = mkdtempSync(join(tmpdir(), 'watcher-build-end-'));
 process.env.XDG_STATE_HOME = state;
 const dir = join(state, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
@@ -53,20 +53,20 @@ test('watcher: an open pull request names the files it changes', () => {
   assert.deepEqual(open, [{ by: '#12', files: ['docs/watcher.md', 'src/a.ts'] }]);
 });
 
-test("watcher: a build worker's issue keeps cl:session while it runs, and its parked draft finishes it", () => {
+test("watcher: a build worker's issue keeps cl:session while it runs, and its pull request finishes it", () => {
   workers(5);
   status('worker5', { status: 'running', branch: 'feat/5-x', result: null });
   const running = run();
   assert.doesNotMatch(running, /issues\/5\/labels/);
   assert.doesNotMatch(running, /needs-owner|issue comment/);
 
-  // The worker parks: a draft pull request on its branch.
+  // The worker opens a pull request on its branch.
   writeFileSync(branchPrs, JSON.stringify([{ number: 9, headRefName: 'feat/5-x', isCrossRepository: false, createdAt: new Date().toISOString(), closedAt: null }]));
   status('worker5', { status: 'done', branch: 'feat/5-x', result: { pr: 'https://github.com/o/r/pull/9', question: null, reason: null } });
-  const parked = run();
-  assert.match(parked, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Asession/);
-  assert.match(parked, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Aready/);
-  assert.doesNotMatch(parked, /issues\/5\/labels -f labels\[\]=needs-owner|issue comment 5/);
+  const ended = run();
+  assert.match(ended, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Asession/);
+  assert.match(ended, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Aready/);
+  assert.doesNotMatch(ended, /issues\/5\/labels -f labels\[\]=needs-owner|issue comment 5/);
   writeFileSync(branchPrs, '[]');
 });
 

@@ -278,20 +278,6 @@ test('watch: a session, a draft, a fork or a running follow-up keeps the watcher
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
 });
 
-test('watch: a parked draft never merges or gets a follow-up while it waits, and once nothing holds it a counted follow-up resumes it', () => {
-  const draft = pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', mergeable: 'CONFLICTING', ...red });
-  assert.deepEqual(decide(draft, ctx({ parkedBy: '#12 changes hot file docs/watcher.md' })), { action: 'skip', reason: 'parked: #12 changes hot file docs/watcher.md' });
-  const d = decide(draft, ctx({ parkedBy: null }));
-  assert.deepEqual(d, { action: 'follow-up', n: 1, head: HEAD, reasons: ['parked, and no other open pull request changes its hot files', 'CI red: checks', 'a merge conflict with main'], failed: ['checks'], texts: [] });
-  assert.ok(brief({ repo: 'o/r', pr: draft, ...d }).includes('Then mark it ready with `gh pr ready 7 -R o/r` and remove the label with `gh pr edit 7 -R o/r --remove-label cl:parked`.'));
-  // A green parked draft with no hold resumes too, and one whose resume left the head goes to the owner.
-  assert.equal(decide(pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' }), ctx({ parkedBy: null })).action, 'follow-up');
-  const left = decide(draft, ctx({ parkedBy: null, texts: [say('me', 'OWNER', `${countLine(d)}${AGENT}`, '2026-12-01T10:00:00Z')] }));
-  assert.deepEqual([left.action, left.reason], ['needs-owner', `a follow-up left the head at ${HEAD}`]);
-  // A labelled draft that is not the watcher's own (no parkedBy) stays a draft: anyone with triage rights can set the label.
-  assert.deepEqual(decide(draft, ctx()), { action: 'skip', reason: 'a draft' });
-});
-
 test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {
   const blocked = { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' };
   assert.equal(wantsReview(pr(blocked)), true);
@@ -340,14 +326,12 @@ test('watch: a conflict brief rechecks its own range, the merge by its resolutio
   for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', 'run one `cedarloom:recheck` subagent in the foreground', RANGE]) assert.ok(text.includes(step), step);
 });
 
-test('watch: a follow-up brief rechecks its own range and runs no review of the branch, a parked draft\'s too', () => {
-  for (const over of [red, { isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', ...red }]) {
-    const d = decide(pr(over), ctx({ parkedBy: null }));
-    assert.equal(d.n, 1);
-    const text = brief({ repo: 'o/r', pr: pr(over), ...d });
-    for (const step of [START, 'run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
-    assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
-  }
+test('watch: a follow-up brief rechecks its own range and runs no review of the branch', () => {
+  const d = decide(pr(red), ctx());
+  assert.equal(d.n, 1);
+  const text = brief({ repo: 'o/r', pr: pr(red), ...d });
+  for (const step of [START, 'run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
+  assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
 });
 
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes needs-owner', () => {

@@ -100,13 +100,6 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, open, now, pu
   return { picked, skipped };
 }
 
-// Why the parked draft n still waits, or null: another open pull request changes one of its hot files, unless it is a parked draft
-// opened after n, so drafts on one file resume oldest first and a waiting one holds no file for the others.
-export function parkedBehind(n: number, open: (Open & { number: number; parked: boolean })[], hot: string[]): string | null {
-  const mine = open.find((o) => o.number === n)?.files.filter((f) => hot.includes(f)) ?? [];
-  return open.flatMap((o) => (o.number === n || (o.parked && o.number > n) ? [] : mine.filter((f) => o.files.includes(f)).map((f) => `${o.by} changes hot file ${f}`)))[0] ?? null;
-}
-
 // An issue or a comment as the REST API gives it; user null for a deleted account.
 export type Item = { user: { login: string } | null; author_association: string; body: string | null; created_at: string; html_url: string };
 export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
@@ -129,13 +122,13 @@ export function thread(issue: Item, comments: Item[], trusted: (item: Item) => b
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
 // the brief names in place of the issue's branch (branchOf).
-export function workerBrief({ repo, number, title, labels, base, hot, issue, comments, trusted, template, kept }: { repo: string; number: number; title: string; labels: string[]; base: string; hot: string[]; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string; kept?: string | undefined }): { branch: string; text: string } | null {
+export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string; kept?: string | undefined }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
   const branch = kept ?? branchOf(number, title, labels);
   const { thread: entries, left } = thread(issue, comments, trusted);
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   const values: Record<string, string> = {
-    'owner/repo': repo, number: String(number), title, branch, base, 'list, or none': hot.length ? hot.join(', ') : 'none',
+    'owner/repo': repo, number: String(number), title, branch, base,
     'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
   };
   return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };

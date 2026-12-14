@@ -63,6 +63,10 @@ Example: a routine fix of a wrong default runs the module's tests and gets one r
 
 Fails when: a reviewer cannot run (its tool is missing, logged out or out of quota, or exits non-zero). The flow stops and asks ([Review loop](review-loop.md#reviewers)).
 
+## Size
+
+Every flow builds the best known design. A change too big for one pull request splits into several, data first, then view. A stopgap or a deferred asked-for part needs the owner's yes; a worker builds nothing and puts the split into its `question`. A reviewer ranks one without that yes Blocking ([Findings](review-loop.md#findings)).
+
 ## Batch
 
 When the user asks for a batch, or names several tasks for one branch:
