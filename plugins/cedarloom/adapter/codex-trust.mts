@@ -1,6 +1,6 @@
-// Whether Codex runs every CedarLoom hook: the plugin's hooks are on and trusted for its folder as it is now. Orca, T3 Code and Paseo
-// start Codex without --dangerously-bypass-hook-trust, and Codex skips an untrusted hook and runs the tool call anyway, the GitHub
-// guard's too: their start refuses a Codex worker unless this holds. `cedarloom config compare` runs this script for its hooks row.
+// Whether Codex runs every CedarLoom hook: the plugin's hooks are on and trusted for its folder as it is now. Orca starts Codex
+// without --dangerously-bypass-hook-trust, and Codex skips an untrusted hook and runs the tool call anyway, the GitHub guard's too:
+// its start refuses a Codex worker unless this holds. `cedarloom config compare` runs this script for its hooks row.
 // Usage: node codex-trust.mts: prints {"trusted": true|false|null, "fix": "..."} for CODEX_HOME, else ~/.codex.
 import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';

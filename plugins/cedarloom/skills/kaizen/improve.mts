@@ -11,7 +11,7 @@ import { isAbsolute, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from '../../hooks/git-program.mts';
-import { agentPost, byAgent } from '../../pipeline/thread.mjs';
+import { agentPost, byAgent } from '../../watcher/thread.mjs';
 import { sh } from '../../watcher/policy.mjs';
 import { publicProblem } from '../../watcher/analyze.mts';
 import { NEEDS_OWNER } from '../../watcher/watch.mts';

@@ -2,7 +2,7 @@
 // issue for the owner, which closed owner issue reopens, the worker's brief and the issue's text. Alert text is GitHub's own, but only
 // checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
 // never does, and no secret is read.
-import { AGENT_LINE } from '../pipeline/thread.mjs';
+import { AGENT_LINE } from './thread.mjs';
 import { SCRIPT } from '../adapter/devcontainer.mts';
 
 // Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.

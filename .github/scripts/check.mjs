@@ -40,8 +40,6 @@ const GROUPS = {
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources by .oxlintrc.json;
     // every plugin script outside the unconverted list is a .mts.
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
-    // The chart libraries the usage report inlines into its page equal the installed root devDependencies.
-    ['Vendored charts', [node('.github/scripts/vendor-charts.mjs', '--check')]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],

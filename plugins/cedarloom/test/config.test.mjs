@@ -356,7 +356,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // A missing adapter file is the runtime's error, not the config's.
   const adapter = join(tmpdir(), 'no-such-adapter.mts');
   assert.equal(resolveConfig(setup({ user: { runtime: adapter } })).runtime, adapter);
-  assert.equal(resolveConfig(setup({ user: { runtime: 'herdr' } })).runtime, 'herdr');
+  assert.equal(resolveConfig(setup({ user: { runtime: 'orca' } })).runtime, 'orca');
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
   assert.equal(resolveConfig({ ...setup({ user: { resumeOnReply: true }, project: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
 

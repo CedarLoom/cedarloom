@@ -24,7 +24,7 @@ The required checks:
 
 `cli` runs the tests in `cli/test/` on Linux, then installs the root `package.json` with pnpm and packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job that sets up Node.js runs 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job that sets up Node.js runs 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code.
 
 `checks-core` runs:
 
@@ -41,13 +41,12 @@ The required checks:
   - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that the command table of `cli/README.md` lacks or a row there the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
 - The bench campaign's stop at the usage lines (`bench/lib.test.mjs`).
 - The shape of `brand/sites.json`, the top bar every CedarLoom site shares (`brand/sites.test.mjs`).
-- The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package. Its error names the one command that copies them, `pnpm install --frozen-lockfile --ignore-scripts && node .github/scripts/vendor-charts.mjs`. A Dependabot bump of chart.js or chartjs-chart-matrix fails it. When `dependabot[bot]` is in `trustedAuthors` of `cedarloom.json`, the watcher starts a follow-up worker for the failed check ([Follow-ups](watcher-follow-ups.md#follow-ups)), which can fix it with that command and push the copies to the same branch.
 - The token budget (`token-budget.mts check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
-- imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cedarloom/vendor/` apart, which its report page inlines),
+- imports a package that is neither a `node:` module nor `claude-code`,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
 

@@ -23,8 +23,8 @@ import { type Host, type Lines } from './host-usage.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { LEVELS, logger, logLines, stamp, type Level, type LogLevel } from './log.mts';
-import { trusts, writers } from '../pipeline/precheck.mjs';
-import { agentPost, byAgent } from '../pipeline/thread.mjs';
+import { trusts, writers } from './precheck.mjs';
+import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../skills/workflow/config.mts';
 import { size } from '../skills/workflow/text.mts';
 import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
@@ -113,7 +113,7 @@ const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // The adapters whose job folders lie in <state>/cedarloom/<runtime>-adapter/.
-const UNLISTED_RUNTIMES = ['plain', 'terminal', 'paseo', 'herdr', 't3code'];
+const UNLISTED_RUNTIMES = ['plain', 'terminal'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
@@ -494,8 +494,8 @@ function hostRoom(poll: Poll, role: Role) {
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
 
-// The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
-const BESIDE_CLONE = ['plain', 'terminal', 'paseo', 'herdr'];
+// The runtimes whose worktree git adds; Orca places its own by its settings.
+const BESIDE_CLONE = ['plain', 'terminal'];
 // The runtimes that start Claude Code with the worker settings, and so take --plugins.
 const PLUGINS = ['plain', 'terminal'];
 // The --plugins option of runtime for the user config's workers.plugins; none where it is empty or the runtime takes none.
