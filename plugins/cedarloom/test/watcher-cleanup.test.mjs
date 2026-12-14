@@ -275,7 +275,7 @@ const volume = rest.find((a) => a.startsWith('volume='))?.slice('volume='.length
 const listed = containers.filter((c) => rest.includes(c.Id));
 if (cmd === 'ps') console.log(containers.filter((c) => (volume ? c.Volumes?.includes(volume) : label ? label in c.Config.Labels : true)).map((c) => c.Id).join('\\n'));
 else if (cmd === 'volume' && rest[0] === 'ls') console.log(volumes.join('\\n'));
-else if (cmd === 'image' && rest[0] === 'inspect') console.log(rest.slice(3).map((ref) => JSON.stringify(layers[ref] ?? [ref])).join('\\n'));
+else if (cmd === 'image' && rest[0] === 'inspect') console.log(rest.slice(3).map((ref) => ref + ' ' + JSON.stringify(ref in layers ? layers[ref] : [ref])).join('\\n'));
 else if (cmd === 'inspect') console.log(rest.includes('--format') ? listed.map((c) => c.Image).join('\\n') : JSON.stringify(listed));
 else if (cmd === 'images') console.log(images.join('\\n'));
 else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
@@ -381,23 +381,23 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
   for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested', 'held', 'unread']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });
 
-test('watcher cleanup: on the configured engine, a repository no longer watched loses its shared images and package cache volume unless a container uses them, also through an image built on them, a watched one keeps its newest image and its volume, and no volume of another name goes', (t) => {
+test('watcher cleanup: on the configured engine, a repository no longer watched loses its shared images and package cache volume unless a container uses them, also through an image built on them, a watched one keeps its newest image and its volume, a layerless image no container runs goes, and no volume of another name goes', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-volumes-')));
   const state = fakeEngine(t, root);
   writeFileSync(state, JSON.stringify({
     // child runs the dev container CLI's -uid image, which BuildKit built on cedarloom-base: no parent link, only its layers say so;
-    // cedarloom-gone shares its first layer alone.
+    // cedarloom-gone shares its first layer alone; cedarloom-empty has no layers (FROM scratch, metadata only).
     containers: [
       { Id: 'user', Image: 'localhost/cedarloom-used-0000abcd:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } },
       { Id: 'child', Image: 'sha256:c1', Config: { Labels: {} } },
     ],
-    images: ['localhost/cedarloom-watched-0000abcd:new', 'localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-used-0000abcd:k', 'localhost/cedarloom-base-0000abcd:k', 'docker.io/library/node:22'],
-    layers: { 'localhost/cedarloom-base-0000abcd:k': ['l1', 'l2'], 'localhost/cedarloom-gone-0000abcd:k': ['l1', 'g2'], 'sha256:c1': ['l1', 'l2', 'l3'] },
+    images: ['localhost/cedarloom-watched-0000abcd:new', 'localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-used-0000abcd:k', 'localhost/cedarloom-base-0000abcd:k', 'localhost/cedarloom-empty-0000abcd:k', 'docker.io/library/node:22'],
+    layers: { 'localhost/cedarloom-base-0000abcd:k': ['l1', 'l2'], 'localhost/cedarloom-gone-0000abcd:k': ['l1', 'g2'], 'localhost/cedarloom-empty-0000abcd:k': null, 'sha256:c1': ['l1', 'l2', 'l3'] },
     volumes: ['cedarloom-watched-0000abcd-packages', 'cedarloom-gone-0000abcd-packages', 'cedarloom-used-0000abcd-packages', 'myapp-packages'],
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
   const out = removeContainers({ containers: [], kept: [] }, { watched: new Set(['cedarloom-watched-0000abcd']), engines: ['podman'] });
-  assert.deepEqual(logged('rmi'), ['localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k']);
+  assert.deepEqual(logged('rmi'), ['localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-empty-0000abcd:k']);
   assert.deepEqual(logged('volume'), ['cedarloom-gone-0000abcd-packages']);
   assert.deepEqual(out.volumes, ['podman cedarloom-gone-0000abcd-packages']);
 });
