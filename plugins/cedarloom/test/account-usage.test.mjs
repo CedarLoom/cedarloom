@@ -97,9 +97,9 @@ test('account usage: a graded start goes to the host with the most signed-in roo
   assert.deepEqual(order(usage(49)), ['codex', 'claude']);
   assert.deepEqual(order(usage(50)), ['claude', 'codex']);
   assert.deepEqual(order(usage(51)), ['claude', 'codex']);
-  // A start on Codex this poll takes 10 points off its 60.
+  // A start on Codex this poll takes 10 points off its 60: a tie with Claude's 50, which keeps the list order.
   assert.deepEqual(order(usage(40)), ['codex', 'claude']);
-  assert.deepEqual(order(usage(40), { started: { codex: 2 } }), ['claude', 'codex']);
+  assert.deepEqual(order(usage(40), { started: { codex: 1 } }), ['claude', 'codex']);
   // Antigravity's model group leaves 85, most room first; three starts on it this poll leave 55.
   assert.deepEqual(order(usage(40), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
   assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'antigravity', 'claude']);
