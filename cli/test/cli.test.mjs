@@ -434,7 +434,7 @@ const context = ({ workflowName, ...c }) => {
   const run = Number(/runs\\/(\\d+)\\//.exec(c.detailsUrl ?? '')?.[1]);
   return { ...c, checkSuite: { workflowRun: { databaseId: run, workflow: { name: workflowName } }, branch: heads[run] ? { repository: { nameWithOwner: heads[run] } } : null } };
 };
-const node = ({ labels, statusCheckRollup, ...pr }) => ({ ...pr, labels: { nodes: labels }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: statusCheckRollup.map(context) } } } }] } });
+const node = ({ labels, statusCheckRollup, files = [], ...pr }) => ({ ...pr, labels: { nodes: labels }, files: { nodes: files }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: statusCheckRollup.map(context) } } } }] } });
 const data = {};
 for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"/g)) {
   data[alias] = { pullRequests: { nodes: (open[owner + '/' + name] ?? []).map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
@@ -597,6 +597,38 @@ esac
 `, { mode: 0o755 });
   const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
+});
+
+test('cli: todo names a hold that comes back after the label\'s removal, with the sensitive paths of the pull request', () => {
+  const { home, cli } = setup(JSON.stringify({ merge: true, sensitivePaths: ['secret'], watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (n, mergeStateStatus, files, more = {}) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/o/r/actions/runs/${n}/job/1` }], headRefOid: 'abc', files: files.map((path) => ({ path })), ...more });
+  // A built-in path, a nested owner-only name and the config's sensitivePaths hold; the last of four is counted. A fork the watcher never
+  // merges keeps no label coming back; one with more changed files than the listing read may have one past them.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "api user "*) echo me;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  ${graphqlCase(bin, { 'o/r': [
+    pr(1, 'CLEAN', ['src/a.ts', '.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']),
+    pr(2, 'DIRTY', ['.devcontainer/devcontainer.json']),
+    pr(3, 'DIRTY', ['src/b.ts']),
+    pr(4, 'DIRTY', ['cedarloom.json'], { isCrossRepository: true }),
+    pr(5, 'DIRTY', ['src/c.ts'], { changedFiles: 41 }),
+  ] }, { 1: 'o/r', 2: 'o/r', 3: 'o/r', 4: 'o/r', 5: 'o/r' })}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.reason, s.sensitive]), [
+    ['merge', 'o/r#1', 'green and clean, labelled needs-owner; comes back after removal: changes .github/workflows/ci.yml, cedarloom.json, secret/key and 1 more; merge or close it yourself: https://github.com/o/r/pull/1', ['.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']],
+    ['needs-owner', 'o/r#2', 'labelled needs-owner: a merge conflict; comes back after removal: changes .devcontainer/devcontainer.json; merge or close it yourself', ['.devcontainer/devcontainer.json']],
+    ['needs-owner', 'o/r#3', 'labelled needs-owner: a merge conflict', undefined],
+    ['needs-owner', 'o/r#4', 'labelled needs-owner: a merge conflict', undefined],
+    ['needs-owner', 'o/r#5', 'labelled needs-owner: a merge conflict; 1 of its 41 changed files read: the label may come back after removal', undefined],
+  ]);
 });
 
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {

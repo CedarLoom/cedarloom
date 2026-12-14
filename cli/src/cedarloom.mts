@@ -1630,8 +1630,8 @@ async function directoryFindings(): Promise<Check[]> {
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string };
-type Kind = { id: string; targets: (notRead: (text: string) => void) => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
+type Kind = { id: string; targets: (notRead: (text: string) => void) => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string; sensitive?: (target: string) => string[] };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
@@ -1692,7 +1692,7 @@ function resolved(input: string | undefined, ...args: string[]) {
 // resolved, as a promise, so several loaders run at once.
 const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; readyIssues: { enabled: boolean; label: string }; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -1742,17 +1742,17 @@ async function watchList(json: boolean) {
 
 // run and head, from GraphQL only: the check's GitHub Actions run and that run's head repository, where GitHub names the run's branch.
 type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string; run?: number; head?: string };
-type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
-const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
+type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string; files: { path: string }[]; changedFiles: number };
+const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid,files,changedFiles';
 // The fields of PR_FIELDS in GraphQL, each check run with its run id and its run's head repository. A page of 50 pull requests with
-// 50 labels and 100 checks each keeps a query of 50 repositories within GitHub's 500,000 nodes.
-const PR_GRAPHQL = 'number state isDraft isCrossRepository headRefName baseRefName mergeStateStatus reviewDecision headRefOid labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } branch { repository { nameWithOwner } } } } ... on StatusContext { context state createdAt } } } } } } }';
+// 50 labels, 100 checks and 40 changed files each keeps a query of 50 repositories within GitHub's 500,000 nodes.
+const PR_GRAPHQL = 'number state isDraft isCrossRepository headRefName baseRefName mergeStateStatus reviewDecision headRefOid changedFiles labels(first: 50) { nodes { name } } files(first: 40) { nodes { path } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } branch { repository { nameWithOwner } } } } ... on StatusContext { context state createdAt } } } } } } }';
 type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { workflowRun: { databaseId: number; workflow: { name: string } } | null; branch: { repository: { nameWithOwner: string } } | null } | null; context?: string; state?: string; createdAt?: string };
-type PrNode = Omit<Pr, 'labels' | 'reviewDecision' | 'statusCheckRollup'> & { labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+type PrNode = Omit<Pr, 'labels' | 'reviewDecision' | 'statusCheckRollup' | 'files'> & { labels: { nodes: { name: string }[] }; files: { nodes: { path: string }[] } | null; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
 type PrPage = { nodes: PrNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
 // A pull request of the query as gh prints PR_FIELDS.
-const prFrom = ({ labels, reviewDecision, commits, ...pr }: PrNode): Pr => ({
-  ...pr, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
+const prFrom = ({ labels, files, reviewDecision, commits, ...pr }: PrNode): Pr => ({
+  ...pr, labels: labels.nodes, files: files?.nodes ?? [], reviewDecision: reviewDecision ?? '',
   statusCheckRollup: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c): CheckRun => (c.context !== undefined ? { context: c.context, state: c.state ?? '', startedAt: c.createdAt ?? '' } : {
     name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? '', startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '',
     ...(c.checkSuite?.workflowRun ? { run: c.checkSuite.workflowRun.databaseId } : {}), ...(c.checkSuite?.branch ? { head: c.checkSuite.branch.repository.nameWithOwner } : {}),
@@ -1895,15 +1895,35 @@ function cedarloomFiles(repos: string[]): Map<string, string | null> {
 }
 // The loader's input and arguments for repo's merge: the user config, with the project file text where there is one.
 const mergeInput = (repo: string, text: string | null): [string | undefined, ...string[]] => (text === null ? [undefined, '--repo', repo] : [text, '--repository', '-', '--repo', repo]);
-// merge as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
-const merges = new Map<string, boolean>();
-function mergeOn(repo: string): boolean {
-  let on = merges.get(repo);
-  if (on === undefined) {
-    on = resolved(...mergeInput(repo, cedarloomFiles([repo]).get(repo) ?? null)).merge;
-    merges.set(repo, on);
+// repo's config as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
+const repoConfigs = new Map<string, Resolved>();
+function repoConfig(repo: string): Resolved {
+  let cfg = repoConfigs.get(repo);
+  if (!cfg) repoConfigs.set(repo, cfg = resolved(...mergeInput(repo, cedarloomFiles([repo]).get(repo) ?? null)));
+  return cfg;
+}
+const mergeOn = (repo: string) => repoConfig(repo).merge;
+// The changed files that bring a removed needs-owner back: the watcher's merge gate labels a pull request again while it changes one
+// (ownerFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
+// release-please, or merge off.
+// shortcut: the first 40 changed files of the listing (100 by gh pr view), each by its new path, and no links of the base followed;
+// read them as the watcher does (the comparison and the base's tree) once a missed hold shows.
+const heldFiles = new Map<Pr, string[]>();
+function comesBack(repo: string, pr: Pr): string[] | null {
+  if (!labelled(pr, 'needs-owner') || pr.isCrossRepository || pr.headRefName.startsWith('release-please--') || !mergeOn(repo)) return null;
+  let files = heldFiles.get(pr);
+  if (!files) {
+    const { sensitivePaths, ownerAsk } = repoConfig(repo);
+    heldFiles.set(pr, files = watcher<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths, ownerAsk: ownerAsk ?? 'strict' })));
   }
-  return on;
+  return files;
+}
+// The reason's part for comesBack: at most 3 paths and a count; with none among fewer files than it changes, that the rest is unread.
+function backText(repo: string, pr: Pr): string {
+  const files = comesBack(repo, pr);
+  if (files === null) return '';
+  if (files.length) return `; comes back after removal: changes ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}; merge or close it yourself`;
+  return pr.changedFiles > pr.files.length ? `; ${pr.files.length} of its ${pr.changedFiles} changed files read: the label may come back after removal` : '';
 }
 const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
 const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
@@ -1967,13 +1987,15 @@ const TODO_KINDS: Kind[] = [
     open: (t) => {
       const [repo, n, pr] = prOf(t);
       const why = !mergeable(pr) ? null : ownersMerge(pr) ?? (mergeOn(repo) ? null : 'merge is off');
-      return why && `green and clean, ${why}: ${prUrl(repo, n)}`;
+      return why && printable(`green and clean, ${why}${backText(repo, pr)}: ${prUrl(repo, n)}`);
     },
+    sensitive: (t) => { const [repo, , pr] = prOf(t); return comesBack(repo, pr) ?? []; },
     command: (t) => { const [repo, n, pr] = prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
   },
   {
     id: 'needs-owner', targets: openPrs,
-    open: (t) => { const [repo, n, pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
+    open: (t) => { const [repo, n, pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(backText(repo, pr))}`; },
+    sensitive: (t) => { const [repo, , pr] = prOf(t); return comesBack(repo, pr) ?? []; },
     page: (t) => { const [repo, n] = prOf(t); return prUrl(repo, n); },
   },
 ];
@@ -1986,7 +2008,9 @@ function openSteps(notRead = warn): Step[] {
     for (const target of targets) {
       try {
         const reason = kind.open(target);
-        if (reason !== null) steps.push({ kind: kind.id, target, reason, ...(kind.command ? { command: kind.command(target) } : {}), ...(kind.page ? { page: kind.page(target) } : {}) });
+        if (reason === null) continue;
+        const sensitive = kind.sensitive?.(target) ?? [];
+        steps.push({ kind: kind.id, target, reason, ...(kind.command ? { command: kind.command(target) } : {}), ...(kind.page ? { page: kind.page(target) } : {}), ...(sensitive.length ? { sensitive } : {}) });
       } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
     }
   }
