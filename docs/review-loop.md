@@ -41,7 +41,7 @@ Each finding has one entry: id (`<reviewer>-<n>`), file and line, severity, evid
 
 | Severity | Means |
 |---|---|
-| Blocking | wrong behavior, a security defect, data loss, an acceptance row unmet |
+| Blocking | wrong behavior, a security defect, data loss, an acceptance row unmet, a stopgap or a deferred asked-for part without the owner's yes |
 | Important | a likely defect, or one of the kinds listed below |
 | Minor | style, naming |
 
@@ -68,7 +68,7 @@ Unless the repository's instructions allow it, Important also covers:
 The session checks each finding at its file and line before it acts.
 
 - A finding is real when a failure scenario holds there: the inputs or state, and the wrong result.
-- It is also real when it breaks a written rule of the repository: `AGENTS.md`, `CLAUDE.md`, rule files or the change's spec.
+- It is also real when it breaks a written rule: `AGENTS.md`, `CLAUDE.md`, rule files, the workflow skill or the change's spec.
 - A nit, a style preference, a "consider" or a rule from an outside style guide is not real.
 - Duplicates (the same defect at the same file and line) drop; the first reviewer's entry stays.
 - The session takes or rejects each finding with a one-line reason.
