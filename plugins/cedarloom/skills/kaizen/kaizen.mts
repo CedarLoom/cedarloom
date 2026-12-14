@@ -1,7 +1,7 @@
-// The plan's measures of one window, as JSON, from the watcher's tasks.jsonl and watcher.log (docs/monitor.md#tune-measures). Reads
+// The plan's measures of one window, as JSON, from the watcher's tasks.jsonl and watcher.log (docs/monitor.md#kaizen-measures). Reads
 // only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
 // --by prints them per UTC day or week, --rows one row per job instead; --repo and --owner narrow either to those repositories.
-// Usage: node tune.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
+// Usage: node kaizen.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
 //        [--owner <owner>]...   (default: the last 7 days)
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -140,6 +140,6 @@ function main(args: string[]) {
 }
 
 try { main(process.argv.slice(2)); } catch (e) {
-  console.error(`tune: ${(e as Error).message}`);
+  console.error(`kaizen: ${(e as Error).message}`);
   process.exitCode = 1;
 }

@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const SCRIPT = fileURLToPath(new URL('../skills/tune/tune.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
 
-// tune.mts with args over a watcher state folder holding these events and log lines, for the two days of WINDOW.
-function tune(events, log = [], args = []) {
-  const state = mkdtempSync(join(tmpdir(), 'tune-'));
+// kaizen.mts with args over a watcher state folder holding these events and log lines, for the two days of WINDOW.
+function measures(events, log = [], args = []) {
+  const state = mkdtempSync(join(tmpdir(), 'kaizen-'));
   const watcher = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   if (events.length) writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
@@ -27,8 +27,8 @@ const claimed = (issue, at) => ({ event: 'claimed', at, repo: 'acme/widget', iss
 const ended = (issue, job, kind, start, exitAt, outcome, t) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, runtime: 'plain', host: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
 const merged = (issue, pr, opened, at, owner, questions) => ({ event: 'closed', at, repo: 'acme/widget', issue, pr, state: 'merged', pushed: opened, opened, ci: [], reviews: [], questions, owner });
 
-test('tune: the measures of a window with merged, failed and stopped tasks and held starts', () => {
-  const out = tune([
+test('kaizen: the measures of a window with merged, failed and stopped tasks and held starts', () => {
+  const out = measures([
     // Issue 1 merges on its first try, its build paused at a usage limit: claim to pull request 1 hour, to merge 4 hours.
     claimed(1, '2026-11-01T09:00:00.000Z'),
     ended(1, 'b0', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:10:00.000Z', 'limit', []),
@@ -70,8 +70,8 @@ test('tune: the measures of a window with merged, failed and stopped tasks and h
   });
 });
 
-test('tune: failed jobs count in tokens per merged change', () => {
-  const out = tune([
+test('kaizen: failed jobs count in tokens per merged change', () => {
+  const out = measures([
     claimed(1, '2026-11-01T09:00:00.000Z'),
     ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', null, tokens('claude', 1000)),
     merged(1, 10, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0),
@@ -81,8 +81,8 @@ test('tune: failed jobs count in tokens per merged change', () => {
   assert.equal(out.tokensPerMerge, 4000);
 });
 
-test('tune: an empty window prints zeros, no null', () => {
-  assert.deepEqual(tune([]), {
+test('kaizen: an empty window prints zeros, no null', () => {
+  assert.deepEqual(measures([]), {
     tokensPerMerge: 0,
     tokensPerMergeByHost: {},
     merges: 0,
@@ -98,21 +98,21 @@ test('tune: an empty window prints zeros, no null', () => {
   });
 });
 
-test('tune: rows reason: --rows carries why each job failed, null for a job that ended done', () => {
+test('kaizen: rows reason: --rows carries why each job failed, null for a job that ended done', () => {
   const reason = { class: 'no result', text: 'the worker ended without .cedarloom/result.json' };
-  const rows = tune([
+  const rows = measures([
     { ...ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', 'failed', []), reason },
     ended(2, 'b2', 'build', '2026-11-01T11:00:00.000Z', '2026-11-01T12:00:00.000Z', null, []),
   ], [], ['--rows']);
   assert.deepEqual(rows.map((r) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
 });
 
-const IMPROVE = fileURLToPath(new URL('../skills/tune/improve.mts', import.meta.url));
+const IMPROVE = fileURLToPath(new URL('../skills/kaizen/improve.mts', import.meta.url));
 
-// improve.mts with args in cwd and env, with features.improve on in the user config; returns its exit status, output and state folder.
+// improve.mts with args in cwd and env, with features.kaizen on in the user config; returns its exit status, output and state folder.
 function improve(args, cwd = tmpdir(), home = mkdtempSync(join(tmpdir(), 'improve-')), env = {}) {
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { improve: true } }));
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true } }));
   const r = spawnSync(process.execPath, [IMPROVE, ...args], { cwd, env: { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), ...env }, encoding: 'utf8' });
   return { ...r, state: join(home, 'state', 'cedarloom') };
 }
@@ -202,15 +202,15 @@ test('improve files issues, no pull request: one per proposal, labelled cl:from-
   assert.deepEqual(made.map((a) => a.slice(0, 2)), [['issue', 'list'], ['issue', 'create']]);
   assert.deepEqual(made[1].slice(2, 10), ['-R', 'CedarLoom/cedarloom', '--title', title('retries'), '--label', 'cl:from-improve', '--label', 'needs-owner']);
   // A ranked file rank would not give files nothing.
-  for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: 'skills/tune/./SKILL.md', title: 'improve: a in skills/tune/./SKILL.md' }]]) {
+  for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: 'skills/kaizen/./SKILL.md', title: 'improve: a in skills/kaizen/./SKILL.md' }]]) {
     const refused = run(entries);
     assert.equal(refused.status, 1, JSON.stringify(entries));
   }
   assert.equal(calls().length, 2);
 });
 
-test('improve run cannot open a pull request: the tune skill and improve.mts name no pull request create, push or worktree', () => {
-  const folder = fileURLToPath(new URL('../skills/tune/', import.meta.url));
+test('improve run cannot open a pull request: the kaizen skill and improve.mts name no pull request create, push or worktree', () => {
+  const folder = fileURLToPath(new URL('../skills/kaizen/', import.meta.url));
   for (const file of ['SKILL.md', 'improve.mts']) {
     const text = readFileSync(join(folder, file), 'utf8');
     for (const forbidden of [/\bpr\b['",\s]+(create|new)\b/i, /draft pull request/i, /\bgit\b['",\s]+push\b/i, /['"`]push['"`]/, /\bworktree\b/i, /pulls['"`]?\s*,\s*['"`]?-X/i]) assert.doesNotMatch(text, forbidden, `${file}: ${forbidden}`);

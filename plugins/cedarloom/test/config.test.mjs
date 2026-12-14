@@ -389,10 +389,28 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
+test('config: improve key error: features.improve in each layer is named with features.kaizen and never read, and the rest of its file applies', () => {
+  const at = { ...setup({ user: { features: { improve: true, rules: false }, repos: { 'owner/repo': { features: { improve: true }, mode: 'away' } } }, project: { features: { improve: true, guard: true } } }), repo: 'owner/repo' };
+  const resolved = resolveConfig(at);
+  assert.deepEqual(resolved.features, { rules: false, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false });
+  assert.equal(resolved.mode, 'away');
+  const user = join(at.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const rule = "features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen";
+  assert.deepEqual(resolved.errors, [`${user}: ${rule}`, `${user}: repos["owner/repo"].${rule}`, `${join(at.project, 'cedarloom.json')}: ${rule}`]);
+  assert.deepEqual(resolved.ignored, []);
+  const run = (...args) => spawnSync(process.execPath, [script, at.project, ...args], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  const shown = run();
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.ok(shown.stderr.includes(`error: ${user}: ${rule}`), shown.stderr);
+  assert.match(shown.stdout, /^features: rules off, guard on, /m);
+  const { systemMessage } = JSON.parse(run('--hook').stdout);
+  assert.ok(systemMessage.includes(`CedarLoom config: ${user}: ${rule}`), systemMessage);
+});
+
 test('config: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on and may not set the mode', () => {
   assert.equal(resolveConfig(setup()).mode, 'here');
   const at = { ...setup({ user: { mode: 'away', features: { rules: false, scores: true, guard: false }, repos: { 'owner/repo': { features: { scores: false, away: false } } } }, project: { features: { rules: true, scores: true } } }), repo: 'owner/repo' };
-  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, bench: false, improve: false });
+  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, bench: false, kaizen: false });
   assert.equal(resolveConfig(at).mode, 'away');
   for (const [files, message] of [
     ...['rules', 'guard', 'away', 'scores'].map((key) => [{ project: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a project config may only turn a feature on`)]),

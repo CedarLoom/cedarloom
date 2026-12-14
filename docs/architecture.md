@@ -115,15 +115,15 @@ Decisions on how work flows, each with the options it rejects: [0004 GitHub is t
 
 ## Measure and improve
 
-Each layer of the harness must earn its tokens. The watcher's [task records](monitor.md#task-records) measure each job; [task scores](monitor.md#task-scores) and, with `features.judge` on, [rubric scores](monitor.md#rubric-scores) grade them; `/tune` reads both and proposes three changes at most, with `features.improve` on as issues for you ([Improvements](monitor.md#improvements)); the [bench](plugins.md#bench) runs merged tasks with and without a change.
+Each layer of the harness must earn its tokens. The watcher's [task records](monitor.md#task-records) measure each job; [task scores](monitor.md#task-scores) and, with `features.judge` on, [rubric scores](monitor.md#rubric-scores) grade them; `/kaizen` reads both and proposes three changes at most, with `features.kaizen` on as issues for you ([Improvements](monitor.md#improvements)); the [bench](plugins.md#bench) runs merged tasks with and without a change.
 
 ```mermaid
 flowchart LR
   measure["Measure: each job's tokens and outcome in tasks.jsonl"]
   score["Score: task scores, and rubric scores with judge on"]
-  tune["Tune: /tune proposes three changes at most"]
+  kaizen["Kaizen: /kaizen proposes three changes at most"]
   bench{"Bench: as many tasks solved at no more tokens per solved task?"}
-  measure --> score --> tune --> bench
+  measure --> score --> kaizen --> bench
   bench -- "yes: you merge it" --> measure
   bench -- "no" --> dropped["Dropped"]
 ```

@@ -73,6 +73,11 @@
       "autoinvoke": false
     },
     {
+      "name": "kaizen",
+      "description": "Prints the measures of the watcher's tasks, headed by tokens per merged change, and proposes three changes at most, each with its measure and run count, for you to decide. With features.kaizen on, it also groups the week's failures by cause and files at most three issues for the owner, each proposing a text change in one instruction file.",
+      "autoinvoke": false
+    },
+    {
       "name": "maintain",
       "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger.",
       "autoinvoke": false
@@ -100,11 +105,6 @@
     {
       "name": "spec",
       "description": "Settles one task with you and writes the spec the workflow builds against: goal, scope, risk class, the steps, an acceptance table and the open questions.",
-      "autoinvoke": false
-    },
-    {
-      "name": "tune",
-      "description": "Prints the measures of the watcher's tasks, headed by tokens per merged change, and proposes three changes at most, each with its measure and run count, for you to decide. With features.improve on, it also groups the week's failures by cause and files at most three issues for the owner, each proposing a text change in one instruction file.",
       "autoinvoke": false
     },
     {
