@@ -26,7 +26,9 @@ const T0 = '2026-12-09T00:00:00Z';
 const agent = (body, at) => ({ author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
 // The watcher labels a capped pull request first, then posts the cap stop.
 const capStop = agent('The CedarLoom worker on this pull request ran out of time (its usage cap of 1000 tokens) and was stopped, so it waits for you.', '2026-12-09T00:00:02Z');
-// gh: o/a's open pull requests are in the file prs; issue n's comments in comments-<n>, its label events in events-<n>. Each call is logged.
+// gh: o/a's open pull requests are in the file prs; issue n's comments in comments-<n>, its label events in events-<n>; the read of
+// labels and labeled events answers the items of the file items.json by owner/name#n; w has write access to o/a, r read. Each call is
+// logged.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -46,9 +48,19 @@ case "$*" in
   "api -i repos/o/a/issues/6/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-6'))} ;;
   "api -i repos/o/a/issues/5/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-5'))} ;;
   "api -i repos/o/a/issues/6/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-6'))} ;;
+  *issueOrPullRequest*) node '${join(root, 'items.mjs')}' "$*" ;;
+  "api repos/o/a/collaborators/w/permission") echo '{"permission":"write"}' ;;
+  "api repos/o/a/collaborators/r/permission") echo '{"permission":"read"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
+writeFileSync(join(root, 'items.mjs'), `import { readFileSync } from 'node:fs';
+const items = JSON.parse(readFileSync(${JSON.stringify(join(root, 'items.json'))}, 'utf8'));
+const data = {};
+for (const [, alias, owner, name, n] of process.argv[2].matchAll(/(t\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ issueOrPullRequest\\(number: (\\d+)\\)/g)) data[alias] = { issueOrPullRequest: items[\`\${owner}/\${name}#\${n}\`] ?? null };
+console.log(JSON.stringify({ data }));
+`);
+writeFileSync(join(root, 'items.json'), '{}');
 // git: the system's, but a fetch does nothing (origin is GitHub).
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
@@ -150,4 +162,90 @@ test('cap restarts: on a pull request whose worker the watcher stopped past its 
   assert.deepEqual(begun.map((s) => [s.run, s.of]), [['continue', 'k5']]);
   assert.match(begun[0].brief, /\bpass 3000\b/);
   assert.ok(jobs.some((j) => j.job === 'started' && j.pr === 5 && j.followUp), JSON.stringify(jobs));
+});
+
+test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and restarts a capped pull request; from anyone else, or while a job of its task ran, it changes nothing', () => {
+  const capsFile = join(dir, 'caps.json');
+  writeFileSync(capsFile, '{}');
+  writeFileSync(join(dir, 'tasks.jsonl'), '');
+  // Only the job of a closed task: no read.
+  writeFileSync(calls, '');
+  poll([job('u0', { repo: 'o/a', issue: 20, closed: true })]);
+  assert.doesNotMatch(readFileSync(calls, 'utf8'), /issueOrPullRequest/);
+
+  const T1 = '2026-12-09T01:00:00Z';
+  const event = (actor, at = T1, updatedAt = '2026-01-01T00:00:00Z') => ({ createdAt: at, label: { name: 'cl:uncapped', updatedAt }, actor: actor && { login: actor } });
+  const item = (...events) => ({ labels: { nodes: [{ name: 'bug' }, { name: 'cl:uncapped' }] }, timelineItems: { nodes: [{ createdAt: '2026-12-09T00:00:00Z', label: { name: 'bug', updatedAt: '2026-01-01T00:00:00Z' }, actor: { login: 'w' } }, ...events] } });
+  writeFileSync(join(root, 'items.json'), JSON.stringify({
+    'o/a#21': item(event('w')),
+    'o/a#22': item(event('r')),
+    'o/a#23': item(event(null)),
+    'o/a#24': item(event('x[bot]')),
+    // A writer added it, then a reader removed and added it again.
+    'o/a#25': item(event('w', '2026-12-09T00:30:00Z'), event('r')),
+    // Added while a job of #26 ran.
+    'o/a#26': item(event('w')),
+    // On the issue of pull request #9, whose follow-up runs.
+    'o/a#27': item(event('w')),
+    // A writer's addition of another label, renamed to cl:uncapped since.
+    'o/a#28': item(event('w', T1, '2026-12-09T03:00:00Z')),
+    'o/a#5': item(event('w')),
+    'o/a#6': item(event('w')),
+  }));
+  writeFileSync(join(dir, 'tasks.jsonl'), `\n${JSON.stringify({ event: 'ended', at: '2026-12-09T02:00:00Z', repo: 'o/a', issue: 26, pr: null, job: 'u26', start: '2026-12-09T00:00:00Z', exitAt: null })}`);
+  const stopped = (n) => job(`v${n}`, { repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T23:00:00Z', handled: true, outOfTime: true, capped: { metric: 'tokens', cap: 1000 }, caps: { tokens: 1000 }, used: { tokens: 1500 }, outcome: true });
+  const labelled = `${JSON.stringify({ event: 'labeled', label: 'needs-owner', at: '2026-12-09T00:00:01Z' })}\n`;
+  writeFileSync(join(root, 'comments-5'), `${JSON.stringify(capStop)}\n`);
+  writeFileSync(join(root, 'events-5'), labelled);
+  // #6: a question came after the cap stop, so another reason holds its needs-owner.
+  writeFileSync(join(root, 'comments-6'), [capStop, agent('CedarLoom follow-up question:\n\n> Which one?', '2026-12-09T00:02:00Z')].map((c) => JSON.stringify(c)).join('\n') + '\n');
+  writeFileSync(join(root, 'events-6'), labelled);
+  const issues = [21, 22, 23, 24, 25, 28].map((n) => job(`u${n}`, { repo: 'o/a', issue: n }));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([...issues, job('u26', { repo: 'o/a', issue: 26, handled: true }), job('b9', { repo: 'o/a', issue: 27, pr: 9, handled: true }), job('f9', { repo: 'o/a', pr: 9, followUp: true })]));
+  writeFileSync(prs, '[]');
+
+  // Two polls of one watcher.
+  const kept = memory();
+  const said = [];
+  const log = console.log;
+  const begun = Date.now();
+  console.log = (line) => said.push(line);
+  writeFileSync(calls, '');
+  let caps;
+  try {
+    cycle(kept);
+    caps = JSON.parse(readFileSync(capsFile, 'utf8'));
+    cycle(kept);
+  } finally { console.log = log; }
+  for (const k of ['o/a#21', 'o/a#27']) assert.ok(caps[k]?.unlimited && Date.parse(caps[k].at) >= begun, k);
+  assert.deepEqual(Object.keys(caps).sort(), ['o/a#21', 'o/a#27']);
+  // The second poll applies nothing again.
+  assert.deepEqual(JSON.parse(readFileSync(capsFile, 'utf8')), caps);
+  for (const [n, by] of [[22, 'r'], [23, 'no actor'], [24, 'x\\[bot\\]'], [25, 'r']]) assert.equal(said.filter((l) => new RegExp(`o/a#${n} cl:uncapped: ignored: added by ${by},`).test(l)).length, 1, String(n));
+  assert.equal(said.filter((l) => /o\/a#26 cl:uncapped: ignored: added while a job of its task ran/.test(l)).length, 1);
+  assert.equal(said.filter((l) => /o\/a#28 cl:uncapped: ignored: the label was changed after its addition/.test(l)).length, 1);
+  assert.match(readFileSync(calls, 'utf8'), /^label create cl:uncapped -R o\/a --color /m);
+  assert.doesNotMatch(readFileSync(calls, 'utf8'), /collaborators\/x/);
+
+  // The owner's cap after the label wins: the label does not apply again.
+  const owner = { at: new Date(Date.now() + 60_000).toISOString(), tokens: 500 };
+  writeFileSync(capsFile, JSON.stringify({ ...caps, 'o/a#21': owner }));
+  poll();
+  assert.deepEqual(JSON.parse(readFileSync(capsFile, 'utf8'))['o/a#21'], owner);
+
+  // On the capped pull requests, one poll removes the cap stop's needs-owner and the follow-up goes on; another reason's stays. A home
+  // that does not exist: the host check cannot read the machine's load and allows 2.
+  writeFileSync(capsFile, '{}');
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([stopped(5), stopped(6)]));
+  const pr = (number, labels) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${number}-x`, headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: T0 });
+  writeFileSync(prs, JSON.stringify([pr(5, []), pr(6, [{ name: 'needs-owner' }])]));
+  const home = process.env.HOME;
+  process.env.HOME = join(root, 'no-home');
+  writeFileSync(calls, '');
+  try { poll(); } finally { process.env.HOME = home; }
+  const gh = readFileSync(calls, 'utf8');
+  assert.match(gh, /^api -X DELETE repos\/o\/a\/issues\/5\/labels\/needs-owner$/m);
+  assert.doesNotMatch(gh, /DELETE repos\/o\/a\/issues\/6\//);
+  // The capped pull request's follow-up goes on in its stopped worker's worktree.
+  assert.deepEqual(readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((x) => [x.run, x.of]), [['continue', 'v5']]);
 });
