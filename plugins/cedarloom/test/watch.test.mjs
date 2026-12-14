@@ -49,9 +49,10 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
 
-test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and one GitHub does not report clean waits', () => {
+test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {
   assert.equal(decide(pr({ statusCheckRollup: [] }), ctx()).action, 'merge');
-  assert.equal(decide(pr({ statusCheckRollup: [], mergeStateStatus: 'BLOCKED' }), ctx()).action, 'wait');
+  const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
+  assert.equal(decide(pr({ statusCheckRollup: [], mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ threads: () => [thread] })).action, 'follow-up');
 });
 
 test('watch: a head merges once it was first seen 3 minutes ago, and a new head starts the wait again', () => {

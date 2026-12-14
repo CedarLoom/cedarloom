@@ -1769,7 +1769,7 @@ function allGreen(rollup: CheckRun[]) {
   }
   return newest.size > 0 && [...newest.values()].every(green);
 }
-// As the watcher merges: open, no draft, no session on it, every check green (or no checks) and GitHub's merge state CLEAN.
+// As the watcher merges: open, no draft, no session on it, every check green (a head with none passes) and GitHub's merge state CLEAN.
 const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && (!pr.statusCheckRollup.length || allGreen(pr.statusCheckRollup));
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
@@ -1859,7 +1859,7 @@ const TODO_KINDS: Kind[] = [
     open: (t) => {
       const [repo, n, pr] = prOf(t);
       const why = !mergeable(pr) ? null : ownersMerge(pr) ?? (mergeOn(repo) ? null : 'merge is off');
-      return why && `green and clean, ${why}: ${prUrl(repo, n)}`;
+      return why && `${pr.statusCheckRollup.length ? 'green and clean' : 'clean, no checks'}, ${why}: ${prUrl(repo, n)}`;
     },
     command: (t) => { const [repo, n, pr] = prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
   },
