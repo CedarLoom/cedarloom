@@ -10,7 +10,7 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 The Claude Code files are the source: `hooks/claude-code.json`, `claude-code/agents/*.md` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/host-files.mjs` writes the other hosts' files from them, and CI fails while a committed one is stale.
 
-Each host has its notes, `hosts/<host>.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--host codex`, `--host antigravity` or `--host opencode` on those hosts) adds the active host's notes to each session. The rules, skills, agents and hook lines every host loads name no host's command prefix, tool or built-in command, and refer to "your host notes" instead: the `Host-neutral text` step of `checks-core` fails on such a name outside `hosts/`, the host hook files and the generated host folders.
+Each host has its notes, `hosts/<host>.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--host codex`, `--host antigravity` or `--host opencode` on those hosts) adds the active host's notes to each session. The rules, skills, agents and hook lines every host loads name no host's command prefix, tool or built-in command, and refer to "your host notes" instead: the `Host-neutral text` step of `checks-core` fails on such a name outside `hosts/`, the host hook files and the generated host folders. The `Host text` step fails when a host loads another host's name: its session-start hook output, notes, agents or native rules.
 
 This table is the source of the differences between hosts:
 
@@ -38,7 +38,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 | Feature | Default | Switches |
 |---|---|---|
-| `rules` | on | the [working rules](#working-rules) added at session start, and their sections 7 and 8 to a Claude Code subagent |
+| `rules` | on | the [working rules](#working-rules) added at session start, and their sections 7 and 8 to a Claude Code subagent; not the [output style](#output-style) where your settings select it, nor Antigravity's rule `rules/writing.md` |
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | the usage scan's count of repeated tool calls and the efficiency part of the [task score](monitor.md#task-scores); it makes no model call |
@@ -59,6 +59,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 - With `features.rules` on, the plugin adds the working rules in [instructions/global.md](../plugins/cedarloom/instructions/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - In Claude Code, a `SubagentStart` hook adds sections 7 and 8 (Safe by default, Claims carry evidence) verbatim to each subagent: built-in, custom or another plugin's. The plugin's own agents (`cedarloom:*`) get nothing, since their definitions carry their own lines. A subagent gets no organization rules file, and on other hosts it gets no copy. Every subagent works from its brief and agent definition.
+- Section 9, Write for the reader, sits in [instructions/style.md](../plugins/cedarloom/instructions/style.md). Claude Code loads it as the plugin's [output style](#output-style) where your settings select that style, and Antigravity as the plugin rule `rules/writing.md`; elsewhere the hook adds it after the rules.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - Before work on an issue, a session rates its confidence in what done means. When it is low, the session builds nothing and asks with a sharper issue; a worker puts that into its `question` ([Decide or ask](working-rules.md#3-decide-or-ask)).
@@ -69,10 +70,22 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - Codex, Antigravity and OpenCode run the same hook ([Hosts](#hosts)); leaving it untrusted in Codex turns the rules off there.
 - An organization adds its rules to every session on a machine with `rules.extra` in the user config, the absolute path of a text file, as `{ "rules": { "extra": "/etc/acme/agent-rules.md" } }`. The hook adds the file right after the working rules, under the heading `# Organization rules`, at the tier of the project's instruction files ([Precedence](working-rules.md#precedence)). With `features.rules` off it adds neither. Keep the file outside any clone a pull request can change.
 - `rules` is user config only: the project config (`cedarloom.json`) and a `repos` section that set it are refused. The hook reads `rules.extra` alone, so a user config the loader refuses for another key still adds the file.
-- The working rules, the heading and the file together stay below 9,500 bytes, since Claude Code replaces a session start context above 10,000 characters with a preview ([Hooks](https://code.claude.com/docs/en/hooks)). Codex cuts this hook's text above 4,000 tokens, which a file in a dense script can reach below that size.
+- The working rules, section 9 (counted even where an output style carries it), the heading and the file together stay below 9,500 bytes, since Claude Code replaces a session start context above 10,000 characters with a preview ([Hooks](https://code.claude.com/docs/en/hooks)). Codex cuts this hook's text above 4,000 tokens, which a file in a dense script can reach below that size.
 - The file is not added when it is missing, unreadable or too long, when `rules` is malformed, or when the user config cannot be read or is no valid JSON and names `"rules"`. The hook then warns the user with the error (on Antigravity and OpenCode in the hook log only) and tells the session, in a fixed line without the path, to do no work and have the user fix `rules.extra`. The hook asks no host to stop the session (Claude Code does not stop at session start), so that stop is an instruction.
 - Every session the hook runs in gets the file: an interactive one, and a worker or scheduled run the watcher starts. A runtime that starts sessions with another environment (Herdr, Paseo, a terminal window: [Runtime adapters](runtime-adapters.md)) reads the user config of that environment.
-- `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization file out.
+- `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization file out. It does not list `instructions/style.md`, section 9, which the hook adds after the working rules where no output style carries it.
+
+## Output style
+
+- The manifest's `outputStyles` names [instructions/style.md](../plugins/cedarloom/instructions/style.md): the style `CedarLoom`, section 9 of the working rules ([Output styles](https://code.claude.com/docs/en/output-styles)).
+- Each host loads section 9 its own way. Antigravity loads `rules/writing.md`, an `always_on` rule `host-files.mjs` writes from the style ([Build plugins](https://antigravity.google/docs/build-plugins)). Codex documents no plugin route for instructions ([Build plugins](https://developers.openai.com/codex/plugins/build)), so the rules hook adds section 9 there, and on OpenCode, whose plugin hook puts it into the system prompt.
+- It applies where Claude Code's `outputStyle` setting is `cedarloom:CedarLoom`. Your own `outputStyle` always wins: the plugin forces no style.
+- With `features.rules` on, `/cedarloom:setup` sets `"outputStyle": "cedarloom:CedarLoom"` in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR` when set) where that file sets no style, as a plan item you can decline. To switch back everywhere, remove that key; `/output-style` saves its choice in the current project's `.claude/settings.local.json` only ([Output styles](https://code.claude.com/docs/en/output-styles)). A watcher's `claude -p` worker reads the settings of its own Claude Code config folder, so one on another account's folder gets section 9 from the hook.
+- Where no setting selects the style, the working rules hook adds section 9 to the session start, after the rules, while `features.rules` is on. It reads `outputStyle` from the user, project and local settings files, the last that sets one winning; a style selected only in managed settings or by `--settings` gets section 9 twice. `features.rules` switches the hook's copy, not a style your settings select, nor Antigravity's rule.
+- The hook decides at startup, `/clear` and compaction. A style switched during a session, or before a resume, takes effect from the next message, so the session can hold section 9 twice or not at all until the next `/clear` or compaction.
+- `keep-coding-instructions: true` keeps Claude Code's software engineering instructions beside it.
+- It sits in the system prompt, so it survives compaction without the hook. A subagent runs its own system prompt and gets no style; a fork inherits it.
+- `/output-style` lists it as `cedarloom:CedarLoom`. The system prompt holds it under `# Output Style: cedarloom:CedarLoom`.
 
 ## Mishap log
 

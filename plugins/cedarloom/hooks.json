@@ -13,7 +13,7 @@
       },
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts hooks/working-rules.mts",
+        "command": "node ./hooks/antigravity.mts hooks/working-rules.mts --host antigravity",
         "timeout": 30
       },
       {

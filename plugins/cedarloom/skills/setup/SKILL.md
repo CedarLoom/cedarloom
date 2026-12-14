@@ -24,7 +24,7 @@ Process: plan first, then apply. Its questions and approvals go to the user in t
 - **Apply.** Apply only approved items, including container launch and verification. Right before each destructive item, show the diff or list and ask again.
 - **Review and report.** Run [Review](#7-review), then [Report](#8-report).
 
-Never run sudo or AUR installs (give the user the command). Outside the repository, write only the user config: change nothing else at user scope (the user's settings, rules, plugins and skills). When another user-scope step is needed (the CedarLoom plugin is missing for a selected agent, for example), stop and give the user the command.
+Never run sudo or AUR installs (give the user the command). Outside the repository, write only the user config and Claude Code's `outputStyle`: change nothing else at user scope (settings, rules, plugins, skills). When another user-scope step is needed (the CedarLoom plugin is missing for a selected agent, for example), stop and give the user the command.
 
 ## Agent selection
 
@@ -100,7 +100,7 @@ For each item, say what it is and whether it still works, checked in its executi
 
 ## 7. Review
 
-After the apply step, give the diff (`git diff` against the default branch plus untracked files, and the user config's diff) and the plan to a review subagent. It reports each failed item with the file and line:
+After the apply step, give the diff (`git diff` against the default branch plus untracked files, and the user-scope diffs) and the plan to a review subagent. It reports each failed item with the file and line:
 - Every command and tool in the touched `AGENTS.md` files exists where that file says it runs (container or host). Instructions for a tool whose skills or binary this run removed are gone.
 - Statements in `AGENTS.md` that the run checked (commands, test status, build output, reproducibility) match the checks.
 - Each link in a touched `AGENTS.md` resolves. `node <skill folder>/../../lint.mts` exits 0, or 1 for errors in untouched files. A new `AGENTS.md` has its sections in the order above, and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
