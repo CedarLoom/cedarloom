@@ -1,7 +1,7 @@
 // The watcher's ready issues (docs/watcher-start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { SCRIPT } from '../adapter/devcontainer.mts';
-import { byAgent } from '../pipeline/thread.mjs';
+import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/text.mts';
 import { SHARED, type Area } from './order.mts';
 import { fnmatch, NEEDS_OWNER, SESSION } from './watch.mts';
@@ -97,14 +97,14 @@ export type Item = { user: { login: string } | null; author_association: string;
 export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
 
 // The branch of an issue: fix for a bug label, else feat, and a slug of the title in lower-case letters, digits and hyphens.
-export function branchOf(number: number, title: string, labels: string[]): string {
+function branchOf(number: number, title: string, labels: string[]): string {
   const slug = title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
   return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${number}-${slug || 'issue'}`;
 }
 
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
 // The caller checks the body's author first.
-export function thread(issue: Item, comments: Item[], trusted: (item: Item) => boolean): { thread: Entry[]; left: number } {
+function thread(issue: Item, comments: Item[], trusted: (item: Item) => boolean): { thread: Entry[]; left: number } {
   const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const entry = (kind: Entry['kind'], i: Item): Entry => ({ kind, author: i.user?.login ?? null, at: i.created_at, url: i.html_url, agent: byAgent(i.body), text: i.body ?? '' });
   return { thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length };

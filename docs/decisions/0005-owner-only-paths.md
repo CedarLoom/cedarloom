@@ -10,7 +10,7 @@ Some files run code in CI with its secrets or on your machine, or decide what a 
 
 - The watcher never merges a pull request that changes, adds, removes or renames a file under an owner-only path. It labels the pull request `needs-owner`, and you merge it.
 - The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mjs`, plus the name and character rules in `merge-checks.mjs` ([Sensitive paths](../watcher-follow-ups.md#sensitive-paths)). `sensitivePaths` adds to it at every config layer and removes nothing.
-- The watcher's merge gate, trust and guard files are owner-only: the sensitive paths, the green checks, the merge, the config loader, whose text and review threads count, the ready issues' trust, the pipeline step scripts and the GitHub guard with what switches it on. The rest of the watcher, such as the start order, metrics or alerts, merges on green.
+- The watcher's merge gate, trust and guard files are owner-only: the sensitive paths, the green checks, the merge, the config loader, whose text and review threads count, the ready issues' trust and the GitHub guard with what switches it on. The rest of the watcher, such as the start order, metrics or alerts, merges on green.
 - Text agents only read, such as `AGENTS.md`, `CLAUDE.md` and `docs/agents`, is no owner-only path: a change to it merges on green like product code. A `.claude` folder stays owner-only as a whole: skill and subagent front matter there can run commands.
 
 ## Consequences
@@ -18,7 +18,7 @@ Some files run code in CI with its secrets or on your machine, or decide what a 
 - A pull request that changes a gate, trust or guard file waits for you, a small fix too. Other watcher changes merge on green.
 - Any change to the watcher reaches a running watcher only through a release pull request you merge.
 - No config layer can shrink the list, so a cloned repository cannot weaken it.
-- The list names each file, in the watcher's folder or outside it, that makes the merge decision, decides whose text reaches a worker on a ready issue or a pull request thread, or decides whether the guard's hooks are on and trusted (the guard, its config and manifests, `hosts.mts`, `codex-trust.mts`), such as `hooks/git-program.mts` and `skills/workflow/config.mts`. A new such file joins the list in the same pull request. The scheduled backlog run's trust filter (`skills/backlog/backlog.mts`, `watcher/schedules.mts`) and the host adapters that call the Codex trust check (`adapter/orca.mts`, `t3code.mts`, `paseo.mts`) are not on it: the release pull request is their gate.
+- The list names each file, in the watcher's folder or outside it, that makes the merge decision, decides whose text reaches a worker on a ready issue or a pull request thread, or decides whether the guard's hooks are on and trusted (the guard, its config and manifests, `hosts.mts`, `codex-trust.mts`), such as `hooks/git-program.mts` and `skills/workflow/config.mts`. A new such file joins the list in the same pull request. The scheduled backlog run's trust filter (`skills/backlog/backlog.mts`, `watcher/schedules.mts`) and the host adapter that calls the Codex trust check (`adapter/orca.mts`) are not on it: the release pull request is their gate.
 - The helpers those files import, such as `order.mts` or `alerts.mts`, run in the same process, and any module the watcher loads could change the gate at run time. For those, the release pull request you merge is the gate.
 
 ## Rejected options

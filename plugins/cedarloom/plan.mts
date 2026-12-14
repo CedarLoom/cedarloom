@@ -7,8 +7,8 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from './hooks/git-program.mts';
-import { agentPost, byAgent } from './pipeline/thread.mjs';
-import { trusts, writers } from './pipeline/precheck.mjs';
+import { agentPost, byAgent } from './watcher/thread.mjs';
+import { trusts, writers } from './watcher/precheck.mjs';
 import { resolveConfig } from './skills/workflow/config.mts';
 import { ready } from './skills/workflow/text.mts';
 import { PLAN } from './watcher/analyze.mts';
@@ -175,7 +175,7 @@ const issueBody = (repo: string, plan: number, i: Stored) => [
 // Runs an accepted plan: plan n of repo must be open and carry a source label and PLAN_ACCEPTED. The label counts when added last by a
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
-// trusted author (pipeline/precheck.mjs), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
+// trusted author (watcher/precheck.mjs), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
 // labelled readyLabel when given and its body passes the ready check, else cl:plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { repo: string; n: number; gh: Gh; readyLabel: string | null; trustedAuthors?: string[] }) {

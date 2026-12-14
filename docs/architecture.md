@@ -16,7 +16,7 @@ flowchart LR
       adapters["Runtime adapters"]
       hooks["Hooks, skills, agents, instructions"]
     end
-    runtime["Runtime: plain, terminal, or the Orca, T3 Code, Herdr or Paseo app"]
+    runtime["Runtime: plain, terminal, or the Orca app"]
     host["Host session: Claude Code, Codex, Antigravity or OpenCode"]
   end
   github[("GitHub: issues, pull requests, checks")]
@@ -45,16 +45,15 @@ flowchart LR
 | Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `setup`, `away`, `assistant` and the maintenance passes serve you. | A user or a brief starts them. |
 | Agents | [claude-code/agents](../plugins/cedarloom/claude-code/agents) | The workflow's subagents: `review`, `recheck`, `verify` and `research`, each with its model role and tools. | The workflow skill starts them; a watcher follow-up worker starts `recheck` on its own commits. |
 | Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `style.md` their section 9, the plugin's output style in Claude Code where the settings select it; `worker.md` is the brief template of every worker. | Read through a hook or a brief; `style.md` also loads as Claude Code's output style and, generated, as Antigravity's `rules/writing.md`. |
-| Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the adapters for Orca, T3 Code, Herdr and Paseo run them elsewhere. | The watcher calls them. |
+| Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the Orca adapter run them elsewhere. | The watcher calls them. |
 | Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts build workers for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
-| Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. | Nothing yet. |
 | CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
 
 The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Hosts](plugins.md#hosts)). Every host runs the same hook scripts.
 
 Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 A host-neutral core with runtime adapters](decisions/0002-host-neutral-core-with-runtime-adapters.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md).
 
-Reference pages: [The plugin](plugins.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Runtime adapters](runtime-adapters.md), [The watcher](watcher.md), [Pipeline](pipeline.md).
+Reference pages: [The plugin](plugins.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Runtime adapters](runtime-adapters.md), [The watcher](watcher.md).
 
 ## From issue to merge
 

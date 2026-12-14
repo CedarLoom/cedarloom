@@ -45,7 +45,7 @@ The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `p
 
 ## The assistant
 
-`/cedarloom:assistant` is a skill any Claude Code session can load, not a runtime: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](adapters/orca.md) bot chat, [T3 Code](adapters/t3code.md), or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
+`/cedarloom:assistant` is a skill any Claude Code session can load, not a runtime: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](adapters/orca.md) bot chat, T3 Code, or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
 
 - **Status.** It reports the `cedarloom` command's `status`, `list` and `overview` ([The watcher](watcher.md#start-and-stop)).
 - **Issues.** It words your request as an issue, title and body, with nothing added, and files it in the repository you name with `cedarloom issue new`, which files only a body that passes the ready check of a spec.

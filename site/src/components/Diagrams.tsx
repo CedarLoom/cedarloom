@@ -426,7 +426,7 @@ export function Architecture(): ReactNode {
         ['you', 'watcher', 'cedarloom start, from the CLI', false],
         ['watcher', 'github', 'each poll: pull requests, ready issues, alerts', false],
         ['watcher', 'runtime', "the adapter's start: worktree and brief", false],
-        ['runtime', 'session', 'a host headless, or in a terminal, Orca, T3 Code, Herdr or Paseo', false],
+        ['runtime', 'session', 'a host headless, or in a terminal or Orca', false],
         ['session', 'session', "the plugin's hooks, skills and agents: build and review", false],
         ['session', 'github', 'push, open the pull request', false],
         ['runtime', 'watcher', "each poll: the worker's status and result", false],

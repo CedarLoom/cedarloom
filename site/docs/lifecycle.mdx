@@ -24,7 +24,7 @@ In depth: [Start order](../../docs/watcher-start-order.md#start-order), [Ready i
 
 <BuildToMerge />
 
-**Build.** The watcher writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs in the configured [runtime](/concepts#terms): headless by default, or in a terminal window, Orca, T3 Code, Herdr or Paseo, where you can answer. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
+**Build.** The watcher writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs in the configured [runtime](/concepts#terms): headless by default, or in a terminal window or Orca, where you can answer. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
 **Verify.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix and its re-review in the same run, two rounds at most. A question the worker cannot settle safely ends the worker and comes to you.
 
