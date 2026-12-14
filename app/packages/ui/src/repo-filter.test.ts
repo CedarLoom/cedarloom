@@ -34,7 +34,7 @@ describe('the repository filter', () => {
 
   it('offers the counted values of the data and keeps a chosen one it lacks at zero', () => {
     const refs = ['acme/app#1', 'acme/app#2', 'acme/site', 'beta/api', 'beta', ''];
-    expect(optionsFor(refs, { orgs: [], repos: [] })).toEqual({
+    expect(optionsFor({ refs, names: [] }, { orgs: [], repos: [] })).toEqual({
       orgs: [
         { value: 'acme', count: 3 },
         { value: 'beta', count: 1 },
@@ -45,11 +45,34 @@ describe('the repository filter', () => {
         { value: 'beta/api', count: 1 },
       ],
     });
-    expect(optionsFor(refs, { orgs: ['acme'], repos: ['acme/gone'] }).repos).toEqual([
+    expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: ['acme/gone'] }).repos).toEqual([
       { value: 'acme/app', count: 2 },
       { value: 'acme/gone', count: 0 },
       { value: 'acme/site', count: 1 },
     ]);
+  });
+});
+
+describe('the options a view names', () => {
+  it('offers the named repositories, at zero beside counted items and without a count where the view counts none', () => {
+    const names = ['acme/site', 'beta/api'];
+    expect(optionsFor({ refs: ['acme/site', 'acme/site'], names }, { orgs: [], repos: [] })).toEqual({
+      orgs: [
+        { value: 'acme', count: 2 },
+        { value: 'beta', count: 0 },
+      ],
+      repos: [
+        { value: 'acme/site', count: 2 },
+        { value: 'beta/api', count: 0 },
+      ],
+    });
+    expect(optionsFor({ refs: null, names }, { orgs: ['beta'], repos: [] })).toEqual({
+      orgs: [
+        { value: 'acme', count: null },
+        { value: 'beta', count: null },
+      ],
+      repos: [{ value: 'beta/api', count: null }],
+    });
   });
 });
 

@@ -5,7 +5,7 @@ import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
-import { Scoped, useMeasureQuery } from './repo-scope.tsx';
+import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -16,8 +16,8 @@ type Flow = components['schemas']['Flow'];
 
 const MEDIANS = ['claimToPr', 'prToOwner', 'ownerToMerge', 'claimToMerge'] as const;
 
-// The series color of the pull requests opened and of those merged.
-const PULLS = { opened: 'var(--cl-chart-1)', merged: 'var(--cl-chart-2)' } as const;
+// The series color of the pull requests opened and of those merged, which take the success color.
+const PULLS = { opened: 'var(--cl-chart-2)', merged: 'var(--cl-success)' } as const;
 
 // Each job kind's column and series color, in the order of JOB_KINDS.
 const KINDS = {
@@ -96,6 +96,7 @@ const Measured = ({ flow }: { flow: Flow }): ReactNode => (
     <Section title={text('ui.flow.section', { section: 'days' })}>
       <Listing
         columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
+        numbers={['opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
         empty={text('ui.empty')}
         rows={flow.days.filter((day) => countsOf(day).some((count) => count > 0)).map(rowOf)}
       />
@@ -120,7 +121,11 @@ export const FlowView = ({ client }: { client: Api }): ReactNode => {
         key={JSON.stringify([since, scope])}
         request={() => client.GET('/api/flow', { params: { query: { since, ...scope } } })}
       >
-        {(flow) => <Scoped refs={flow.repos}>{() => <Measured flow={flow} />}</Scoped>}
+        {(flow) => (
+          <ServerScoped names={flow.repos} refs={null}>
+            <Measured flow={flow} />
+          </ServerScoped>
+        )}
       </Load>
     </Stack>
   );

@@ -364,7 +364,7 @@ export const Flow = z.strictObject({
   ownerTouchesPerMerge: z.number().nullable(),
   heldByReason: z.record(z.string(), z.int()),
   days: z.array(z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), jobs: JobCounts })),
-  // The repository of each job that ended in the window, in the scope or not, which the filter offers.
+  // The repositories of the jobs that ended in the window, in the scope or not, each once: the filter offers them.
   repos: z.array(RepoName),
 });
 export type Flow = z.infer<typeof Flow>;
@@ -413,8 +413,9 @@ export const JobRows = z.array(
 );
 
 /**
- * The measures of the window per period and per job, the task records the per-model and top-change numbers rest on, and
- * the repository of each job that ended in the window, in the scope or not, which the filter offers.
+ * The measures of the window per period and per job, the task records that ended in it with an outcome, which the
+ * per-model and top-change numbers rest on, and the repositories of the jobs that ended in it, in the scope or not, each
+ * once: the filter offers them.
  */
 export const CostReport = z.object({
   periods: PeriodMeasures,

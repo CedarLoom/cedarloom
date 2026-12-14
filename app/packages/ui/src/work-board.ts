@@ -1,4 +1,6 @@
+import { nameHash } from './name-hash.ts';
 import type { components } from './openapi.d.ts';
+import { GITHUB, pageOf } from './github-page.ts';
 
 type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
@@ -64,14 +66,8 @@ export interface WorkBoard {
   next: ReadyCard | null;
 }
 
-const GITHUB = 'https://github.com';
-
 // GitHub names ignore case, so the command may spell one repository two ways.
 const keyOf = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
-
-// An issue's page; GitHub forwards an issue address to the pull request of that number.
-const pageOf = (repo: string, number: number | null): string =>
-  number === null ? `${GITHUB}/${repo}` : `${GITHUB}/${repo}/issues/${String(number)}`;
 
 // A blocker `#12` lies in the blocked issue's repository, `owner/repo#12` in another.
 const blockerOf = (repo: string, ref: string): { ref: string; url: string } => {
@@ -160,9 +156,5 @@ export const workBoard = (overview: Watched, queue: Queued): WorkBoard => {
   };
 };
 
-/** The hue, 0 to 359, that marks a repository: an FNV-1a hash of its name in lower case, the same on every load. */
-export const repoHue = (repo: string): number => {
-  let hash = 0x81_1c_9d_c5;
-  for (const unit of new TextEncoder().encode(repo.toLowerCase())) hash = Math.imul(hash ^ unit, 0x01_00_01_93) >>> 0;
-  return hash % 360;
-};
+/** The hue, 0 to 359, that marks a repository, by its name. */
+export const repoHue = (repo: string): number => nameHash(repo) % 360;

@@ -1,4 +1,4 @@
-import { Stack, Table, Text, ThemeIcon } from '@mantine/core';
+import { Stack, Table, Text, ThemeIcon, VisuallyHidden } from '@mantine/core';
 import { Inbox } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
@@ -67,6 +67,8 @@ type Column =
   | 'conflict'
   | 'variant'
   | 'version'
+  | 'solve_rate'
+  | 'interval'
   | 'pass_at_k'
   | 'pass_hat_k'
   | 'per_solved'
@@ -88,25 +90,46 @@ export const Empty = ({ children }: { children: ReactNode }): ReactNode => (
   </Stack>
 );
 
-/** A table: a header of the named columns, then a row per entry (its key, then its cells); `empty`, if given, for none. */
+const NONE = text('ui.tasks.none');
+
+// A cell without a value, also one a formatter wrote as "none": a muted dash that reads as none.
+const None = (): ReactNode => (
+  <Text span c="dimmed">
+    <span aria-hidden>–</span>
+    <VisuallyHidden>{NONE}</VisuallyHidden>
+  </Text>
+);
+
+const blank = (cell: ReactNode): boolean => cell === null || cell === undefined || cell === '' || cell === NONE;
+
+/**
+ * A table: a header of the named columns, then a row per entry (its key, then its cells); the `numbers` columns align
+ * right; `empty`, if given, for none.
+ */
 export const Listing = ({
   columns,
   rows,
+  numbers = [],
   empty,
 }: {
   columns: readonly Column[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
+  numbers?: readonly Column[];
   empty?: string;
-}): ReactNode =>
-  rows.length === 0 && empty !== undefined ? (
+}): ReactNode => {
+  const align = (column: Column | undefined) =>
+    column !== undefined && numbers.includes(column) ? { ta: 'right' as const } : {};
+  return rows.length === 0 && empty !== undefined ? (
     <Empty>{empty}</Empty>
   ) : (
     <Table.ScrollContainer minWidth={480}>
-      <Table>
+      <Table style={{ fontVariantNumeric: 'tabular-nums' }}>
         <Table.Thead>
           <Table.Tr>
             {columns.map((column) => (
-              <Table.Th key={column}>{text('ui.column', { column })}</Table.Th>
+              <Table.Th key={column} {...align(column)}>
+                {text('ui.column', { column })}
+              </Table.Th>
             ))}
           </Table.Tr>
         </Table.Thead>
@@ -114,7 +137,9 @@ export const Listing = ({
           {rows.map(([key, ...cells]) => (
             <Table.Tr key={key}>
               {cells.map((cell, index) => (
-                <Table.Td key={columns[index]}>{cell}</Table.Td>
+                <Table.Td key={columns[index]} {...align(columns[index])}>
+                  {blank(cell) ? <None /> : cell}
+                </Table.Td>
               ))}
             </Table.Tr>
           ))}
@@ -122,3 +147,4 @@ export const Listing = ({
       </Table>
     </Table.ScrollContainer>
   );
+};

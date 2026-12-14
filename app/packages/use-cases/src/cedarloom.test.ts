@@ -306,17 +306,24 @@ const TASKS = 'cedarloom tasks --json';
 const EVERY = { repos: [], owners: [] };
 const cost = (answers: Record<string, Executed | null>) =>
   costReport(fake(answers).exec, { since: '30d', by: 'week' }, EVERY);
+// A period of `cedarloom measures --json --by week` from `since` to `until`.
+const weekOf = (since: string, until: string) => ({
+  tokensPerMerge: 2,
+  tokensPerMergeByHost: { codex: 2 },
+  merges: 1,
+  firstTryRate: 1,
+  runs: { tasks: 1 },
+  window: { since, until },
+});
 
 describe('the cost report', () => {
-  it('gives the measures of the window per period and per job, a job without counted calls with none, and the tasks', async () => {
-    const week = {
-      tokensPerMerge: 2,
-      tokensPerMergeByHost: { codex: 2 },
-      merges: 1,
-      firstTryRate: 1,
-      runs: { tasks: 1 },
-      window: { since: '2026-11-12T08:00:00.000Z', until: '2026-11-16T00:00:00.000Z' },
-    };
+  it('gives the measures of the window per period and per job, a job without counted calls with none, and the tasks that ended in it', async () => {
+    // The window from 23 November 11:30 to 2 December 14:00, cut at the Monday between: acme/app#12 ends at its start,
+    // acme/app#15 at its end.
+    const weeks = [
+      weekOf('2026-11-23T11:30:00.000Z', '2026-11-30T00:00:00.000Z'),
+      weekOf('2026-11-30T00:00:00.000Z', '2026-12-02T14:00:00.000Z'),
+    ];
     // A job that ended before cedarloom counted tool calls: its row has no calls key.
     const job = {
       repo: 'acme/app',
@@ -332,12 +339,12 @@ describe('the cost report', () => {
       taskOutcome: 'merged',
       taskScore: 100,
     };
-    const answers = { [PERIODS]: printed(JSON.stringify([week])), [ROWS]: printed(JSON.stringify([job])) };
+    const answers = { [PERIODS]: printed(JSON.stringify(weeks)), [ROWS]: printed(JSON.stringify([job])) };
     const read = await cost({ ...answers, [TASKS]: printed(recorded('tasks.json')) });
     expect(read.ok && [read.value.periods, read.value.rows, read.value.tasks.map(({ issue }) => issue)]).toEqual([
-      [week],
+      weeks,
       [{ ...job, calls: null }],
-      [12, 7, 15, 11, 18],
+      [12, 7],
     ]);
   });
 
@@ -359,17 +366,20 @@ describe('the cost report', () => {
 });
 
 describe('the cost report of a scope', () => {
-  it('narrows the periods with the flags of the scope, and the jobs and tasks to it in any case, but names every job repository', async () => {
+  it('narrows the periods with the flags of the scope, and the jobs and tasks to it in any case, but names every job repository once', async () => {
     const other = { repo: 'beta/api', job: 'build-beta-api-1', kind: 'build', start: '2026-11-12T09:00:00.000Z' };
     const site = { ...other, repo: 'acme/site', job: 'build-acme-site-2' };
     const row = { issue: 1, pr: null, host: null, end: '2026-11-12T10:00:00.000Z', outcome: null, tokens: 1 };
     const job = { calls: null, taskOutcome: null, taskScore: null, ...row };
     const { exec } = fake({
-      [`${PERIODS} --repo ACME/site --owner Beta`]: printed('[]'),
+      [`${PERIODS} --repo ACME/site --owner Beta`]: printed(
+        JSON.stringify([weekOf('2026-11-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z')]),
+      ),
       [ROWS]: printed(
         JSON.stringify([
           { ...job, ...other },
           { ...job, ...site },
+          { ...job, ...site, repo: 'acme/app' },
           { ...job, ...site, repo: 'acme/app' },
         ]),
       ),
@@ -483,7 +493,7 @@ describe('the flow of cedarloom measures and tasks', () => {
       { day: '2026-12-02', opened: 0, merged: 0, jobs: { ...none, build: 1 } },
       { day: '2026-12-03', opened: 0, merged: 0, jobs: none },
     ]);
-    expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/site', 'acme/app']);
+    expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/app']);
   });
 
   it('flow of a scope: the measures with its flags, the jobs and opened pull requests of its repositories', async () => {
@@ -498,6 +508,6 @@ describe('the flow of cedarloom measures and tasks', () => {
       [0, 1, 0],
       [0, 0, 0],
     ]);
-    expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/site', 'acme/app']);
+    expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/app']);
   });
 });

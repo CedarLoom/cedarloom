@@ -215,6 +215,14 @@ test('All changes that fails shows an alert that takes the focus', async ({ page
   await expect(page.getByRole('alert')).toBeFocused();
 });
 
+test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
+  await page.route('**/assets/doctor-*.js', (route) => route.abort());
+  await changesWith(page, {});
+  await viewLink(page, 'Doctor').click();
+  await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
+  await expect(viewLink(page, 'Doctor')).toHaveAttribute('aria-current', 'page');
+});
+
 test('a change opened by URL stays on reload, and its list link focuses the change it left', async ({ page }) => {
   await changesWith(page, {}, '/changes/r1');
   await expect(viewLink(page, 'Changes')).toHaveAttribute('aria-current', 'page');
@@ -371,13 +379,21 @@ const dashboards: Answers = {
   'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24 }],
 };
 
-// The page in a color scheme passes axe and matches its screenshot (compared in CI only).
-const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
+// The page in a color scheme passes axe.
+const accessibleIn = async (page: Page, colorScheme: 'light' | 'dark'): Promise<void> => {
   await page.emulateMedia({ colorScheme });
   // Mantine's colors follow its attribute once its listener sets the scheme, the brand tokens data-theme after it.
   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', colorScheme);
   await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
   await accessible(page);
+};
+const accessibleInBoth = async (page: Page): Promise<void> => {
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+};
+// The page in a color scheme passes axe and matches its screenshot (compared in CI only).
+const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
+  await accessibleIn(page, colorScheme);
   // Soft: one run renders every missing or changed screenshot, light and dark.
   await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`, { fullPage: true });
 };
@@ -418,7 +434,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toHaveAttribute('href', '#overview-pulls');
   await expect(panel.locator('time[datetime="2026-11-19T05:58:00.000Z"]')).toContainText('12 minutes ago');
   await expect(panel.getByRole('listitem').filter({ hasText: 'cedarloom overview --json' })).toHaveCount(1);
-  await expect(panel.getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
+  await expect(panel.locator('#overview-pulls').getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/pull/20',
   );
@@ -634,12 +650,140 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('row', { name: /Follow-up and conflict fixes/ })).toContainText('1M');
   await panel.getByRole('tab', { name: 'Metadata' }).click();
   await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
-    'buildcodexgpt-6none2.9M',
-    'follow-upcodexgpt-6none1M',
+    'buildcodexgpt-6–none2.9M',
+    'follow-upcodexgpt-6–none1M',
   ]);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
+});
+
+// Copies of the first fixture task, each an issue of its own that started a minute after the one before.
+const manyTasks = (count: number): unknown[] => {
+  const first: unknown = Array.isArray(tasks) ? tasks[0] : null;
+  if (typeof first !== 'object' || first === null) throw new Error('the fixture holds no task');
+  return Array.from({ length: count }, (_, index) => ({
+    ...first,
+    issue: 100 + index,
+    start: new Date(Date.parse('2026-11-23T08:00:00.000Z') + index * 60_000).toISOString(),
+  }));
+};
+const merges = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    repo: 'acme/site',
+    number: 100 + index,
+    title: `Change ${String(index)}`,
+    url: `https://github.com/acme/site/pull/${String(100 + index)}`,
+    mergedAt: '2026-11-19T04:00:00Z',
+  }));
+
+const held = Array.from({ length: 11 }, (_, index) => ({
+  at: `acme/app#${String(200 + index)}`,
+  time: '2026-11-19T05:50:00.000Z',
+  reason: 'not picked: blocked by acme/app#12',
+}));
+const blocked = Array.from({ length: 11 }, (_, index) => ({
+  number: 300 + index,
+  title: `Blocked ${String(index)}`,
+  priority: null,
+  size: null,
+  blockers: ['#12'],
+  blocks: 0,
+}));
+// An overview with 12 merged pull requests, 11 held starts and 11 blocked issues.
+const longOverview = {
+  ...overview,
+  merged: merges(12),
+  held,
+  ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
+};
+
+test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then Show all', async ({
+  page,
+}) => {
+  const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
+  const listed = panel.getByRole('table').first().locator('tbody tr');
+  await expect(listed).toHaveCount(50);
+  await expect(listed.first()).toContainText('acme/app#159');
+  await panel.getByRole('button', { name: 'Show all (60)' }).click();
+  await expect(listed).toHaveCount(60);
+  await expect(panel.getByRole('button', { name: /^Show all/ })).toHaveCount(0);
+  await expect(listed.last()).toContainText('acme/app#100');
+  // A task opened past the first 50 shows again on the way back, its button focused.
+  await page.reload();
+  await panel.getByRole('button', { name: 'Show all (60)' }).click();
+  await panel.getByRole('button', { name: 'acme/app#100' }).click();
+  await panel.getByRole('button', { name: 'All tasks' }).click();
+  await expect(panel.getByRole('button', { name: 'acme/app#100' })).toBeFocused();
+
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
+  const merged = panel.locator('#overview-merged');
+  await expect(merged.locator('tbody tr')).toHaveCount(10);
+  await expect(panel.locator('#overview-held tbody tr')).toHaveCount(10);
+  await merged.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(merged.locator('tbody tr')).toHaveCount(12);
+  await panel.locator('#overview-held').getByRole('button', { name: 'Show all (11)' }).click();
+  await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
+
+  await viewLink(page, 'Board').click();
+  const done = panel.locator('section[aria-labelledby="board-done"]');
+  await expect(done.locator('li')).toHaveCount(10);
+  await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(10);
+  await accessible(page);
+  await done.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(done.locator('li')).toHaveCount(12);
+  await panel.getByRole('button', { name: 'Show all (11)' }).click();
+  await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(11);
+});
+
+test('in tables numbers align right, an empty cell reads none and references link to GitHub', async ({ page }) => {
+  const panel = await tasksView(page);
+  const listed = panel.getByRole('table').first();
+  await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
+  const running = listed.getByRole('row', { name: /acme\/app#18/ });
+  await expect(running.getByRole('cell').nth(3)).toHaveCSS('text-align', 'right');
+  await expect(running.getByRole('cell').nth(3)).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await expect(running.getByRole('cell', { name: 'none', exact: true }).first()).toBeVisible();
+  await accessibleInBoth(page);
+
+  const fixes = {
+    rows: [
+      ...compared.rows,
+      {
+        host: 'codex',
+        key: 'version',
+        suggested: '0.25.0',
+        actual: '0.24.0',
+        state: 'differs',
+        fix: 'latest release not read: HTTP 403',
+      },
+    ],
+  };
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/config');
+  const version = page.getByRole('row', { name: /latest release not read/ });
+  await expect(version.getByRole('button', { name: 'Copy' })).toHaveCount(0);
+  const command = page.getByRole('row', { name: /features\.monitor/ }).locator('code');
+  await expect(command).toHaveCSS('word-break', 'normal');
+  await expect(page.getByRole('row', { name: /^version/ }).getByRole('cell', { name: 'none' })).toHaveCount(1);
+  await accessibleInBoth(page);
+
+  await opened(page, '/queue', 'Queue');
+  await expect(page.getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/14',
+  );
+  await expect(page.getByRole('link', { name: 'acme/site#3' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/3',
+  );
+  await accessibleInBoth(page);
+
+  await opened(page, '/steps', 'Owner steps');
+  await expect(page.getByRole('link', { name: 'acme/site#12' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/12',
+  );
+  await accessibleInBoth(page);
 });
 
 const costFixture = (name: string): unknown =>
@@ -648,7 +792,7 @@ const cost = {
   periods: costFixture('measures-days.json'),
   rows: costFixture('measures-rows.json'),
   tasks: costFixture('cost-tasks.json'),
-  repos: ['acme/app', 'acme/site', 'acme/site'],
+  repos: ['acme/app', 'acme/site'],
 };
 
 test('the cost view shows tokens per merged change per day and host, opens a day and shows a refused read', async ({
@@ -682,7 +826,7 @@ const benchRuns = readFileSync(new URL('../src/fixtures/bench.jsonl', import.met
   .slice(1)
   .map((line): unknown => JSON.parse(line));
 
-test('the bench view names its picks, plots each configuration on the chosen axes and shows another suite', async ({
+test('the bench view names its picks or says the top two are not separable, plots each configuration on the chosen axes and shows another suite', async ({
   page,
 }) => {
   await changesWith(page, { 'GET /api/bench': () => [200, { runs: benchRuns }] }, '/bench');
@@ -690,7 +834,10 @@ test('the bench view names its picks, plots each configuration on the chosen axe
   await expect(panel.getByText('31 runs done', { exact: false })).toHaveText(
     '8.6M tokens over 31 runs done in this suite.',
   );
-  await expect(panel.getByText('Highest pass rate').locator('..')).toContainText('claude/claude-opus-5-5/high/full');
+  // The top two differ on one task of three: their paired difference holds 0.
+  await expect(panel.getByText('Highest solve rate').locator('..')).toContainText(
+    'Not separableclaude/claude-opus-5-5/high/full differs from claude/claude-opus-5-5/high/no-review by 11% on the tasks both ran, and the 95% interval of that difference, -11% to 33%, does not lie above 0.',
+  );
   await expect(panel.getByText('Fewest tokens per solved task').locator('..')).toContainText(
     'claude/claude-opus-5-5/high/no-review',
   );
@@ -704,7 +851,7 @@ test('the bench view names its picks, plots each configuration on the chosen axe
     'acme/site#73 of 3 solvedpass@3 1, pass^3 1300K per solved task20 min per run3 of 3 solvedpass@3 1, pass^3 1100K per solved task10 min per run3 of 3 solvedpass@3 1, pass^3 1200K per solved task12 min per run2 of 3 solvedpass@3 1, pass^3 0525K per solved task22 min per run',
   );
   await expect(panel.getByRole('table').last().locator('tbody tr').last()).toHaveText(
-    'claudeclaude-opus-5-5highfullv0.30.0100%0%525K350K22 min3',
+    'claudeclaude-opus-5-5highfullv0.30.067%–none100%0%525K350K22 min3',
   );
   await inBothSchemes(page, 'bench');
   await panel.getByLabel('Horizontal axis').selectOption({ label: 'Wall time per run' });
@@ -750,7 +897,7 @@ const flow = {
     flowDay('2026-12-02', 0, 0, { build: 1 }),
     flowDay('2026-12-03'),
   ],
-  repos: ['acme/site', 'acme/site', 'acme/app'],
+  repos: ['acme/site', 'acme/app'],
 };
 
 test('the Flow view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
@@ -847,17 +994,31 @@ test('Cost and Flow ask the server for the chosen repositories and say what thei
     '/cost?repo=acme/site',
   );
   const panel = page.getByRole('main');
-  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 2 of 3 items.');
+  const side = page.getByRole('group', { name: 'Filter' });
   await viewLink(page, 'Flow').click();
-  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 2 of 3 items.');
-  await page.getByRole('group', { name: 'Filter' }).getByRole('button', { name: 'Clear filter' }).click();
+  await side.getByRole('button', { name: 'Clear filter' }).click();
   await expect(panel).not.toContainText('Filtered to');
+  // Flow holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
+  // The filter's options, not those of the window's native select, once the view's answer is in.
+  const options = page.locator('[role="option"]');
+  await expect.poll(() => asked).toContain('/api/flow?since=7d');
+  await expect(panel.getByRole('table').locator('tbody tr')).toHaveCount(3);
+  await side.getByLabel('Repositories').click();
+  await expect(options).toHaveText(['acme/app', 'acme/site']);
+  await page.keyboard.press('Escape');
+  await viewLink(page, 'Cost').click();
+  await expect.poll(() => asked).toContain('/api/cost?since=7d&by=day');
+  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(3);
+  await side.getByLabel('Repositories').click();
+  await expect(options).toHaveText([/^acme\/app22\D*$/, /^acme\/site1\D*$/]);
+  await page.keyboard.press('Escape');
   await expect
     .poll(() => asked)
     .toEqual([
       '/api/cost?since=7d&by=day&repo=acme%2Fsite',
       '/api/flow?since=7d&repo=acme%2Fsite',
       '/api/flow?since=7d',
+      '/api/cost?since=7d&by=day',
     ]);
   await accessible(page);
 });
@@ -896,10 +1057,10 @@ test('the view of agents shows each model role and each scheduled run', async ({
   ];
   await expect(roles.locator('tbody tr')).toHaveText([
     'lightclaudesonnetmediumdefault',
-    'reviewreview-botcommitted',
-    'verifiercodexgpt-6xhigh',
+    'reviewreview-bot–none–nonecommitted',
+    'verifiercodexgpt-6xhigh–none',
   ]);
-  await expect(runs.locator('tbody tr')).toHaveText(['maintainOnMon 04:00', 'backlogOff40']);
+  await expect(runs.locator('tbody tr')).toHaveText(['maintainOnMon 04:00–none', 'backlogOff–none40']);
   await inBothSchemes(page, 'agents');
 });
 

@@ -211,6 +211,92 @@ describe('the cost route', () => {
   });
 });
 
+// The measures of a window as both `--by day` and the window alone print them, so Cost and Flow read the same lines.
+const HOURS = { claimToPr: 1, prToOwner: 1, ownerToMerge: 1, claimToMerge: 1 };
+const measuresOf = (since: string, until: string) => ({
+  tokensPerMerge: 1,
+  tokensPerMergeByHost: {},
+  merges: 1,
+  firstTryRate: 1,
+  ownerStops: 0,
+  heldStarts: 0,
+  heldByReason: {},
+  medianHours: HOURS,
+  ownerTouchesPerMerge: 0,
+  runs: { tasks: 1, withOwner: 0 },
+  window: { since, until },
+});
+const PERIODS = [
+  measuresOf('2026-12-07T00:00:00.000Z', '2026-12-08T00:00:00.000Z'),
+  measuresOf('2026-12-08T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
+];
+const ROWS = ['acme/site', 'acme/app', 'acme/site'].map((repo) => ({
+  repo,
+  issue: 1,
+  pr: null,
+  job: 'build',
+  kind: 'build',
+  host: null,
+  start: '2026-12-07T09:00:00.000Z',
+  end: '2026-12-07T10:00:00.000Z',
+  outcome: null,
+  tokens: 1,
+  taskOutcome: null,
+  taskScore: null,
+}));
+const PHASES = {
+  queued: null,
+  claimed: null,
+  build: null,
+  push: null,
+  ci: [],
+  review: [],
+  fix: [],
+  owner: [],
+  merge: null,
+};
+const taskOf = (issue: number, outcome: string | null, end: string | null) => ({
+  repo: 'acme/site',
+  issue,
+  pr: null,
+  outcome,
+  start: '2026-12-01T00:00:00.000Z',
+  end,
+  phases: PHASES,
+  counts: { followUps: 0, conflicts: 0 },
+  jobs: [],
+  score: null,
+  shares: { time: {}, tokens: null },
+});
+// Before the window, at its start, inside it, at its end and running: the second and third ended in it.
+const TASKS = [
+  taskOf(1, 'merged', '2026-12-06T23:59:59.000Z'),
+  taskOf(2, 'merged', '2026-12-07T00:00:00.000Z'),
+  taskOf(3, 'failed', '2026-12-08T23:59:59.000Z'),
+  taskOf(4, 'merged', '2026-12-09T00:00:00.000Z'),
+  taskOf(5, null, null),
+];
+
+describe('the payload of the cost and flow routes', () => {
+  it('Cost answers only the tasks that ended in its window and distinct repositories, and Flow distinct repositories', async () => {
+    const { send } = await served({
+      'cedarloom measures --json --since 7d --by day': JSON.stringify(PERIODS),
+      'cedarloom measures --json --since 7d --rows': JSON.stringify(ROWS),
+      'cedarloom measures --json --since 7d': JSON.stringify(
+        measuresOf('2026-12-07T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
+      ),
+      'cedarloom tasks --json': JSON.stringify(TASKS),
+    });
+    const [, cost] = await send('GET', '/api/cost?since=7d&by=day');
+    expect([cost.tasks.map(({ issue }: { issue: number }) => issue), cost.repos]).toEqual([
+      [2, 3],
+      ['acme/site', 'acme/app'],
+    ]);
+    const [, flow] = await send('GET', '/api/flow?since=7d');
+    expect(flow.repos).toEqual(['acme/site', 'acme/app']);
+  });
+});
+
 describe('the scope of the cost and flow routes', () => {
   it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
     const { send, ran } = await served({

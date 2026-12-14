@@ -16,9 +16,11 @@ export const MESSAGE_IDS = [
   'ui.bench.chart',
   'ui.bench.empty',
   'ui.bench.filter',
+  'ui.bench.interval',
   'ui.bench.legend',
   'ui.bench.section',
   'ui.bench.summary',
+  'ui.bench.unseparated',
   'ui.bench.value',
   'ui.board.blocked',
   'ui.board.blocked-by',
@@ -60,6 +62,7 @@ export const MESSAGE_IDS = [
   'ui.filter.clear',
   'ui.filter.count',
   'ui.filter.most',
+  'ui.filter.narrowed',
   'ui.filter.none',
   'ui.filter.shown',
   'ui.filter.unscoped',
@@ -106,6 +109,7 @@ export const MESSAGE_IDS = [
   'ui.shortcuts.report',
   'ui.shortcuts.repos',
   'ui.shortcuts.watcher',
+  'ui.show-all',
   'ui.skip',
   'ui.start.started',
   'ui.steps.empty',
@@ -137,6 +141,7 @@ export const MESSAGE_IDS = [
   'ui.undo.settled',
   'ui.unreachable',
   'ui.view',
+  'ui.view.failed',
   'ui.work',
 ] as const;
 
@@ -153,10 +158,12 @@ export interface MessagePlaceholders {
   'ui.bench.chart': 'x' | 'y';
   'ui.bench.empty': never;
   'ui.bench.filter': 'filter';
+  'ui.bench.interval': 'high' | 'low';
   'ui.bench.legend': never;
   'ui.bench.section': 'section';
   'ui.bench.summary': 'runs' | 'tokens';
-  'ui.bench.value': 'card' | 'passAtK' | 'passHatK' | 'tokens';
+  'ui.bench.unseparated': 'difference' | 'first' | 'interval' | 'part' | 'second';
+  'ui.bench.value': 'card' | 'interval' | 'rate' | 'tokens';
   'ui.board.blocked': 'count';
   'ui.board.blocked-by': 'blocker';
   'ui.board.column': 'column';
@@ -197,6 +204,7 @@ export interface MessagePlaceholders {
   'ui.filter.clear': never;
   'ui.filter.count': 'count';
   'ui.filter.most': 'count';
+  'ui.filter.narrowed': 'names';
   'ui.filter.none': never;
   'ui.filter.shown': 'kept' | 'names' | 'total';
   'ui.filter.unscoped': never;
@@ -243,6 +251,7 @@ export interface MessagePlaceholders {
   'ui.shortcuts.report': never;
   'ui.shortcuts.repos': never;
   'ui.shortcuts.watcher': never;
+  'ui.show-all': 'count';
   'ui.skip': never;
   'ui.start.started': never;
   'ui.steps.empty': never;
@@ -274,5 +283,6 @@ export interface MessagePlaceholders {
   'ui.undo.settled': never;
   'ui.unreachable': never;
   'ui.view': 'view';
+  'ui.view.failed': never;
   'ui.work': 'key' | 'work';
 }

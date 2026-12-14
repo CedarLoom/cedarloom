@@ -7,6 +7,7 @@ import { text } from './message.ts';
 import {
   inScope,
   measureQuery,
+  type Offer,
   type Option,
   optionsFor,
   type Scope,
@@ -52,7 +53,39 @@ const EVERYTHING: Scope = { orgs: [], repos: [] };
 const isActive = ({ orgs, repos }: Scope): boolean => orgs.length > 0 || repos.length > 0;
 
 /** Where a view offers the references of its items, so the filter offers their organizations and repositories. */
-export const OfferContext = createContext<(refs: readonly string[] | null) => void>(() => undefined);
+export const OfferContext = createContext<(offer: Offer | null) => void>(() => undefined);
+
+// A list of names kept as one string, so an effect sees a new answer with the same names as no change.
+const listOf = (key: string): string[] => (key === '' ? [] : key.split(' '));
+
+// Offers `refs` and `names` while the view shows.
+const useOffer = ({ refs, names }: Offer): void => {
+  const set = use(OfferContext);
+  const refsKey = refs?.join(' ') ?? null;
+  const namesKey = names.join(' ');
+  useEffect(() => {
+    set({ refs: refsKey === null ? null : listOf(refsKey), names: listOf(namesKey) });
+    return () => set(null);
+  }, [set, refsKey, namesKey]);
+};
+
+// While a filter is on, the note above a view: what its figures `cover`, or with null that nothing matches, and Clear filter.
+const FilterNote = ({ cover }: { cover: string | null }): ReactNode => {
+  const { scope, choose } = useScope();
+  return (
+    isActive(scope) && (
+      <Group className="filter-note" gap="xs" mb="md" wrap="nowrap">
+        <Filter size={14} aria-hidden />
+        <Text size="sm">{cover ?? text('ui.filter.none')}</Text>
+        {cover === null && (
+          <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
+            {text('ui.filter.clear')}
+          </Button>
+        )}
+      </Group>
+    )
+  );
+};
 
 /**
  * A view's items under the scope: `children` gets whether it keeps a reference, the filter its options from `refs`, the
@@ -65,33 +98,41 @@ export const Scoped = ({
   refs: readonly string[];
   children: (keep: (ref: string) => boolean) => ReactNode;
 }): ReactNode => {
-  const offer = use(OfferContext);
-  const { scope, choose } = useScope();
-  const key = refs.join(' ');
-  useEffect(() => {
-    offer(key === '' ? [] : key.split(' '));
-    return () => offer(null);
-  }, [offer, key]);
+  const { scope } = useScope();
+  useOffer({ refs, names: [] });
   const keep = (ref: string): boolean => inScope(scope, ref);
   const kept = refs.filter(keep).length;
   return (
     <>
-      {isActive(scope) && (
-        <Group className="filter-note" gap="xs" mb="md" wrap="nowrap">
-          <Filter size={14} aria-hidden />
-          <Text size="sm">
-            {kept === 0
-              ? text('ui.filter.none')
-              : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length })}
-          </Text>
-          {kept === 0 && (
-            <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
-              {text('ui.filter.clear')}
-            </Button>
-          )}
-        </Group>
-      )}
+      <FilterNote
+        cover={kept === 0 ? null : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length })}
+      />
       {children(keep)}
+    </>
+  );
+};
+
+/**
+ * A view whose figures the server narrows to the scope: the filter offers the repositories it `names`, counted by
+ * `refs`, the references of its items, or null where it has none per repository; with a filter on, the server sends
+ * only the scope's items, so the options go without counts and the note says the figures cover the scope.
+ */
+export const ServerScoped = ({
+  names,
+  refs,
+  children,
+}: {
+  names: readonly string[];
+  refs: readonly string[] | null;
+  children: ReactNode;
+}): ReactNode => {
+  const { scope } = useScope();
+  useOffer({ refs: isActive(scope) ? null : refs, names });
+  const matched = names.some((name) => inScope(scope, name));
+  return (
+    <>
+      <FilterNote cover={matched ? text('ui.filter.narrowed', { names: namesOf(scope) }) : null} />
+      {children}
     </>
   );
 };
@@ -127,15 +168,20 @@ const Picker = ({ filter, options, value, choose }: Choosing): ReactNode => {
       maxValues={SCOPE_MAX}
       description={value.length >= SCOPE_MAX ? text('ui.filter.most', { count: SCOPE_MAX }) : undefined}
       comboboxProps={{ width: 'max-content', position: 'bottom-start' }}
-      renderOption={({ option, checked = false }) => (
-        <Group gap="xs" wrap="nowrap" w="100%">
-          {checked ? <CheckIcon size={10} /> : <span className="filter-check" />}
-          <span className="filter-name">{option.label}</span>
-          <Text span size="xs" c="dimmed">
-            {text('ui.filter.count', { count: counts.get(option.value) ?? 0 })}
-          </Text>
-        </Group>
-      )}
+      renderOption={({ option, checked = false }) => {
+        const count = counts.get(option.value) ?? null;
+        return (
+          <Group gap="xs" wrap="nowrap" w="100%">
+            {checked ? <CheckIcon size={10} /> : <span className="filter-check" />}
+            <span className="filter-name">{option.label}</span>
+            {count !== null && (
+              <Text span size="xs" c="dimmed">
+                {text('ui.filter.count', { count })}
+              </Text>
+            )}
+          </Group>
+        );
+      }}
     />
   );
 };
@@ -162,12 +208,12 @@ const FilterOf = ({ filter, options, value, choose }: Choosing): ReactNode => {
 };
 
 /**
- * The organization and repository filter of every view: its options are those of the current view's items, `refs`, or
- * null on a view it does not apply to, which shows the chosen scope as text.
+ * The organization and repository filter of every view: its options are those the current view offers, or null on a
+ * view it does not apply to, which shows the chosen scope as text.
  */
-export const RepoFilter = ({ refs, applies }: { refs: readonly string[] | null; applies: boolean }): ReactNode => {
+export const RepoFilter = ({ offer, applies }: { offer: Offer | null; applies: boolean }): ReactNode => {
   const { scope, choose } = useScope();
-  const options = optionsFor(refs ?? [], scope);
+  const options = optionsFor(offer ?? { refs: [], names: [] }, scope);
   return (
     <div className="filter" role="group" aria-labelledby="filter-label">
       <span id="filter-label" className="nav-label">

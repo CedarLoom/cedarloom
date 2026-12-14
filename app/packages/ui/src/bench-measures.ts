@@ -19,8 +19,22 @@ export type Cell = {
   wallMs: number | null;
 };
 
-/** A configuration with its key, its label and its totals over the suite's tasks. */
-export type Total = Cell & { key: string; label: string; configuration: Configuration; tasks: number };
+/** The bounds of a 95% interval. */
+export type Interval = { low: number; high: number };
+
+/**
+ * A configuration with its key, its label and its totals over the suite's tasks: its solve rate is the mean over its tasks of
+ * each task's solved share, with its 95% interval clustered by task, none on fewer than two tasks.
+ */
+export type Total = Cell & {
+  key: string;
+  label: string;
+  configuration: Configuration;
+  tasks: number;
+  shares: ReadonlyMap<string, number>;
+  solveRate: number;
+  interval: Interval | null;
+};
 
 /** A configuration's identity: two configurations whose labels read alike, such as model a/b and model a with effort b, stay apart. */
 const keyOf = ({ host, model, effort, variant, version }: Configuration): string =>
@@ -35,6 +49,18 @@ const spent = ({ tokens }: BenchRun): number =>
   tokens.input_tokens + tokens.output_tokens + tokens.cache_creation_input_tokens;
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
+
+const mean = (values: readonly number[]): number => (values.length === 0 ? 0 : sum(values) / values.length);
+
+// The 95% interval of the mean of per-task values, within the bounds the values can reach: their standard error over the
+// tasks is the one clustered by task (Miller, arXiv 2411.00640); one task gives none.
+const intervalOf = (values: readonly number[], least: number): Interval | null => {
+  const n = values.length;
+  if (n < 2) return null;
+  const middle = mean(values);
+  const error = Math.sqrt(sum(values.map((value) => (value - middle) ** 2)) / (n * (n - 1)));
+  return { low: Math.max(least, middle - 1.96 * error), high: Math.min(1, middle + 1.96 * error) };
+};
 
 // The runs that count in a cell.
 const counted = (runs: readonly BenchRun[]): BenchRun[] => runs.filter(({ error }) => error === null);
@@ -90,29 +116,29 @@ export const totalsOf = (runs: readonly BenchRun[]): Total[] => {
   const { configurations } = axesOf(runs);
   return [...configurations].map(([key, configuration]) => {
     const own = runs.filter((run) => keyOf(run.configuration) === key);
-    const cells = [...Map.groupBy(own, ({ task }) => task).values()].map(cellOf).filter(({ k }) => k > 0);
-    const share = (measure: 'passAtK' | 'passHatK'): number =>
-      cells.length === 0 ? 0 : sum(cells.map((cell) => cell[measure])) / cells.length;
+    const cells = [...Map.groupBy(own, ({ task }) => task)]
+      .map(([task, taskRuns]) => [task, cellOf(taskRuns)] as const)
+      .filter(([, { k }]) => k > 0);
+    const shares = new Map(cells.map(([task, { solved, k }]) => [task, solved / k]));
     return Object.assign(cellOf(own), {
-      passAtK: share('passAtK'),
-      passHatK: share('passHatK'),
+      passAtK: mean(cells.map(([, cell]) => cell.passAtK)),
+      passHatK: mean(cells.map(([, cell]) => cell.passHatK)),
       key,
       label: labelOf(configuration),
       configuration,
       tasks: cells.length,
+      shares,
+      solveRate: mean([...shares.values()]),
+      interval: intervalOf([...shares.values()], 0),
     });
   });
 };
 
-/** A configuration's point on the chart; a configuration without a value on an axis has none. */
-export const pointsOf = (
-  totals: readonly Total[],
-  x: Axis,
-  y: Axis,
-): { key: string; label: string; x: number; y: number }[] =>
+/** A configuration's point on the chart, with its total; a configuration without a value on an axis has none. */
+export const pointsOf = <T extends Total>(totals: readonly T[], x: Axis, y: Axis): (T & { x: number; y: number })[] =>
   totals.flatMap((total) => {
     const [at, to] = [total[x], total[y]];
-    return at === null || to === null || total.k === 0 ? [] : [{ key: total.key, label: total.label, x: at, y: to }];
+    return at === null || to === null || total.k === 0 ? [] : [{ ...total, x: at, y: to }];
   });
 
 // The total with the least value, a total without one left out; the first of equals.
@@ -124,19 +150,40 @@ const least = (totals: readonly Total[], value: (total: Total) => number | null)
   }, null);
 
 /**
- * The configurations to pick, each none where no configuration qualifies: the highest pass@k (then pass^k, then the fewest
- * tokens per solved task), the fewest tokens per solved task, and the fewest tokens per run, solved or not.
+ * The top two configurations by solve rate, the mean of their differences paired by the tasks both ran, and its 95% interval,
+ * none on fewer than two shared tasks.
+ */
+export type Unseparated = { first: Total; second: Total; lead: number; difference: Interval | null };
+
+// The differences of two configurations' solved shares on the tasks both ran.
+const pairedOf = (first: Total, second: Total): number[] =>
+  [...first.shares].flatMap(([task, share]) => {
+    const theirs = second.shares.get(task);
+    return theirs === undefined ? [] : [share - theirs];
+  });
+
+// The top two as unseparated unless the interval of their paired difference lies above 0.
+const unseparatedOf = (first: Total, second: Total | undefined): Unseparated | null => {
+  if (second === undefined) return null;
+  const paired = pairedOf(first, second);
+  const difference = intervalOf(paired, -1);
+  return difference !== null && difference.low > 0 ? null : { first, second, lead: mean(paired), difference };
+};
+
+/**
+ * The configurations to pick, each none where no configuration qualifies: the highest solve rate, where the 95% interval of the
+ * paired difference of the top two lies above 0 (else the two as unseparated), the fewest tokens per solved task, and the fewest tokens per run, solved
+ * or not.
  */
 export const recommendationsOf = (
   totals: readonly Total[],
-): { pass: Total | null; tokens: Total | null; cost: Total | null } => {
-  // A configuration that solved a task has tokens per solved task.
-  const passing = totals.filter(({ passAtK }) => passAtK > 0);
-  const pass = passing.toSorted(
-    (a, b) => b.passAtK - a.passAtK || b.passHatK - a.passHatK || (a.tokensPerSolved ?? 0) - (b.tokensPerSolved ?? 0),
-  )[0];
+): { pass: Total | null; unseparated: Unseparated | null; tokens: Total | null; cost: Total | null } => {
+  const [first, second] = totals.filter(({ tasks }) => tasks > 0).toSorted((a, b) => b.solveRate - a.solveRate);
+  const top = first !== undefined && first.solveRate > 0 ? first : null;
+  const unseparated = top === null ? null : unseparatedOf(top, second);
   return {
-    pass: pass ?? null,
+    pass: unseparated === null ? top : null,
+    unseparated,
     tokens: least(totals, ({ tokensPerSolved }) => tokensPerSolved),
     cost: least(totals, ({ tokensPerRun }) => tokensPerRun),
   };

@@ -8,6 +8,7 @@ import { Attention } from './attention.tsx';
 import { Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
+import { ShowAll } from './show-all.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf, START_COLUMNS, startCells, workText } from './starts.tsx';
@@ -19,6 +20,9 @@ type Watched = components['schemas']['WatcherOverview'];
 
 // cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
 const REFRESH_MS = 60_000;
+
+// The rows of the merged and held lists before Show all.
+const FIRST = 10;
 
 // The sections a tile counts and leads to.
 const TILES = ['progress', 'pulls', 'merged', 'held'] as const;
@@ -135,11 +139,15 @@ const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): 
     id="overview-merged"
     title={text('ui.overview.merged', { since: Number.isNaN(Date.parse(since)) ? since : timeText(since) })}
   >
-    <Listing
-      columns={['what', 'title', 'merged']}
-      empty={text('ui.empty')}
-      rows={pulls.map((pull) => [...pullCells(pull), <When time={pull.mergedAt} />])}
-    />
+    <ShowAll items={pulls} count={FIRST}>
+      {(first) => (
+        <Listing
+          columns={['what', 'title', 'merged']}
+          empty={text('ui.empty')}
+          rows={first.map((pull) => [...pullCells(pull), <When time={pull.mergedAt} />])}
+        />
+      )}
+    </ShowAll>
   </Section>
 );
 
@@ -212,22 +220,27 @@ const Watcher = ({
     <PullRequests pulls={pullRequests} />
     <Merged since={since} pulls={merged} />
     <Section id="overview-held" title={text('ui.overview.section', { section: 'held' })}>
-      <Listing
-        columns={['what', 'reason', 'time']}
-        empty={text('ui.empty')}
-        rows={held.map(({ at, reason, time }) => [
-          `${at} ${time}`,
-          at,
-          <StatusBadge kind="start" status="held">
-            {reason}
-          </StatusBadge>,
-          <When time={time} />,
-        ])}
-      />
+      <ShowAll items={held} count={FIRST}>
+        {(first) => (
+          <Listing
+            columns={['what', 'reason', 'time']}
+            empty={text('ui.empty')}
+            rows={first.map(({ at, reason, time }) => [
+              `${at} ${time}`,
+              at,
+              <StatusBadge kind="start" status="held">
+                {reason}
+              </StatusBadge>,
+              <When time={time} />,
+            ])}
+          />
+        )}
+      </ShowAll>
     </Section>
     <Section title={text('ui.overview.section', { section: 'next' })}>
       <Listing
         columns={START_COLUMNS}
+        numbers={['position']}
         empty={text('ui.empty')}
         rows={next.flatMap((start, index) => (keep(start.repo) ? [[String(index), ...startCells(start, index)]] : []))}
       />

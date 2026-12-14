@@ -26,7 +26,7 @@
         "card",
         "select",
         {
-          "pass": ["Höchste Erfolgsquote"],
+          "pass": ["Höchste Lösungsquote"],
           "tokens": ["Wenigste Tokens je gelöster Aufgabe"],
           "other": ["Wenigste Tokens je Lauf"]
         }
@@ -51,6 +51,7 @@
     "ui.bench.filter": [
       ["filter", "select", { "suite": ["Suite"], "x": ["Waagrechte Achse"], "other": ["Senkrechte Achse"] }]
     ],
+    "ui.bench.interval": [["low"], " bis ", ["high"]],
     "ui.bench.legend": ["Konfigurationen"],
     "ui.bench.section": [
       [
@@ -70,12 +71,32 @@
       ["runs", "plural", { "one": ["#", " erledigten Lauf"], "other": ["#", " erledigten Läufen"] }],
       " dieser Suite."
     ],
+    "ui.bench.unseparated": [
+      [
+        "part",
+        "select",
+        {
+          "title": ["Nicht trennbar"],
+          "few": [["first"], " und ", ["second"], " teilen weniger als zwei Aufgaben, zu wenige, um sie zu trennen."],
+          "other": [
+            ["first"],
+            " weicht auf den Aufgaben, die beide liefen, um ",
+            ["difference"],
+            " von ",
+            ["second"],
+            " ab, und das 95-%-Intervall dieser Differenz, ",
+            ["interval"],
+            ", liegt nicht über 0."
+          ]
+        }
+      ]
+    ],
     "ui.bench.value": [
       [
         "card",
         "select",
         {
-          "pass": ["pass@k ", ["passAtK"], ", pass^k ", ["passHatK"]],
+          "pass": ["Lösungsquote ", ["rate"], ", 95-%-Intervall ", ["interval"]],
           "tokens": [["tokens"], " je gelöster Aufgabe"],
           "other": [["tokens"], " je Lauf"]
         }
@@ -236,6 +257,8 @@
           "workers": ["Worker"],
           "open_pulls": ["Offene Pull Requests"],
           "held": ["Zurückgehaltene Starts"],
+          "solve_rate": ["Lösungsquote"],
+          "interval": ["95-%-Intervall"],
           "other": [["column"]]
         }
       ]
@@ -315,6 +338,7 @@
     "ui.filter.clear": ["Filter aufheben"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
     "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
+    "ui.filter.narrowed": ["Gefiltert auf ", ["names"], ": die Zahlen umfassen nur deren Repositorys."],
     "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
     "ui.filter.shown": [
       "Gefiltert auf ",
@@ -537,6 +561,7 @@
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
     "ui.shortcuts.watcher": ["Watcher"],
+    "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.skip": ["Zum Hauptinhalt springen"],
     "ui.start.started": ["Gestartet"],
     "ui.steps.empty": ["Keine offenen Schritte."],
@@ -703,6 +728,9 @@
           "other": [["view"]]
         }
       ]
+    ],
+    "ui.view.failed": [
+      "Diese Ansicht konnte nicht geladen werden. Laden Sie die Seite neu, um es noch einmal zu versuchen."
     ],
     "ui.work": [
       [

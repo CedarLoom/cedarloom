@@ -176,7 +176,10 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
     },
   });
   app.addHook('onRequest', guard(session));
-  app.addHook('onSend', async (_req, reply) => void reply.header('cache-control', 'no-store'));
+  // Every reply but a UI asset, which sets its own, is never cached.
+  app.addHook('onSend', async (_req, reply) => {
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
+  });
   errors(app, log);
   sessionRoutes(app, session);
   apiRoutes(app, project);

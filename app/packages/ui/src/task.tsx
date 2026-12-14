@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Action } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
 import { text } from './message.ts';
@@ -30,8 +31,17 @@ const PHASES = ['queued', 'claimed', 'build', 'push', 'ci', 'review', 'fix', 'ow
 
 const percent = (fraction: number): string => `${String(fraction * 100)}%`;
 
-// Bars on a track of the task's time; a bar with a label shows it, and the track without labels is hidden from readers.
-const Track = ({ bars, label }: { bars: readonly Bar[]; label?: (bar: Bar) => string }): ReactNode => (
+// Bars on a track of the task's time, filled in `color` without labels; a bar with a label shows it, and the track without
+// labels is hidden from readers.
+const Track = ({
+  bars,
+  color,
+  label,
+}: {
+  bars: readonly Bar[];
+  color?: string;
+  label?: (bar: Bar) => string;
+}): ReactNode => (
   <Box
     pos="relative"
     // Each labeled bar gets its own row, so the labels of close gaps never overlap.
@@ -49,7 +59,7 @@ const Track = ({ bars, label }: { bars: readonly Bar[]; label?: (bar: Bar) => st
         pos="absolute"
         top={label === undefined ? 0 : 20 * index}
         h={label === undefined ? '100%' : 20}
-        bg={label === undefined ? 'var(--cl-chart-1)' : 'transparent'}
+        bg={color ?? 'transparent'}
         style={{
           left: percent(bar.from),
           width: `max(2px, ${percent(bar.to - bar.from)})`,
@@ -76,12 +86,13 @@ const Lanes = ({ task, now }: { task: Task; now: number }): ReactNode => {
   return (
     <Listing
       columns={['phase', 'time', 'timeline']}
+      numbers={['time']}
       rows={[
-        ...lanes.map(({ lane, bars }): [string, ...ReactNode[]] => [
+        ...lanes.map(({ lane, bars }, index): [string, ...ReactNode[]] => [
           lane,
           text('ui.tasks.phase', { phase: lane }),
           timeOf(bars),
-          <Track bars={bars} />,
+          <Track bars={bars} color={chartColor(index)} />,
         ]),
         ...(idle.length === 0
           ? []
@@ -107,6 +118,7 @@ const Phases = ({ task, now }: { task: Task; now: number }): ReactNode => {
     <Section title={text('ui.tasks.section', { section: 'phases' })}>
       <Listing
         columns={['phase', 'time', 'share', 'tokens']}
+        numbers={['time', 'share', 'tokens']}
         rows={shown.map((phase) => {
           const share = task.shares.time[phase] ?? 0;
           const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
@@ -146,6 +158,7 @@ const Artifacts = ({ task }: { task: Task }): ReactNode =>
 const Metadata = ({ task }: { task: Task }): ReactNode => (
   <Listing
     columns={['kind', 'host', 'model', 'account', 'tokens']}
+    numbers={['tokens']}
     empty={text('ui.empty')}
     rows={task.jobs.map((job, index): [string, ...ReactNode[]] => [
       String(index),

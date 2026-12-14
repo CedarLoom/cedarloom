@@ -30,6 +30,7 @@ export const Agents = ({ client }: { client: Api }): ReactNode => (
         <Section title={text('ui.agents.section', { section: 'automations' })}>
           <Listing
             columns={['run', 'state', 'time', 'merges']}
+            numbers={['merges']}
             empty={text('ui.empty')}
             rows={automations.map(({ run, on, time, merges }) => [
               run,

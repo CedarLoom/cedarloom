@@ -195,9 +195,13 @@ const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
   );
 };
 
+// The distinct repositories of the jobs, in the order of their first job.
+const reposOf = (rows: readonly { repo: string }[]): string[] => [...new Set(rows.map(({ repo }) => repo))];
+
 /**
  * The tune measures of the window per period for the scope and per job, from `cedarloom measures --json` (0.31.0 or later),
- * the task records of the scope, and the repository of every job; the first refusal of the three reads.
+ * the task records of the scope that ended with an outcome between the first period's start and the last one's end, and
+ * the repositories of the jobs; the first refusal of the three reads.
  */
 export const costReport = async (
   exec: Exec,
@@ -218,13 +222,21 @@ export const costReport = async (
   if (!rows.ok) return rows;
   const tasks = await reads[2];
   if (!tasks.ok) return tasks;
+  const [first, last] = [periods.value[0], periods.value.at(-1)];
+  const ended = ({ outcome, end }: TaskRecords[number]): boolean =>
+    outcome !== null &&
+    end !== null &&
+    first !== undefined &&
+    last !== undefined &&
+    end >= first.window.since &&
+    end < last.window.until;
   return {
     ok: true,
     value: {
       periods: periods.value,
       rows: rows.value.filter(({ repo }) => counts(scope, repo)),
-      tasks: tasks.value.tasks.filter(({ repo }) => counts(scope, repo)),
-      repos: rows.value.map(({ repo }) => repo),
+      tasks: tasks.value.tasks.filter((task) => counts(scope, task.repo) && ended(task)),
+      repos: reposOf(rows.value),
     },
   };
 };
@@ -232,7 +244,7 @@ export const costReport = async (
 /**
  * The flow of a window for the scope from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and
  * from `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end; and the
- * repository of every job.
+ * repositories of the jobs.
  */
 export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope): Promise<Opened<Flow>> => {
   const measures = ['measures', '--json', '--since', window];
@@ -268,7 +280,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
     ownerToMerge: owned(hours.ownerToMerge),
     claimToMerge: merged(hours.claimToMerge),
   };
-  const repos = rows.value.map(({ repo }) => repo);
+  const repos = reposOf(rows.value);
   return {
     ok: true,
     value: { medianHours, ownerTouchesPerMerge: merged(ownerTouchesPerMerge), heldByReason, days, repos },

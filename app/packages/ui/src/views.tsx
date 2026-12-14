@@ -1,6 +1,7 @@
 import './views.css';
 import { Text, Title } from '@mantine/core';
 import {
+  createLazyRoute,
   createRootRouteWithContext,
   createRoute,
   createRouter,
@@ -28,26 +29,11 @@ import {
   Zap,
 } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
-import { Agents } from './agents.tsx';
-import { Board } from './board.tsx';
 import { type Api, api } from './api.ts';
-import { Bench } from './bench.tsx';
-import { Config } from './config.tsx';
-import { Cost } from './cost.tsx';
-import { Doctor } from './doctor.tsx';
-import { FlowView } from './flow.tsx';
-import { Health } from './health.tsx';
-import { Home } from './home.tsx';
-import { type Answer, Load } from './load.tsx';
+import { type Answer, Failed, Load } from './load.tsx';
 import { text } from './message.ts';
-import { OwnerSteps } from './owner-steps.tsx';
-import { Queue } from './queue.tsx';
-import { type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
+import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter, Unscoped } from './repo-scope.tsx';
-import { Change, Changes } from './changes.tsx';
-import { Setup } from './setup.tsx';
-import { Shortcuts } from './shortcuts.tsx';
-import { Tasks } from './tasks.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { Clock } from './when.tsx';
 
@@ -118,8 +104,8 @@ const Shell = (): ReactNode => {
   const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1] ?? ''}` });
   const active = VIEWS.find(({ to }) => to === top);
   const filtered = active !== undefined && 'filtered' in active;
-  // The references of the current view's items, which the filter offers; null where none offers them.
-  const [refs, setRefs] = useState<readonly string[] | null>(null);
+  // What the current view offers the filter; null where none offers anything.
+  const [offer, setOffer] = useState<Offer | null>(null);
   const main = useRef<HTMLElement>(null);
   const shown = useRef(top);
   useEffect(() => {
@@ -142,7 +128,7 @@ const Shell = (): ReactNode => {
       <header className="side">
         <Text className="brand">{text('ui.title')}</Text>
         <Nav />
-        <RepoFilter refs={refs} applies={filtered} />
+        <RepoFilter offer={offer} applies={filtered} />
         <ThemeSwitch className="theme" />
       </header>
       <main id="main" tabIndex={-1} ref={main}>
@@ -153,7 +139,7 @@ const Shell = (): ReactNode => {
         )}
         {active?.group === 'work' && !filtered && <Unscoped />}
         <Clock now={Date.now}>
-          <OfferContext value={setRefs}>
+          <OfferContext value={setOffer}>
             <Load request={session}>{({ csrf }) => <Opened csrf={csrf} />}</Load>
           </OfferContext>
         </Clock>
@@ -169,25 +155,57 @@ const root = createRootRouteWithContext<{ session: Session }>()({
   search: { middlewares: [retainSearchParams(['org', 'repo'])] },
 });
 
-const changeRoute = createRoute({
-  getParentRoute: () => root,
-  path: '/changes/$id',
-  component: () => {
-    const { id } = changeRoute.useParams();
-    return <Change key={id} client={useClient()} id={id} />;
-  },
-});
-
+// Each view's module loads as its own chunk the first time its route matches.
 const routeTree = root.addChildren([
-  createRoute({ getParentRoute: () => root, path: '/', component: () => <Home client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/health', component: () => <Health client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/doctor', component: () => <Doctor client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/changes', component: () => <Changes client={useClient()} /> }),
-  changeRoute,
-  createRoute({ getParentRoute: () => root, path: '/config', component: () => <Config client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/agents', component: () => <Agents client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/steps', component: () => <OwnerSteps client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/shortcuts', component: () => <Shortcuts client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/' }).lazy(() =>
+    import('./home.tsx').then(({ Home }) => createLazyRoute('/')({ component: () => <Home client={useClient()} /> })),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/health' }).lazy(() =>
+    import('./health.tsx').then(({ Health }) =>
+      createLazyRoute('/health')({ component: () => <Health client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/doctor' }).lazy(() =>
+    import('./doctor.tsx').then(({ Doctor }) =>
+      createLazyRoute('/doctor')({ component: () => <Doctor client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/changes' }).lazy(() =>
+    import('./changes.tsx').then(({ Changes }) =>
+      createLazyRoute('/changes')({ component: () => <Changes client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/changes/$id' }).lazy(() =>
+    import('./changes.tsx').then(({ Change }) => {
+      const route = createLazyRoute('/changes/$id')({
+        component: () => {
+          const { id } = route.useParams();
+          return <Change key={id} client={useClient()} id={id} />;
+        },
+      });
+      return route;
+    }),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/config' }).lazy(() =>
+    import('./config.tsx').then(({ Config }) =>
+      createLazyRoute('/config')({ component: () => <Config client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/agents' }).lazy(() =>
+    import('./agents.tsx').then(({ Agents }) =>
+      createLazyRoute('/agents')({ component: () => <Agents client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/steps' }).lazy(() =>
+    import('./owner-steps.tsx').then(({ OwnerSteps }) =>
+      createLazyRoute('/steps')({ component: () => <OwnerSteps client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/shortcuts' }).lazy(() =>
+    import('./shortcuts.tsx').then(({ Shortcuts }) =>
+      createLazyRoute('/shortcuts')({ component: () => <Shortcuts client={useClient()} /> }),
+    ),
+  ),
   // The Overview's old address, in bookmarks and shared links, leads to Home, which holds it.
   createRoute({
     getParentRoute: () => root,
@@ -196,17 +214,51 @@ const routeTree = root.addChildren([
       throw redirect({ to: '/', search, hash: true, replace: true });
     },
   }),
-  createRoute({ getParentRoute: () => root, path: '/board', component: () => <Board client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/queue', component: () => <Queue client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/setup', component: () => <Setup client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/tasks', component: () => <Tasks client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/cost', component: () => <Cost client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/flow', component: () => <FlowView client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/bench', component: () => <Bench client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/board' }).lazy(() =>
+    import('./board.tsx').then(({ Board }) =>
+      createLazyRoute('/board')({ component: () => <Board client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/queue' }).lazy(() =>
+    import('./queue.tsx').then(({ Queue }) =>
+      createLazyRoute('/queue')({ component: () => <Queue client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/setup' }).lazy(() =>
+    import('./setup.tsx').then(({ Setup }) =>
+      createLazyRoute('/setup')({ component: () => <Setup client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/tasks' }).lazy(() =>
+    import('./tasks.tsx').then(({ Tasks }) =>
+      createLazyRoute('/tasks')({ component: () => <Tasks client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/cost' }).lazy(() =>
+    import('./cost.tsx').then(({ Cost }) =>
+      createLazyRoute('/cost')({ component: () => <Cost client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/flow' }).lazy(() =>
+    import('./flow.tsx').then(({ FlowView }) =>
+      createLazyRoute('/flow')({ component: () => <FlowView client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/bench' }).lazy(() =>
+    import('./bench.tsx').then(({ Bench }) =>
+      createLazyRoute('/bench')({ component: () => <Bench client={useClient()} /> }),
+    ),
+  ),
 ]);
 
 /** The views by URL, in the browser's history, once `session` opens; `cedarloom-app` answers each path with the UI. */
-export const routerFor = (session: Session) => createRouter({ routeTree, context: { session } });
+export const routerFor = (session: Session) =>
+  createRouter({
+    routeTree,
+    context: { session },
+    // A view whose script does not load, or that fails to render, shows an alert in the shell.
+    defaultErrorComponent: () => <Failed message={text('ui.view.failed')} focus />,
+  });
 
 declare module '@tanstack/react-router' {
   interface Register {

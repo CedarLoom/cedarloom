@@ -1,5 +1,6 @@
-import { Group, Stack, Text } from '@mantine/core';
+import { Group, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { ChartCard } from './chart-card.tsx';
 
 /** A series of counts: its name, its color and its count on each day. */
 export type Series = { name: string; color: string; counts: readonly number[] };
@@ -102,7 +103,7 @@ export const DayBars = ({
   const width = stacked ? band : band / series.length;
   const unit = (BASE - TOP) / top;
   return (
-    <Stack gap={4}>
+    <ChartCard>
       <Legend series={series} />
       <svg viewBox={`0 0 ${String(WIDTH)} 172`} role="img" aria-label={label}>
         <text x={0} y={12} fontSize={11} fill="var(--mantine-color-dimmed)">
@@ -126,6 +127,6 @@ export const DayBars = ({
         ))}
         <line x1={0} x2={WIDTH} y1={BASE} y2={BASE} stroke="var(--mantine-color-default-border)" />
       </svg>
-    </Stack>
+    </ChartCard>
   );
 };

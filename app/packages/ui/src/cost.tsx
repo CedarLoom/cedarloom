@@ -2,12 +2,13 @@ import type { CostWindow } from '@cedarloom/core';
 import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { chartColor } from './chart-color.ts';
+import { ChartCard } from './chart-card.tsx';
+import { hostColor } from './chart-color.ts';
 import { Choice } from './choice.tsx';
-import { type JobRow, type Period, perKind, perModel, periodsOf, topMerged, windowOf } from './cost-measures.ts';
+import { type JobRow, type Period, perKind, perModel, periodsOf, topMerged } from './cost-measures.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
-import { Scoped, useMeasureQuery } from './repo-scope.tsx';
+import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -26,20 +27,15 @@ const LABEL = 44;
 // A period by its start's UTC date, as measures names it.
 const dayOf = (period: Period): string => period.since.slice(0, 10);
 
-// Each host's series color, by its place among the hosts of the window.
-const colorOf = (hosts: readonly string[], host: string): string => chartColor(hosts.indexOf(host));
-
 // A period's bar: its hosts' tokens per merged change stacked from the base, and its label below when `named`.
 const Bar = ({
   period,
-  hosts,
   x,
   width,
   scale,
   named,
 }: {
   period: Period;
-  hosts: readonly string[];
   x: number;
   width: number;
   scale: number;
@@ -52,7 +48,7 @@ const Bar = ({
       {period.hosts.map(([host, tokens]) => {
         const height = tokens * scale;
         top -= height;
-        return <rect key={host} x={x} y={top} width={width} height={height} fill={colorOf(hosts, host)} />;
+        return <rect key={host} x={x} y={top} width={width} height={height} fill={hostColor(host)} />;
       })}
       {named && (
         <text x={x + width / 2} y={BASE + 16} fontSize={11} textAnchor="middle" fill="var(--mantine-color-dimmed)">
@@ -70,7 +66,7 @@ const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): Re
   const step = (WIDTH - 16) / Math.max(periods.length, 1);
   const every = Math.ceil(LABEL / step);
   return (
-    <Stack gap={4}>
+    <ChartCard>
       <svg viewBox={`0 0 ${String(WIDTH)} 180`} role="img" aria-label={text('ui.cost.chart', { by })}>
         <text x={0} y={12} fontSize={11} fill="var(--mantine-color-dimmed)">
           {tokensText(max)}
@@ -81,7 +77,6 @@ const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): Re
           <Bar
             key={period.since}
             period={period}
-            hosts={hosts}
             x={8 + index * step + step * 0.2}
             width={step * 0.6}
             scale={(BASE - TOP) / max}
@@ -93,13 +88,13 @@ const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): Re
         {hosts.map((host) => (
           <Group key={host} gap={6} component="li">
             <svg width={10} height={10} aria-hidden>
-              <rect width={10} height={10} rx={2} fill={colorOf(hosts, host)} />
+              <rect width={10} height={10} rx={2} fill={hostColor(host)} />
             </svg>
             <Text size="sm">{host}</Text>
           </Group>
         ))}
       </Group>
-    </Stack>
+    </ChartCard>
   );
 };
 
@@ -145,6 +140,7 @@ const Periods = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): 
       {periods.length > 0 && <Chart periods={periods} by={by} />}
       <Listing
         columns={['period', 'merges', 'first_try', 'per_merged', 'hosts', 'failed_calls', 'repeated_calls']}
+        numbers={['merges', 'first_try', 'per_merged', 'failed_calls', 'repeated_calls']}
         empty={text('ui.empty')}
         rows={periods.map((period) => periodRow(period, open, (since) => setOpen(since === open ? null : since)))}
       />
@@ -152,6 +148,7 @@ const Periods = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): 
         <Section title={text('ui.cost.section', { section: 'jobs', period: dayOf(opened) })}>
           <Listing
             columns={['task', 'kind', 'host', 'outcome', 'tokens', 'failed_calls', 'repeated_calls']}
+            numbers={['tokens', 'failed_calls', 'repeated_calls']}
             empty={text('ui.empty')}
             rows={opened.jobs.map(jobRow)}
           />
@@ -163,21 +160,21 @@ const Periods = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): 
 
 // The measures of one read: per period, per model, per job kind and the merged changes with the most tokens.
 const Measures = ({ report, by }: { report: Report; by: CostWindow['by'] }): ReactNode => {
-  const periods = periodsOf(report);
-  const window = windowOf(periods);
   return (
     <Stack gap="xl">
-      <Periods periods={periods} by={by} />
+      <Periods periods={periodsOf(report)} by={by} />
       <Section title={text('ui.cost.section', { section: 'models' })}>
         <Listing
           columns={['model', 'per_merged']}
+          numbers={['per_merged']}
           empty={text('ui.empty')}
-          rows={perModel(report.tasks, window).map(({ model, tokens }) => [model, model, tokensText(tokens)])}
+          rows={perModel(report.tasks).map(({ model, tokens }) => [model, model, tokensText(tokens)])}
         />
       </Section>
       <Section title={text('ui.cost.section', { section: 'kinds' })}>
         <Listing
           columns={['kind', 'jobs', 'tokens']}
+          numbers={['jobs', 'tokens']}
           empty={text('ui.empty')}
           rows={perKind(report.rows).map(({ kind, jobs, tokens }) => [
             kind,
@@ -190,8 +187,9 @@ const Measures = ({ report, by }: { report: Report; by: CostWindow['by'] }): Rea
       <Section title={text('ui.cost.section', { section: 'top' })}>
         <Listing
           columns={['task', 'tokens', 'merged']}
+          numbers={['tokens']}
           empty={text('ui.empty')}
-          rows={topMerged(report.tasks, window, 20).map(({ task, tokens }) => [
+          rows={topMerged(report.tasks, 20).map(({ task, tokens }) => [
             `${itemOf({ repo: task.repo, number: task.issue ?? task.pr })} ${task.start}`,
             itemOf({ repo: task.repo, number: task.issue ?? task.pr }),
             tokensText(tokens),
@@ -232,7 +230,11 @@ export const Cost = ({ client }: { client: Api }): ReactNode => {
         key={JSON.stringify([shown, scope])}
         request={() => client.GET('/api/cost', { params: { query: { ...shown, ...scope } } })}
       >
-        {(report) => <Scoped refs={report.repos}>{() => <Measures report={report} by={shown.by} />}</Scoped>}
+        {(report) => (
+          <ServerScoped names={report.repos} refs={report.tasks.map(({ repo }) => repo)}>
+            <Measures report={report} by={shown.by} />
+          </ServerScoped>
+        )}
       </Load>
     </Stack>
   );

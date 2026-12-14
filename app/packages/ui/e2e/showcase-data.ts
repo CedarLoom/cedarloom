@@ -488,7 +488,7 @@ const flow = {
       conflict: jobsOn(day, 'conflict'),
     },
   })),
-  repos: rows.map(({ repo }) => repo),
+  repos: [...new Set(rows.map(({ repo }) => repo))],
 };
 
 // The bench: four tasks, four configurations, three runs each; a capped run, a timeout and a crash among them.
@@ -892,7 +892,13 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24 }),
   'GET /api/tasks': TaskList.parse({ tasks }),
-  'GET /api/cost': CostReport.parse({ periods: DAYS.map(periodOf), rows, tasks, repos: flow.repos }),
+  'GET /api/cost': CostReport.parse({
+    periods: DAYS.map(periodOf),
+    rows,
+    // The tasks that ended in the window, as the server sends them.
+    tasks: tasks.filter(({ end }) => DAYS.some((day) => onDay(day, end))),
+    repos: flow.repos,
+  }),
   'GET /api/flow': Flow.parse(flow),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
   'GET /api/changes': ChangeList.parse({ changes }),

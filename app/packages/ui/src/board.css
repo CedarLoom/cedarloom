@@ -52,14 +52,15 @@
   border: 1px solid var(--cl-line);
   border-left-width: 4px;
   border-radius: var(--cl-radius-md);
-  background: var(--cl-surface);
+  background: var(--cl-page);
+  box-shadow: var(--cl-shadow-raised);
 }
 
 .board-card[data-held="true"] {
   background: repeating-linear-gradient(
     135deg,
-    var(--cl-surface) 0 8px,
-    color-mix(in oklab, var(--cl-line) 45%, var(--cl-surface)) 8px 10px
+    var(--cl-page) 0 8px,
+    color-mix(in oklab, var(--cl-line) 45%, var(--cl-page)) 8px 10px
   );
 }
 

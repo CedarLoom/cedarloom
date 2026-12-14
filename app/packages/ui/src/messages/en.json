@@ -26,7 +26,7 @@
         "card",
         "select",
         {
-          "pass": ["Highest pass rate"],
+          "pass": ["Highest solve rate"],
           "tokens": ["Fewest tokens per solved task"],
           "other": ["Fewest tokens per run"]
         }
@@ -51,6 +51,7 @@
     "ui.bench.filter": [
       ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
     ],
+    "ui.bench.interval": [["low"], " to ", ["high"]],
     "ui.bench.legend": ["Configurations"],
     "ui.bench.section": [
       [
@@ -70,12 +71,32 @@
       ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
       " done in this suite."
     ],
+    "ui.bench.unseparated": [
+      [
+        "part",
+        "select",
+        {
+          "title": ["Not separable"],
+          "few": [["first"], " and ", ["second"], " share fewer than two tasks, too few to separate them."],
+          "other": [
+            ["first"],
+            " differs from ",
+            ["second"],
+            " by ",
+            ["difference"],
+            " on the tasks both ran, and the 95% interval of that difference, ",
+            ["interval"],
+            ", does not lie above 0."
+          ]
+        }
+      ]
+    ],
     "ui.bench.value": [
       [
         "card",
         "select",
         {
-          "pass": ["pass@k ", ["passAtK"], ", pass^k ", ["passHatK"]],
+          "pass": ["solve rate ", ["rate"], ", 95% interval ", ["interval"]],
           "tokens": [["tokens"], " per solved task"],
           "other": [["tokens"], " per run"]
         }
@@ -234,6 +255,8 @@
           "workers": ["Workers"],
           "open_pulls": ["Open pull requests"],
           "held": ["Held starts"],
+          "solve_rate": ["Solve rate"],
+          "interval": ["95% interval"],
           "other": [["column"]]
         }
       ]
@@ -313,6 +336,7 @@
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
     "ui.filter.most": ["At most ", ["count"], " at once."],
+    "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
     "ui.filter.shown": [
       "Filtered to ",
@@ -515,6 +539,7 @@
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
     "ui.shortcuts.watcher": ["Watcher"],
+    "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.skip": ["Skip to the main content"],
     "ui.start.started": ["Started"],
     "ui.steps.empty": ["No open steps."],
@@ -673,6 +698,7 @@
         }
       ]
     ],
+    "ui.view.failed": ["This view could not load. Reload the page to try again."],
     "ui.work": [
       [
         "key",

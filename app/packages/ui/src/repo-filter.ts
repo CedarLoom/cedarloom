@@ -12,10 +12,16 @@ export interface ScopeSearch {
   repo?: string | undefined;
 }
 
-/** A filter option with the items of the current view it keeps. */
+/** A filter option with the items of the current view it keeps, null where the view counts none. */
 export interface Option {
   value: string;
-  count: number;
+  count: number | null;
+}
+
+/** What the current view offers the filter: the references of its items, which count them, or null where it counts none, and the repositories it names besides. */
+export interface Offer {
+  refs: readonly string[] | null;
+  names: readonly string[];
 }
 
 /** The repository of a reference such as `owner/repo#12`, or the owner alone when it names no repository. */
@@ -61,22 +67,39 @@ export const withOrgs = (scope: Scope, orgs: string[]): Scope => ({
   repos: scope.repos.filter((repo) => orgs.length === 0 || orgs.includes(ownerOf(repo))),
 });
 
-// Each value once, sorted, with its count; a chosen value the data lacks counts 0, so it stays to remove.
-const optionsOf = (counts: Map<string, number>, chosen: readonly string[]): Option[] =>
-  [...new Set([...counts.keys(), ...chosen])].toSorted().map((value) => ({ value, count: counts.get(value) ?? 0 }));
+// Each value once, sorted, with its count; a named or chosen value the items lack counts 0, so it stays to choose or
+// remove, and every count is null without items to count.
+const optionsOf = (counts: Map<string, number> | null, values: Iterable<string>): Option[] =>
+  [...new Set([...(counts?.keys() ?? []), ...values])]
+    .toSorted()
+    .map((value) => ({ value, count: counts === null ? null : (counts.get(value) ?? 0) }));
+
+// How many of `repos` each value of `key` has.
+const countsOf = (repos: readonly string[], key: (repo: string) => string): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const repo of repos) counts.set(key(repo), (counts.get(key(repo)) ?? 0) + 1);
+  return counts;
+};
 
 /**
- * The organizations and repositories to choose from, with the items of each among `refs`, the current view's: the
- * repositories only of the chosen organizations.
+ * The organizations and repositories to choose from: those of the current view's items, `refs`, which count them, and
+ * of the repositories it `names`; the repositories only of the chosen organizations.
  */
-export const optionsFor = (refs: readonly string[], scope: Scope): { orgs: Option[]; repos: Option[] } => {
-  const orgs = new Map<string, number>();
-  const repos = new Map<string, number>();
-  for (const repo of refs.map(repoOf).filter((ref) => ref.includes('/'))) {
-    orgs.set(ownerOf(repo), (orgs.get(ownerOf(repo)) ?? 0) + 1);
-    if (scope.orgs.length === 0 || scope.orgs.includes(ownerOf(repo))) repos.set(repo, (repos.get(repo) ?? 0) + 1);
-  }
-  return { orgs: optionsOf(orgs, scope.orgs), repos: optionsOf(repos, scope.repos) };
+export const optionsFor = ({ refs, names }: Offer, scope: Scope): { orgs: Option[]; repos: Option[] } => {
+  const repos = refs?.map(repoOf).filter((ref) => ref.includes('/')) ?? null;
+  const chosen = (repo: string): boolean => scope.orgs.length === 0 || scope.orgs.includes(ownerOf(repo));
+  const counts = (key: (repo: string) => string, kept: (repo: string) => boolean) =>
+    repos === null ? null : countsOf(repos.filter(kept), key);
+  return {
+    orgs: optionsOf(
+      counts(ownerOf, () => true),
+      [...names.map(ownerOf), ...scope.orgs],
+    ),
+    repos: optionsOf(
+      counts((repo) => repo, chosen),
+      [...names.filter(chosen), ...scope.repos],
+    ),
+  };
 };
 
 /**

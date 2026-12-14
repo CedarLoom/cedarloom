@@ -10,6 +10,10 @@ import { text } from './message.ts';
 
 type Row = ConfigCompare['rows'][number];
 
+// cedarloom config compare writes a fix as a command of one of these programs, else as what to do in words.
+const PROGRAMS = new Set(['agy', 'cedarloom', 'claude', 'codex', 'git', 'opencode']);
+const isCommand = (fix: string): boolean => PROGRAMS.has(fix.split(' ', 1)[0] ?? '');
+
 const shown = (value: Row['actual']): string => {
   if (value === undefined) return '';
   return typeof value === 'string' ? value : JSON.stringify(value);
@@ -39,7 +43,7 @@ export const Config = ({ client }: { client: Api }): ReactNode => (
                   <StatusBadge kind="config" status={state}>
                     {text('ui.config.state', { state })}
                   </StatusBadge>,
-                  fix === undefined ? '' : <CopyLine line={fix} />,
+                  fix === undefined || !isCommand(fix) ? fix : <CopyLine line={fix} />,
                 ])}
             />
           </Stack>

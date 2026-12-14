@@ -25,10 +25,10 @@ The app imports no plugin code, and these views change no file of the project. T
 
 The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Tasks, Cost, Flow and Owner steps to the organizations and repositories you choose. With none chosen, they show everything.
 
-- It offers what the current view holds, with the count of items of each.
+- It offers the repositories of what the current view holds, with the count of items of each where the view counts them.
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
-- Cost and Flow pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories.
+- Cost and Flow pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Flow, the repositories go without a count.
 - Changes and Bench say the filter does not apply to them: a change names no repository, and a bench task names one only when it came from an issue.
 
 ## Views
@@ -134,13 +134,13 @@ From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
 
 Pick the configuration that solves the most tasks for the fewest tokens.
 
-![Bench: the configurations with the highest pass rate and the fewest tokens, plotted cost against quality.](/img/screenshots/bench-light.png#gh-light-mode-only)![Bench: the configurations with the highest pass rate and the fewest tokens, plotted cost against quality.](/img/screenshots/bench-dark.png#gh-dark-mode-only)
+![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](/img/screenshots/bench-light.png#gh-light-mode-only)![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](/img/screenshots/bench-dark.png#gh-dark-mode-only)
 
 The runs `cedarloom bench run` recorded in `bench.jsonl` in CedarLoom's state folder, one suite at a time:
 
-- Three cards name the configuration with the highest pass rate (pass@k, then pass^k), the fewest tokens per solved task, and the fewest tokens per run.
+- Three cards name the configuration with the highest solve rate, the fewest tokens per solved task, and the fewest tokens per run. The solve rate is the mean over tasks of each task's share of solved runs, with its 95% interval clustered by task ([Miller, 2024](https://arxiv.org/abs/2411.00640)). Unless the 95% interval of the paired difference of the top two, over the tasks both ran, lies above 0, such as when it holds 0 or they share fewer than two tasks, the card names no configuration and says the two are not separable.
 - A chart plots each configuration on two axes you choose from pass@k, pass^k, tokens per solved task and wall time.
-- A matrix of tasks by configurations (host, model, effort, harness variant and CedarLoom version) gives each cell's solved runs, pass@k, pass^k, tokens per solved task and wall time. A table gives the totals per configuration.
+- A matrix of tasks by configurations (host, model, effort, harness variant and CedarLoom version) gives each cell's solved runs, pass@k, pass^k, tokens per solved task and wall time. A table gives the totals per configuration, its solve rate and 95% interval among them.
 
 ### Owner steps
 

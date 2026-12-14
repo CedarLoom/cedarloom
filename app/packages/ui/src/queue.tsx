@@ -7,7 +7,7 @@ import { Failed, focused, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
-import { itemOf, START_COLUMNS, startCells } from './starts.tsx';
+import { ItemLink, itemOf, START_COLUMNS, startCells } from './starts.tsx';
 
 type Queued = components['schemas']['StartQueue'];
 type To = 'top' | 'bottom';
@@ -121,6 +121,7 @@ const Listed = ({
       {answered !== null && <MoveAnswer key={answered.count} moved={answered.moved} />}
       <Listing
         columns={[...START_COLUMNS, 'move']}
+        numbers={['position']}
         empty={text('ui.empty')}
         rows={queue.starts.flatMap((start, index) =>
           keep(start.repo)
@@ -139,7 +140,10 @@ const Listed = ({
           <Title order={2} size="h4">
             {text('ui.queue.unreached')}
           </Title>
-          <Listing columns={['what', 'move']} rows={unreached.map((issue) => [issue, issue, moves(issue)])} />
+          <Listing
+            columns={['what', 'move']}
+            rows={unreached.map((issue) => [issue, <ItemLink item={issue} />, moves(issue)])}
+          />
         </>
       )}
     </WithFindings>

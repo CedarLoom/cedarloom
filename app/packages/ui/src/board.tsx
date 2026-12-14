@@ -10,6 +10,7 @@ import { type Answer, Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
+import { ShowAll } from './show-all.tsx';
 import { itemOf, workText } from './starts.tsx';
 import { When } from './when.tsx';
 import {
@@ -30,13 +31,16 @@ type Column = 'ready' | 'progress' | 'review' | 'done';
 // The overview and the start order change with the watcher's poll, at least a minute apart; the owner's steps load once.
 const REFRESH_MS = 60_000;
 
+// The cards of the blocked and done lists before Show all.
+const FIRST = 10;
+
 const Chip = ({ tone = 'neutral', children }: { tone?: 'neutral' | 'accent'; children: ReactNode }): ReactNode => (
   <span className="badge" data-tone={tone}>
     {children}
   </span>
 );
 
-// A card in its repository's color under what it names; a held one is hatched, so it reads apart without color.
+// A card in its repository's color, 3:1 in both themes at 57%; a held one is hatched to read apart without color.
 const Card = ({
   repo,
   label,
@@ -48,7 +52,7 @@ const Card = ({
   held?: boolean;
   children: ReactNode;
 }): ReactNode => (
-  <li className="board-card" data-held={held} style={{ borderLeftColor: `oklch(62% 0.14 ${String(repoHue(repo))})` }}>
+  <li className="board-card" data-held={held} style={{ borderLeftColor: `oklch(57% 0.14 ${String(repoHue(repo))})` }}>
     <Text size="xs" c="dimmed">
       {label}
     </Text>
@@ -149,7 +153,18 @@ const Done = ({ card }: { card: DoneCard }): ReactNode => (
   </Card>
 );
 
-const Lane = ({ column, cards, children }: { column: Column; cards: ReactNode[]; children?: ReactNode }): ReactNode => (
+// A lane of `cards`, the first `first` of them before Show all.
+const Lane = ({
+  column,
+  cards,
+  first = cards.length,
+  children,
+}: {
+  column: Column;
+  cards: ReactNode[];
+  first?: number;
+  children?: ReactNode;
+}): ReactNode => (
   <section className="board-lane" aria-labelledby={`board-${column}`}>
     <Group gap="xs" justify="space-between" wrap="nowrap">
       <Title order={2} size="h5" id={`board-${column}`}>
@@ -161,7 +176,9 @@ const Lane = ({ column, cards, children }: { column: Column; cards: ReactNode[];
       </span>
     </Group>
     {cards.length > 0 ? (
-      <ul className="board-cards">{cards}</ul>
+      <ShowAll items={cards} count={first}>
+        {(shown) => <ul className="board-cards">{shown}</ul>}
+      </ShowAll>
     ) : (
       <Text size="sm" c="dimmed">
         {text('ui.empty')}
@@ -202,17 +219,21 @@ const Columns = ({ board }: { board: WorkBoard }): ReactNode => (
             <Title order={3} size="h6" className="board-sub">
               {text('ui.board.blocked', { count: board.blocked.length })}
             </Title>
-            <ul className="board-cards">
-              {board.blocked.map((card) => (
-                <Blocked key={card.url} card={card} />
-              ))}
-            </ul>
+            <ShowAll items={board.blocked} count={FIRST}>
+              {(shown) => (
+                <ul className="board-cards">
+                  {shown.map((card) => (
+                    <Blocked key={card.url} card={card} />
+                  ))}
+                </ul>
+              )}
+            </ShowAll>
           </Stack>
         )}
       </Lane>
       <Lane column="progress" cards={board.progress.map((card) => <Progress key={card.key} card={card} />)} />
       <Lane column="review" cards={board.review.map((card) => <Review key={card.url} card={card} />)} />
-      <Lane column="done" cards={board.done.map((card) => <Done key={card.url} card={card} />)} />
+      <Lane column="done" cards={board.done.map((card) => <Done key={card.url} card={card} />)} first={FIRST} />
     </div>
   </div>
 );

@@ -6,6 +6,7 @@ import {
   type Axis,
   type BenchRun,
   type Cell,
+  type Interval,
   matrixOf,
   pointsOf,
   recommendationsOf,
@@ -13,8 +14,10 @@ import {
   summaryOf,
   type Total,
   totalsOf,
+  type Unseparated,
 } from './bench-measures.ts';
-import { chartColor } from './chart-color.ts';
+import { ChartCard } from './chart-card.tsx';
+import { hostColor } from './chart-color.ts';
 import { Choice } from './choice.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -38,17 +41,33 @@ const axisText = (axis: Axis, value: number | null): string => {
 
 const CARDS = ['pass', 'tokens', 'cost'] as const;
 
+// The bounds of a 95% interval as shares, or none.
+const intervalText = (interval: Interval | null): string =>
+  interval === null
+    ? text('ui.tasks.none')
+    : text('ui.bench.interval', { low: percentText(interval.low), high: percentText(interval.high) });
+
 const valueText = (card: (typeof CARDS)[number], total: Total): string =>
   text('ui.bench.value', {
     card,
-    passAtK: percentText(total.passAtK),
-    passHatK: percentText(total.passHatK),
+    rate: percentText(total.solveRate),
+    interval: intervalText(total.interval),
     tokens: tokensText(card === 'tokens' ? total.tokensPerSolved : total.tokensPerRun),
   });
 
-// The three configurations to pick, each with the value it leads on.
+// Why the solve rate card names no configuration: the interval of the paired difference of the top two does not lie above 0.
+const unseparatedText = ({ first, second, lead, difference }: Unseparated): string =>
+  text('ui.bench.unseparated', {
+    part: difference === null ? 'few' : 'holds',
+    first: first.label,
+    second: second.label,
+    difference: percentText(lead),
+    interval: intervalText(difference),
+  });
+
+// The three configurations to pick, each with the value it leads on; the solve rate card says when the top two are not separable.
 const Picks = ({ totals }: { totals: readonly Total[] }): ReactNode => {
-  const picks = recommendationsOf(totals);
+  const { unseparated, ...picks } = recommendationsOf(totals);
   return (
     <Section title={text('ui.bench.section', { section: 'picks' })}>
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -60,9 +79,17 @@ const Picks = ({ totals }: { totals: readonly Total[] }): ReactNode => {
                 {text('ui.bench.card', { card })}
               </Text>
               <Text size="lg" fw={600} style={{ overflowWrap: 'anywhere' }}>
-                {total?.label ?? text('ui.tasks.none')}
+                {total?.label ??
+                  (card === 'pass' && unseparated !== null
+                    ? text('ui.bench.unseparated', { part: 'title' })
+                    : text('ui.tasks.none'))}
               </Text>
               {total !== null && <Text size="sm">{valueText(card, total)}</Text>}
+              {card === 'pass' && unseparated !== null && (
+                <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+                  {unseparatedText(unseparated)}
+                </Text>
+              )}
             </Paper>
           );
         })}
@@ -75,11 +102,65 @@ const Picks = ({ totals }: { totals: readonly Total[] }): ReactNode => {
 const topOf = (axis: Axis, values: readonly number[]): number =>
   axis === 'passAtK' || axis === 'passHatK' ? 1 : Math.max(1, ...values);
 
-type Point = { key: string; label: string; x: number; y: number };
+/** A configuration's mark: its host's color, and its shape (0 the circle, then POLYGONS) among its host's configurations. */
+type Look = { color: string; shape: number };
 
-// The points on the axes x and y, each axis from 0 to its top, colored as the legend names them; the totals table holds every
-// value, so the chart is named only.
-const Plot = ({ points, keys, x, y }: { points: Point[]; keys: string[]; x: Axis; y: Axis }): ReactNode => {
+// The corners of the shapes after the circle, as offsets from the center at radius r: square, diamond, triangle.
+const POLYGONS = [
+  (r: number) => [-r, -r, r, -r, r, r, -r, r],
+  (r: number) => [0, -r * 1.3, r * 1.3, 0, 0, r * 1.3, -r * 1.3, 0],
+  (r: number) => [0, -r * 1.2, r * 1.2, r, -r * 1.2, r],
+];
+
+const Mark = ({
+  x,
+  y,
+  r,
+  look,
+  children,
+}: {
+  x: number;
+  y: number;
+  r: number;
+  look: Look;
+  children?: ReactNode;
+}): ReactNode => {
+  const polygon = POLYGONS[look.shape - 1];
+  const paint = { fill: look.color, stroke: 'var(--cl-page)', strokeWidth: 1.5 };
+  return polygon === undefined ? (
+    <circle cx={x} cy={y} r={r} {...paint}>
+      {children}
+    </circle>
+  ) : (
+    <polygon
+      points={polygon(r)
+        .map((offset, index) => offset + (index % 2 === 0 ? x : y))
+        .join(' ')}
+      {...paint}
+    >
+      {children}
+    </polygon>
+  );
+};
+
+type Looked = Total & { look: Look };
+
+// Each configuration with its look: its host's color, and the shapes in turn among the configurations of one host.
+const looksOf = (totals: readonly Total[]): Looked[] => {
+  const seen = new Map<string, number>();
+  return totals.map((total) => {
+    const { host } = total.configuration;
+    const shape = seen.get(host) ?? 0;
+    seen.set(host, shape + 1);
+    return { ...total, look: { color: hostColor(host), shape: shape % (POLYGONS.length + 1) } };
+  });
+};
+
+type Point = Looked & { x: number; y: number };
+
+// The points on the axes x and y, each axis from 0 to its top, marked as the legend names them; the totals table holds
+// every value, so the chart is named only.
+const Plot = ({ points, x, y }: { points: Point[]; x: Axis; y: Axis }): ReactNode => {
   const xTop = topOf(
     x,
     points.map((point) => point.x),
@@ -111,27 +192,25 @@ const Plot = ({ points, keys, x, y }: { points: Point[]; keys: string[]; x: Axis
         {axisText(x, 0)}
       </text>
       {points.map((point) => (
-        <circle
+        <Mark
           key={point.key}
-          cx={LEFT + (point.x / xTop) * (WIDTH - LEFT - RIGHT)}
-          cy={TOP + (1 - point.y / yTop) * (base - TOP)}
+          x={LEFT + (point.x / xTop) * (WIDTH - LEFT - RIGHT)}
+          y={TOP + (1 - point.y / yTop) * (base - TOP)}
           r={6}
-          fill={chartColor(keys.indexOf(point.key))}
-          stroke="var(--cl-page)"
-          strokeWidth={1.5}
+          look={point.look}
         >
           <title>{`${point.label}: ${axisText(x, point.x)}, ${axisText(y, point.y)}`}</title>
-        </circle>
+        </Mark>
       ))}
     </svg>
   );
 };
 
-// One point per configuration on the axes chosen above the chart, and the legend of their colors.
+// One point per configuration on the axes chosen above the chart, and the legend of their marks.
 const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
   const [x, setX] = useState<Axis>('tokensPerSolved');
   const [y, setY] = useState<Axis>('passAtK');
-  const keys = totals.map(({ key }) => key);
+  const looked = looksOf(totals);
   return (
     <Section title={text('ui.bench.section', { section: 'chart' })}>
       <Group align="flex-end">
@@ -146,17 +225,19 @@ const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
           />
         ))}
       </Group>
-      <Plot points={pointsOf(totals, x, y)} keys={keys} x={x} y={y} />
-      <Group gap="md" component="ul" aria-label={text('ui.bench.legend')} m={0} p={0} style={{ listStyle: 'none' }}>
-        {totals.map(({ key, label }, index) => (
-          <Group key={key} gap={6} component="li">
-            <svg width={10} height={10} aria-hidden>
-              <circle cx={5} cy={5} r={5} fill={chartColor(index)} />
-            </svg>
-            <Text size="sm">{label}</Text>
-          </Group>
-        ))}
-      </Group>
+      <ChartCard>
+        <Plot points={pointsOf(looked, x, y)} x={x} y={y} />
+        <Group gap="md" component="ul" aria-label={text('ui.bench.legend')} m={0} p={0} style={{ listStyle: 'none' }}>
+          {looked.map(({ key, label, look }) => (
+            <Group key={key} gap={6} component="li">
+              <svg width={14} height={14} aria-hidden>
+                <Mark x={7} y={7} r={5} look={look} />
+              </svg>
+              <Text size="sm">{label}</Text>
+            </Group>
+          ))}
+        </Group>
+      </ChartCard>
     </Section>
   );
 };
@@ -221,6 +302,8 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
         'effort',
         'variant',
         'version',
+        'solve_rate',
+        'interval',
         'pass_at_k',
         'pass_hat_k',
         'per_solved',
@@ -228,6 +311,7 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
         'wall',
         'runs',
       ]}
+      numbers={['solve_rate', 'pass_at_k', 'pass_hat_k', 'per_solved', 'per_run', 'wall', 'runs']}
       rows={totals.map(({ key, configuration: c, ...total }) => [
         key,
         c.host,
@@ -235,6 +319,8 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
         c.effort ?? none,
         c.variant,
         c.version ?? none,
+        percentText(total.solveRate),
+        intervalText(total.interval),
         percentText(total.passAtK),
         percentText(total.passHatK),
         tokensText(total.tokensPerSolved),

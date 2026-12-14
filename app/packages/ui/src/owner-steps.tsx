@@ -8,6 +8,7 @@ import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
+import { ItemLink } from './starts.tsx';
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
@@ -24,7 +25,7 @@ export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
                 .filter(({ target }) => target === '' || keep(target))
                 .map((step) => [
                   `${step.kind} ${step.target}`,
-                  step.target === '' ? text('ui.steps.machine') : step.target,
+                  step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
                   step.reason,
                   'page' in step ? (
                     <Anchor href={step.page}>{step.page}</Anchor>

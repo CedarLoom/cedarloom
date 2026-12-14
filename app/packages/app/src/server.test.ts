@@ -471,23 +471,25 @@ describe('errors inside routes', () => {
 });
 
 describe('UI files', () => {
-  it('serves index.html for /', async () => {
+  it.each(['/', '/cost'])('serves index.html for %s, never from a cache', async (url) => {
     const { app } = await server(built);
-    const reply = await app.inject({ method: 'GET', url: '/', headers: { host: HOST } });
-    expect([reply.statusCode, reply.headers['content-type'], reply.body]).toEqual([
+    const reply = await app.inject({ method: 'GET', url, headers: { host: HOST } });
+    expect([reply.statusCode, reply.headers['content-type'], reply.headers['cache-control'], reply.body]).toEqual([
       200,
       'text/html; charset=utf-8',
+      'no-store',
       '<!doctype html><title>ui</title>',
     ]);
     expect(reply.headers['content-security-policy']).toBe(CSP);
   });
 
-  it('serves an asset with its content type', async () => {
+  it('serves an asset with its content type, cached as immutable', async () => {
     const { app } = await server(built);
     const reply = await app.inject({ method: 'GET', url: '/assets/app.js', headers: { host: HOST } });
-    expect([reply.statusCode, reply.headers['content-type'], reply.body]).toEqual([
+    expect([reply.statusCode, reply.headers['content-type'], reply.headers['cache-control'], reply.body]).toEqual([
       200,
       'text/javascript; charset=utf-8',
+      'public, max-age=31536000, immutable',
       'export {};',
     ]);
   });
@@ -504,10 +506,14 @@ describe('UI files', () => {
     ['a folder', '/assets/'],
     ['a missing file', '/assets/nope.js'],
     ['a name longer than a file system allows', `/assets/${'a'.repeat(300)}.js`],
-  ])('answers %s with 404 api.not-found', async (_case, url) => {
+  ])('answers %s with 404 api.not-found, never from a cache', async (_case, url) => {
     const { app } = await server(built);
     const reply = await app.inject({ method: 'GET', url, headers: { host: HOST } });
-    expect([reply.statusCode, reply.json()]).toEqual([404, { code: 'api.not-found', params: {} }]);
+    expect([reply.statusCode, reply.headers['cache-control'], reply.json()]).toEqual([
+      404,
+      'no-store',
+      { code: 'api.not-found', params: {} },
+    ]);
   });
 
   it('answers a file of an assets folder that links out of the UI folder with 404 api.not-found', async () => {

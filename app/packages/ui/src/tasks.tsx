@@ -6,6 +6,7 @@ import { Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
+import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { durationText, numberText, tokensText } from './task-format.ts';
@@ -32,6 +33,9 @@ import { Trends } from './trends.tsx';
 
 // A task's key: a task names its repository and its issue or pull request, else it is a job's of its own with its start.
 const keyOf = (task: Task): string => `${task.repo} ${String(task.issue)} ${String(task.pr)} ${task.start}`;
+
+// The rows a long list shows before Show all.
+const FIRST = 50;
 
 type Shown = { model: string; status: '' | Status; period: Period; order: Order };
 
@@ -116,6 +120,9 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
     return <TaskDetail task={opened} now={now} back={back} client={client} />;
   }
   const listed = filtered(tasks, shown, now);
+  const ordered = sorted(listed, shown.order);
+  // The task left for the list shows, so its button takes the focus back.
+  const leftAt = ordered.findIndex((task) => keyOf(task) === left);
   return (
     <Stack>
       <Filters
@@ -127,11 +134,16 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
           setShown({ ...shown, ...change });
         }}
       />
-      <Listing
-        columns={['task', 'outcome', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
-        empty={text('ui.empty')}
-        rows={sorted(listed, shown.order).map((task) => taskRow(task, setOpen, left))}
-      />
+      <ShowAll items={ordered} count={Math.max(FIRST, leftAt + 1)}>
+        {(first) => (
+          <Listing
+            columns={['task', 'outcome', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
+            numbers={['score', 'to_merge', 'rounds', 'tokens']}
+            empty={text('ui.empty')}
+            rows={first.map((task) => taskRow(task, setOpen, left))}
+          />
+        )}
+      </ShowAll>
       <Trends weeks={weekly(listed)} />
     </Stack>
   );

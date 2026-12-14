@@ -42,8 +42,8 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
 };
 
 /**
- * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder;
- * any other path gets 404.
+ * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder,
+ * cached as immutable; any other path gets 404.
  */
 export const uiRoutes = (app: FastifyInstance, root: string): void => {
   const send = async (reply: FastifyReply, scope: string, path: string): Promise<FastifyReply> => {
@@ -52,6 +52,8 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
       reply.callNotFound();
       return reply;
     }
+    // The build names each asset by its content's hash, so an asset's bytes never change; index.html keeps no-store.
+    if (scope === 'assets') reply.header('cache-control', 'public, max-age=31536000, immutable');
     return reply.type(TYPES[extname(path)] ?? 'application/octet-stream').send(bytes);
   };
   // Files, not API routes: the OpenAPI document leaves them out.

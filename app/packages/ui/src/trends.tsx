@@ -1,5 +1,6 @@
-import { SimpleGrid, Stack, Text } from '@mantine/core';
+import { SimpleGrid, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { ChartCard } from './chart-card.tsx';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
@@ -102,7 +103,7 @@ const Chart = ({ trend, weeks }: { trend: Trend; weeks: Week[] }): ReactNode => 
     return value === null ? null : { x: xOf(index), y: yOf(value) };
   });
   return (
-    <Stack gap={4}>
+    <ChartCard>
       <Text fw={600}>{text('ui.tasks.trend', { trend })}</Text>
       <svg viewBox={`0 0 ${String(WIDTH)} 160`} role="img" aria-label={text('ui.tasks.trend', { trend })}>
         <text x={0} y={12} fontSize={11} fill="var(--mantine-color-dimmed)">
@@ -131,7 +132,7 @@ const Chart = ({ trend, weeks }: { trend: Trend; weeks: Week[] }): ReactNode => 
           />
         ))}
       </svg>
-    </Stack>
+    </ChartCard>
   );
 };
 
@@ -147,6 +148,7 @@ export const Trends = ({ weeks }: { weeks: Week[] }): ReactNode => (
     )}
     <Listing
       columns={['week', 'score', 'green', 'per_merged']}
+      numbers={['score', 'green', 'per_merged']}
       empty={text('ui.empty')}
       rows={weeks.map(({ week, score, green, tokens }) => [
         week,

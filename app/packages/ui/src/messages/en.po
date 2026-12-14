@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -50,6 +50,10 @@ msgstr "{status, select, pending {Pending} done {Done} failed {Failed} settled {
 #. js-lingui-explicit-id
 msgid "ui.unreachable"
 msgstr "The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."
+
+#. js-lingui-explicit-id
+msgid "ui.view.failed"
+msgstr "This view could not load. Reload the page to try again."
 
 #. js-lingui-explicit-id
 msgid "ui.kept"
@@ -194,6 +198,10 @@ msgstr "{command, select, pause {Pause} resume {Resume} other {{command}}} {repo
 #. js-lingui-explicit-id
 msgid "ui.empty"
 msgstr "None."
+
+#. js-lingui-explicit-id
+msgid "ui.show-all"
+msgstr "Show all ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.health"
@@ -433,11 +441,11 @@ msgstr "{section, select, picks {Picks} chart {Cost against quality} matrix {Tas
 
 #. js-lingui-explicit-id
 msgid "ui.bench.card"
-msgstr "{card, select, pass {Highest pass rate} tokens {Fewest tokens per solved task} other {Fewest tokens per run}}"
+msgstr "{card, select, pass {Highest solve rate} tokens {Fewest tokens per solved task} other {Fewest tokens per run}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.value"
-msgstr "{card, select, pass {pass@k {passAtK}, pass^k {passHatK}} tokens {{tokens} per solved task} other {{tokens} per run}}"
+msgstr "{card, select, pass {solve rate {rate}, 95% interval {interval}} tokens {{tokens} per solved task} other {{tokens} per run}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.summary"
@@ -464,6 +472,14 @@ msgid "ui.bench.legend"
 msgstr "Configurations"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.interval"
+msgstr "{low} to {high}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.unseparated"
+msgstr "{part, select, title {Not separable} few {{first} and {second} share fewer than two tasks, too few to separate them.} other {{first} differs from {second} by {difference} on the tasks both ran, and the 95% interval of that difference, {interval}, does not lie above 0.}}"
+
+#. js-lingui-explicit-id
 msgid "ui.filter"
 msgstr "Filter"
 
@@ -486,6 +502,10 @@ msgstr "Clear filter"
 #. js-lingui-explicit-id
 msgid "ui.filter.shown"
 msgstr "Filtered to {names}: the counts and lists cover {kept} of {total} items."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.narrowed"
+msgstr "Filtered to {names}: the figures count only their repositories."
 
 #. js-lingui-explicit-id
 msgid "ui.filter.none"

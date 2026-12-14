@@ -27,10 +27,12 @@ it('bench view points: one per configuration on the chosen axes', () => {
   expect(summaryOf(suite)).toEqual({ tokens: 8_600_000, runs: 31 });
 });
 
-it('bench recommendations: the highest pass rate, the fewest tokens per solved task and the fewest tokens per run', () => {
-  const { pass, tokens, cost } = recommendationsOf(totals);
-  expect([pass?.label, tokens?.label, cost?.label]).toEqual([
+it('bench recommendations: no pass pick the tasks cannot separate, the fewest tokens per solved task and per run', () => {
+  const { pass, unseparated, tokens, cost } = recommendationsOf(totals);
+  expect([pass?.label, unseparated?.first.label, unseparated?.second.label, tokens?.label, cost?.label]).toEqual([
+    undefined,
     'claude/claude-opus-5-5/high/full',
+    'claude/claude-opus-5-5/high/no-review',
     'claude/claude-opus-5-5/high/no-review',
     'claude/claude-sonnet-5-5/medium/full',
   ]);
@@ -46,4 +48,46 @@ it('bench totals: configurations whose labels read alike stay apart', () => {
     ['claude/a/b/full', 1],
     ['claude/a/b/full', 1],
   ]);
+});
+
+// Runs of a configuration on tasks, one string of outcomes per task: s solved, x not.
+const runsOf = (model: string, outcomes: Record<string, string>) =>
+  suite.slice(0, 1).flatMap((run) =>
+    Object.entries(outcomes).flatMap(([task, solved]) =>
+      solved.split('').map((outcome) =>
+        Object.assign({}, run, {
+          task,
+          configuration: { host: 'claude', model, variant: 'full' },
+          solved: outcome === 's',
+        }),
+      ),
+    ),
+  );
+
+it('bench totals: two configurations on three tasks give each solve rate with its 95% interval clustered by task', () => {
+  const bench = [
+    ...runsOf('a', { t1: 'sss', t2: 'sss', t3: 'ssx' }),
+    ...runsOf('b', { t1: 'xxx', t2: 'sxx', t3: 'xxx' }),
+  ];
+  expect(totalsOf(bench).map(({ solveRate, interval }) => ({ solveRate, interval }))).toEqual([
+    { solveRate: expect.closeTo(0.8889, 4), interval: { low: expect.closeTo(0.6711, 4), high: 1 } },
+    { solveRate: expect.closeTo(0.1111, 4), interval: { low: 0, high: expect.closeTo(0.3289, 4) } },
+  ]);
+  // The paired difference, 78% with the interval 56% to 100%, holds no 0.
+  expect(recommendationsOf(totalsOf(bench))).toMatchObject({ pass: { label: 'claude/a/full' }, unseparated: null });
+});
+
+it('bench recommendations: two configurations whose paired difference holds 0 are not separable', () => {
+  const bench = [
+    ...runsOf('a', { t1: 'sss', t2: 'sss', t3: 'sxx' }),
+    ...runsOf('b', { t1: 'sss', t2: 'ssx', t3: 'sxx' }),
+  ];
+  expect(recommendationsOf(totalsOf(bench))).toMatchObject({
+    pass: null,
+    unseparated: {
+      first: { label: 'claude/a/full' },
+      second: { label: 'claude/b/full' },
+      difference: { low: expect.closeTo(-0.1067, 4), high: expect.closeTo(0.3289, 4) },
+    },
+  });
 });

@@ -1,4 +1,33 @@
-import '@mantine/core/styles.css';
+// Mantine's global styles, then those of the components the UI uses and the parts they render, in the order of @mantine/core/styles.css.
+import '@mantine/core/styles/baseline.css';
+import '@mantine/core/styles/default-css-variables.css';
+import '@mantine/core/styles/global.css';
+import '@mantine/core/styles/ScrollArea.css';
+import '@mantine/core/styles/UnstyledButton.css';
+import '@mantine/core/styles/VisuallyHidden.css';
+import '@mantine/core/styles/Paper.css';
+import '@mantine/core/styles/Popover.css';
+import '@mantine/core/styles/Loader.css';
+import '@mantine/core/styles/ActionIcon.css';
+import '@mantine/core/styles/CloseButton.css';
+import '@mantine/core/styles/Group.css';
+import '@mantine/core/styles/Input.css';
+import '@mantine/core/styles/Alert.css';
+import '@mantine/core/styles/Text.css';
+import '@mantine/core/styles/Anchor.css';
+import '@mantine/core/styles/Combobox.css';
+import '@mantine/core/styles/Button.css';
+import '@mantine/core/styles/Code.css';
+import '@mantine/core/styles/Kbd.css';
+import '@mantine/core/styles/List.css';
+import '@mantine/core/styles/Pill.css';
+import '@mantine/core/styles/PillsInput.css';
+import '@mantine/core/styles/SimpleGrid.css';
+import '@mantine/core/styles/Stack.css';
+import '@mantine/core/styles/Table.css';
+import '@mantine/core/styles/Tabs.css';
+import '@mantine/core/styles/ThemeIcon.css';
+import '@mantine/core/styles/Title.css';
 import './brand.css';
 import {
   Anchor,
@@ -6,6 +35,7 @@ import {
   createTheme,
   defaultVariantColorsResolver,
   MantineProvider,
+  Paper,
   parseThemeColor,
   type VariantColorsResolver,
 } from '@mantine/core';
@@ -55,7 +85,14 @@ const theme = createTheme({
   primaryShade: 6,
   fontFamily: 'var(--cl-font-family)',
   headings: { fontFamily: 'var(--cl-font-family)', fontWeight: 'var(--cl-font-weight-strong)' },
-  components: { Anchor: Anchor.extend({ defaultProps: { underline: 'always' } }) },
+  components: {
+    Anchor: Anchor.extend({ defaultProps: { underline: 'always' } }),
+    // Cards sit raised: the page's fill and the raised shadow on the surface the views sit on.
+    Paper: Paper.extend({
+      defaultProps: { bg: 'var(--cl-page)' },
+      vars: () => ({ root: { '--paper-shadow': 'var(--cl-shadow-raised)' } }),
+    }),
+  },
   variantColorResolver,
 });
 const cssVariablesResolver: CSSVariablesResolver = () => ({

@@ -1,13 +1,12 @@
 import { CostReport, JobRows } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { perKind, perModel, periodsOf, topMerged, windowOf } from './cost-measures.ts';
+import { perKind, perModel, periodsOf, topMerged } from './cost-measures.ts';
 import tasks from './fixtures/cost-tasks.json' with { type: 'json' };
 import periods from './fixtures/measures-days.json' with { type: 'json' };
 import rows from './fixtures/measures-rows.json' with { type: 'json' };
 
 const report = CostReport.parse({ periods, rows, tasks, repos: [] });
 const days = periodsOf(report);
-const window = windowOf(days);
 
 it('cost view numbers: tokens per merged change per host and day, tool calls per day, per model and per job kind', () => {
   expect(
@@ -44,8 +43,8 @@ it('cost view numbers: tokens per merged change per host and day, tool calls per
     ],
     ['2026-12-09T00:00:00.000Z', 7, 1, 1_900_000, [['claude-code', 1_900_000]], { failed: 4, repeated: 11 }],
   ]);
-  // The failed task's 500K tokens count toward the cost of the merged changes; the task merged on 5 December does not.
-  expect(perModel(report.tasks, window)).toEqual([
+  // The failed task's 500K tokens count toward the cost of the merged changes.
+  expect(perModel(report.tasks)).toEqual([
     { model: 'claude-opus-5-5', tokens: 1_150_000 },
     { model: 'gpt-6', tokens: 136_364 },
   ]);
@@ -78,7 +77,7 @@ it('cost view numbers: a period where no task ended has no first-try rate', () =
 });
 
 it('cost view top: the 20 merged changes of the window with the most tokens, most first', () => {
-  expect(topMerged(report.tasks, window, 20).map(({ task, tokens }) => [task.issue, tokens])).toEqual([
+  expect(topMerged(report.tasks, 20).map(({ task, tokens }) => [task.issue, tokens])).toEqual([
     [102, 2_700_000],
     [122, 2_200_000],
     [121, 2_100_000],
