@@ -2120,7 +2120,7 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
 // clock neither counts the run's own writes nor misses later changes. A run that wrote no plan records nothing: changes count from
 // its start.
 function planEnded(repo: string, started: string, self: string) {
-  const at = gh('api', `repos/${repo}/issues?labels=${encodeURIComponent(FROM_BACKLOG)}&creator=${encodeURIComponent(self)}&state=all&sort=updated&direction=desc&per_page=1`, '--jq', `.[0] | select(.title | startswith(${JSON.stringify(PLAN_TITLE)})) | .updated_at`).trim();
+  const at = gh('api', `repos/${repo}/issues?labels=${encodeURIComponent(FROM_BACKLOG)}&creator=${encodeURIComponent(self)}&state=all&sort=updated&direction=desc&per_page=1`, '--jq', `.[0] // empty | select(.title | startswith(${JSON.stringify(PLAN_TITLE)})) | .updated_at`).trim();
   if (!at || Number.isNaN(Date.parse(at)) || Date.parse(at) < Date.parse(started)) return;
   const k = `${repo.toLowerCase()} backlog`;
   const all = readJson<Record<string, unknown>>(SCHEDULES, {});
