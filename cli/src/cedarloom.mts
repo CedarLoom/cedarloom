@@ -2,7 +2,7 @@
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data, the status line's counts and the head repository of each run todo read.
-import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
 import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -1401,12 +1401,51 @@ const gh = (...args: string[]) => {
   if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   return out.stdout;
 };
-// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
-function resolved(input: string | undefined, ...args: string[]) {
-  const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
+// Reads fields of each repository in one GraphQL query per 50 repositories, each under its alias, and hands each its answer, or none
+// with gh's first error line where gh read none (a repository gone, say). gh prints the data it read when another repository fails.
+function eachRepository<T>(repos: string[], fields: (repo: string) => string, each: (repo: string, answer: T | undefined, error: string) => void) {
+  for (let i = 0; i < repos.length; i += 50) {
+    const part = repos.slice(i, i + 50);
+    const query = `query { ${part.map((repo, j) => {
+      const [owner = '', name = ''] = repo.split('/');
+      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields(repo)} }`;
+    }).join(' ')} }`;
+    const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
+    let data: Record<string, T | null> | undefined;
+    try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
+    part.forEach((repo, j) => each(repo, data?.[`r${j}`] ?? undefined, out.stderr.split('\n')[0] || `exit status ${out.status}`));
+  }
+}
+// run, without waiting for the child, so several run at once.
+const started = (file: string, args: string[], options: SpawnOptions & { input?: string | undefined } = {}) => new Promise<ReturnType<typeof run>>((done) => {
+  const { input, ...rest } = options;
+  const child = spawn(file, args, { windowsHide: true, ...rest });
+  let stdout = '', stderr = '';
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
+  child.stderr?.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
+  child.on('error', (e) => done({ status: 127, stdout: '', stderr: `${file} did not run: ${e.message}` }));
+  child.on('close', (status) => done({ status: status ?? 1, stdout, stderr: stderr.trim() }));
+  child.stdin?.on('error', () => { /* a child that exits before reading its input fails by its status */ }).end(input ?? '');
+});
+// f of each item, at most limit at once, in the items' order.
+async function pooled<T, R>(items: T[], limit: number, f: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (let i = next++; i < items.length; i = next++) results[i] = await f(items[i] as T);
+  }));
+  return results;
+}
+function loaded(out: ReturnType<typeof run>) {
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
 }
+// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
+function resolved(input: string | undefined, ...args: string[]) {
+  return loaded(run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) }));
+}
+// resolved, as a promise, so several loaders run at once.
+const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
@@ -1437,11 +1476,23 @@ function watchedRepos(cfg = resolved(undefined)): string[] {
   return [...all.values()];
 }
 
-// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there.
-function watchList(json: boolean) {
+// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there, as mergeOn reads it:
+// every default branch's cedarloom.json in one GraphQL query, then the loader of each, at most 4 at once.
+async function watchList(json: boolean) {
   const cfg = resolved(undefined);
-  const repos = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
-    .map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: mergeOn(repo) }));
+  const names = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const files = new Map<string, string | null>();
+  eachRepository<{ object: { text?: string | null; isTruncated?: boolean } | null }>(names, () => 'object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } }', (repo, answer, error) => {
+    if (!answer) throw new Error(`${repo}: cedarloom.json not read: ${error}`);
+    const { text, isTruncated } = answer.object ?? {};
+    if (answer.object && (typeof text !== 'string' || isTruncated)) throw new Error(`${repo}: cedarloom.json not read: no text file, or one GitHub cuts`);
+    files.set(repo, answer.object ? text as string : null);
+  });
+  const merges = await pooled(names, 4, async (repo) => {
+    const text = files.get(repo) ?? null;
+    return (await (text === null ? resolving(undefined, '--repo', repo) : resolving(text, '--repository', '-', '--repo', repo))).merge;
+  });
+  const repos = names.map((repo, i) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: merges[i] }));
   if (json) return console.log(JSON.stringify({ repos }, null, 2));
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
@@ -1479,26 +1530,19 @@ function openPrs(notRead: (text: string) => void): string[] {
   let due = repos.map((r): [string, string | null] => [r, null]);
   for (let round = 0; round < 4 && due.length; round += 1) {
     const next: typeof due = [];
-    for (let i = 0; i < due.length; i += 50) {
-      const part = due.slice(i, i + 50);
-      const query = `query { ${part.map(([repo, after], j) => {
-        const [owner = '', name = ''] = repo.split('/');
-        return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${after ? `, after: ${JSON.stringify(after)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } } }`;
-      }).join(' ')} }`;
-      // gh prints the data of the repositories it read when another one fails (a repository gone, say).
-      const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
-      let data: Record<string, { pullRequests?: PrPage } | null> | undefined;
-      try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
-      part.forEach(([repo], j) => {
-        const page = data?.[`r${j}`]?.pullRequests;
-        if (!page) {
-          found.delete(repo);
-          return notRead(`${repo}: pull requests not read: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
-        }
-        found.get(repo)?.push(...page.nodes.map(prFrom));
-        if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
-      });
-    }
+    const after = new Map(due);
+    eachRepository<{ pullRequests?: PrPage }>(due.map(([repo]) => repo), (repo) => {
+      const cursor = after.get(repo);
+      return `pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${cursor ? `, after: ${JSON.stringify(cursor)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } }`;
+    }, (repo, answer, error) => {
+      const page = answer?.pullRequests;
+      if (!page) {
+        found.delete(repo);
+        return notRead(`${repo}: pull requests not read: ${error}`);
+      }
+      found.get(repo)?.push(...page.nodes.map(prFrom));
+      if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
+    });
     due = next;
   }
   // shortcut: the newest 200 open pull requests only, as the watcher reads them; read on once a repository has more.

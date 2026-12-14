@@ -1118,20 +1118,33 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
   assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
 });
 
-test('cli: watch list prints each owner\'s repositories but the switched-off one, the single repository, and their pause and merge', () => {
+test('cli: watch list gives each repository its own merge from one GraphQL read of every cedarloom.json, and its pause, sorted by name', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { enabled: false } } } }, repos: { 'o/r': { path: '/tmp/o-r' } }, paused: ['acme/site'] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const node = (name, extra = {}) => JSON.stringify({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
+  // The default branch's cedarloom.json by repository; one without an entry has none.
+  const files = { 'acme/a': '{ "merge": false }', 'acme/c': '{ "merge": false }', 'acme/d': '{}' };
+  writeFileSync(join(bin, 'files.mjs'), `const files = ${JSON.stringify(files)}, query = process.argv.find((a) => a.startsWith('query=')) ?? '', data = {};
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ object\\(expression: "HEAD:cedarloom.json"\\)/g)) {
+  const text = files[owner + '/' + name];
+  data[alias] = { object: text === undefined ? null : { text, isTruncated: false } };
+}
+console.log(JSON.stringify({ data }));
+`);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2" in
-  "api graphql") printf '%s\\n' '${node('acme/site')}' '${node('acme/old')}' '${node('acme/fork', { isFork: true })}' '${node('acme/api', { viewerPermission: 'READ' })}';;
+case "$1 $2 $3" in
+  "api graphql --paginate") printf '%s\\n' ${['acme/site', 'acme/d', 'acme/c', 'acme/b', 'acme/a'].map((r) => `'${node(r)}'`).join(' ')} '${node('acme/old')}' '${node('acme/fork', { isFork: true })}' '${node('acme/api', { viewerPermission: 'READ' })}';;
+  "api graphql -f") exec '${process.execPath}' '${join(bin, 'files.mjs')}' "$@";;
   *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1;;
 esac
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { repos: [{ repo: 'acme/site', paused: true, merge: true }, { repo: 'o/r', paused: false, merge: false }] });
+  assert.deepEqual(JSON.parse(out.stdout), { repos: [
+    { repo: 'acme/a', paused: false, merge: false }, { repo: 'acme/b', paused: false, merge: true }, { repo: 'acme/c', paused: false, merge: false },
+    { repo: 'acme/d', paused: false, merge: true }, { repo: 'acme/site', paused: true, merge: true }, { repo: 'o/r', paused: false, merge: false },
+  ] });
 });
 
 test('cli: queue writes the queue file in the watcher\'s state folder, made its owner\'s only, and lists it, and refuses an issue queued twice', () => {
