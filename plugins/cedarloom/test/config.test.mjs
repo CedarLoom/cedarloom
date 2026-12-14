@@ -486,7 +486,7 @@ test('config: ownerAsk only tightens: the watch entry sets it, else its owner, e
   assert.equal(ask(owner({}, { ownerAsk: 'balanced' }), { ownerAsk: 'strict' }), 'strict');
   assert.equal(resolveConfig(setup({ project: { ownerAsk: 'strict' } })).ownerAsk, null);
   assert.throws(() => ask(undefined, { ownerAsk: 'loose' }), /cedarloom\.json: ownerAsk: must be one of strict, balanced, auto/);
-  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { ownerAsk: 'loose' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: must be one of strict, balanced, auto/);
+  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { ownerAsk: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: must be one of strict, balanced, auto/);
 });
 
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
