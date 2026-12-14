@@ -36,7 +36,7 @@ import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
+import { criticalIssue, filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
 import { runsOf, supervise, took } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
@@ -591,6 +591,11 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
   const last = jobs.findLast((j) => j.pr === pr && j.repo.toLowerCase() === repo.toLowerCase());
   return (last?.capped && last.handled) || (last?.waitedOut && !last.handled && !last.stopped && !last.closed && !last.stuck) ? last : null;
 }
+
+// Whether a build worker that ran as critical work (a ready issue of Risk: critical) built pull request pr of repo, so its follow-ups
+// run as critical work too: the build job stays in jobs.json while its pull request is open.
+export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
+  jobs.some((j) => j.role?.critical && !j.followUp && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === pr.number || j.branch === pr.headRefName));
 
 // The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun). Its start head is the
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
@@ -1711,7 +1716,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
             // A critical fix waits for the owner (needs-owner), so a follow-up there is critical work; a reply lifts a label its question set.
-            const room = admitted(poll, { build: cfg.models.build, ...(!f.resume && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER) ? { critical: true } : {}) });
+            // A follow-up on a pull request a critical build worker opened is critical work too.
+            const room = admitted(poll, { build: cfg.models.build, ...((!f.resume && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) || builtCritical(poll.jobs, repo, pr) ? { critical: true } : {}) });
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
@@ -2019,7 +2025,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
-      const now = admitted(poll, { build: own });
+      const now = admitted(poll, { build: own, ...(criticalIssue(issue.body) ? { critical: true } : {}) });
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.

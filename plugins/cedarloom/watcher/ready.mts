@@ -18,6 +18,9 @@ export const priority = (labels: { name: string }[]) => labels.map((l) => l.name
 // An issue's tier in the start order (order.mts): the number of its priority label, 2 without one.
 export const tier = (issue: Pick<ReadyIssue, 'labels'>) => Number(priority(issue.labels)?.slice(4) ?? 2);
 
+// Whether an issue's body names its risk class critical (`Risk: critical`, the workflow's Why line): its worker starts as critical work.
+export const criticalIssue = (body: string) => /\bRisk:\s*critical\b/i.test(body);
+
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
 export const paths = (body: string): string[] =>
