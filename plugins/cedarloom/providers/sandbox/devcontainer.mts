@@ -6,7 +6,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } from '../session/plain.mts';
 
@@ -102,8 +102,9 @@ export function contextFiles(dockerfile: string | undefined, context: string) {
 }
 
 // An image a config builds: its Dockerfile (undefined when inline) and its build context, absolute, and for a Compose service the
-// lines of its build's args, target and inline Dockerfile, which a file the key does not read may set.
-type Build = { dockerfile: string | undefined; context: string; settings?: string };
+// lines of its build's args, target and inline Dockerfile and its named build contexts that are no folder, which a file the key does
+// not read may set, and its named build contexts that are a folder, absolute, by name.
+type Build = { dockerfile: string | undefined; context: string; settings?: string; contexts?: Record<string, string> };
 // The Compose files of a config, relative to its folder: none for a single-container config.
 const composeFiles = (configFile: string, config: Record<string, unknown>) => [config['dockerComposeFile'] ?? []].flat().map((f) => resolve(dirname(configFile), String(f)));
 
@@ -112,11 +113,16 @@ const composeFiles = (configFile: string, config: Record<string, unknown>) => [c
 const BUILD_FILES = ['Containerfile', 'ContainerFile', 'containerfile', 'Dockerfile', 'DockerFile', 'dockerfile'];
 const buildFile = (context: string) => { let names: string[] = []; try { names = readdirSync(context); } catch { /* no context: no file */ } return BUILD_FILES.find((n) => names.includes(n)) ?? 'Dockerfile'; };
 
-// The services that build, by name, in the output of `compose config`, with their Dockerfile, build context and settings. Docker
-// Compose and podman-compose print block YAML with each build's context absolute and its Dockerfile relative to it; podman-compose
-// prints no Dockerfile a service does not name (buildFile). A long value may go on over more lines, each further in.
-function composeBuilds(text: string) {
-  const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string }>();
+const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.startsWith('\'') ? v.slice(1, -1).replace(/''/g, '\'') : v);
+
+// The services that build, by name, in the output of `compose config` run in workspace, with their Dockerfile, build context, settings
+// and named build contexts (additional_contexts). Docker Compose and podman-compose print block YAML with each build's context absolute
+// and its Dockerfile relative to it; podman-compose prints no Dockerfile a service does not name (buildFile), and a named context as
+// written, a list of name=value, which podman build takes from its working folder, the workspace as the dev container CLI runs Compose;
+// Docker Compose a map of absolute paths. A named context with a scheme (docker-image://, service:, a URL) is no folder. A long value
+// may go on over more lines, each further in.
+function composeBuilds(text: string, workspace: string) {
+  const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string; named: [string, string][] }>();
   const path: { key: string; indent: number }[] = [];
   let scalar: { build: { context?: string; dockerfile?: string }; key: 'context' | 'dockerfile'; indent: number } | undefined;
   for (const line of text.split(/\r?\n/)) {
@@ -131,10 +137,15 @@ function composeBuilds(text: string) {
     }
     const [top, service, build, key] = path.map((p) => p.key);
     if (top !== 'services' || build !== 'build' || service === undefined) continue;
-    const entry = found.get(service) ?? { settings: '' };
+    const entry = found.get(service) ?? { settings: '', named: [] };
     found.set(service, entry);
     // A list item of args stays at their level, so it goes by the path of the key above it.
     if (key === 'args' || key === 'target' || key === 'dockerfile_inline') entry.settings += `${line.trim()}\n`;
+    if (key === 'additional_contexts') {
+      const item = m ? undefined : /^\s*-\s+(.*)$/.exec(line)?.[1];
+      const pair = item !== undefined ? unquote(item.trim()) : m && path.length === 5 ? `${m[1]}=${unquote(m[2] ?? '')}` : '';
+      if (pair.includes('=')) entry.named.push([pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]);
+    }
     if (!m) continue;
     if (path.length === 4 && key === 'dockerfile_inline') entry.inline = true;
     if (path.length === 4 && (key === 'context' || key === 'dockerfile') && m[2] !== undefined) {
@@ -142,10 +153,12 @@ function composeBuilds(text: string) {
       scalar = { build: entry, key, indent };
     }
   }
-  const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.startsWith('\'') ? v.slice(1, -1).replace(/''/g, '\'') : v);
-  return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]) => {
+  const folder = (value: string) => !/^[a-z][a-z0-9+.-]*:|^git@/i.test(value);
+  return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]): [string, Build] => {
     const context = unquote(b.context as string);
-    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings: b.settings }];
+    const settings = b.settings + b.named.filter(([, v]) => !folder(v)).map(([n, v]) => `additional_contexts ${n}=${v}\n`).join('');
+    const contexts = Object.fromEntries(b.named.filter(([, v]) => folder(v)).map(([n, v]) => [n, resolve(workspace, v)]));
+    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings, contexts }];
   }));
 }
 
@@ -160,7 +173,8 @@ const configBuilds = (configFile: string, config: Record<string, unknown>): Buil
 };
 
 // The image key: the config's files by their path and content, the files each build's Dockerfile takes from its build context
-// (contextFiles) but those each worktree has its own of (the brief, the result file and the config folder's .env), and the lockfiles in
+// (contextFiles), every file of each named build context that is a folder, by its name and path, but those each worktree has its own
+// of (each .git, the brief, the result file and the config folder's .env), and the lockfiles in
 // the workspace root. The config's files: every file of its folder but .env, which initializeCommand may write per worktree, or for a
 // config in the workspace root the config alone, the Compose files it names and each build's Dockerfile, wherever they are. A file
 // that cannot be read counts as missing.
@@ -176,9 +190,16 @@ export function imageKey(configFile: string, config: Record<string, unknown>, wo
       const realContext = real(context);
       return [...(dockerfile === undefined ? [] : [dockerfile]), ...contextFiles(dockerfile, context).filter((f) => !own.includes(join(realContext, relative(context, f))))];
     }),
+    ...builds.flatMap((b) => Object.values(b.contexts ?? {})).flatMap((folder) => {
+      let entries;
+      try { entries = readdirSync(folder, { recursive: true, withFileTypes: true }); } catch { return []; }
+      return entries.filter((e) => (e.isFile() || e.isSymbolicLink()) && !relative(folder, join(e.parentPath, e.name)).split(sep).includes('.git'))
+        .map((e) => join(e.parentPath, e.name)).filter((f) => !own.includes(join(real(folder), relative(folder, f))));
+    }),
   ])];
   const hash = createHash('sha256');
   for (const settings of builds.map((b) => b.settings).filter(Boolean)) hash.update(`${settings}\0`);
+  for (const [name, folder] of builds.flatMap((b) => Object.entries(b.contexts ?? {}))) hash.update(`${name}=${relative(workspace, folder)}\0`);
   for (const f of [...files, ...LOCKFILES.map((l) => join(workspace, l))].sort()) {
     let content: Buffer;
     try { content = readFileSync(f); } catch { continue; }
@@ -213,9 +234,10 @@ const option = (args: string[], name: string) => {
   const i = args.findIndex((a) => a === name || a.startsWith(`${name}=`));
   return i < 0 ? undefined : args[i] === name ? args[i + 1] : args[i]?.slice(name.length + 1);
 };
-const run = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', env: workerEnv(), stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 << 20, windowsHide: true });
+// cwd: the workspace for a Compose command, as the dev container CLI runs Compose there.
+const run = (file: string, args: string[], cwd?: string) => execFileSync(file, args, { cwd, encoding: 'utf8', env: workerEnv(), stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 << 20, windowsHide: true });
 // A command whose output is the user's: its status is this script's.
-const pass = (file: string, args: string[]) => { const r = spawnSync(file, args, { env: workerEnv(), stdio: 'inherit', windowsHide: true }); if (r.error) throw r.error; return r.status ?? 1; };
+const pass = (file: string, args: string[], cwd?: string) => { const r = spawnSync(file, args, { cwd, env: workerEnv(), stdio: 'inherit', windowsHide: true }); if (r.error) throw r.error; return r.status ?? 1; };
 const ok = (file: string, args: string[]) => spawnSync(file, args, { env: workerEnv(), stdio: 'ignore', windowsHide: true }).status === 0;
 
 function up(args: string[]) {
@@ -250,7 +272,7 @@ function up(args: string[]) {
     const path = option(args, '--docker-compose-path') ?? 'docker-compose';
     const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];
     const compose = [...pre, ...files.flatMap((f) => ['-f', f])];
-    const builds = composeBuilds(run(file, [...compose, 'config']));
+    const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace);
     const key = imageKey(configFile, configuration, workspace, [...builds.values()]);
     const service = String(configuration['service']);
     const images = new Map([...builds.keys(), service].map((s) => [s, serviceImage(repository, s, key)]));
@@ -264,7 +286,7 @@ function up(args: string[]) {
     if (missing.length) {
       const names = join(gitDir, 'cedarloom-compose-build.json');
       writeFileSync(names, JSON.stringify({ services: Object.fromEntries(missing.map((s) => [s, { image: images.get(s) }])) }));
-      const status = pass(file, [...compose, '-f', names, 'build', ...missing]);
+      const status = pass(file, [...compose, '-f', names, 'build', ...missing], workspace);
       if (status) return status;
     }
     // An override cannot drop a service's build, and the dev container CLI builds the services before it creates their containers: each

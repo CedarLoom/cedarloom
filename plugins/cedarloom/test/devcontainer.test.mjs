@@ -116,8 +116,8 @@ if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { 
 if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
 if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.stringify(cmd === 'up' ? ['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')), process.env.BUILDX_BUILDER] : [cmd, at('--image-name')]) + '\\n');
 `, { mode: 0o755 });
-  // The engine: context show answers as Docker does, compose config prints the services as podman-compose does, compose build adds the
-  // images its last -f names.
+  // The engine: context show answers as Docker does, compose config prints the services as podman-compose does (a named build context
+  // as written, which podman build takes from its working folder), compose build adds the images its last -f names.
   writeFileSync(join(bin, 'engine'), `#!${process.execPath}
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
@@ -131,7 +131,7 @@ else if (args.includes('config')) {
   // The app's build args come from the version file, as an extends file outside the config's folder would set them.
   const version = readFileSync(ws + '/version', 'utf8');
   console.log(['services:', '  app:', '    build:', '      args:', '      - VERSION=' + version, '      context: ' + ws, '      dockerfile: .devcontainer/Dockerfile', '  db:', '    image: postgres:16',
-    '  tool:', '    build:', '      context: ' + ws + '/tool', '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
+    '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
 } else if (args.includes('build')) {
   const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
   writeFileSync(${JSON.stringify(state)}, JSON.stringify([...images, ...named]));
@@ -139,7 +139,7 @@ else if (args.includes('config')) {
 }
 `, { mode: 0o755 });
   const clone = join(root, 'clone');
-  for (const d of ['.devcontainer', 'worker tools', 'tool']) mkdirSync(join(clone, d), { recursive: true });
+  for (const d of ['.devcontainer', 'worker tools', 'tool', 'assets']) mkdirSync(join(clone, d), { recursive: true });
   const git = initRepo(clone);
   writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { x: {} }, postCreateCommand: 'npm ci', workspaceFolder: '/w' }));
   writeFileSync(join(clone, '.devcontainer', 'compose.yml'), 'services: {}\n');
@@ -151,6 +151,7 @@ else if (args.includes('config')) {
   writeFileSync(join(clone, 'package.json'), '{}');
   writeFileSync(join(clone, 'version'), '1');
   writeFileSync(join(clone, 'tool', 'a.txt'), 'a');
+  writeFileSync(join(clone, 'assets', 'v.txt'), '1');
   git('add', '-A');
   git('commit', '-qm', 'compose');
   for (const w of ['a', 'b']) git('worktree', 'add', '-q', join(root, w));
@@ -185,9 +186,9 @@ else if (args.includes('config')) {
   assert.deepEqual(from(b[0][1]), from(configA));
 
   // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
-  // the app's build args; a file in the context of the tool's inline Dockerfile.
+  // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context.
   const sets = new Set([app]);
-  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b']]) {
+  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2']]) {
     writeFileSync(join(root, 'b', file), text);
     const changed = up('b');
     assert.equal(changed.length, 3, file);
