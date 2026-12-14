@@ -85,7 +85,7 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   }
 });
 
-test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit, and stop unloads and removes it', () => {
+test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit of a lingering user, and stop unloads and removes it', () => {
   const uid = process.getuid();
   for (const kind of ['launchd', 'systemd']) {
     const root = mkdtempSync(join(tmpdir(), `service-${kind}-`));
@@ -94,6 +94,7 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
     mkdirSync(bin);
     // Each fake records its arguments; the one of the other manager fails, as it does where it does not run.
     for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\nexit ${(name === 'launchctl') === (kind === 'launchd') ? 0 : 1}\n`, { mode: 0o755 });
+    writeFileSync(join(bin, 'loginctl'), `#!/bin/sh\necho "loginctl $*" >> '${calls}'\necho yes\n`, { mode: 0o755 });
     mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
     writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
     const path = `${bin}:/usr/bin:/bin`;
@@ -158,8 +159,8 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
       assert.deepEqual(called().slice(4), [`launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`]);
       assert.equal(existsSync(file), false);
     } else {
-      const file = join(root, 'config', 'systemd', 'user', 'cedarloom-watcher.service');
-      assert.deepEqual(started, { service: file, log, note: 'the service starts at your login; to start it at boot before a login: loginctl enable-linger' });
+      const file = join(dir, 'cedarloom-watcher.service');
+      assert.deepEqual(started, { service: file, log });
       assert.equal(readFileSync(file, 'utf8'), `# cedarloom start writes this file and cedarloom stop removes it.
 [Unit]
 Description=CedarLoom watcher supervisor
@@ -179,9 +180,9 @@ KillMode=process
 [Install]
 WantedBy=default.target
 `);
-      assert.deepEqual(called(), [`launchctl print gui/${uid}`, 'systemctl --user show-environment', 'systemctl --user daemon-reload', 'systemctl --user enable cedarloom-watcher.service', 'systemctl --user restart cedarloom-watcher.service']);
+      assert.deepEqual(called(), [`launchctl print gui/${uid}`, 'systemctl --user show-environment', `loginctl show-user ${uid} --property=Linger --value`, `systemctl --user enable ${file}`, 'systemctl --user daemon-reload', 'systemctl --user restart cedarloom-watcher.service']);
       assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [] });
-      assert.deepEqual(called().slice(5), ['systemctl --user disable --now cedarloom-watcher.service', 'systemctl --user daemon-reload']);
+      assert.deepEqual(called().slice(6), ['systemctl --user disable --now cedarloom-watcher.service', 'systemctl --user daemon-reload']);
       assert.equal(existsSync(file), false);
     }
   }

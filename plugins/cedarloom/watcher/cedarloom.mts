@@ -122,7 +122,7 @@ const UNLISTED_RUNTIMES = ['plain', 'terminal'];
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
-const START_WAIT = 10_000;
+const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const SELF = fileURLToPath(import.meta.url);
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
@@ -3514,8 +3514,8 @@ function start(debug: boolean) {
   const level = debug ? 'debug' : watch.logLevel;
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file
   // names this node and plugin folder; cedarloom update restarts through start, which writes it again.
-  const kind = manager();
-  if (kind) return { ...load(kind, [process.execPath, SELF, 'supervise', level], DIR, log), log };
+  const service = manager();
+  if (service.kind) return { ...load(service.kind, [process.execPath, SELF, 'supervise', level], DIR, log), log };
   const out = openSync(log, 'a');
   // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that
   // session, which would end the supervisor, the watcher and its workers with it.
@@ -3531,44 +3531,48 @@ function start(debug: boolean) {
   const named = () => readJson<Watcher | null>(WATCHER, null)?.supervisor?.pid === child.pid;
   for (const end = Date.now() + START_WAIT; !named() && Date.now() < end;) Atomics.wait(pause, 0, 0, 100);
   if (!named()) throw new Error(`the watcher did not start: its supervisor ${child.pid} wrote no watcher.json within ${START_WAIT / 1000} s; see ${log}`);
-  return { pid: child.pid, log, note: 'no user service manager answered (launchctl, systemctl --user): a reboot or a killed supervisor leaves the watcher down until cedarloom start' };
+  return { pid: child.pid, log, note: service.note };
 }
 
 // Ends the watcher process through its supervisor, which restarts nothing after it, waiting for a poll that runs, and with kill, kills it
 // after STOP_WAIT. Without kill a watcher still in its poll is left to end after it (`ending`): a kill mid-poll can leave a worker
-// started but not yet in jobs.json.
-function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
+// started but not yet in jobs.json. Unloads the service start wrote (service.mts); a manager that fails it is named in service, and the
+// rest still runs.
+function endWatcher(kill: boolean): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
+  let service: string | undefined;
+  const unloaded = () => { try { unload(DIR); } catch (e) { service = `not unloaded: ${message(e)}`; process.exitCode = 1; } };
+  const ended = (watcher: 'not running' | 'stopped' | 'ending') => ({ watcher, ...(service === undefined ? {} : { service }) });
   const w = readJson<Watcher | null>(WATCHER, null);
   const first = lead(w);
-  if (!w || !first) { unload(); return 'not running'; }
+  if (!w || !first) { unloaded(); return ended('not running'); }
   // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
   signal(first.pid, 'SIGTERM');
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + STOP_WAIT; lead(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
-  // After the wait, so the service's manager signals no supervisor that is still ending its watcher; before a kill, which the manager
-  // would answer with a restart.
-  unload();
-  if (!lead(w)) return 'stopped';
-  if (!kill) return 'ending';
+  // After the wait, so the manager has no supervisor to signal once the watcher ended; one still waiting for its watcher's poll gets
+  // the manager's SIGTERM and SIGKILL, which leave that watcher running. Before a kill, which the manager would answer with a restart.
+  unloaded();
+  if (!lead(w)) return ended('stopped');
+  if (!kill) return ended('ending');
   // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.
   for (const p of [w.supervisor, w, readJson<Watcher | null>(WATCHER, null)]) if (isUp(p)) signal(p.pid, 'SIGKILL');
-  // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the process
-  // `start` started (detached), whose id is that process's id.
+  // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the supervisor,
+  // whose id is its process id (start's detached spawn, or the service manager's).
   try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
-  return 'stopped';
+  return ended('stopped');
 }
 
 // The watcher alone, for `cedarloom update`: its workers keep running, and the next start reads them from jobs.json. Exits 1 while it
-// still ends its poll.
+// still ends its poll, or when the service was not unloaded.
 function end() {
-  const watcher = endWatcher(false);
-  if (watcher === 'ending') process.exitCode = 1;
-  return { watcher };
+  const out = endWatcher(false);
+  if (out.watcher === 'ending') process.exitCode = 1;
+  return out;
 }
 
 function stop() {
-  const watcher = endWatcher(true);
+  const { watcher, service } = endWatcher(true);
   // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
   const jobs = readJson<Job[]>(JOBS, []);
@@ -3596,7 +3600,7 @@ function stop() {
   if (active.length) writeJson(JOBS, jobs);
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');
-  return { watcher, workers, notStopped, ...(leftover ? { leftover } : {}) };
+  return { watcher, ...(service === undefined ? {} : { service }), workers, notStopped, ...(leftover ? { leftover } : {}) };
 }
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
