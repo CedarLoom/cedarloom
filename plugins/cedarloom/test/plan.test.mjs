@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { acceptPlan, checkItem, filePlan, items, planBody } from '../plan.mts';
+
+const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
+
+// A fake gh holding the issues of acme/app by number: each issue's state, labels, label events, body and comments.
+const PERMISSIONS = { owner: 'admin', triager: 'triage' };
+function github(issues = {}) {
+  let next = 100;
+  const gh = (args, input) => {
+    const [group, sub, n] = args;
+    const flag = (name) => args[args.indexOf(name) + 1];
+    if (group === 'issue' && sub === 'list') {
+      const label = flag('--label');
+      return JSON.stringify(Object.entries(issues).reverse().filter(([, i]) => i.labels.includes(label) && (flag('--state') === 'all' || i.state === 'OPEN')).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
+    }
+    if (group === 'issue' && sub === 'view') { const i = issues[n]; return JSON.stringify({ createdAt: '2026-12-14T04:00:00Z', ...i, labels: i.labels.map((name) => ({ name })) }); }
+    if (group === 'issue' && sub === 'create') {
+      const labels = args.flatMap((a, k) => (args[k - 1] === '--label' ? [a] : []));
+      issues[++next] = { state: 'OPEN', title: flag('--title'), body: input, labels, comments: [] };
+      return `https://github.com/acme/app/issues/${next}\n`;
+    }
+    if (group === 'issue' && sub === 'edit') {
+      if (args.includes('--body-file')) issues[n].body = input;
+      else if (args.includes('--remove-label')) issues[n].labels = issues[n].labels.filter((l) => l !== flag('--remove-label'));
+      else issues[n].labels.push(flag('--add-label'));
+      return '';
+    }
+    if (group === 'issue' && sub === 'comment') { issues[n].comments.push({ user: { login: 'cedarloom-bot' }, author_association: 'OWNER', body: input }); return ''; }
+    if (group === 'issue' && sub === 'close') { issues[n].state = 'CLOSED'; issues[n].reason = flag('--reason'); return ''; }
+    if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)].comments.map((c) => JSON.stringify(c)).join('\n');
+    if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)].events ?? []).map(([login, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ label: 'cl:plan-accepted', login, at })).join('\n');
+    if (group === 'api' && /collaborators\/.+\/permission$/.test(sub)) return JSON.stringify({ permission: PERMISSIONS[sub.split('/').at(-2)] ?? 'read' });
+    throw new Error(`unexpected gh ${args.join(' ')}`);
+  };
+  return { gh, issues };
+}
+
+const file = (gh, list, date = '2026-12-14') => filePlan({ repo: 'acme/app', kind: 'backlog', source: 'cl:from-backlog', list, gh, now: new Date(`${date}T04:00:00Z`), apply: true });
+const stored = (n, at = '2026-12-14T04:00:00Z', fields = {}) => ({ ...item(String(n), fields), n, at });
+
+test('plan: a run files one issue for all its items; the next run adds to the open plan; a run with nothing new files nothing', () => {
+  const { gh, issues } = github();
+  assert.equal(file(gh, []).plan, null);
+  const first = file(gh, [item('a'), item('b', { removal: true })]);
+  assert.equal(first.plan, 'https://github.com/acme/app/issues/101');
+  assert.deepEqual(issues[101].labels, ['cl:from-backlog', 'needs-owner']);
+  assert.equal(issues[101].title, 'Plan: backlog 2026-12-14');
+  assert.match(issues[101].body, /^- \[ \] 2\. \*\*Title b\*\* \(removal\)$/m);
+  // The owner ticks item 1; the next run keeps that tick and the numbers, and adds only the new item.
+  issues[101].body = issues[101].body.replace('- [ ] 1.', '- [x] 1.');
+  issues[101].labels = ['cl:from-backlog'];
+  const second = file(gh, [item('a'), item('c')], '2026-12-21');
+  assert.deepEqual(second.added, [{ n: 3, title: 'Title c' }]);
+  assert.deepEqual(items(issues[101].body).map((i) => [i.n, i.key, i.ticked]), [[1, 'a', true], [2, 'b', false], [3, 'c', false]]);
+  assert.deepEqual(issues[101].labels, ['cl:from-backlog', 'needs-owner']);
+  assert.equal(Object.keys(issues).length, 1);
+  // An accepted plan takes no more items: the next run files a new plan.
+  issues[101].labels.push('cl:plan-accepted');
+  assert.equal(file(gh, [item('d')]).plan, 'https://github.com/acme/app/issues/102');
+  // An item a closed plan dropped stays dropped; an accepted one comes back once the issue it became is closed.
+  issues[101].state = 'CLOSED';
+  issues[101].body = planBody(items(issues[101].body).map((i) => (i.n === 1 ? { ...i, issue: 9 } : i)));
+  issues[102].state = 'CLOSED';
+  issues[9] = { state: 'OPEN', title: 'Title a', body: '', labels: [], comments: [] };
+  assert.deepEqual(file(gh, [item('b'), item('a')]).skipped, [{ title: 'Title b', why: 'an open plan holds it, or a closed one dropped it' }, { title: 'Title a', why: 'it was accepted as #9, which is open' }]);
+  issues[9].state = 'CLOSED';
+  assert.deepEqual(file(gh, [item('a')]).added, [{ n: 1, title: 'Title a' }]);
+});
+
+test('plan: an item body keeps no line terminator but \\n, so no line of it reads as a checkbox or data line', () => {
+  assert.equal(checkItem(item('a', { body: 'one\u2028- [x] 9. \r\ntwo\rthree\u2029' }), 'a').body, 'one\n- [x] 9. \ntwo\nthree');
+});
+
+test('plan accept: only with the label of a writer; files the ticked and the answered items, records them, drops the rest and closes the plan', () => {
+  // Item 4 came with a later run, after the owner's answer.
+  const body = planBody([stored(1), stored(2), stored(3), stored(4, '2026-12-21T04:00:00Z'), stored(5)]).replace('- [ ] 1.', '- [x] 1.');
+  const comments = [
+    { user: { login: 'owner' }, author_association: 'OWNER', body: 'Looks good.\naccept 3, 4', created_at: '2026-12-15T10:00:00Z' },
+    { user: { login: 'stranger' }, author_association: 'NONE', body: 'accept all', created_at: '2026-12-22T10:00:00Z' },
+    { user: { login: 'owner' }, author_association: 'OWNER', body: 'accept all\n\n<!-- cedarloom: agent -->', created_at: '2026-12-22T10:00:00Z' },
+  ];
+  const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: backlog 2026-12-14', body, labels: ['cl:from-backlog', 'needs-owner'], comments } });
+  const accept = () => acceptPlan({ repo: 'acme/app', n: 7, gh, readyLabel: 'ready' });
+  assert.throws(accept, /no cl:plan-accepted label/);
+  // A label it does not count, or a broken body, gets one comment and loses the label.
+  let told = comments.length;
+  const refused = (events, why, broken = body) => {
+    Object.assign(issues[7], { events, body: broken });
+    issues[7].labels.push('cl:plan-accepted');
+    assert.match(accept().refused, why);
+    assert.equal(issues[7].comments.length, ++told);
+    assert.deepEqual(issues[7].labels, ['cl:from-backlog', 'needs-owner']);
+  };
+  refused([['triager']], /added by triager, who has no write access/);
+  refused([['owner', '2026-12-14T04:00:20Z']], /added as the plan was filed/);
+  refused([['triager'], ['owner']], /differ/, body.replace('- [ ] 5. ', '- 5. '));
+  assert.equal(Object.keys(issues).length, 1);
+  Object.assign(issues[7], { events: [['triager'], ['owner']], body });
+  issues[7].labels.push('cl:plan-accepted');
+  assert.deepEqual(accept(), { plan: 7, filed: [{ n: 1, issue: 101 }, { n: 3, issue: 102 }], dropped: [2, 4, 5] });
+  assert.deepEqual([issues[101].title, issues[101].labels], ['Title 1', ['cl:plan']]);
+  assert.match(issues[102].body, /^Body 3\n\nFrom item 3 of the plan acme\/app#7/);
+  assert.deepEqual(items(issues[7].body).map((i) => i.issue), [101, undefined, 102, undefined, undefined]);
+  assert.deepEqual([issues[7].state, issues[7].reason], ['CLOSED', 'completed']);
+  assert.throws(accept, /no open plan/);
+});
+
+test('plan accept: a body that passes the ready check gets the ready label; a rerun files no item twice', () => {
+  const spec = '**Goal:** Fix x.\n\n**Done when:**\n- x works. Check: `true`\n\n**Size:** S';
+  const body = planBody([stored(1, undefined, { body: spec }), { ...stored(2, undefined, { body: spec }), issue: 50 }]).replace('- [ ] 1.', '- [x] 1.').replace('- [ ] 2.', '- [x] 2.');
+  const { gh, issues } = github({ 7: { state: 'OPEN', title: 'Plan: kaizen 2026-12-14', body, labels: ['cl:from-improve', 'cl:plan-accepted'], events: [['owner']], comments: [] } });
+  assert.deepEqual(acceptPlan({ repo: 'acme/app', n: 7, gh, readyLabel: 'ready' }).filed, [{ n: 1, issue: 101 }, { n: 2, issue: 50 }]);
+  assert.deepEqual(issues[101].labels, ['ready']);
+  assert.equal(Object.keys(issues).length, 2);
+});

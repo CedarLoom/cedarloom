@@ -17,8 +17,12 @@ const THREADS_SCRIPT = script('../skills/workflow/threads.mts');
 const WAIT_SCRIPT = script('../skills/workflow/wait-checks.mts');
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
-// A backlog run's proposal (skills/backlog/apply.md, Propose), which also carries NEEDS_OWNER.
+// The sources of plan issues (plan.mts): an automated backlog run's (skills/backlog/apply.md, Propose) and the kaizen skill's
+// improvement step's. A plan also carries NEEDS_OWNER.
 export const FROM_BACKLOG = 'cl:from-backlog';
+export const FROM_IMPROVE = 'cl:from-improve';
+// The start of a plan issue's title: `Plan: <kind> <date>`.
+export const PLAN_TITLE = 'Plan: ';
 export const PAUSED = 'paused (watch.paused)';
 
 // Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
