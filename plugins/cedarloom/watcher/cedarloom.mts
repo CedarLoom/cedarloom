@@ -47,7 +47,7 @@ import { CHANGE_PAGE, issueChange, kept, mergesSince, REPORTS, runBrief, runRepo
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from '../plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, PLAN_TITLE, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, PLAN_TITLE, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -161,8 +161,9 @@ const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 
 let logLine = logger('info', (line) => console.log(line));
 // Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does.
 export const logAt = (level: LogLevel) => { logLine = logger(level, (line) => console.log(line)); };
-// What a line says is held: a start, or the merges of a repository whose default branch is red, with its fix.
-type Hold = 'start' | 'merges';
+// What a line says is held: a start, or the merges of a repository whose default branch is red, with its fix; owner: a step the
+// watcher leaves to the owner, as a failed push-only run (cedarloom todo).
+type Hold = 'start' | 'merges' | 'owner';
 // The newest line of each key, the text before a line's first colon, at any level: its time, key, text after the key and what it says
 // is held, else null.
 type Note = { at: string; key: string; text: string; hold: Hold | null };
@@ -638,21 +639,25 @@ function runHead(repo: string, id: number): string | null {
 const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id));
 
 // The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
-const CONTEXTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt } } pageInfo { hasNextPage endCursor } } } } } } }';
-type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string };
-// The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs: a red state is read again from its
-// own checks (any red FAILURE, any pending PENDING, else SUCCESS, null for none). A failed read, of the checks or of a run's head
-// repository, keeps GitHub's state.
-function ownState(repo: string, oid: string, state: string | null): string | null {
-  if (!isRed({ oid, state })) return state;
+const CONTEXTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt targetUrl } } pageInfo { hasNextPage endCursor } } } } } } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
+// The check names on the heads of a repository's 20 most recently updated open or merged pull requests.
+// shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
+const PR_CHECKS = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name } ... on StatusContext { context } } } } } } } } } } }';
+// The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs and the checks its pull requests
+// also report (headState): a red state is read again from its own checks; pushOnly: the failed push-only checks. A failed read, of the
+// checks, of a run's head repository or of the pull requests' checks, keeps GitHub's state.
+function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] } {
+  if (!isRed({ oid, state })) return { state, pushOnly: [] };
   const [owner = '', name = ''] = repo.split('/');
   try {
     const unread = () => { throw new Error('a run not read'); };
-    const checks = checkStates(ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]')
-      .map((c) => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '' }
-        : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' })), repo, (id) => runHead(repo, id) ?? unread()));
-    return checks.some((c) => c.state === 'red') ? 'FAILURE' : checks.some((c) => c.state === 'pending') ? 'PENDING' : checks.length ? 'SUCCESS' : null;
-  } catch { return state; }
+    const checks = ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]')
+      .map((c) => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '', detailsUrl: c.targetUrl ?? '' }
+        : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' })), repo, (id) => runHead(repo, id) ?? unread());
+    const prChecks = new Set(lines<string>('api', 'graphql', '-f', `query=${PR_CHECKS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[] | (.name // .context) | tojson'));
+    return headState(checks, prChecks);
+  } catch { return { state, pushOnly: [] }; }
 }
 
 // The GitHub Actions runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
@@ -1305,7 +1310,8 @@ function repoConfig(repo: string) {
   const base = defaultBranch(found.defaultBranchRef);
   if (base === null) return null;
   const target = found.defaultBranchRef?.target;
-  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: ownState(repo, target.oid, target.statusCheckRollup?.state ?? null) };
+  const head = target?.oid === undefined ? null : { oid: target.oid, ...ownState(repo, target.oid, target.statusCheckRollup?.state ?? null) };
+  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {
@@ -1327,7 +1333,7 @@ function repoConfig(repo: string) {
   if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line, 'warn'); ignoredLogged.add(line); }
   // An app's commits carry its <id>+<slug>[bot]@ noreply email.
   const history = (target?.history?.nodes ?? []).map((c) => ({ oid: c.oid, bot: /\[bot\]@/i.test(c.author?.email ?? '') }));
-  return { base, defaultHead, history, codeowners, cfg };
+  return { base, defaultHead, pushOnly: head?.pushOnly ?? [], history, codeowners, cfg };
 }
 
 // The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
@@ -1421,14 +1427,14 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // config this poll: nothing below reads it.
   const queued = poll.queued.get(repo.toLowerCase()) ?? [];
   const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase()) || queued.length > 0;
-  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, history: [], codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
+  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], history: [], codeowners: undefined, cfg: { ...poll.cfg, alerts: false } };
   // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
   if (!read) {
     if (!poll.empty.has(repo.toLowerCase())) log(`${repo}: no commits yet, skipped`);
     poll.empty.add(repo.toLowerCase());
     return;
   }
-  const { base, defaultHead, history, codeowners, cfg } = read;
+  const { base, defaultHead, pushOnly, history, codeowners, cfg } = read;
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   if (cfg.limits) scoped.limits = cfg.limits;
   // Made or checked only once a worker starts or a merge lists its files.
@@ -1452,6 +1458,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
   const red = defaultHead && isRed(defaultHead) ? defaultHead.oid : null;
   if (configRead) markRed(poll.red, repo, red);
+  // A failed push-only run on the newest commit holds no merge and gets no fix worker: it is one owner step (cedarloom todo).
+  const pushAt = `${repo} ${base} push-only`;
+  if (configRead && pushOnly.length) note(poll, pushAt, `failed at ${defaultHead?.oid.slice(0, 7)}, merges go on: ${pushOnly.map((p) => `${p.workflow} ${p.url}`).join(', ')}`, 'warn', 'owner');
+  else if (configRead && poll.seen.has(pushAt)) note(poll, pushAt, `none failed at ${defaultHead?.oid.slice(0, 7)}`);
   // Read with the ready issues: readHeads already dropped a turned-green branch from red, so the turn itself is not seen here.
   if (issuesDue && defaultHead?.state === 'SUCCESS') {
     try {
@@ -2677,7 +2687,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
         const count = found[`r${j}`]?.pullRequests?.totalCount;
         if (typeof count === 'number') open.set(repo.toLowerCase(), count);
         const head = found[`r${j}`]?.defaultBranchRef?.target;
-        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) }) ? head.oid : null);
+        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null).state }) ? head.oid : null);
       });
       memory.seen.delete(`default branches ${i}`);
     } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`, 'warn'); }

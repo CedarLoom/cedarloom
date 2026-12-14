@@ -1875,6 +1875,13 @@ const TODO_KINDS: Kind[] = [
     open: (t) => { const [repo, n, pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
     page: (t) => { const [repo, n] = prOf(t); return prUrl(repo, n); },
   },
+  {
+    // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
+    // the first page its line links.
+    id: 'owner', targets: () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
+    open: (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
+    page: (t) => /https:\/\/\S+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+  },
 ];
 
 function openSteps(notRead = warn): Step[] {
@@ -1947,13 +1954,14 @@ function todo(c: Extract<Command, { name: 'todo' }>) {
 
 // A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/cedarloom.mts): the newest
 // line it logged of a key since it started, at any level, with its time, the text after the key and what it says is held (start: a
-// start; merges: the merges of a repository whose default branch is red, with its fix), else null. By key in lower case.
-type Note = { at: string; key: string; text: string; hold: 'start' | 'merges' | null };
+// start; merges: the merges of a repository whose default branch is red, with its fix; owner: a step it leaves to the owner, as a
+// failed push-only run), else null. By key in lower case.
+type Note = { at: string; key: string; text: string; hold: 'start' | 'merges' | 'owner' | null };
 function watcherNotes(): Map<string, Note> {
   const file = join(stateFolder(), 'notes.json');
   let notes: unknown = [];
   try { notes = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
-  const isNote = (n: unknown) => isObject(n) && typeof n['at'] === 'string' && typeof n['key'] === 'string' && typeof n['text'] === 'string' && [null, 'start', 'merges'].includes(n['hold'] as string | null);
+  const isNote = (n: unknown) => isObject(n) && typeof n['at'] === 'string' && typeof n['key'] === 'string' && typeof n['text'] === 'string' && [null, 'start', 'merges', 'owner'].includes(n['hold'] as string | null);
   if (!(Array.isArray(notes) && notes.every(isNote))) throw new Error(`${file}: not the watcher's notes; it writes them again after its next poll`);
   return new Map((notes as Note[]).map((n) => [n.key.toLowerCase(), n]));
 }
@@ -2073,7 +2081,7 @@ function overview(since: number) {
   // The notes that say a start or merges are held, the newest line of each key since the watcher's start; an issue a job works on is
   // no longer held.
   const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
-  const holds = [...notes.values()].filter((l) => l.hold !== null && !taken.has(l.key.toLowerCase()));
+  const holds = [...notes.values()].filter((l) => (l.hold === 'start' || l.hold === 'merges') && !taken.has(l.key.toLowerCase()));
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let order: StartRow[] = [];
   try { order = startOrder(); } catch (e) { warn((e as Error).message); }

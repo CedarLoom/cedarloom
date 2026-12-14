@@ -38,6 +38,9 @@ const contextsFile = join(root, 'contexts');
 const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
+// The check names o/r's recent pull requests report, one JSON string each: unit runs on pull requests too.
+const prChecksFile = join(root, 'pr-checks');
+writeFileSync(prChecksFile, '"unit"\n');
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
 const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
 writeFileSync(ownFile, '[]');
@@ -61,6 +64,7 @@ case "$*" in
   "api repos/o/r/compare/${RED}...${UNCOMPARED_HEAD}?per_page=1 --jq .status") echo 'HTTP 502: Bad Gateway' >&2; exit 1 ;;
   "api repos/o/r/commits/"*" --jq .commit.committer.date") echo 2026-12-09T00:00:00Z ;;
   *"-f oid=${RED} --jq"*) while IFS= read -r l; do echo "$l"; done < '${contextsFile}' ;;
+  *"pullRequests(states: [OPEN, MERGED]"*"name=r --jq"*) while IFS= read -r l; do echo "$l"; done < '${prChecksFile}' ;;
   "api repos/o/r/actions/runs/12 "*) echo o/r ;;
   "api repos/o/a/actions/runs/1 "*) echo o/a ;;
   "api repos/o/r/actions/runs/13 "*) echo fork/r ;;
@@ -156,6 +160,19 @@ test('watcher red default branch: a fork pull request run at the head commit nei
     assert.match(run(new Map()).gh, /^issue create -R o\/r --title Main red at bbbbbbb /m);
   } finally {
     writeFileSync(contextsFile, ownRed);
+  }
+});
+
+test('watcher red default branch: a failed push-only run holds no merge and starts no fix, and its note names the workflow and its run', () => {
+  try {
+    writeFileSync(prChecksFile, '"lint"\n');
+    jobs([busy]);
+    const { lines, gh } = run(new Map());
+    assert.ok(!lines.some((l) => l.startsWith('o/r main: red at') || l.includes('the fix of red')), lines.join('\n'));
+    assert.doesNotMatch(gh, /^issue create -R o\/r --title Main red/m);
+    assert.ok(lines.includes('o/r main push-only: failed at bbbbbbb, merges go on: ci https://github.com/o/r/actions/runs/12'), lines.join('\n'));
+  } finally {
+    writeFileSync(prChecksFile, '"unit"\n');
   }
 });
 
