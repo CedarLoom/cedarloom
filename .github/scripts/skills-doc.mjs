@@ -1,4 +1,5 @@
 // Writes the skill table of docs/skills.md from the SKILL.md front matter of the plugins' skills, and the site's copy of the cedarloom.json schema from the plugin's.
+// Checks the schema's features against the config loader's list: the features a project config may set, those that call no model, with their defaults.
 // Usage: node .github/scripts/skills-doc.mjs [--check]   (--check: exit 1 when a file differs)
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -48,6 +49,16 @@ export function update(page, skills) {
   return `${page.slice(0, a + START.length)}\n${render(skills)}\n${page.slice(b)}`;
 }
 
+// The errors of the schema's features against the loader's FEATURES: each feature without model use, with its default, and no other.
+export function featureErrors(schema, features) {
+  const props = schema.properties?.features?.properties ?? {};
+  const want = Object.entries(features).filter(([, f]) => !f.model);
+  return [
+    ...Object.keys(props).filter((k) => !want.some(([w]) => w === k)).map((k) => `features.${k}: not a feature a project config may set`),
+    ...want.map(([k, f]) => (!props[k] ? `features.${k}: missing` : props[k].default !== f.default ? `features.${k}: needs default ${f.default}` : '')).filter(Boolean),
+  ];
+}
+
 // Every plugin's skills in one table, sorted by name.
 export function sources() {
   const plugins = readdirSync(`${root}/plugins`).sort();
@@ -75,5 +86,13 @@ if (isMain(import.meta.url)) {
       console.log(`::error::${name} differs from ${source}: run node .github/scripts/skills-doc.mjs`);
       process.exitCode = 1;
     }
+  }
+  // The schema is written by hand: its features are checked, not written, in both modes.
+  const schema = 'plugins/cedarloom/skills/workflow/cedarloom.schema.json';
+  // Imported here, so the site, which imports sources from this file, loads no loader.
+  const { FEATURES } = await import('../../plugins/cedarloom/skills/workflow/config.mts');
+  for (const error of featureErrors(JSON.parse(readFileSync(`${root}/${schema}`, 'utf8')), FEATURES)) {
+    console.log(`::error::${schema}: ${error}, as FEATURES in skills/workflow/config.mts gives it`);
+    process.exitCode = 1;
   }
 }

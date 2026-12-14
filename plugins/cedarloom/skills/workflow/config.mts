@@ -70,12 +70,20 @@ const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers
 // sets only scorers: sample decides how much of this machine's usage the judge spends.
 const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
-// kaizen: the kaizen skill's improvement step) checks first, with their defaults. A project config may turn a feature on, never off: a
-// cloned repository must not weaken a check or what the owner set on this machine. judge and bench, which spend this machine's usage,
-// only the user or local config sets; kaizen, which files issues from it, only the user config.
-const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false };
-// The features that spend this machine's usage.
-const SPENDING = ['judge', 'bench'];
+// kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
+// featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
+// config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
+// that calls a model spends this machine's usage: only the user or local config sets it; kaizen, which files issues from it, only the user config.
+export const FEATURES = {
+  rules: { default: true, model: false },
+  guard: { default: true, model: false },
+  away: { default: true, model: false },
+  scores: { default: true, model: false },
+  judge: { default: false, model: true },
+  bench: { default: false, model: true },
+  kaizen: { default: false, model: true },
+};
+const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
@@ -507,8 +515,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
-      else if (layer === 'project' && SPENDING.includes(key)) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
       else if (layer !== 'user' && key === 'kaizen') found.push(`${prefix}features.kaizen: only the user config may set it, as it files issues from this machine`);
+      else if (layer === 'project' && FEATURES[key as keyof Features].model) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
   }
@@ -1189,7 +1197,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
-  const features = { ...FEATURES };
+  const features = featureDefaults();
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
@@ -1380,7 +1388,7 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const { features, monitor, mode, dispatchWorkflows, allowRemovals } = leftOut(project, env).result;
     return { features, monitor, mode, dispatchWorkflows, allowRemovals };
   } catch (error) {
-    return { features: { ...FEATURES }, monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -1409,8 +1417,10 @@ function main() {
   }
   for (const e of result.errors) console.error(`error: ${e}`);
   const instructions = instructionLayers(result.features, process.env);
+  // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
+  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  const printed = { ...result, instructions, repo: lookup.repo ?? null };
+  const printed = { ...result, featureDetails, instructions, repo: lookup.repo ?? null };
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
     // Each step of the path an own key of an object, never a list's index or a string's property.
