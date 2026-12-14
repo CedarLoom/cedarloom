@@ -66,6 +66,8 @@ export const USAGE = `usage: cedarloom <command>
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
+  usage [--json]                   each host's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
+                                   force, from the watcher's last kept reading; reads local files only
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -98,6 +100,7 @@ export type Command =
   | { name: 'cap'; task: string; value: string }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
+  | { name: 'usage'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
@@ -152,6 +155,9 @@ export function parse(argv: string[]): Command {
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
+    case 'usage':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
+      return { name: 'usage', json: second === '--json' };
     case 'todo':
       if (argv.length === 1 || (argv.length === 2 && second === '--json')) return { name: 'todo', json: second === '--json' };
       if (second === '--script' && third && argv.length === 3) return { name: 'todo', json: false, script: resolve(third) };
@@ -2065,6 +2071,20 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
   }
 }
 
+type UsageWindow = { pct: number; resetsAt: string | null };
+type UsageDoc = { hosts: { host: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
+// The plugin's watcher/usage-report.mts: its JSON, or one row per account.
+function usageCommand(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'usage-report.mts')]);
+  if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
+  if (json) return process.stdout.write(out.stdout);
+  const { hosts } = JSON.parse(out.stdout) as UsageDoc;
+  if (!hosts.length) return console.log('no usage reading kept yet: the watcher keeps one per host at its capacity check before a start');
+  const time = (iso: string | null) => (iso === null ? '-' : `${iso.slice(0, 16).replace('T', ' ')}Z`);
+  const rows = hosts.flatMap((h) => h.accounts.map((a) => [h.host, String(a.account), `${Math.round(a.fiveHour.pct)}%`, time(a.fiveHour.resetsAt), `${Math.round(a.sevenDay.pct)}%`, time(a.sevenDay.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(h.readAt)]));
+  console.log(table(['HOST', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
@@ -2079,6 +2099,7 @@ async function main(c: Command) {
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
+    case 'usage': return usageCommand(c.json);
     case 'todo': return todo(c);
     case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);

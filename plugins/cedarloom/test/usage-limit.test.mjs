@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { limitOf } from '../adapter/hosts.mts';
-import { resetOf, routed, unpaused } from '../watcher/account-usage.mts';
+import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
 import { initRepo } from './git-repo.mjs';
 
 // Each host's output of a run that stopped at its usage limit, as the plain adapter keeps it in output.jsonl. Reconstructed from each
@@ -65,6 +65,44 @@ test('usage limit: without a reset in the output the pause lasts until the readi
   assert.equal(resetOf(null, usage, 'codex', at), two);
   assert.equal(resetOf(null, usage, 'claude', at), at + 3_600_000);
   assert.equal(resetOf(null, { state: 'on', hosts: [{ ...usage.hosts[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
+});
+
+// The usage report script with a state folder holding samples, if given, and a user config.
+const report = (samples, config) => {
+  const root = mkdtempSync(join(tmpdir(), 'usage-report-'));
+  const watcher = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  if (samples) writeFileSync(join(watcher, 'usage-samples.json'), JSON.stringify(samples));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
+  const script = fileURLToPath(new URL('../watcher/usage-report.mts', import.meta.url));
+  return spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+};
+
+test('usage report: each account of the kept readings prints by its number with its percents, resets and the lines in force', () => {
+  const read = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z'), week = Date.parse('2026-12-18T00:00:00Z');
+  const cswap = (id, active, p5, p7, lines) => ({ host: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
+  const claude = { host: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), cswap('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
+  // Codex accounts by their codex-auth keys, which print as their places; the codex lines come from the user config.
+  const codex = { at: read, working: 1, accounts: { 'key-b': { p5: 30, r5: null, p7: 70, r7: week }, 'key-a': { p5: 0, r5: null, p7: 5, r7: null } } };
+  const out = report({ claude: { reading: snapshotOf(claude, 2, read), samples: [] }, codex: { reading: codex, samples: [] } }, { usage: { lines: { codex: { fiveHour: 70 } } } });
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { hosts: [
+    { host: 'claude', readAt: '2026-12-14T09:00:00.000Z', accounts: [
+      { account: 2, fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 90, weekly: 95, from: 'account' } },
+      { account: 5, fiveHour: { pct: 12.5, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 96, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 80, weekly: 80, from: 'account' } },
+    ] },
+    { host: 'codex', readAt: '2026-12-14T09:00:00.000Z', accounts: [
+      { account: 1, fiveHour: { pct: 30, resetsAt: null }, sevenDay: { pct: 70, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
+      { account: 2, fiveHour: { pct: 0, resetsAt: null }, sevenDay: { pct: 5, resetsAt: null }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
+    ] },
+  ] });
+});
+
+test('usage report without samples prints no hosts and exits 0', () => {
+  const out = report(null, {});
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { hosts: [] });
 });
 
 // Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
