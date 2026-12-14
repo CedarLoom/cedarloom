@@ -877,18 +877,30 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
-test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
-  const { home, cli } = setup('{}\n');
+// A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.
+function updatingClaude(home, folder) {
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
-  // gh answers every call with an empty list; claude records its arguments.
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`);
-  chmodSync(join(bin, 'gh'), 0o755);
-  chmodSync(join(bin, 'claude'), 0o755);
+  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: folder, version: VERSION }] } };
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claude', 'plugins', 'installed_plugins.json')}'; fi
+`, { mode: 0o755 });
   // No service manager answers, so start runs the supervisor itself.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  return { bin, calls };
+}
+// The command line of process pid.
+const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+
+test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', () => {
+  const { home, cli } = setup('{}\n');
+  // The new version: a copy of the plugin at another folder.
+  const folder = join(home, 'new-version');
+  cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
+  const { bin, calls } = updatingClaude(home, folder);
   // A session provider whose one worker runs throughout.
   const provider = join(home, 'provider.mjs');
   writeFileSync(provider, `const [cmd, id] = process.argv.slice(2);
@@ -911,6 +923,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     assert.equal(updated.status, 0, updated.stderr);
     assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
     assert.equal(pids.size, 2, 'the watcher runs again as a new process');
+    assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
     // The new watcher's first poll read the worker: wait for its end.
     const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
     for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
@@ -920,6 +933,30 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
+  }
+});
+
+test('cli: update keeps the watcher on a refused config, and names the refused key', () => {
+  const { home, cli } = setup('{}\n');
+  // The new version: a loader that refuses the config.
+  const folder = join(home, 'new-version');
+  mkdirSync(join(folder, 'skills', 'workflow'), { recursive: true });
+  writeFileSync(join(folder, 'skills', 'workflow', 'config.mts'), 'console.error("cedarloom.json: ownerAsk: takes only \\"bypass\\"");\nprocess.exit(1);\n');
+  const { bin } = updatingClaude(home, folder);
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  const before = pid();
+  try {
+    const updated = run('update');
+    assert.equal(updated.status, 1);
+    assert.ok(updated.stderr.includes('cedarloom.json: ownerAsk: takes only "bypass"'), updated.stderr);
+    assert.equal(pid(), before);
+    assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
+  } finally {
+    try { process.kill(before, 'SIGTERM'); } catch { /* ended */ }
   }
 });
 

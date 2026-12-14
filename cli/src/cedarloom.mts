@@ -1009,9 +1009,9 @@ function logs(follow: boolean, lines: number) {
 
 // A job of the watcher's `list`: metrics, for each usage metric switched on, its use as the watcher's last poll that found it running
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
-// the list, in minutes.
+// the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -1132,6 +1132,12 @@ function update() {
   for (const [file = '', ...args] of PLUGIN_HOSTS[host].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
   updateCommand();
   if (!running) return;
+  // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
+  const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
+  if (check.status !== 0) {
+    process.exitCode = 1;
+    return console.error(`${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: the new version refuses the user config: ${check.stderr}\nFix the config, then run cedarloom ${endFirst ? 'start' : 'update again'}.`);
+  }
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
   start(false);
 }
@@ -2552,7 +2558,7 @@ function overview(since: number) {
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: Note) => {

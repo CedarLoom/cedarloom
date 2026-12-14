@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from './providers/session/plain.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
-import { holds } from './watcher/log.mts';
+import { holds, readLog } from './watcher/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
@@ -123,14 +123,12 @@ function tasks(file: string, since: string | null, hash: boolean, reads: Reads):
   return rows;
 }
 
-// The starts the watcher log (watcher/watcher.log) holds as held since the given time (null: all), counted per reason class. The watcher
+// The starts the watcher log (watcher.log and its parts in dir) holds as held since the given time (null: all), counted per reason class. The watcher
 // logs a held start again each time its text changes, so a start counts once until its class changes or another line about it ends
 // the hold. A log that cannot be read leaves the counts empty with a warning.
-function held(file: string, since: string | null): { reason: string; count: number }[] {
+function held(dir: string, since: string | null): { reason: string; count: number }[] {
   let text = '';
-  try { text = readFileSync(file, 'utf8'); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`report: ${file} not read, no held starts shown: ${why(e)}`);
-  }
+  try { text = readLog(dir, since); } catch (e) { console.error(`report: the watcher log in ${dir} not read, no held starts shown: ${why(e)}`); }
   const counts = new Map<string, number>();
   for (const { at, kind } of holds(text)) if (!since || at >= since) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([reason, count]) => ({ reason, count }));
@@ -167,7 +165,7 @@ function report(args: string[]) {
   const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
   if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);
   // --host keeps the tasks with their most tokens on that host.
-  const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher', 'watcher.log'), scan.since) });
+  const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher'), scan.since) });
   process.stdout.write(`${data}\n`);
 }
 
