@@ -101,7 +101,10 @@ export const USAGE = `usage: cedarloom <command>
   bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
                                    take a task out of a suite
   bench list                       the suites of your and this repository's suite folders, with their tasks
-  bench suggest                    merged tasks of the watcher's task log that bench add takes, by kind, size and first try; adds none
+  bench suggest [--repo <owner/repo>] [--pick <n>]
+                                   merged tasks of this clone's repository (or --repo) in the watcher's task log that bench add takes
+                                   and no suite holds, several tries and low task scores first, each with why; --pick n picks a set
+                                   of n, kinds and sizes in proportion; adds none
   bench report [<suite>] [--since <t>]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date)
@@ -327,20 +330,26 @@ function report(args: string[]): Command {
 }
 
 // bench's arguments: run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>] [--scope <scope>];
-// list; suggest; report [<suite>] [--since <t>]. bench.mts checks the suite, the version and the option values.
+// list; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>] [--since <t>]. bench.mts checks the suite, the version and the
+// option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
-  if (sub === 'add' || sub === 'remove') {
-    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+  // Each option of rest once, each one of valued with a value.
+  const only = (rest: string[], valued: string[]) => {
     const seen = new Set<string>();
-    for (let i = 0; i < options.length; i += 2) {
-      const option = options[i]!, value = options[i + 1];
-      if (!['--suite', '--scope'].includes(option) || seen.has(option) || !value || value.startsWith('-')) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
+    for (let i = 0; i < rest.length; i += 2) {
+      const option = rest[i]!, value = rest[i + 1];
+      if (!valued.includes(option) || seen.has(option) || !value || value.startsWith('-')) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
       seen.add(option);
     }
-    return { name: 'bench', args };
+    return { name: 'bench', args } as const;
+  };
+  if (sub === 'add' || sub === 'remove') {
+    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+    return only(options, ['--suite', '--scope']);
   }
-  if ((sub === 'list' || sub === 'suggest') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'list' && args.length === 1) return { name: 'bench', args };
+  if (sub === 'suggest') return only(args.slice(1), ['--repo', '--pick']);
   if (sub === 'report') {
     let suite = false, since = false;
     for (let i = 1; i < args.length; i++) {
@@ -352,7 +361,7 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   const c: Command = { name: 'bench run', k: 3 };
-  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list, bench suggest or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list, bench suggest [--repo <owner/repo>] [--pick <n>] or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);

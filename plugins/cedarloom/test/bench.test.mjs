@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -315,4 +315,86 @@ test('bench: report calls the same difference on every task separable only from 
     const [d] = report(runs).differences;
     assert.deepEqual([d.difference, d.se, d.low, d.high, d.separable], [1, 0, 1, 1, separable]);
   }
+});
+
+// An issue of acme/widget with one check, closed by a pull request merged at base and merge.
+const widget = (title, size) => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}`, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
+// The task log's events of acme/widget#issue: its build workers from 2026-11-<day> 00:00, one per try, and its merge hours later.
+function merged(issue, day, hours, tries = 1) {
+  const start = `2026-11-${day}T00:00:00.000Z`, end = new Date(Date.parse(start) + hours * 3_600_000).toISOString(), half = `2026-11-${day}T00:30:00.000Z`;
+  const ended = (job) => ({ event: 'ended', at: half, repo: 'acme/widget', issue, pr: null, job, kind: 'build', start, exitAt: half, outcome: null, runtime: 'plain', host: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
+  return [...Array.from({ length: tries }, (_, i) => ended(`b${issue}-${i}`)), { event: 'closed', at: end, repo: 'acme/widget', issue, pr: issue + 100, state: 'merged', pushed: half, opened: half, ci: [], reviews: [], questions: 0, owner: [] }];
+}
+// Six merged tasks of acme/widget: 1 to 4 feat M, 2 after two tries, 4 merged after 13 hours (task score 93, the others 100); 5 and
+// 6 fix S, 6 after two tries.
+const SIX = {
+  issues: { 1: widget('feat(cli): widget one', 'M'), 2: widget('feat(cli): widget two', 'M'), 3: widget('feat: widget three', 'M'), 4: widget('feat: widget four', 'M'), 5: widget('fix: count five', 'S'), 6: widget('fix: count six', 'S') },
+  events: [...merged(1, '01', 1), ...merged(2, '02', 1, 2), ...merged(3, '03', 1), ...merged(4, '04', 13), ...merged(5, '05', 1), ...merged(6, '06', 1, 2)],
+};
+
+// A clone of acme/widget, a user config whose build role is Claude sonnet at medium effort, a fake gh answering acme/widget's issues
+// by number, and the watcher's task log of events; returns a run of bench.mts in the clone, the clone and the user suite folder.
+function widgetHome({ issues, events }) {
+  const root = mkdtempSync(join(tmpdir(), 'bench-home-'));
+  const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config'), state = join(root, 'state');
+  for (const dir of [bin, repo, join(config, 'cedarloom'), join(state, 'cedarloom', 'watcher')]) mkdirSync(dir, { recursive: true });
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const field = (name) => process.argv.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
+const issues = ${JSON.stringify(issues)};
+const repository = { nameWithOwner: 'acme/widget' };
+for (const [, n] of field('query').matchAll(/i(\\d+): issue/g)) repository['i' + n] = issues[n] ?? null;
+console.log(JSON.stringify({ data: { repository } }));
+`, { mode: 0o755 });
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ host: 'claude', model: 'sonnet', effort: 'medium' }] } }));
+  writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+  execFileSync('git', ['init', '-q', repo]);
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/widget.git']);
+  const bench = (...args) => spawnSync(process.execPath, [BENCH, ...args], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  return { bench, repo, suites: join(config, 'cedarloom', 'bench') };
+}
+
+const suiteFile = (folder, name, titles) => {
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `${name}.json`), JSON.stringify({ name, configurations: [CLAUDE], tasks: titles.map((title) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'] })) }));
+};
+
+test('bench: suggest picks kinds and sizes in proportion, several tries first, then the lowest score, then the newest', () => {
+  const out = widgetHome(SIX).bench('suggest', '--pick', '4');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout, [
+    'KIND  SIZE  TASK           WHY                                          TITLE',
+    'feat  M     acme/widget#2  several tries, score 100, merged 2026-11-02  feat(cli): widget two',
+    'feat  M     acme/widget#4  first try, score 93, merged 2026-11-04       feat: widget four',
+    'feat  M     acme/widget#3  first try, score 100, merged 2026-11-03      feat: widget three',
+    'fix   S     acme/widget#6  several tries, score 100, merged 2026-11-06  fix: count six',
+    '',
+  ].join('\n'));
+  // feat M three times, feat S twice and fix S once: two picks take each kind and each size.
+  const { bench } = widgetHome({
+    issues: { 1: widget('feat: one', 'M'), 2: widget('feat: two', 'M'), 3: widget('feat: three', 'M'), 4: widget('feat: four', 'S'), 5: widget('feat: five', 'S'), 6: widget('fix: six', 'S') },
+    events: ['01', '02', '03', '04', '05', '06'].flatMap((day, i) => merged(i + 1, day, 1)),
+  });
+  const two = bench('suggest', '--pick', '2');
+  assert.equal(two.status, 0, two.stderr);
+  assert.deepEqual(two.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/).slice(0, 3)), [['feat', 'M', 'acme/widget#3'], ['fix', 'S', 'acme/widget#6']]);
+  // feat S three times, feat M once and fix S twice: two picks still take each kind and each size, though the larger feat S comes first
+  // by size.
+  const { bench: uneven } = widgetHome({
+    issues: { 1: widget('feat: one', 'S'), 2: widget('feat: two', 'S'), 3: widget('feat: three', 'S'), 4: widget('feat: four', 'M'), 5: widget('fix: five', 'S'), 6: widget('fix: six', 'S') },
+    events: ['01', '02', '03', '04', '05', '06'].flatMap((day, i) => merged(i + 1, day, 1)),
+  });
+  const cover = uneven('suggest', '--pick', '2');
+  assert.equal(cover.status, 0, cover.stderr);
+  assert.deepEqual(cover.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/).slice(0, 3)), [['feat', 'M', 'acme/widget#4'], ['fix', 'S', 'acme/widget#6']]);
+});
+
+test('bench: suggest skips a task a suite holds and a title alike without its conventional prefix', () => {
+  const { bench, suites } = widgetHome({
+    issues: { 1: widget('feat: widget one', 'M'), 2: widget('feat(cli): align with the handbook', 'S'), 3: widget('docs: Align with the handbook.', 'S'), 4: widget('fix: count four', 'S') },
+    events: [...merged(1, '01', 1), ...merged(2, '02', 1), ...merged(3, '03', 13), ...merged(4, '04', 1)],
+  });
+  suiteFile(suites, 'nightly', ['acme/widget#1']);
+  const out = bench('suggest', '--repo', 'acme/widget');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(out.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/)[2]), ['acme/widget#3', 'acme/widget#4']);
 });

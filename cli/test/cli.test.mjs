@@ -1161,7 +1161,7 @@ test('cli: bench writes no suite through a link at its temporary name, and still
   assert.deepEqual(readdirSync(folder).filter((f) => !f.endsWith('.tmp')), ['core.json']);
 });
 
-test('cli: bench suggest lists the task log\'s merged tasks with checks by kind, size and first try, and writes nothing', () => {
+test('cli: bench suggest lists the repository\'s merged tasks with checks by kind and size, each with why, and writes nothing', () => {
   const { home, repo, at } = benched();
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
@@ -1170,12 +1170,12 @@ test('cli: bench suggest lists the task log\'s merged tasks with checks by kind,
   // 5 merged on the first try, 8 after a second build worker; 6 has no check, 7 failed and 9 is gone from GitHub.
   const events = [ended(5, 'b5'), closed(5), ended(6, 'b6'), closed(6), ended(7, 'b7', 'failed'), ended(8, 'b8'), ended(8, 'b8x'), closed(8), ended(9, 'b9'), closed(9)];
   writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  const out = at(repo)('bench', 'suggest');
+  const out = at(repo)('bench', 'suggest', '--repo', 'acme/widget');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(out.stdout, [
-    'KIND  SIZE  TRIES    TASK           TITLE',
-    'feat  M     one      acme/widget#5  feat(cli): widgets list',
-    'fix   S     several  acme/widget#8  Widget count',
+    'KIND  SIZE  TASK           WHY                                         TITLE',
+    'feat  M     acme/widget#5  first try, score 98, merged 2026-11-01      feat(cli): widgets list',
+    'fix   S     acme/widget#8  several tries, score 98, merged 2026-11-01  Widget count',
     '',
   ].join('\n'));
   assert.equal(existsSync(join(home, 'config', 'cedarloom', 'bench')), false);

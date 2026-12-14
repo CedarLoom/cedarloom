@@ -3,11 +3,13 @@
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
 // --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. add, remove and list manage
-// the suites of the user and project suite folders; suggest lists merged tasks of the watcher's task log that add would take, and
-// writes nothing. report gives each configuration's solve rate with its 95% interval, and paired differences, from bench.jsonl.
+// the suites of the user and project suite folders; suggest lists merged tasks of one repository in the watcher's task log that add
+// would take and no suite holds, ranked, or picks a representative set, and writes nothing. report gives each configuration's solve
+// rate with its 95% interval, and paired differences, from bench.jsonl.
 // Usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
 //        node bench.mts add|remove <owner/repo#n> [--suite <name>] [--scope user|project]
-//        node bench.mts list | suggest
+//        node bench.mts list
+//        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -22,8 +24,8 @@ import { flags, workerOf } from './adapter/hosts.mts';
 import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
-import { firstTry, fold, read, since as sinceOf, tasksFile } from './watcher/tasks.mts';
-import { configHome, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
+import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from './watcher/tasks.mts';
+import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
 
@@ -797,95 +799,173 @@ function removeTask(ref: string, suite: string, scope: Scope, env: Env = process
   return `removed ${ref} from ${file}`;
 }
 
-// Each suite of the user and project suite folders with its tasks, their repo (unknown without one) and tags; a suite file suiteOf
-// refuses is named with why.
-function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
-  const lines: string[] = [];
-  let refused = 0;
-  for (const scope of SCOPES) {
+// Each suite file of the user and project suite folders, with its suite, or with why suiteOf refuses it.
+type Listed = { scope: Scope; file: string; suite: Suite } | { scope: Scope; file: string; error: string };
+function suites(env: Env = process.env): Listed[] {
+  return SCOPES.flatMap((scope) => {
     let folder: string, names: string[];
-    try { folder = suiteFolder(scope, env); } catch { continue; }
-    try { names = readdirSync(folder).filter((f) => f.endsWith('.json')).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
-    for (const f of names) {
+    try { folder = suiteFolder(scope, env); } catch { return []; }
+    try { names = readdirSync(folder).filter((f) => f.endsWith('.json')).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+    return names.map((f) => {
       const file = join(folder, f);
-      try {
-        const suite = suiteOf(suiteDoc(file), file);
-        lines.push(`${scope} ${escaped(suite.name)} (${escaped(file)}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}  ${t.repo ?? 'unknown'}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
-      } catch (e) {
-        refused++;
-        lines.push(`${scope} ${escaped(file)}: refused: ${escaped((e as Error).message)}`);
-      }
-    }
-  }
-  return { lines: lines.length ? lines : [`no suites in ${SCOPES.flatMap((s) => { try { return [suiteFolder(s, env)]; } catch { return []; } }).join(' or ')}`], refused };
+      try { return { scope, file, suite: suiteOf(suiteDoc(file), file) }; } catch (e) { return { scope, file, error: (e as Error).message }; }
+    });
+  });
 }
 
-// The merged tasks of the watcher's task log that add would take, by kind, size and whether they merged on the first try, as a
-// table, and why a repository's issues went unread; it reads the issues from GitHub and writes nothing.
-function suggest(): { lines: string[]; unread: string[] } {
-  const byIssue = new Map<string, { repo: string; issue: number; first: boolean }>();
-  for (const t of fold(read(tasksFile())).toSorted((a, b) => (a.end ?? '').localeCompare(b.end ?? ''))) {
-    if (t.outcome === 'merged' && Number.isSafeInteger(t.issue) && t.issue! > 0 && REPO_NAME.test(t.repo)) byIssue.set(`${t.repo.toLowerCase()}#${t.issue}`, { repo: t.repo, issue: t.issue!, first: firstTry(t) });
+// Each suite with its tasks, their repo (unknown without one) and tags; a suite file suiteOf refuses is named with why.
+function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
+  const listed = suites(env);
+  const lines = listed.flatMap((l) => ('error' in l
+    ? [`${l.scope} ${escaped(l.file)}: refused: ${escaped(l.error)}`]
+    : [`${l.scope} ${escaped(l.suite.name)} (${escaped(l.file)}): ${l.suite.tasks.length} tasks`, ...l.suite.tasks.map((t) => `  ${escaped(t.title)}  ${t.repo ?? 'unknown'}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`)]));
+  return { lines: lines.length ? lines : [`no suites in ${SCOPES.flatMap((s) => { try { return [suiteFolder(s, env)]; } catch { return []; } }).join(' or ')}`], refused: listed.filter((l) => 'error' in l).length };
+}
+
+// The merged tasks with an issue of the watcher's task log, by owner/repo#n in lower case: whether each merged on the first try, its
+// task score (as cedarloom tasks and kaizen give it), when it merged and why bench suggest ranks it where it does.
+type Merged = { repo: string; issue: number; first: boolean; score: number; end: string; why: string };
+function mergedTasks(): Map<string, Merged> {
+  const all = fold(read(tasksFile()));
+  const kinds = medians(all);
+  const { scores } = hookSettings().features;
+  const found = new Map<string, Merged>();
+  for (const t of all.toSorted((a, b) => (a.end ?? '').localeCompare(b.end ?? ''))) {
+    if (t.outcome !== 'merged' || !Number.isSafeInteger(t.issue) || t.issue! < 1 || !REPO_NAME.test(t.repo)) continue;
+    const first = firstTry(t), s = score(t, kinds, scores)!;
+    found.set(`${t.repo.toLowerCase()}#${t.issue}`, { repo: t.repo, issue: t.issue!, first, score: s, end: t.end!, why: `${first ? 'first try' : 'several tries'}, score ${s}, merged ${t.end!.slice(0, 10)}` });
   }
-  const rows: string[][] = [];
-  const unread: string[] = [];
-  for (const tasks of Map.groupBy(byIssue.values(), (t) => t.repo.toLowerCase()).values()) {
-    let got: ReturnType<typeof issuesOf>;
-    try { got = issuesOf(tasks[0]!.repo, tasks.map((t) => t.issue)); } catch (e) { unread.push(`${tasks[0]!.repo}: issues unread: ${(e as Error).message}`); continue; }
-    const { name, found } = got;
-    for (const t of tasks) {
-      const issue = found.get(t.issue);
-      let task: Task;
-      try { if (!issue) continue; task = taskOf(`${name}#${t.issue}`, issue); } catch { continue; }
-      const tag = (key: string) => task.tags.find((g) => g.startsWith(`${key}:`))?.slice(key.length + 1) ?? '-';
-      rows.push([escaped(tag('kind')), escaped(tag('size')), t.first ? 'one' : 'several', task.title, escaped(issue.title)]);
+  return found;
+}
+
+// A title as it reads: without its conventional prefix, in lower case, its punctuation and spacing as one space.
+const reading = (title: string) => title.replace(KIND, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const tagOf = (task: Task, key: string) => task.tags.find((g) => g.startsWith(`${key}:`))?.slice(key.length + 1) ?? '-';
+type Suggestion = Merged & { task: Task; title: string };
+
+// The groups (by index) that cover every kind and size with the fewest groups, else the n that cover the most kinds and sizes; groups
+// holds each group's kind and size, in rank order, and the earlier group wins a tie. A group joins a kind and a size, so this is an
+// edge cover: a maximum matching of kinds to sizes (Kuhn's augmenting paths, each kind trying its groups in order) gives groups that
+// cover two each, and each group after them, the first that holds a kind or size left, covers one. That covers the most n groups can,
+// and every kind and size with kinds plus sizes minus the matching's size, the fewest (Gallai). A brute force over the subsets took 25
+// seconds on 36 groups, 12 kinds by 3 sizes; this takes a millisecond.
+function cover(groups: [string, string][], n: number): number[] {
+  const bySize = new Map<string, number>();
+  const match = (kind: string, seen: Set<string>): boolean => {
+    for (const [i, [k, size]] of groups.entries()) {
+      if (k !== kind || seen.has(size)) continue;
+      seen.add(size);
+      const other = bySize.get(size);
+      if (other === undefined || match(groups[other]![0], seen)) { bySize.set(size, i); return true; }
     }
+    return false;
+  };
+  for (const kind of new Set(groups.map(([k]) => k))) match(kind, new Set());
+  const chosen = [...bySize.values()].sort((a, b) => a - b).slice(0, n);
+  const covered = new Set(chosen.flatMap((i) => groups[i]!));
+  for (const [i, group] of groups.entries()) {
+    if (chosen.length >= n) break;
+    if (group.some((t) => !covered.has(t))) { chosen.push(i); for (const t of group) covered.add(t); }
   }
-  if (!rows.length) return { lines: ['no merged task of the task log has a Check: command and a merged pull request'], unread };
-  rows.sort((a, b) => a[0]!.localeCompare(b[0]!) || a[1]!.localeCompare(b[1]!) || (a[2] === b[2] ? 0 : a[2] === 'one' ? -1 : 1) || a[3]!.localeCompare(b[3]!, 'en', { numeric: true }));
-  const table = [['KIND', 'SIZE', 'TRIES', 'TASK', 'TITLE'], ...rows];
+  return chosen;
+}
+
+// pick of ranked, kinds and sizes in proportion, each in rank order within its kind and size (its group). First one task of each group
+// cover() gives, so each kind and each size gets one while pick allows; then each next pick goes to the group with the smallest share
+// picked so far, a tie to the larger one.
+function picked(ranked: Suggestion[], pick: number): Suggestion[] {
+  const strata = [...Map.groupBy(ranked, (s) => JSON.stringify([tagOf(s.task, 'kind'), tagOf(s.task, 'size')])).values()];
+  const sizes = strata.map((s) => s.length), taken = strata.map(() => 0);
+  for (const i of cover(strata.map((s) => [`kind:${tagOf(s[0]!.task, 'kind')}`, `size:${tagOf(s[0]!.task, 'size')}`] as [string, string]), pick)) taken[i] = 1;
+  for (let n = Math.min(pick, ranked.length) - taken.reduce((a, b) => a + b, 0); n > 0; n--) {
+    const open = sizes.flatMap((size, i) => (taken[i]! < size ? [i] : []));
+    // The shares taken / size of i and j, multiplied out so no float rounding decides.
+    const best = open.reduce((j, i) => {
+      const order = taken[i]! * sizes[j]! - taken[j]! * sizes[i]!;
+      return order < 0 || (order === 0 && sizes[i]! > sizes[j]!) ? i : j;
+    });
+    taken[best]!++;
+  }
+  return strata.flatMap((s, i) => s.slice(0, taken[i]));
+}
+
+// The merged tasks of repo in the watcher's task log that bench add would take, but none a suite holds and one of the titles that
+// read alike: several tries first, then the lowest task score, then the newest; with pick, a representative set of pick of them. Sorted
+// by kind and size, each in that order. It reads their issues from GitHub, 50 to a call, and writes nothing.
+function suggest(repo: string, pick?: number, env: Env = process.env): Suggestion[] {
+  const held = new Set(suites(env).flatMap((l) => ('suite' in l ? l.suite.tasks.map((t) => t.title.toLowerCase()) : [])));
+  const log = [...mergedTasks().values()].filter((m) => m.repo.toLowerCase() === repo.toLowerCase() && !held.has(`${repo.toLowerCase()}#${m.issue}`));
+  if (!log.length) return [];
+  const { name, found } = issuesOf(repo, log.map((m) => m.issue));
+  const ranked = log.flatMap((m) => {
+    const issue = found.get(m.issue);
+    try { return issue ? [{ ...m, task: taskOf(`${name}#${m.issue}`, issue), title: issue.title }] : []; } catch { return []; }
+  }).toSorted((a, b) => Number(a.first) - Number(b.first) || a.score - b.score || b.end.localeCompare(a.end));
+  const seen = new Set<string>();
+  const distinct = ranked.filter((s) => !seen.has(reading(s.title)) && seen.add(reading(s.title)));
+  const set = pick === undefined ? distinct : picked(distinct, pick);
+  const key = (s: Suggestion) => `${tagOf(s.task, 'kind')}\0${tagOf(s.task, 'size')}`;
+  return set.toSorted((a, b) => key(a).localeCompare(key(b)) || set.indexOf(a) - set.indexOf(b));
+}
+
+// The suggestions as a table: kind, size, task, why and the issue's title.
+function suggestLines(rows: Suggestion[], repo: string): string[] {
+  if (!rows.length) return [`no merged task of ${repo} in the task log has a Check: command and a merged pull request, and no suite holds it`];
+  const table = [['KIND', 'SIZE', 'TASK', 'WHY', 'TITLE'], ...rows.map((s) => [escaped(tagOf(s.task, 'kind')), escaped(tagOf(s.task, 'size')), s.task.title, s.why, escaped(s.title)])];
   const widths = table[0]!.map((_, i) => Math.max(...table.map((r) => r[i]!.length)));
-  return { lines: table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()), unread };
+  return table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd());
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list, suggest or report [<suite>] [--since <time>]';
+// The owner/repo of the origin of the clone the current folder is in.
+function cloneRepo(): string {
+  let top: string;
+  try { top = git(process.cwd(), 'rev-parse', '--show-toplevel'); } catch { throw new Error('the current folder is in no git repository'); }
+  const repo = originRepo(top);
+  if (repo === undefined) throw new Error(`${top} has no GitHub repository as its origin`);
+  return repo;
+}
+
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list, suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
+// The options each command takes.
+const TAKES: Record<string, string[]> = { run: ['k', 'compare'], add: ['suite', 'scope'], remove: ['suite', 'scope'], list: [], suggest: ['repo', 'pick'], report: ['since'] };
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' } } });
-  const [command, given, ...extra] = positionals;
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' } } });
+  const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
+  if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
   if (command === 'add' || command === 'remove') {
     const [repo = '', n = ''] = (given ?? '').split('#');
     const suite = values.suite ?? 'default';
     const scope = (values.scope ?? 'user') as Scope;
-    if (extra.length || values.k !== undefined || values.compare !== undefined || values.since !== undefined || !REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
+    if (!REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
     if (!SUITE_NAME.test(suite)) throw new Error(`--suite takes a name of letters, digits, - and _, not ${escaped(suite)}`);
     if (!SCOPES.includes(scope)) throw new Error(`--scope takes user or project, not ${escaped(scope)}`);
     console.log(command === 'add' ? addTask(given!, suite, scope) : removeTask(given!, suite, scope));
     return;
   }
   if (command === 'report') {
-    if (extra.length || options.some((o) => o !== 'since')) throw new Error(USAGE);
     const lines = reportLines(report(benchLines(process.env), given, values.since === undefined ? undefined : sinceOf(values.since)));
     console.log(lines.length > 1 ? lines.join('\n') : `no run in ${join(state(process.env), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }
-  if (command === 'list' || command === 'suggest') {
-    if (given !== undefined || options.length) throw new Error(USAGE);
-    if (command === 'suggest') {
-      const { lines, unread } = suggest();
-      console.log(lines.join('\n'));
-      for (const line of unread) console.error(line);
-      if (unread.length) process.exitCode = 1;
-      return;
-    }
+  if (command === 'suggest') {
+    if (given !== undefined) throw new Error(USAGE);
+    if (values.repo !== undefined && !REPO_NAME.test(values.repo)) throw new Error(`--repo takes owner/repo, not ${escaped(values.repo)}`);
+    if (values.pick !== undefined && !/^[1-9]\d{0,2}$/.test(values.pick)) throw new Error(`--pick takes 1 to 999, not ${escaped(values.pick)}`);
+    const repo = values.repo ?? cloneRepo();
+    console.log(suggestLines(suggest(repo, values.pick === undefined ? undefined : Number(values.pick)), repo).join('\n'));
+    return;
+  }
+  if (command === 'list') {
+    if (given !== undefined) throw new Error(USAGE);
     const { lines, refused } = listSuites();
     console.log(lines.join('\n'));
     if (refused) process.exitCode = 1;
     return;
   }
   const k = values.k ?? '3';
-  if (command !== 'run' || extra.length || values.suite !== undefined || values.scope !== undefined || values.since !== undefined || !/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
+  if (!/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
   // A suite name names a suite of the suite folders; anything else is a file's path from the current folder.
