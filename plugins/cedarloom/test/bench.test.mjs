@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellOf, compared, harness, labelOf, matrix, runSuite, suiteOf } from '../bench.mts';
+import { cellOf, compared, harness, labelOf, matrix, report, runSuite, suiteOf } from '../bench.mts';
 
 const CLAUDE = { host: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url));
@@ -260,4 +260,43 @@ test('bench: reference tests grade a run: the pull request\'s test files replace
   assert.equal(stopped, null);
   assert.deepEqual([lines()[0].solved, lines()[0].checks], [false, [1]]);
   assert.equal(readFileSync(join(outside, 'check.sh'), 'utf8'), 'exit 0\n');
+});
+
+test('bench: report intervals, each configuration\'s solve rate clustered by task and the paired difference', () => {
+  const rules = { ...CLAUDE, variant: 'no-rules' };
+  const run = (task, configuration, solved, more = {}) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, ...more });
+  const runs = [
+    run('t1', CLAUDE, true), run('t1', CLAUDE, true), run('t1', CLAUDE, true), run('t2', CLAUDE, true), run('t2', CLAUDE, false), run('t3', CLAUDE, false), run('t3', CLAUDE, false),
+    run('t1', rules, true), run('t1', rules, false), run('t2', rules, false), run('t2', rules, false), run('t3', rules, false), run('t3', rules, false),
+    // Left out: a failed run, a run of another suite and one before --since.
+    run('t3', CLAUDE, true, { error: 'claude printed no result' }), run('t2', rules, true, { suite: 'other' }), run('t3', rules, true, { at: '2026-11-30T00:00:00.000Z' }),
+  ];
+  // Three tasks: t of 3 - 1 = 2 degrees of freedom, 4.303.
+  // full: shares 3/3 = 1, 1/2 = 0.5, 0/2 = 0. Rate (1 + 0.5 + 0) / 3 = 0.5. Squared deviations 0.25 + 0 + 0.25 = 0.5; sample
+  // variance 0.5 / (3 - 1) = 0.25; SE sqrt(0.25 / 3) = 0.288675; interval 0.5 -/+ 4.303 * 0.288675 = 0.5 -/+ 1.242169 = -0.742169
+  // to 1.742169.
+  // no-rules: shares 1/2 = 0.5, 0, 0. Rate 1/6 = 0.166667. Squared deviations (1/3)^2 + (1/6)^2 + (1/6)^2 = 1/6; variance 1/12;
+  // SE sqrt(1/36) = 1/6 = 0.166667; interval 1/6 -/+ 4.303 / 6 = 0.166667 -/+ 0.717167 = -0.5505 to 0.883833.
+  // full - no-rules: per task 0.5, 0.5, 0. Mean 1/3 = 0.333333. Squared deviations (1/6)^2 + (1/6)^2 + (1/3)^2 = 1/6; variance 1/12;
+  // SE 1/6 = 0.166667; interval 1/3 -/+ 0.717167 = -0.383833 to 1.0505, which holds 0: not separable.
+  const { rates, differences } = report(runs, 'core', '2026-12-01T00:00:00.000Z');
+  const r6 = (x) => Math.round(x * 1e6) / 1e6;
+  assert.deepEqual(rates.map((r) => [r.configuration, r.tasks, r.runs, r6(r.rate), r6(r.se), r6(r.low), r6(r.high)]), [
+    ['claude/opus/high/full', 3, 7, 0.5, 0.288675, -0.742169, 1.742169],
+    ['claude/opus/high/no-rules', 3, 6, 0.166667, 0.166667, -0.5505, 0.883833],
+  ]);
+  assert.deepEqual(differences.map((d) => [d.a, d.b, d.tasks, r6(d.difference), r6(d.se), r6(d.low), r6(d.high), d.separable]), [
+    ['claude/opus/high/full', 'claude/opus/high/no-rules', 3, 0.333333, 0.166667, -0.383833, 1.0505, false],
+  ]);
+});
+
+test('bench: report calls the same difference on every task separable only from 6 tasks on, as the sign test does', () => {
+  const rules = { ...CLAUDE, variant: 'no-rules' };
+  // full solves each task, no-rules none: a difference of 1 on each, SE 0 and an interval 1 to 1. The sign test's p is
+  // 2 * 0.5^5 = 0.0625 on 5 tasks, 2 * 0.5^6 = 0.03125 on 6.
+  for (const [n, separable] of [[5, false], [6, true]]) {
+    const runs = Array.from({ length: n }, (_, i) => [CLAUDE, rules].map((c) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: c === CLAUDE, error: null }))).flat();
+    const [d] = report(runs).differences;
+    assert.deepEqual([d.difference, d.se, d.low, d.high, d.separable], [1, 0, 1, 1, separable]);
+  }
 });

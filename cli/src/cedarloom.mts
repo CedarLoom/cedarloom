@@ -101,6 +101,9 @@ export const USAGE = `usage: cedarloom <command>
                                    take a task out of a suite
   bench list                       the suites of your and this repository's suite folders, with their tasks
   bench suggest                    merged tasks of the watcher's task log that bench add takes, by kind, size and first try; adds none
+  bench report [<suite>] [--since <t>]
+                                   each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
+                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date)
   --help | --version`;
 
 export type Command =
@@ -321,7 +324,7 @@ function report(args: string[]): Command {
 }
 
 // bench's arguments: run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>] [--scope <scope>];
-// list; suggest. bench.mts checks the suite, the version and the option values.
+// list; suggest; report [<suite>] [--since <t>]. bench.mts checks the suite, the version and the option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
   if (sub === 'add' || sub === 'remove') {
@@ -335,8 +338,18 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   if ((sub === 'list' || sub === 'suggest') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'report') {
+    let suite = false, since = false;
+    for (let i = 1; i < args.length; i++) {
+      const arg = args[i] ?? '', value = args[i + 1] ?? '';
+      if (arg === '--since' && !since && value && !value.startsWith('-')) { since = true; i++; }
+      else if (!suite && arg && !arg.startsWith('-')) suite = true;
+      else throw new Usage(`bench report: not an argument here: ${arg}; bench report [<suite>] [--since <number>m|h|d or a date]`);
+    }
+    return { name: 'bench', args };
+  }
   const c: Command = { name: 'bench run', k: 3 };
-  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list or bench suggest');
+  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list, bench suggest or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);

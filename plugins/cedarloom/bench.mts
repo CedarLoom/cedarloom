@@ -4,10 +4,11 @@
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
 // --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of the watcher's task log that add would take, and
-// writes nothing.
+// writes nothing. report gives each configuration's solve rate with its 95% interval, and paired differences, from bench.jsonl.
 // Usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
 //        node bench.mts add|remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list | suggest
+//        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ import { flags, workerOf } from './adapter/hosts.mts';
 import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
-import { firstTry, fold, read, tasksFile } from './watcher/tasks.mts';
+import { firstTry, fold, read, since as sinceOf, tasksFile } from './watcher/tasks.mts';
 import { configHome, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
@@ -198,6 +199,78 @@ function details(suite: Suite, runs: Run[], refused: Map<string, string>): strin
     const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.host} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${labelOf(c)}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
+}
+
+// The 97.5% quantile of Student's t by degrees of freedom, for a two-sided 95% interval: 1 to 30, then 40, 60 and 120. A count
+// between two listed ones, or past 120, takes the lower one's, the wider interval.
+const T975: [number, number][] = [[1, 12.706], [2, 4.303], [3, 3.182], [4, 2.776], [5, 2.571], [6, 2.447], [7, 2.365], [8, 2.306], [9, 2.262], [10, 2.228], [11, 2.201], [12, 2.179], [13, 2.16], [14, 2.145], [15, 2.131], [16, 2.12], [17, 2.11], [18, 2.101], [19, 2.093], [20, 2.086], [21, 2.08], [22, 2.074], [23, 2.069], [24, 2.064], [25, 2.06], [26, 2.056], [27, 2.052], [28, 2.048], [29, 2.045], [30, 2.042], [40, 2.021], [60, 2], [120, 1.98]];
+const t975 = (df: number) => T975.findLast(([at]) => at <= df)![1];
+
+// The mean of xs, its standard error s / sqrt(n) (s^2 the sample variance, over n - 1) and the 95% interval, mean -/+ t * se with t of
+// n - 1 degrees of freedom; the error and interval are null with fewer than 2 values. flat: every value is the same, so se is 0, but
+// for float rounding: 3/10 - 1/10 and 2/10 differ in the last bit.
+function estimate(xs: number[]) {
+  const n = xs.length, mean = xs.reduce((a, b) => a + b, 0) / n, flat = xs.every((x) => Math.abs(x - xs[0]!) < 1e-9);
+  if (n < 2) return { mean, se: null, low: null, high: null, flat };
+  const se = Math.sqrt(xs.reduce((sum, x) => sum + (x - mean) ** 2, 0) / (n - 1) / n);
+  return { mean, se, low: mean - t975(n - 1) * se, high: mean + t975(n - 1) * se, flat };
+}
+
+// The fewest tasks that the same nonzero difference on each makes separable: the two-sided sign test's p, 2 * 0.5^n, is 0.031 at 6.
+const SIGN_TASKS = 6;
+
+// The report of bench.jsonl's runs of suite (any without) at or after since, a failed run left out. Per configuration: its tasks, runs
+// and solve rate, the mean over tasks of each task's solved share, with its standard error clustered by task (each task's share one
+// value) and 95% interval. Per two configurations, on the tasks both ran: the paired difference, the mean of the per-task differences
+// of the shares, with its error and interval; separable when the interval holds no 0. With the same difference on each task the
+// interval has no width, so it is separable only from SIGN_TASKS tasks on.
+export function report(all: Run[], suite?: string, since?: string) {
+  const runs = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
+  for (const r of runs) {
+    const tasks = byConfiguration.get(labelOf(r.configuration)) ?? new Map<string, { solved: number; k: number }>();
+    const cell = tasks.get(r.task) ?? { solved: 0, k: 0 };
+    tasks.set(r.task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
+    byConfiguration.set(labelOf(r.configuration), tasks);
+  }
+  const shares = new Map([...byConfiguration].map(([label, tasks]) => [label, new Map([...tasks].map(([task, c]) => [task, c.solved / c.k]))]));
+  const rates = [...byConfiguration].map(([configuration, tasks]) => {
+    const { mean, se, low, high } = estimate([...shares.get(configuration)!.values()]);
+    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), rate: mean, se, low, high };
+  });
+  const labels = [...shares.keys()];
+  const differences = labels.flatMap((a, i) => labels.slice(i + 1).flatMap((b) => {
+    const [sa, sb] = [shares.get(a)!, shares.get(b)!];
+    const both = [...sa.keys()].filter((t) => sb.has(t));
+    if (!both.length) return [];
+    const { mean, se, low, high, flat } = estimate(both.map((t) => sa.get(t)! - sb.get(t)!));
+    const separable = low !== null && high !== null && (low > 0 || high < 0) && (!flat || both.length >= SIGN_TASKS);
+    return [{ a, b, tasks: both.length, difference: mean, se, low, high, separable }];
+  }));
+  return { rates, differences };
+}
+
+// The report as a table of configurations, then one line per paired difference.
+function reportLines({ rates, differences }: ReturnType<typeof report>): string[] {
+  const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
+  const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
+  const rows = [['CONFIGURATION', 'TASKS', 'RUNS', 'SOLVE RATE', 'SE', '95% INTERVAL'], ...rates.map((r) => [r.configuration, String(r.tasks), String(r.runs), n(r.rate), n(r.se), interval(r.low, r.high)])];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
+  return [
+    ...rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()),
+    ...differences.map((d) => `${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
+  ];
+}
+
+// The runs of bench.jsonl in the state folder: each line that parses as a run; none without the file.
+function benchLines(env: Env): Run[] {
+  let source: string;
+  try { source = readFileSync(join(state(env), 'bench.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  return source.split('\n').flatMap((line) => {
+    let r: unknown;
+    try { r = JSON.parse(line); } catch { return []; }
+    return isObject(r) && typeof r['at'] === 'string' && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && isObject(r['configuration']) && typeof r['solved'] === 'boolean' ? [r as Run] : [];
+  });
 }
 
 // A clone at sha of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
@@ -763,20 +836,26 @@ function suggest(): { lines: string[]; unread: string[] } {
   return { lines: table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()), unread };
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list or suggest';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list, suggest or report [<suite>] [--since <time>]';
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' } } });
   const [command, given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (command === 'add' || command === 'remove') {
     const [repo = '', n = ''] = (given ?? '').split('#');
     const suite = values.suite ?? 'default';
     const scope = (values.scope ?? 'user') as Scope;
-    if (extra.length || values.k !== undefined || values.compare !== undefined || !REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
+    if (extra.length || values.k !== undefined || values.compare !== undefined || values.since !== undefined || !REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
     if (!SUITE_NAME.test(suite)) throw new Error(`--suite takes a name of letters, digits, - and _, not ${escaped(suite)}`);
     if (!SCOPES.includes(scope)) throw new Error(`--scope takes user or project, not ${escaped(scope)}`);
     console.log(command === 'add' ? addTask(given!, suite, scope) : removeTask(given!, suite, scope));
+    return;
+  }
+  if (command === 'report') {
+    if (extra.length || options.some((o) => o !== 'since')) throw new Error(USAGE);
+    const lines = reportLines(report(benchLines(process.env), given, values.since === undefined ? undefined : sinceOf(values.since)));
+    console.log(lines.length > 1 ? lines.join('\n') : `no run in ${join(state(process.env), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }
   if (command === 'list' || command === 'suggest') {
@@ -794,7 +873,7 @@ async function main() {
     return;
   }
   const k = values.k ?? '3';
-  if (command !== 'run' || extra.length || values.suite !== undefined || values.scope !== undefined || !/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
+  if (command !== 'run' || extra.length || values.suite !== undefined || values.scope !== undefined || values.since !== undefined || !/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
   // A suite name names a suite of the suite folders; anything else is a file's path from the current folder.
