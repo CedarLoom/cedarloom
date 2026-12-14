@@ -754,7 +754,7 @@ function wake() {
   try { console.log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
-// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/hosts.mts takes.
+// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/agents.mts takes.
 const AGENTS = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
 
 // Whether the user answers yes in the terminal.
@@ -764,7 +764,7 @@ async function asked(question: string): Promise<boolean> {
 }
 
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (hosts and the model
-// roles hosts.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
+// roles agents.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
 // owner discovery misses it) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
 async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   // The repository's top folder, as --scope project needs it: the watch entry's path.
@@ -780,8 +780,8 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   const items: Command[] = [];
   const steps: string[] = [];
 
-  // The keys hosts.mts prints after "balanced:", each only where the user config sets none.
-  const hosts = run(process.execPath, [script('hosts.mts'), ...agents]);
+  // The keys agents.mts prints after "balanced:", each only where the user config sets none.
+  const hosts = run(process.execPath, [script('agents.mts'), ...agents]);
   if (hosts.status !== 0) throw new Error(hosts.stderr || 'the setup hosts script failed');
   const balanced = /\nbalanced:(?: unchanged|\n(\{[\s\S]*?\n\}))\n/.exec(hosts.stdout);
   if (!balanced) throw new Error(`the setup hosts script printed no balanced roles:\n${hosts.stdout}`);
@@ -1101,15 +1101,18 @@ function issueNew(repo: string, file: string) {
 export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
 
 function stop() {
-  const s = watcher<{ watcher: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; leftover?: string }>('stop');
+  const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; leftover?: string }>('stop');
   console.log(`watcher: ${s.watcher}; workers stopped: ${s.workers.filter((w) => w.stopped).length}`);
+  if (s.service) console.log(`service ${s.service}`);
   if (s.leftover) console.log(s.leftover);
   for (const n of s.notStopped) console.log(`not stopped: ${n.repo}${n.pr === undefined ? '' : `#${n.pr}`} worker ${n.job}: ${n.message}`);
 }
 
 function start(debug: boolean) {
   const s = watcher('start', ...(debug ? ['--debug'] : []));
-  console.log(`watcher started, process ${String(s['pid'])}, log ${String(s['log'])}`);
+  // Under a user service, its file; without one, the supervisor's process.
+  console.log(`watcher started, ${typeof s['service'] === 'string' ? `service ${s['service']}` : `process ${String(s['pid'])}`}, log ${String(s['log'])}`);
+  if (typeof s['note'] === 'string') console.log(s['note']);
 }
 
 // Updates the plugin host's plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs
@@ -1183,10 +1186,10 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
-// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
+// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's providers/agent/run.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
 async function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
-  const out = await started(process.execPath, [join(pluginFolder(), 'watcher', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
   if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
@@ -2682,7 +2685,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // The plugin's trust check, run from the plugin host's install, whose watcher runs the session providers, else from Codex's; a reply of
     // another shape reads as not read.
-    const checking = started(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+    const checking = started(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'providers', 'agent', 'codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
     hostRows.push(Promise.all([releasing, checking]).then(([{ latest, versionFix }, check]) => {
       let trust: { trusted?: unknown; fix?: unknown } = {};
       try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }

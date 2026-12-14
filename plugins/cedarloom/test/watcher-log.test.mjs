@@ -46,9 +46,11 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
   chmodSync(join(bin, 'gh'), 0o755);
+  // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'off' } }));
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
+  const env = { ...process.env, HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (...args) => JSON.parse(spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const lines = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '').split('\n').filter((l) => /^\S+Z \w+ /.test(l));

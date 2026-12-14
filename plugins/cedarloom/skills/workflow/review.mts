@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../hooks/git-program.mts';
-import { commandLabel, defaultModel, described, gitEnv, HOSTS, pickReviewer, Refused, resolveConfig, type Host, type Reviewer } from './config.mts';
+import { AGENTS, type Agent } from '../../providers/agent/contract.mts';
+import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, type Reviewer } from './config.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> [--host claude|codex|antigravity|opencode]';
 
@@ -23,7 +24,7 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 
 // Each reviewer as a run, or as the name of a review agent the session runs as a subagent.
-function plan(reviewers: Reviewer[], host: Host, grades: Parameters<typeof pickReviewer>[2]): { runs: Run[]; agents: string[] } {
+function plan(reviewers: Reviewer[], host: Agent, grades: Parameters<typeof pickReviewer>[2]): { runs: Run[]; agents: string[] } {
   const runs: Run[] = [];
   const agents: string[] = [];
   for (const r of reviewers) {
@@ -59,9 +60,9 @@ function start(run: Run, folder: string): Promise<Ran> {
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { host: { type: 'string', default: 'claude' } } });
   const [command, base = '', brief = ''] = positionals;
-  const host = values.host as Host;
+  const host = values.host as Agent;
   // A base that starts with - would be read as an option of git diff.
-  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !HOSTS.includes(host)) throw new Refused(USAGE);
+  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(host)) throw new Refused(USAGE);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
   const git = gitProgram();

@@ -15,9 +15,9 @@ import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../../watcher/delete-branch.mjs';
 import { repoOf } from '../../watcher/policy.mjs';
 import { PLUGIN_ID } from '../../skills/workflow/config.mts';
-import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from '../../adapter/hosts.mts';
+import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: WorkerAgent };
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each), only where the file holds them.
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[] };
@@ -250,7 +250,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
-    refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+    agent(worker.host).refuseBranchHooks(worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     launch({ job, dir, worktree, repo, branch, worker, brief, values });
   } catch (e) {
     // A launch whose provider may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
@@ -307,7 +307,7 @@ function refuseOldClaude(cli: string, worker: Worker, dir: string) {
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
 function refuseFallback(cli: string, worker: Worker, dir: string) {
   if (worker.host !== 'antigravity' || worker.mode !== 'auto') return;
-  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...agent(worker.host).args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const warned = /--mode \S+ is not available for this account/.exec(probe.stderr);
   if (warned) throw refusal(`refused start: agy says ${warned[0]}, and its default mode lets a headless worker read no file`);
@@ -329,20 +329,20 @@ async function run(output: string, cli: string, json: string) {
     return r;
   };
   const settings = ['--settings', join(dirname(output), 'settings.json')];
-  const first = once(args(worker, 'print', PROMPT, settings));
+  const first = once(agent(worker.host).args(worker, 'print', PROMPT, settings));
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   await new Promise((done) => setImmediate(done));
   if (worker.host !== 'claude' || signalled || first.signal !== null || existsSync(RESULT)) return;
   const text = readFileSync(output, 'utf8');
   const last = runsOf(text).at(-1);
   // The watcher may have switched the Claude account since the first run.
-  if (last?.session && !limitOf('claude', text, Date.now())) once(args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
+  if (last?.session && !agent('claude').limitOf(text, Date.now())) once(agent(worker.host).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, and writes job.json.
 function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[]) {
-  const cli = program(PROGRAMS[worker.host]);
+  const cli = program(agent(worker.host).program);
   if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a');
@@ -354,7 +354,7 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
   child.on('error', () => {});
   closeSync(log);
   closeSync(output);
-  if (child.pid === undefined) throw new Error(`${PROGRAMS[worker.host]} did not start`);
+  if (child.pid === undefined) throw new Error(`${agent(worker.host).program} did not start`);
   const pid = child.pid;
   child.unref();
   try {
@@ -369,8 +369,8 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
-    refuseOldClaude(program(PROGRAMS[worker.host]), worker, dir);
-    refuseFallback(program(PROGRAMS[worker.host]), worker, dir);
+    refuseOldClaude(program(agent(worker.host).program), worker, dir);
+    refuseFallback(program(agent(worker.host).program), worker, dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
@@ -399,14 +399,14 @@ function continueJob(id: string, argv: string[]) {
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
-  refuseOldClaude(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
-  refuseFallback(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
+  refuseOldClaude(program(agent(worker.host).program), worker, join(jobsDir(), id));
+  refuseFallback(program(agent(worker.host).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.
   const worktree = old.worktree === join(jobsDir(), id, 'worktree') ? join(dir, 'worktree') : join(dirname(old.worktree), job);
-  refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  agent(worker.host).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   const containers = removeContainers(jobContainers([old.worktree]));
   mkdirSync(dir, { mode: 0o700 });
   try {
@@ -454,7 +454,7 @@ function status(id: string) {
       try { at = fstatSync(fd).mtimeMs; output = readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
     } catch { /* none: no host output to read */ }
     const runs = runsOf(output);
-    const limit = limitOf(job.host, output, at);
+    const limit = agent(job.host).limitOf(output, at);
     if (limit) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
     if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
     // Its last two runs, the first and run's one resume, each ended that way.

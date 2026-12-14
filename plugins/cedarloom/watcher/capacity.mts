@@ -6,7 +6,8 @@ import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:
 import { isAbsolute, join } from 'node:path';
 import { jobContainers, stopContainers } from '../providers/session/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
-import { readUsage, type Host, type HostUsage, type Lines } from './host-usage.mts';
+import type { AgentUsage, Lines, WorkerAgent } from '../providers/agent/contract.mts';
+import { readUsage } from '../providers/agent/run.mts';
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
 export const HARD_MAX = 64;
@@ -158,7 +159,7 @@ type Term = { value: number; by: LimitedBy; reason: string };
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'model-window', 'account', 'usage-lines'];
 
 // The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; others, those of them on another host than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's host and model, whose host's burn is burn; null takes no usage term. lines: each host's usage lines of the user config.
-export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; others: number; candidate: Candidate | null; lines: Record<Host, Lines>; diskFloor: number; now: number }): Decision {
+export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; others: number; candidate: Candidate | null; lines: Record<WorkerAgent, Lines>; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
   const ceiling = input.config === null ? 0 : Math.min(HARD_MAX, config.maxWorkers === 'auto' ? (m?.cores ?? FALLBACK) : config.maxWorkers);
@@ -199,7 +200,7 @@ const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given hosts.
-export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (hosts: Host[]) => HostUsage[]; total: number; free: number; load: number; parallelism: number; diskFree: number };
+export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (hosts: WorkerAgent[]) => AgentUsage[]; total: number; free: number; load: number; parallelism: number; diskFree: number };
 export const readings = (): Readings => {
   const disk = statfsSync(homedir());
   return {
@@ -242,7 +243,7 @@ const readText = (file: string, notes: string[]) => {
 };
 
 // The readings that take time (host.json, the machine, ps and the usage of hosts), taken before the host lock. Never throws: what fails is noted.
-export function measure(folder: string, hosts: Host[], read: () => Readings = readings): Measured {
+export function measure(folder: string, hosts: WorkerAgent[], read: () => Readings = readings): Measured {
   const notes: string[] = [];
   let config: HostConfig | null = null, r: Readings | null = null, machine: Machine | null = null, taken: Measured['taken'] = [], other: Tree | null = null;
   const hostText = () => {
@@ -255,7 +256,7 @@ export function measure(folder: string, hosts: Host[], read: () => Readings = re
   try { r = read(); machine = machineOf(r); } catch (e) { notes.push(`measuring failed: ${(e as Error).message}`); }
   try { if (r) ({ sessions: taken, other } = parsePs(r.ps())); } catch (e) { notes.push(`no memory samples: ${(e as Error).message}`); }
   const usage: Usage = (config ?? DEFAULTS).usage === false ? { state: 'off', why: 'usage.enabled is false' }
-    : { state: 'on', hosts: r ? r.usage(hosts) : hosts.map((host) => ({ host, reader: 'host-capacity.mts', state: 'unknown', why: 'measuring failed' })) };
+    : { state: 'on', hosts: r ? r.usage(hosts) : hosts.map((host) => ({ host, reader: 'capacity.mts', state: 'unknown', why: 'measuring failed' })) };
   return { config, machine, taken, other, usage, notes };
 }
 
@@ -269,7 +270,7 @@ const save = (file: string, value: unknown, notes: string[]) => {
 };
 
 // The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byHost: the working workers on each host, which that host's usage sample counts. lines: each host's usage lines of the user config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. jobs: the jobs whose workers may still run, whose reserves count. Never throws. A start it admits is charged to memory only once reserved (reserved()). A line held by memory names the largest process tree outside the sessions, for the owner to free.
-export function capacity<C extends Candidate>(input: { folder: string; working: number; byHost: Partial<Record<Host, number>>; lines: Record<Host, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
+export function capacity<C extends Candidate>(input: { folder: string; working: number; byHost: Partial<Record<WorkerAgent, number>>; lines: Record<WorkerAgent, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
   const { folder, working, byHost, lines, diskFloor, candidates, jobs } = input;
   const { config, machine, taken, other, usage } = measured;
   const notes = [...measured.notes];
