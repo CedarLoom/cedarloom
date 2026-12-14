@@ -19,6 +19,7 @@ import {
 import { ChartCard } from './chart-card.tsx';
 import { hostColor } from './chart-color.ts';
 import { Choice } from './choice.tsx';
+import { CopyLine } from './copy-line.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -372,7 +373,7 @@ export const Bench = ({ client }: { client: Api }): ReactNode => (
     {({ runs }) => {
       const latest = runs.at(-1);
       return latest === undefined ? (
-        <Empty>{text('ui.bench.empty')}</Empty>
+        <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
       ) : (
         <Suites runs={runs} latest={latest.suite} />
       );

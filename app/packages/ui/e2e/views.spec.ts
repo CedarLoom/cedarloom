@@ -585,6 +585,32 @@ test('the Queue view moves local entries to the top or the bottom with the queue
   ]);
 });
 
+test('each of Changes, Queue and Bench explains an empty view and what fills it', async ({ page }) => {
+  await changesWith(page, {
+    ...dashboards,
+    'GET /api/changes': () => [200, { changes: [] }],
+    'GET /api/queue': () => [200, { ...queue, starts: [] }],
+    'GET /api/bench': () => [200, { runs: [] }],
+  });
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('link', { name: /Web UI/ })).toHaveAttribute(
+    'href',
+    'https://cedarloom.github.io/app/web-ui#changes',
+  );
+  await accessibleInBoth(page);
+  await page.goto(new URL('/queue', url).href);
+  // The empty start order sits under its heading, above the unreached entry.
+  await expect(panel.getByRole('heading', { level: 2 })).toHaveText([
+    'Start order',
+    'Queued, not reached by the last poll',
+  ]);
+  await accessibleInBoth(page);
+  await page.goto(new URL('/bench', url).href);
+  await expect(panel.getByText('cedarloom bench run', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await accessibleInBoth(page);
+});
+
 test('the Setup view shows the checks of cedarloom doctor', async ({ page }) => {
   await changesWith(page, dashboards, '/setup');
   const panel = page.getByRole('main');

@@ -119,6 +119,9 @@ const Listed = ({
   return (
     <WithFindings findings={queue.findings}>
       {answered !== null && <MoveAnswer key={answered.count} moved={answered.moved} />}
+      <Title order={2} size="h4">
+        {text('ui.queue.order')}
+      </Title>
       <Listing
         columns={[...START_COLUMNS, 'move']}
         numbers={['position']}

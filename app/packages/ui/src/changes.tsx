@@ -3,11 +3,13 @@ import type { Api } from './api.ts';
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
-import { Listing } from './listing.tsx';
+import { Empty, Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { Undo } from './undo.tsx';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
+
+const DOCS = 'https://cedarloom.github.io/app/web-ui#changes';
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -87,33 +89,36 @@ export const Changes = ({ client }: { client: Api }): ReactNode => {
   return (
     // Back from a change whose link cannot come back, the list's alert takes the focus.
     <Load request={() => client.GET('/api/changes')} focus={change !== undefined}>
-      {({ changes }) => (
-        <Listing
-          columns={['change', 'action', 'subject', 'status', 'started']}
-          rows={changes.map(({ id, action, subject, status, startedAt }) => [
-            id,
-            <Anchor
-              key={id}
-              renderRoot={(props) => <Link to="/changes/$id" params={{ id }} {...props} />}
-              // Back to this entry from the change, its link takes the focus; flushed, as the history batches it with the push.
-              onClick={() => {
-                history.replace(history.location.href, { change: id });
-                history.flush();
-              }}
-              ref={id === change ? focused : undefined}
-            >
-              {id}
-            </Anchor>,
-            action,
-            subject,
-            <StatusBadge kind="change" status={status}>
-              {text('ui.change.status', { status })}
-            </StatusBadge>,
-            <When time={startedAt} />,
-          ])}
-          empty={text('ui.changes.empty')}
-        />
-      )}
+      {({ changes }) =>
+        changes.length === 0 ? (
+          <Empty below={<Anchor href={DOCS}>{text('ui.changes.docs')}</Anchor>}>{text('ui.changes.empty')}</Empty>
+        ) : (
+          <Listing
+            columns={['change', 'action', 'subject', 'status', 'started']}
+            rows={changes.map(({ id, action, subject, status, startedAt }) => [
+              id,
+              <Anchor
+                key={id}
+                renderRoot={(props) => <Link to="/changes/$id" params={{ id }} {...props} />}
+                // Back to this entry from the change, its link takes the focus; flushed, as the history batches it with the push.
+                onClick={() => {
+                  history.replace(history.location.href, { change: id });
+                  history.flush();
+                }}
+                ref={id === change ? focused : undefined}
+              >
+                {id}
+              </Anchor>,
+              action,
+              subject,
+              <StatusBadge kind="change" status={status}>
+                {text('ui.change.status', { status })}
+              </StatusBadge>,
+              <When time={startedAt} />,
+            ])}
+          />
+        )
+      }
     </Load>
   );
 };

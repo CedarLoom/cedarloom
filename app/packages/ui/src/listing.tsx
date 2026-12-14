@@ -80,13 +80,16 @@ type Column =
   | 'open_pulls'
   | 'held';
 
-/** What a view or a section shows when it holds nothing: `children` below an icon. */
-export const Empty = ({ children }: { children: ReactNode }): ReactNode => (
+/** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
+export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (
   <Stack align="center" gap="xs" py="xl">
     <ThemeIcon variant="light" size="xl" radius="md">
       <Inbox size={22} aria-hidden />
     </ThemeIcon>
-    <Text c="dimmed">{children}</Text>
+    <Text c="dimmed" ta="center" maw="40rem">
+      {children}
+    </Text>
+    {below}
   </Stack>
 );
 

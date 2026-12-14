@@ -65,7 +65,11 @@ msgstr "Die neueste Abfrage ist fehlgeschlagen: {reason} Diese Antwort stammt au
 
 #. js-lingui-explicit-id
 msgid "ui.changes.empty"
-msgstr "Noch keine Änderungen."
+msgstr "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
+
+#. js-lingui-explicit-id
+msgid "ui.changes.docs"
+msgstr "Änderungen in der Doku der Web-Oberfläche"
 
 #. js-lingui-explicit-id
 msgid "ui.changes.back"
@@ -238,6 +242,10 @@ msgstr "{priority, select, high {Hoch} normal {Normal} low {Niedrig} other {{pri
 #. js-lingui-explicit-id
 msgid "ui.start.started"
 msgstr "Gestartet"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.order"
+msgstr "Startreihenfolge"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.unreached"
@@ -461,7 +469,7 @@ msgstr "{part, select, solved {{solved} von {k} gelöst} pass {pass@{k} {passAtK
 
 #. js-lingui-explicit-id
 msgid "ui.bench.empty"
-msgstr "Noch keine Bench-Läufe: cedarloom bench run schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom."
+msgstr "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.add"

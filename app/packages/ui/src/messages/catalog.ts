@@ -38,6 +38,7 @@ export const MESSAGE_IDS = [
   'ui.change.empty',
   'ui.change.status',
   'ui.changes.back',
+  'ui.changes.docs',
   'ui.changes.empty',
   'ui.checks',
   'ui.column',
@@ -96,6 +97,7 @@ export const MESSAGE_IDS = [
   'ui.queue.move',
   'ui.queue.move-label',
   'ui.queue.moved',
+  'ui.queue.order',
   'ui.queue.unreached',
   'ui.shortcuts.command',
   'ui.shortcuts.command-repo',
@@ -180,6 +182,7 @@ export interface MessagePlaceholders {
   'ui.change.empty': never;
   'ui.change.status': 'status';
   'ui.changes.back': never;
+  'ui.changes.docs': never;
   'ui.changes.empty': never;
   'ui.checks': 'checks';
   'ui.column': 'column';
@@ -238,6 +241,7 @@ export interface MessagePlaceholders {
   'ui.queue.move': 'to';
   'ui.queue.move-label': 'issue' | 'to';
   'ui.queue.moved': 'issue' | 'to';
+  'ui.queue.order': never;
   'ui.queue.unreached': never;
   'ui.shortcuts.command': 'command';
   'ui.shortcuts.command-repo': 'command' | 'repo';

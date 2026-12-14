@@ -46,7 +46,7 @@
     ],
     "ui.bench.chart": [["y"], " gegen ", ["x"], " je Konfiguration"],
     "ui.bench.empty": [
-      "Noch keine Bench-Läufe: cedarloom bench run schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom."
+      "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
     ],
     "ui.bench.filter": [
       ["filter", "select", { "suite": ["Suite"], "x": ["Waagrechte Achse"], "other": ["Senkrechte Achse"] }]
@@ -164,7 +164,10 @@
       ]
     ],
     "ui.changes.back": ["Alle Änderungen"],
-    "ui.changes.empty": ["Noch keine Änderungen."],
+    "ui.changes.docs": ["Änderungen in der Doku der Web-Oberfläche"],
+    "ui.changes.empty": [
+      "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
+    ],
     "ui.checks": [
       [
         "checks",
@@ -538,6 +541,7 @@
       ["to", "select", { "top": ["an den Anfang"], "other": ["an das Ende"] }],
       " Ihrer Warteschlange."
     ],
+    "ui.queue.order": ["Startreihenfolge"],
     "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
     "ui.shortcuts.command": [
       [

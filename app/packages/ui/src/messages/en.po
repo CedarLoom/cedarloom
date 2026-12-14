@@ -65,7 +65,11 @@ msgstr "The newest read failed: {reason} This answer is from the read before, {a
 
 #. js-lingui-explicit-id
 msgid "ui.changes.empty"
-msgstr "No changes yet."
+msgstr "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
+
+#. js-lingui-explicit-id
+msgid "ui.changes.docs"
+msgstr "Changes in the Web UI docs"
 
 #. js-lingui-explicit-id
 msgid "ui.changes.back"
@@ -238,6 +242,10 @@ msgstr "{priority, select, high {High} normal {Normal} low {Low} other {{priorit
 #. js-lingui-explicit-id
 msgid "ui.start.started"
 msgstr "Started"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.order"
+msgstr "Start order"
 
 #. js-lingui-explicit-id
 msgid "ui.queue.unreached"
@@ -461,7 +469,7 @@ msgstr "{part, select, solved {{solved} of {k} solved} pass {pass@{k} {passAtK},
 
 #. js-lingui-explicit-id
 msgid "ui.bench.empty"
-msgstr "No bench runs yet: cedarloom bench run records each run in bench.jsonl in the CedarLoom state folder."
+msgstr "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.add"

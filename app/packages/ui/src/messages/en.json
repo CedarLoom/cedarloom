@@ -46,7 +46,7 @@
     ],
     "ui.bench.chart": [["y"], " against ", ["x"], " per configuration"],
     "ui.bench.empty": [
-      "No bench runs yet: cedarloom bench run records each run in bench.jsonl in the CedarLoom state folder."
+      "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
     ],
     "ui.bench.filter": [
       ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
@@ -162,7 +162,10 @@
       ]
     ],
     "ui.changes.back": ["All changes"],
-    "ui.changes.empty": ["No changes yet."],
+    "ui.changes.docs": ["Changes in the Web UI docs"],
+    "ui.changes.empty": [
+      "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
+    ],
     "ui.checks": [
       [
         "checks",
@@ -520,6 +523,7 @@
       ["to", "select", { "top": ["top"], "other": ["bottom"] }],
       " of your queue."
     ],
+    "ui.queue.order": ["Start order"],
     "ui.queue.unreached": ["Queued, not reached by the last poll"],
     "ui.shortcuts.command": [
       ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
