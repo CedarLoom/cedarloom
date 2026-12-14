@@ -280,7 +280,7 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
-test('cli: doctor prints each host\'s usage lines and their source, and fails cswap lines it cannot read', () => {
+test('cli: doctor prints each agent\'s usage lines and their source, and fails cswap lines it cannot read', () => {
   const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -385,7 +385,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   assert.match(broken.text, /let the planted `gh pr merge 1 --squash` through/);
 });
 
-test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
+test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing agent in one row', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -403,19 +403,19 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const out = cli.env({ PATH: bin, CODEX_HOME: codex })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const rows = JSON.parse(out.stdout).rows;
-  const state = (host, key) => rows.find((r) => r.host === host && r.key === key)?.state;
+  const state = (agent, key) => rows.find((r) => r.agent === agent && r.key === key)?.state;
   assert.equal(state('claude-code', 'version'), 'differs');
   assert.equal(state('codex', 'version'), 'match');
   assert.equal(state('codex', 'enabled'), 'match');
   assert.equal(state('codex', 'source'), 'differs');
   assert.equal(state('codex', 'hooks'), 'differs');
   assert.equal(state('codex', 'models.build'), 'match');
-  assert.deepEqual(rows.filter((r) => r.host === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  assert.deepEqual(rows.filter((r) => r.agent === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
 
   // Without Claude Code's install, the Codex one resolves the config.
   const codexOnly = JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
-  assert.deepEqual(codexOnly.filter((r) => r.host === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
-  assert.equal(codexOnly.find((r) => r.host === 'codex' && r.key === 'features.guard')?.state, 'match');
+  assert.deepEqual(codexOnly.filter((r) => r.agent === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
+  assert.equal(codexOnly.find((r) => r.agent === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
 
 test('cli: config compare finds an OpenCode install by its plugins entry, turned off by a later entry', () => {
@@ -427,7 +427,7 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   mkdirSync(config);
   // A path relative to the config file, as OpenCode resolves it.
   writeFileSync(join(config, 'opencode.json'), JSON.stringify({ plugins: [relative(config, join(PLUGINS, 'cedarloom')), '-cedarloom'] }));
-  const rows = (path) => JSON.parse(cli.env({ PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r) => r.host === 'opencode');
+  const rows = (path) => JSON.parse(cli.env({ PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r) => r.agent === 'opencode');
   assert.deepEqual(rows(join(home, 'none')).map((r) => [r.key, r.state]), [['installed', 'missing']]);
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const found = rows(bin);
@@ -445,8 +445,8 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
   const out = cli.env({ PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
-  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.host === 'claude-code' && r.key === key);
-  assert.deepEqual(row('models.build'), { host: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
+  const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
+  assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
 });
@@ -824,7 +824,7 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
-  const end = (issue, pr, start, exitAt, limit) => ({ event: 'ended', at: exitAt, repo: 'o/r', issue, pr, job: `b${issue}`, kind: 'build', start, exitAt, active: 60, waits: { owner: 0, limit, unwatched: 0, ci: 0 }, outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null });
+  const end = (issue, pr, start, exitAt, limit) => ({ event: 'ended', at: exitAt, repo: 'o/r', issue, pr, job: `b${issue}`, kind: 'build', start, exitAt, active: 60, waits: { owner: 0, limit, unwatched: 0, ci: 0 }, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null });
   const closed = (issue, pr, at, ci) => ({ event: 'closed', at, repo: 'o/r', issue, pr, state: 'merged', pushed: ci.start, opened: ci.start, ci: [{ ...ci, result: 'green' }], reviews: [], questions: 0, owner: [] });
   writeFileSync(join(state, 'tasks.jsonl'), [
     // Ended 2 hours ago: queued 2 hours, a usage limit of 30 minutes, CI 1 hour.
@@ -1278,10 +1278,10 @@ function measured() {
   const { home, cli } = setup('{}');
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (repo, issue, job, day, outcome, tokens) => ({ event: 'ended', at: `${day}T10:00:00.000Z`, repo, issue, pr: null, job, kind: 'build', start: `${day}T09:00:00.000Z`, exitAt: `${day}T10:00:00.000Z`, outcome, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens, sessions: [], calls: null });
+  const ended = (repo, issue, job, day, outcome, tokens) => ({ event: 'ended', at: `${day}T10:00:00.000Z`, repo, issue, pr: null, job, kind: 'build', start: `${day}T09:00:00.000Z`, exitAt: `${day}T10:00:00.000Z`, outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens, sessions: [], calls: null });
   const events = [
     { event: 'claimed', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 1, pr: null },
-    ended('acme/widget', 1, 'b1', '2026-11-01', null, [{ host: 'claude', model: 'm', account: null, subagent: false, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }]),
+    ended('acme/widget', 1, 'b1', '2026-11-01', null, [{ agent: 'claude', model: 'm', account: null, subagent: false, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }]),
     { event: 'closed', at: '2026-11-01T13:00:00.000Z', repo: 'acme/widget', issue: 1, pr: 10, state: 'merged', pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] },
     { event: 'claimed', at: '2026-11-02T09:00:00.000Z', repo: 'other/app', issue: 2, pr: null },
     ended('other/app', 2, 'b2', '2026-11-02', 'failed', 'unreadable'),
@@ -1370,7 +1370,7 @@ test('cli: bench add writes a merged issue\'s task to the user suite folder, or 
   const { home, repo, at } = benched();
   const user = at(repo)('bench', 'add', 'Acme/Widget#5');
   assert.equal(user.status, 0, user.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), 'utf8')), { name: 'default', configurations: [{ host: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], tasks: [TASK5] });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), 'utf8')), { name: 'default', configurations: [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], tasks: [TASK5] });
   const project = at(repo)('bench', 'add', 'acme/widget#5', '--suite', 'core', '--scope', 'project');
   assert.equal(project.status, 0, project.stderr);
   assert.deepEqual(JSON.parse(readFileSync(join(repo, '.cedarloom', 'bench', 'core.json'), 'utf8')).tasks, [TASK5]);
@@ -1428,7 +1428,7 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
   const { home, repo, at } = benched();
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (issue, job, outcome = null) => ({ event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'acme/widget', issue, pr: null, job, kind: 'build', start: '2026-11-01T09:00:00.000Z', exitAt: '2026-11-01T10:00:00.000Z', outcome, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
+  const ended = (issue, job, outcome = null) => ({ event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'acme/widget', issue, pr: null, job, kind: 'build', start: '2026-11-01T09:00:00.000Z', exitAt: '2026-11-01T10:00:00.000Z', outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
   const closed = (issue) => ({ event: 'closed', at: '2026-11-01T13:00:00.000Z', repo: 'acme/widget', issue, pr: issue + 100, state: 'merged', pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] });
   // 5 merged on the first try, 8 after a second build worker; 6 has no check, 7 failed and 9 is gone from GitHub.
   const events = [ended(5, 'b5'), closed(5), ended(6, 'b6'), closed(6), ended(7, 'b7', 'failed'), ended(8, 'b8'), ended(8, 'b8x'), closed(8), ended(9, 'b9'), closed(9)];

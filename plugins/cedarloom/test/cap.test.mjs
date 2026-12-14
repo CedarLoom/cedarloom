@@ -104,7 +104,7 @@ const script = (...args) => {
   return { status: out.status, stderr: out.stderr, json: out.status === 0 ? JSON.parse(out.stdout) : null, gh: readFileSync(calls, 'utf8') };
 };
 const started = new Date(Date.now() - 3_600_000).toISOString();
-const job = (id, over) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/${id}-x`, started, host: 'claude', ...over });
+const job = (id, over) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/${id}-x`, started, agent: 'claude', ...over });
 
 test('cap override: the next poll stops a job past the cap the owner set; a cap at or under its tokens, and x2 without a cap, are refused', () => {
   // 1105 tokens (1100 input, 1 output weighed 5), under its own cap of 5000.

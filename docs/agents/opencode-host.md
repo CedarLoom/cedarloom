@@ -1,11 +1,11 @@
 # The OpenCode host
 
-Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the code that handles it: `plugins/cedarloom/hooks/opencode.mts` and the OpenCode part of `.github/scripts/host-files.mjs`. Sources: [Server plugins](https://opencode.ai/docs/build/plugins/server), [Agents](https://opencode.ai/docs/agents), [Permissions](https://opencode.ai/docs/permissions), [Skills](https://opencode.ai/docs/skills).
+Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the code that handles it: `plugins/cedarloom/hooks/opencode.mts` and the OpenCode part of `.github/scripts/agent-files.mjs`. Sources: [Server plugins](https://opencode.ai/docs/build/plugins/server), [Agents](https://opencode.ai/docs/agents), [Permissions](https://opencode.ai/docs/permissions), [Skills](https://opencode.ai/docs/skills).
 
 ## API version
 
 - **V1 plugins do not run in V2**, and OpenCode 2 replaces the V1 binary. V1 has no API to register skills, never runs `permission.ask`, and `opencode run` offers no question tool there. The shim targets V2 only.
-- **The entry** is a plain default export `{ id, setup }`; it needs no import of `@opencode/plugin`. `package.json` at the plugin root (written by `host-files.mjs`) exports `hooks/opencode.mts`.
+- **The entry** is a plain default export `{ id, setup }`; it needs no import of `@opencode/plugin`. `package.json` at the plugin root (written by `agent-files.mjs`) exports `hooks/opencode.mts`.
 
 ## Hooks
 

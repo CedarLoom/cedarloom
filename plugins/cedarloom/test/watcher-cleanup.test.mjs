@@ -459,8 +459,8 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   const mishaps = join(root, 'config', 'mishaps');
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { folder: mishaps } }));
-  // Three failed ends in a row of one host and model.
-  writeFileSync(join(watcher, 'tasks.jsonl'), [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${n}T00:00:00.000Z`, repo: 'o/r', issue: n, pr: null, host: 'gemini', model: 'g-pro', outcome: 'failed' })).join('\n') + '\n');
+  // Three failed ends in a row of one agent and model.
+  writeFileSync(join(watcher, 'tasks.jsonl'), [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${n}T00:00:00.000Z`, repo: 'o/r', issue: n, pr: null, agent: 'gemini', model: 'g-pro', outcome: 'failed' })).join('\n') + '\n');
   // The watcher reads XDG_STATE_HOME on import. An empty PATH finds no lsof or container engine, so the cleanup touches nothing of this machine.
   const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));

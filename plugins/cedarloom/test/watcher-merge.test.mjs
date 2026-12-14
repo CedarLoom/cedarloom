@@ -198,7 +198,7 @@ console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w
     delete process.env.GIT_CONFIG_GLOBAL;
   }
   const [call, ...more] = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual([call.args.slice(0, 3), call.args[4], more.filter((c) => c.args[0] !== 'status')], [['continue', 'capped', '--brief-file'], '--host', []], lines.join('\n'));
+  assert.deepEqual([call.args.slice(0, 3), call.args[4], more.filter((c) => c.args[0] !== 'status')], [['continue', 'capped', '--brief-file'], '--agent', []], lines.join('\n'));
   assert.ok(call.brief.startsWith('# CedarLoom conflict follow-up: o/a#8'));
   assert.ok(call.brief.includes(`## Capped run\n\nYou do not run at \`origin/feat/8-x\``));
   assert.ok(call.brief.includes(`Your start head is ${'e'.repeat(40)}, the earlier run's.`));

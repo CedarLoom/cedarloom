@@ -47,11 +47,11 @@ test('scan switch: refuses while monitor.scripts is off', () => {
   assert.match(r.stderr, /^scan: monitor\.scripts is off/);
 });
 const rows = (report) => ({
-  usage: report.usage.map((r) => `${r.host} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
-  tokens: report.tokens.map((r) => `${r.host} ${r.project} ${r.session} ${r.day} ${r.model}${r.subagent ? ' subagent' : ''} ${r.input_tokens} ${r.output_tokens} ${r.cache_creation_input_tokens} ${r.cache_read_input_tokens}`),
+  usage: report.usage.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
+  tokens: report.tokens.map((r) => `${r.agent} ${r.project} ${r.session} ${r.day} ${r.model}${r.subagent ? ' subagent' : ''} ${r.input_tokens} ${r.output_tokens} ${r.cache_creation_input_tokens} ${r.cache_read_input_tokens}`),
 });
 
-test('scan: counts tools, skills, subagents, errors and tokens per host, project, session and day, with subagent transcripts in their session as subagent rows', () => {
+test('scan: counts tools, skills, subagents, errors and tokens per agent, project, session and day, with subagent transcripts in their session as subagent rows', () => {
   const { stdout } = scan();
   const report = JSON.parse(stdout);
   const { usage, tokens, schema_version, ...head } = report;
@@ -99,7 +99,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -109,8 +109,8 @@ test('scan: --hash-projects labels a project with a short hash of its folder nam
   assert.deepEqual(rows(JSON.parse(scan('--project', 'eed55abbd0ec', '--hash-projects').stdout)).usage, ['claude eed55abbd0ec 22222222-2222-4222-8222-222222222222 2026-12-02 tool Bash 1 1']);
 });
 
-test('scan: --host keeps the sessions of one host', () => {
-  assert.deepEqual(rows(JSON.parse(scan('--host', 'codex').stdout)), {
+test('scan: --agent keeps the sessions of one agent', () => {
+  assert.deepEqual(rows(JSON.parse(scan('--agent', 'codex').stdout)), {
     usage: [
       `codex ${CODEX} 2026-12-03 skill cedarloom:report 1 0`,
       `codex ${CODEX} 2026-12-03 skill tdd 1 1`,
@@ -139,7 +139,7 @@ test('scan: sessions in two folders of one repository count as one repo, a repos
   mkdirSync(join(root, 'solo'));
   initRepo(join(root, 'solo'))('worktree', 'add', '-q', join(root, 'solo-job'));
   transcript(join(root, 'solo-job'), 'solo-job');
-  const r = spawn(ON, ['--host', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
+  const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
   const repos = JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.repo}`);
   assert.deepEqual(repos, ['clone-a acme/widget', 'clone-b acme/widget', 'solo-job local/solo']);
@@ -163,10 +163,10 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   writeFileSync(join(folder, 'agent-1.jsonl'), `${JSON.stringify({ cwd: '/w/job-a', timestamp: '2026-12-02T08:00:00.000Z', ...reply('m5', 5) })}\n`);
   const r = spawn(ON, ['--worktree', '/w/job-a'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.agent} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
 });
 
-test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any host, beside those of --worktree and --host', () => {
+test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any agent, beside those of --worktree and --agent', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
   const transcript = (cwd, input, session, sub = '') => {
     const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), sub);
@@ -186,15 +186,15 @@ test('scan: --temp keeps the sessions below the temporary folder as reviewer row
   transcript('/w/tmp-r-y', 7, 's4', join('s4', 'subagents'));
   old(transcript('/w/tmp-r/rev3', 70, 's5'));
   transcript('/w/tmp-r/rev3', 9, 's5', join('s5', 'subagents'));
-  // A Codex reviewer below the temporary folder, and a Codex session in the worktree, which --host claude leaves out.
+  // A Codex reviewer below the temporary folder, and a Codex session in the worktree, which --agent claude leaves out.
   const codex = join(root, 'codex', 'sessions', '2026', '12', '02');
   mkdirSync(codex, { recursive: true });
   const rollout = (id, cwd, input) => [{ type: 'session_meta', payload: { id, cwd } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join('');
   writeFileSync(join(codex, 'rollout-1.jsonl'), rollout('c1', '/w/tmp-r/rev2', 30));
   writeFileSync(join(codex, 'rollout-2.jsonl'), rollout('c2', '/w/job-r', 50));
-  const r = spawn(ON, ['--since', '2026-12-01', '--worktree', '/w/job-r', '--temp', '/w/tmp-r/', '--host', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') });
+  const r = spawn(ON, ['--since', '2026-12-01', '--worktree', '/w/job-r', '--temp', '/w/tmp-r/', '--agent', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'claude s5 true true 9', 'codex c1 false true 30']);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.agent} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'claude s5 true true 9', 'codex c1 false true 30']);
 });
 
 test('scan ci wait: a foreground call that watches CI counts from its call to its result, a running one up to the scan; a background call or command, a quoted mention and a subagent\'s call count none', () => {

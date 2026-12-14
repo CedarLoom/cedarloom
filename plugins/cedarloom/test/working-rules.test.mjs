@@ -35,7 +35,7 @@ test('working rules hook: adds section 9 after the rules, in Claude Code unless 
   const user = mkdtempSync(join(tmpdir(), 'working-rules-claude-'));
   const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
   const env = { CLAUDE_CONFIG_DIR: user, CLAUDE_PROJECT_DIR: project };
-  assert.ok(section9.test(run(SESSION, { env, args: ['--host', 'codex'] }).additionalContext));
+  assert.ok(section9.test(run(SESSION, { env, args: ['--agent', 'codex'] }).additionalContext));
   assert.ok(section9.test(run(SESSION, { env }).additionalContext));
   writeFileSync(join(user, 'settings.json'), JSON.stringify({ outputStyle: 'cedarloom:CedarLoom' }));
   assert.ok(!run(SESSION, { env }).additionalContext.includes('## 9. Write for the reader'));

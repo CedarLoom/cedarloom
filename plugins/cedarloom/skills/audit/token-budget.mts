@@ -249,7 +249,7 @@ function codexHides(root: string, path: string) {
 }
 
 // The description line of a skill or command the model can start, or of a subagent: it sits in every session's listing.
-// A skill counts as listed when either host lists it; Claude Code hides one with `disable-model-invocation: true`
+// A skill counts as listed when either agent lists it; Claude Code hides one with `disable-model-invocation: true`
 // (https://code.claude.com/docs/en/skills). A .claude/commands file is a skill to Claude Code; Codex does not read it.
 function routing(path: string, lines: string[], root: string) {
   const { fields } = frontMatter(lines);
@@ -272,7 +272,7 @@ const ROOT_INSTRUCTIONS = /^(\.claude\/)?(CLAUDE|AGENTS)\.md$/;
 const IMPORT = /(^|\s)@([\w./-]*[/.][\w/-]+)/g;
 export const importsOf = (path: string, text: string) => [...prose(linesOf(text))].flatMap(([, line]) => [...line.replace(/`[^`]*`/g, ' ').matchAll(IMPORT)].map((m) => posix.join(posix.dirname(path), m[2]!)));
 
-// Text every session loads in at least one host, so the sum is an upper bound. Counted whole: root CLAUDE.md and AGENTS.md
+// Text every session loads in at least one agent, so the sum is an upper bound. Counted whole: root CLAUDE.md and AGENTS.md
 // (also in .claude/), root .claude/rules without `paths`, the files in alwaysLoadedFiles, and in-scope files these import up to
 // four hops (https://code.claude.com/docs/en/memory). Every other file counts its listing text.
 // Returns the always-loaded text it cannot count: imported files in the repository that git does not ignore outside the
@@ -738,7 +738,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
       for (const [path, f] of Object.entries(m.files).sort((a, b) => b[1].tokens - a[1].tokens)) print(`${String(f.tokens).padStart(7)}  ${String(f.lines).padStart(5)} lines  ${path}`);
       print(`${String(m.total).padStart(7)}  estimated tokens in ${Object.keys(m.files).length} files`);
       print(`${String(m.alwaysLoaded).padStart(7)}  of them always loaded in every session`);
-      print(`${String(m.listed).padStart(7)}  of them listed in every session (descriptions of agents and of skills a host lists)`);
+      print(`${String(m.listed).padStart(7)}  of them listed in every session (descriptions of agents and of skills an agent lists)`);
     }
     return 0;
   }

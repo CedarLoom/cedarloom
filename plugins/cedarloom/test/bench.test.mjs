@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf } from '../bench.mts';
 
-const CLAUDE = { host: 'claude', model: 'opus', effort: 'high', variant: 'full' };
+const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url));
 
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
@@ -96,7 +96,7 @@ test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () =>
   const cell = cellOf((await runSuite(suite, { repo, k: 3, log: () => {} })).runs);
   assert.equal(cell.passAtK, 1);
   assert.equal(cell.passHatK, 0);
-  assert.deepEqual(cell.tokensPerSolved, [{ host: 'claude', account: null, tokens: 300 }]);
+  assert.deepEqual(cell.tokensPerSolved, [{ agent: 'claude', account: null, tokens: 300 }]);
 });
 
 test('bench: a run stops at its token cap unsolved, without its checks', async () => {
@@ -347,7 +347,7 @@ const widget = (title, size) => ({ title, body: `**Done when:**\n- It works. Che
 // The task log's events of acme/widget#issue: its build workers from 2026-11-<day> 00:00, one per try, and its merge hours later.
 function merged(issue, day, hours, tries = 1) {
   const start = `2026-11-${day}T00:00:00.000Z`, end = new Date(Date.parse(start) + hours * 3_600_000).toISOString(), half = `2026-11-${day}T00:30:00.000Z`;
-  const ended = (job) => ({ event: 'ended', at: half, repo: 'acme/widget', issue, pr: null, job, kind: 'build', start, exitAt: half, outcome: null, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
+  const ended = (job) => ({ event: 'ended', at: half, repo: 'acme/widget', issue, pr: null, job, kind: 'build', start, exitAt: half, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
   return [...Array.from({ length: tries }, (_, i) => ended(`b${issue}-${i}`)), { event: 'closed', at: end, repo: 'acme/widget', issue, pr: issue + 100, state: 'merged', pushed: half, opened: half, ci: [], reviews: [], questions: 0, owner: [] }];
 }
 // Six merged tasks of acme/widget: 1 to 4 feat M, 2 after two tries, 4 merged after 13 hours (task score 93, the others 100); 5 and
@@ -430,7 +430,7 @@ test('bench: init writes the default suite of the picked tasks in the build conf
   assert.equal(out.status, 0, out.stderr);
   const file = join(suites, 'default.json');
   const suite = JSON.parse(readFileSync(file, 'utf8'));
-  assert.deepEqual([suite.name, suite.configurations, suite.tasks.map((t) => t.title)], ['default', [{ host: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], ['acme/widget#2', 'acme/widget#4', 'acme/widget#3', 'acme/widget#1', 'acme/widget#6', 'acme/widget#5']]);
+  assert.deepEqual([suite.name, suite.configurations, suite.tasks.map((t) => t.title)], ['default', [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], ['acme/widget#2', 'acme/widget#4', 'acme/widget#3', 'acme/widget#1', 'acme/widget#6', 'acme/widget#5']]);
   assert.match(out.stdout, /default: 6 tasks in 1 configurations, 3 runs each: 18 runs/);
   assert.match(out.stdout, /cedarloom config set features\.bench true/);
   const again = bench('init');

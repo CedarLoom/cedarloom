@@ -10,16 +10,16 @@ import { agent } from '../providers/agent/contract.mts';
 import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
 import { initRepo } from './git-repo.mjs';
 
-// Each host's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
-// host's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error),
+// Each agent's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
+// agent's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error),
 // not captured from a live run.
-const fixture = (host) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${host}.jsonl`, import.meta.url)), 'utf8');
-// Local times, as the hosts print them.
+const fixture = (agent) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
+// Local times, as the agents print them.
 const at = new Date(2026, 11, 3, 13, 0).getTime();
 const two = new Date(2026, 11, 3, 14, 0).getTime();
 const usageOff = { state: 'off', why: 'test' };
 
-test('usage limit: each host\'s limit output gives its reset, and no other end or model text counts as a limit', () => {
+test('usage limit: each agent\'s limit output gives its reset, and no other end or model text counts as a limit', () => {
   assert.deepEqual(agent('claude').limitOf(fixture('claude'), at), { resetsAt: two });
   assert.deepEqual(agent('codex').limitOf(fixture('codex'), at), { resetsAt: two });
   assert.deepEqual(agent('antigravity').limitOf(fixture('antigravity'), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
@@ -31,7 +31,7 @@ test('usage limit: each host\'s limit output gives its reset, and no other end o
   // One object across lines, as a CLI may print it; a zone other than this machine's names no reset the watcher can trust.
   assert.deepEqual(agent('antigravity').limitOf(JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
   assert.deepEqual(agent('claude').limitOf(JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });
-  for (const [host, output] of [
+  for (const [name, output] of [
     ['claude', JSON.stringify({ type: 'result', is_error: false, result: 'You’ve hit your session limit · resets 2pm' })],
     ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your monthly spend limit' })],
     ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 500' })],
@@ -43,7 +43,7 @@ test('usage limit: each host\'s limit output gives its reset, and no other end o
     ['antigravity', JSON.stringify({ response: 'You have exhausted your capacity on this model.' })],
     ['claude', fixture('codex')],
     ['antigravity', ''],
-  ]) assert.equal(agent(host).limitOf(output, at), null, `${host}: ${output}`);
+  ]) assert.equal(agent(name).limitOf(output, at), null, `${name}: ${output}`);
 });
 
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {
@@ -53,18 +53,18 @@ test('usage limit: a Claude result naming the usage limit and a reset at 14:00 p
   const candidates = [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }];
   const order = (critical) => routed(candidates, { graded: false, critical, usage: usageOff, started: {} });
   assert.deepEqual(unpaused(order(false), paused, at + 60_000), [{ agent: 'antigravity', model: 'gemini-3-pro-high' }]);
-  // Critical work waits for its first candidate's host, which has room again at its reset.
+  // Critical work waits for its first candidate's agent, which has room again at its reset.
   assert.deepEqual(unpaused(order(true), paused, at + 60_000), []);
   assert.deepEqual(unpaused(order(true), paused, two), [{ agent: 'claude', model: 'opus' }]);
 });
 
 test('usage limit: without a reset in the output the pause lasts until the reading\'s used-up window resets, else 60 minutes', () => {
   const window = (pct, resetsAt) => ({ pct, resetsAt });
-  const account = { host: 'codex', id: 'a', active: true, disabled: false, status: 'ok', age: 0, five: window(100, two), seven: window(40, at + 86_400_000), models: {} };
-  const usage = { state: 'on', hosts: [{ host: 'codex', reader: 'test', state: 'read', accounts: [account] }] };
+  const account = { agent: 'codex', id: 'a', active: true, disabled: false, status: 'ok', age: 0, five: window(100, two), seven: window(40, at + 86_400_000), models: {} };
+  const usage = { state: 'on', agents: [{ agent: 'codex', reader: 'test', state: 'read', accounts: [account] }] };
   assert.equal(resetOf(null, usage, 'codex', at), two);
   assert.equal(resetOf(null, usage, 'claude', at), at + 3_600_000);
-  assert.equal(resetOf(null, { state: 'on', hosts: [{ ...usage.hosts[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
+  assert.equal(resetOf(null, { state: 'on', agents: [{ ...usage.agents[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
 });
 
 // The usage report script with a state folder holding samples, if given, and a user config.
@@ -81,28 +81,28 @@ const report = (samples, config) => {
 
 test('usage report: each account of the kept readings prints by its number with its percents, resets and the lines in force', () => {
   const read = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z'), week = Date.parse('2026-12-18T00:00:00Z');
-  const cswap = (id, active, p5, p7, lines) => ({ host: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
-  const claude = { host: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), cswap('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
+  const cswap = (id, active, p5, p7, lines) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: five }, seven: { pct: p7, resetsAt: week }, models: {}, lines });
+  const claude = { agent: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('2', true, 91, 40, { fiveHour: 90, weekly: 95 }), cswap('5', false, 12.5, 96, { fiveHour: 80, weekly: 80 })] };
   // Codex accounts by their codex-auth keys, which print as their places; the codex lines come from the user config.
   const codex = { at: read, working: 1, accounts: { 'key-b': { p5: 30, r5: null, p7: 70, r7: week }, 'key-a': { p5: 0, r5: null, p7: 5, r7: null } } };
   const out = report({ claude: { reading: snapshotOf(claude, 2, read), samples: [] }, codex: { reading: codex, samples: [] } }, { usage: { lines: { codex: { fiveHour: 70 } } } });
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { hosts: [
-    { host: 'claude', readAt: '2026-12-14T09:00:00.000Z', accounts: [
+  assert.deepEqual(JSON.parse(out.stdout), { agents: [
+    { agent: 'claude', readAt: '2026-12-14T09:00:00.000Z', accounts: [
       { account: 2, fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 90, weekly: 95, from: 'account' } },
       { account: 5, fiveHour: { pct: 12.5, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 96, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 80, weekly: 80, from: 'account' } },
     ] },
-    { host: 'codex', readAt: '2026-12-14T09:00:00.000Z', accounts: [
+    { agent: 'codex', readAt: '2026-12-14T09:00:00.000Z', accounts: [
       { account: 1, fiveHour: { pct: 30, resetsAt: null }, sevenDay: { pct: 70, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
       { account: 2, fiveHour: { pct: 0, resetsAt: null }, sevenDay: { pct: 5, resetsAt: null }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
     ] },
   ] });
 });
 
-test('usage report without samples prints no hosts and exits 0', () => {
+test('usage report without samples prints no agents and exits 0', () => {
   const out = report(null, {});
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { hosts: [] });
+  assert.deepEqual(JSON.parse(out.stdout), { agents: [] });
 });
 
 // Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
@@ -120,7 +120,7 @@ fi
 printf '{"pr":null,"summary":"continued","followUps":[]}\\n' > .cedarloom/result.json
 `;
 
-test('plain provider: a run at its usage limit reports limit, and continue runs the brief again on another host in the same worktree, uncommitted edits included', async () => {
+test('plain provider: a run at its usage limit reports limit, and continue runs the brief again on another agent in the same worktree, uncommitted edits included', async () => {
   const root = mkdtempSync(join(tmpdir(), 'usage-limit-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -146,14 +146,14 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build\n');
 
-  const first = JSON.parse(provider('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--host', 'claude', '--permission-mode', 'auto').stdout);
+  const first = JSON.parse(provider('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto').stdout);
   const stopped = await ended(first.job);
   assert.equal(stopped.status, 'failed');
-  assert.equal(stopped.limit.host, 'claude');
+  assert.equal(stopped.limit.agent, 'claude');
   const reset = new Date(stopped.limit.resetsAt);
   assert.deepEqual([reset.getHours(), reset.getMinutes()], [14, 0]);
 
-  const next = JSON.parse(provider('continue', first.job, '--host', 'codex', '--permission-mode', 'auto').stdout);
+  const next = JSON.parse(provider('continue', first.job, '--agent', 'codex', '--permission-mode', 'auto').stdout);
   assert.notEqual(next.job, first.job);
   assert.equal(next.branch, 'main');
   const done = await ended(next.job);

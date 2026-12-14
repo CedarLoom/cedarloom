@@ -11,7 +11,7 @@ import { condense, judgeOf, judges, score, scoreReport } from '../score.mts';
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
 const now = () => new Date('2026-12-12T10:00:00.000Z');
-const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
+const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
 const CLAUDE = { agent: 'claude', model: 'sonnet', effort: 'medium' };
 const CODEX = { agent: 'codex', model: 'gpt-y', effort: 'medium' };
 
@@ -115,12 +115,12 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
   assert.deepEqual(judgeOf({ candidates: [CLAUDE, CODEX] }, 'codex'), CLAUDE);
 });
 
-test('scoring batch checks every judge host: the user config and each repository section name their judge host, and a batch on one host grades only the jobs it judges', () => {
+test('scoring batch checks every judge agent: the user config and each repository section name their judge agent, and a batch on one agent grades only the jobs it judges', () => {
   const answer = () => '{"label": "concise", "reason": "Short."}';
   const m = machine({ agents: ['claude', 'codex'], models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { light: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
-  assert.deepEqual(graded(score({ env: m.env, host: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
-  assert.deepEqual(graded(score({ env: m.env, host: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, agent: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, agent: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
 test('the judge role: unset, the judge comes from models.light; set, from models.judge', () => {

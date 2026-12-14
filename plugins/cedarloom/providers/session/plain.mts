@@ -2,8 +2,8 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
-// | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -17,7 +17,7 @@ import { repoOf } from '../../watcher/policy.mjs';
 import { PLUGIN_ID } from '../../skills/workflow/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: WorkerAgent };
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; agent: WorkerAgent };
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each), only where the file holds them.
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[] };
@@ -151,7 +151,7 @@ export function readResult(worktree: string, origin: () => string): Result | nul
   }
 }
 
-// The brief every worker reads from its worktree, where each host reads without asking; its prompt names it.
+// The brief every worker reads from its worktree, where each agent reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
@@ -205,7 +205,7 @@ export type Started = { job: string; dir: string; worktree: string; repo: string
 // the worker and writes job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob.
 // options: the provider's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
-  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'host', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
+  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
   const { 'worktrees-beside-clone': beside, ...rest } = parsed;
   const values = rest as Record<string, string | undefined>;
@@ -250,7 +250,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
-    agent(worker.host).refuseBranchHooks(worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+    agent(worker.agent).refuseBranchHooks(worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     launch({ job, dir, worktree, repo, branch, worker, brief, values });
   } catch (e) {
     // A launch whose provider may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
@@ -284,14 +284,14 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
   return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
 });
 
-// A start the host refuses for the worker's mode or its CLI's version; main exits 3 with it, so the watcher starts no other worker
-// on that host.
+// A start the agent refuses for the worker's mode or its CLI's version; main exits 3 with it, so the watcher starts no other worker
+// on that agent.
 const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
 
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
 function refuseOldClaude(cli: string, worker: Worker, dir: string) {
-  if (worker.host !== 'claude') return;
+  if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
   const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
   const min = version(String(manifest.engines?.['claude-code'] ?? ''));
@@ -306,8 +306,8 @@ function refuseOldClaude(cli: string, worker: Worker, dir: string) {
 // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
 function refuseFallback(cli: string, worker: Worker, dir: string) {
-  if (worker.host !== 'antigravity' || worker.mode !== 'auto') return;
-  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...agent(worker.host).args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+  if (worker.agent !== 'antigravity' || worker.mode !== 'auto') return;
+  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...agent(worker.agent).args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const warned = /--mode \S+ is not available for this account/.exec(probe.stderr);
   if (warned) throw refusal(`refused start: agy says ${warned[0]}, and its default mode lets a headless worker read no file`);
@@ -317,7 +317,7 @@ function refuseFallback(cli: string, worker: Worker, dir: string) {
 // session (the one nudge) when it ended its turn without the result file, since a headless session ends with its turn: with RESUME
 // after a turn that ended with a running subagent, else with NUDGE. The CLI writes to this process's stdout and stderr; each end of
 // the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end by a signal, one at the
-// host's usage limit, or a signal to this process (a stop, whose CLI may exit with a code).
+// agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code).
 async function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
@@ -329,21 +329,21 @@ async function run(output: string, cli: string, json: string) {
     return r;
   };
   const settings = ['--settings', join(dirname(output), 'settings.json')];
-  const first = once(agent(worker.host).args(worker, 'print', PROMPT, settings));
+  const first = once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   await new Promise((done) => setImmediate(done));
-  if (worker.host !== 'claude' || signalled || first.signal !== null || existsSync(RESULT)) return;
+  if (worker.agent !== 'claude' || signalled || first.signal !== null || existsSync(RESULT)) return;
   const text = readFileSync(output, 'utf8');
   const last = runsOf(text).at(-1);
   // The watcher may have switched the Claude account since the first run.
-  if (last?.session && !agent('claude').limitOf(text, Date.now())) once(agent(worker.host).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
+  if (last?.session && !agent('claude').limitOf(text, Date.now())) once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, and writes job.json.
 function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[]) {
-  const cli = program(agent(worker.host).program);
-  if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
+  const cli = program(agent(worker.agent).program);
+  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a');
   // The CLI's JSON output, with the run's token usage.
@@ -354,12 +354,12 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
   child.on('error', () => {});
   closeSync(log);
   closeSync(output);
-  if (child.pid === undefined) throw new Error(`${agent(worker.host).program} did not start`);
+  if (child.pid === undefined) throw new Error(`${agent(worker.agent).program} did not start`);
   const pid = child.pid;
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch, host: worker.host } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch, agent: worker.agent } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;
@@ -369,8 +369,8 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
-    refuseOldClaude(program(agent(worker.host).program), worker, dir);
-    refuseFallback(program(agent(worker.host).program), worker, dir);
+    refuseOldClaude(program(agent(worker.agent).program), worker, dir);
+    refuseFallback(program(agent(worker.agent).program), worker, dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
@@ -386,7 +386,7 @@ export function continuedBrief(file: string | undefined, copy: string) {
   return file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
 }
 
-// A new run of an ended job on another host, model or effort, after its run stopped at its usage limit or its usage cap: the new job
+// A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap: the new job
 // takes over the worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder
 // goes, so no later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The containers of the old
 // worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
@@ -394,19 +394,19 @@ export function continuedBrief(file: string | undefined, copy: string) {
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if (running(old)) throw new Error('the worker is running; stop it first');
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
-  refuseOldClaude(program(agent(worker.host).program), worker, join(jobsDir(), id));
-  refuseFallback(program(agent(worker.host).program), worker, join(jobsDir(), id));
+  refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id));
+  refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.
   const worktree = old.worktree === join(jobsDir(), id, 'worktree') ? join(dir, 'worktree') : join(dirname(old.worktree), job);
-  agent(worker.host).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  agent(worker.agent).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   const containers = removeContainers(jobContainers([old.worktree]));
   mkdirSync(dir, { mode: 0o700 });
   try {
@@ -452,11 +452,11 @@ function status(id: string) {
     try {
       const fd = openSync(join(jobsDir(), id, 'output.jsonl'), 'r');
       try { at = fstatSync(fd).mtimeMs; output = readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
-    } catch { /* none: no host output to read */ }
+    } catch { /* none: no agent output to read */ }
     const runs = runsOf(output);
-    const limit = agent(job.host).limitOf(output, at);
-    if (limit) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
-    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
+    const limit = agent(job.agent).limitOf(output, at);
+    if (limit) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the worker stopped at the ${job.agent} usage limit`, limit: { agent: job.agent, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
+    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: 'refused start: the agent denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
     // Its last two runs, the first and run's one resume, each ended that way.
     const reason = runs.length > 1 && runs.at(-1)?.stopped && runs.at(-2)?.stopped ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
     return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason };
@@ -674,7 +674,7 @@ function cleanup(id: string) {
 
 function main() {
   const [command, ...rest] = process.argv.slice(2);
-  // Its stdout is the host's output file: nothing of its own goes there.
+  // Its stdout is the agent's output file: nothing of its own goes there.
   if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
   try {
     const out = command === 'start' ? start(rest)
