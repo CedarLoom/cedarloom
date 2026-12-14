@@ -2730,30 +2730,32 @@ export function cycle(memory: Memory) {
       if (job.worktree && (job.host ?? 'claude') === 'claude') {
         try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs()), memory.watching ?? wall); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`, 'warn'); }
       }
-      // Past its minutes cap (its active time), a worker is stopped as one out of time, also when its status cannot be read.
-      const owner = capOf(caps, job, jobs);
-      const cap = applied(owner, job.caps ?? {}, on);
-      const over = () => !job.stopped && !job.outOfTime && !job.ended && cap.minutes !== undefined && timesOf(job, now).active > cap.minutes;
-      const due = quiet || late(job, now, cfg.scheduleHours);
-      let timed = over();
-      let overdue = due || timed;
-      // Its status unread: a job overdue stops as running.
-      let unread = false;
-      let s: Status;
+      // Its status; one that cannot be read is decided once its active time is known, below.
+      let s: Status | undefined;
+      let unread: unknown;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
         if (gone(e, job.job)) {
           dropped.add(job);
           s = { status: 'failed', result: null, reason: 'its job folder is gone' };
-        } else {
-          if (!overdue) throw e;
-          log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`, 'warn');
-          s = { status: 'running', result: null };
-          unread = true;
-        }
+        } else unread = e;
       }
-      if (s.worktree) job.worktree = s.worktree;
-      if (typeof s.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
+      if (s?.worktree) job.worktree = s.worktree;
+      if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
+      const owner = capOf(caps, job, jobs);
+      const cap = applied(owner, job.caps ?? {}, on);
+      // The usage of a job that may still run, read before its active time decides a stop: the CI watch the scan reads becomes ci waits,
+      // which active time leaves out. Logged only where a token cap is in force: a read on each poll of an uncapped job would fill the log.
+      const usage = !job.stopped && !job.outOfTime && (s === undefined || s.status === 'running' || s.status === 'needs-you') ? spent(job, Object.keys(cap).some((m) => m !== 'minutes') ? log : () => {}) : null;
+      if (usage && usage.ci !== null) ciWaited(job, usage.ci);
+      // Past its minutes cap (its active time), a worker is stopped as one out of time, also when its status cannot be read.
+      const timed = !job.stopped && !job.outOfTime && !job.ended && cap.minutes !== undefined && timesOf(job, now).active > cap.minutes;
+      const overdue = quiet || timed || late(job, now, cfg.scheduleHours);
+      if (s === undefined) {
+        if (!overdue) throw unread;
+        log(`${job.repo}: ${what} ${job.job}: status not read: ${message(unread)}`, 'warn');
+        s = { status: 'running', result: null };
+      }
       // A host that refused the worker's work gets no start until the watcher restarts, as one that refused its start; a worker whose
       // pull request withPr reads as done below did work.
       if (s.refused) {
@@ -2763,18 +2765,9 @@ export function cycle(memory: Memory) {
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
       if (s.status === 'running' && overrides(owner, on)) job.overridden = true;
-      if (!due && !unread && s.status === 'running' && !job.stopped) {
-        // Logged only where a token cap is in force: a read on each poll of an uncapped job would fill the log. Read with every metric
-        // off too, for the ci wait that active time, and so minutes, leaves out: past its minutes cap only by the active time before
-        // this read, it runs on. Unread, the stop stands.
-        const { tokens, ci } = spent(job, Object.keys(cap).some((m) => m !== 'minutes') ? log : () => {});
-        if (ci !== null) {
-          ciWaited(job, ci);
-          timed = over();
-          overdue = timed;
-        }
-        const all = Array.isArray(tokens) ? usageOf(tokens) : null;
-        if (on.length) job.used = Object.fromEntries(on.flatMap((m) => {
+      if (!overdue && s.status === 'running' && !job.stopped && on.length) {
+        const all = usage && Array.isArray(usage.tokens) ? usageOf(usage.tokens) : null;
+        job.used = Object.fromEntries(on.flatMap((m) => {
           const n = m === 'minutes' ? timesOf(job, now).active : all ? all[m] : job.used?.[m];
           return n === undefined ? [] : [[m, n]];
         }));

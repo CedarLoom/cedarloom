@@ -302,6 +302,22 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   assert.equal(script('cap', 'o/r#2', 'x2').json.metrics.minutes.cap, 180);
 });
 
+test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {
+  // 70 minutes since its start, of scheduleHours 1; its session watched CI from 65 to 50 minutes ago: 55 active minutes.
+  const cwd = join(root, 'w', 'k1');
+  const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 's-k1.jsonl'), [
+    { cwd, timestamp: minutesAgo(65), type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 9 --exit-status' } }] } },
+    { cwd, timestamp: minutesAgo(50), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
+  ].map((l) => `${JSON.stringify(l)}\n`).join(''));
+  config({ scheduleHours: 1 });
+  try {
+    const [after] = poll([{ job: 'k1', runtime, repo: 'o/r', branch: 'cedarloom/maintain', schedule: 'maintain', started: minutesAgo(70), host: 'claude' }]).jobs;
+    assert.deepEqual([after.outOfTime, after.handled], [undefined, undefined]);
+  } finally { config(); }
+});
+
 // A follow-up on pull request #7 that asked its question hours ago and waits for the answer since, its run started a day before.
 const asking = (id, hours, over = {}) => ({ job: id, runtime, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(48), host: 'claude', asked: true, waited: [{ cause: 'owner', from: hoursAgo(hours) }], ...over });
 // A build worker that stopped at the claude usage limit hours ago and waits to continue on claude, which waits for its reset.
