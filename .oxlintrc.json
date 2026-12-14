@@ -3,7 +3,7 @@
   "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
   "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
   "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
-  "ignorePatterns": ["**/*.mjs", "**/*.js"],
+  "ignorePatterns": ["plugins/**/*.mjs", "**/*.js"],
   "rules": {
     // Off: many existing functions take more than ten paths; splitting them is a refactor.
     "complexity": ["off", { "max": 10 }],

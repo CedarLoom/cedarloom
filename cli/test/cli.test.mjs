@@ -553,7 +553,7 @@ esac
   assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
 });
 
-test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
+test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
@@ -564,33 +564,33 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     job({ job: 'w1', issue: 9, stopped: true }),
     job({ job: 'h1', pr: 5, handled: true }),
   ]));
-  writeFileSync(join(state, 'watcher.log'), [
-    '2026-12-09T07:00:00.000Z error started',
-    '2026-12-09T07:00:01.000Z info o/r#5: follow-up held: host: ceiling 1',
-    '2026-12-09T07:00:02.000Z info o/r#3: needs-owner: 6 follow-ups ran and still a failed check',
-    '2026-12-09T08:00:00.000Z error ended: signal SIGTERM',
-    '2026-12-09T09:00:00.000Z error started',
-    '2026-12-09T09:00:01.000Z info o/r#3 reviews: at abc1234 review requested from a',
-    '2026-12-09T09:03:00.000Z info o/r#3: skip: it waits for the owner (needs-owner)',
-    '2026-12-09T09:00:01.000Z info o/r#4: wait: merge is off',
-    '2026-12-09T09:00:02.000Z info o/r#7: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z info o/r#8: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z info o/r#12: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z info o/r#8: build worker c0 started on feat/8-x',
-    '2026-12-09T09:00:02.000Z info o/r#11: follow-up held: host: ceiling 2',
-    '2026-12-09T09:00:02.000Z info cleanup o/r: deleted branches b, which held abc1234',
-    '2026-12-09T09:00:02.000Z info o/s main: red at def5678, merges held, owner issue #2',
-    '2026-12-09T09:00:02.000Z info o/r ready issues: held: host: ceiling 2',
-    '2026-12-09T09:00:02.000Z info o/r main: red at abc1234, merges held, owner issue #10',
-    '',
-  ].join('\n'));
+  // The newest line of each key since the watcher's start; a line whose text says held but holds nothing is no hold.
+  const note = (key, text, hold = null) => ({ at: '2026-12-09T09:00:02.000Z', key, text, hold });
+  writeFileSync(join(state, 'notes.json'), JSON.stringify([
+    note('o/r#3 reviews', 'at abc1234 review requested from a'),
+    note('o/r#3', 'skip: it waits for the owner (needs-owner)'),
+    note('o/r#4', 'wait: merge is off'),
+    note('o/r#7', 'not picked: blocked by #6', 'start'),
+    note('o/r#8', 'build worker c0 started on feat/8-x'),
+    note('o/r#12', 'not picked: blocked by #6', 'start'),
+    note('o/r#11', 'follow-up held: host: ceiling 2', 'start'),
+    note('cleanup o/r', 'deleted branches b, which held abc1234'),
+    note('o/s main', 'red at def5678, merges held, owner issue #2', 'merges'),
+    note('o/r ready issues', 'held: host: ceiling 2', 'start'),
+    note('o/r main', 'red at abc1234, merges held, owner issue #10', 'merges'),
+  ]));
+  writeFileSync(join(state, 'owner.json'), JSON.stringify({
+    'o/r#3': { at: '2026-12-09T07:00:02.000Z', reason: 'needs-owner: 6 follow-ups ran and still a failed check', cap: null },
+    'o/r#6': { at: '2026-12-09T07:00:03.000Z', reason: 'worker f2 stopped at its cap', cap: 'outputTokens' },
+  }));
   const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
   const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.` });
   const data = {
     viewer: { login: 'me' },
-    open: { issueCount: 3, nodes: [
+    open: { issueCount: 4, nodes: [
       open(4, 'o/r', `A title long enough to be cut ${'x'.repeat(80)}`, [], []),
       open(3, 'o/r', 'Three', ['needs-owner'], [followUp('me', 1), followUp('someone', 2), followUp('me', 2)]),
+      open(6, 'o/r', 'Six', ['needs-owner'], []),
       open(1, 'x/y', 'Not watched', [], []),
     ] },
     merged: { issueCount: 3, nodes: [
@@ -618,9 +618,10 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   const o = JSON.parse(out.stdout);
   assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
-  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.watcher]), [
-    [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', 'skip: it waits for the owner (needs-owner)'],
-    [4, 'failure', 'blocked', 0, null, 'wait: merge is off'],
+  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
+    [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (needs-owner)'],
+    [4, 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
+    [6, 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
@@ -640,6 +641,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 6 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
+  assert.match(text.stdout, /^  worker f2 stopped at its cap; to go on: cedarloom cap o\/r#6 <x2\|unlimited>$/m);
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
