@@ -235,6 +235,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   mergeArg(merge);
   const worker = workerOf(values);
+  refuseHooksOff(worker);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -306,9 +307,14 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
   return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
 });
 
-// A start the agent refuses for the worker's mode or its CLI's version; main exits 3 with it, so the watcher starts no other worker
-// on that agent.
+// A start the agent refuses for the worker's mode, its CLI's version or its CedarLoom hooks turned off; main exits 3 with it, so the
+// watcher starts no other worker on that agent.
 const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
+
+// A worker its agent would run without the CedarLoom hooks, the GitHub guard among them, is refused.
+function refuseHooksOff(worker: Worker) {
+  try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
+}
 
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
@@ -421,6 +427,7 @@ function continueJob(id: string, argv: string[]) {
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
+  refuseHooksOff(worker);
   refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));

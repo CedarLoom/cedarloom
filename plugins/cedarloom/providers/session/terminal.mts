@@ -6,6 +6,7 @@
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
@@ -95,6 +96,8 @@ function start(argv: string[]) {
       `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
       // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
       ...CLAUDE_VARS.map((k) => { const v = process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
+      // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
+      ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
@@ -182,7 +185,7 @@ function main() {
   } catch (e) {
     // Text from git or the worker could steer the terminal: control characters go.
     console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
-    process.exitCode = 2;
+    process.exitCode = (e as { refused?: unknown }).refused ? 3 : 2;
   }
 }
 

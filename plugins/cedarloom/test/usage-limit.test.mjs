@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../providers/agent/contract.mts';
 import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
+import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
 
 // Each agent's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
@@ -132,7 +133,7 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   const limit = join(root, 'limit.jsonl');
   writeFileSync(limit, fixture('claude'));
   for (const cli of ['claude', 'codex']) writeFileSync(join(bin, cli), FAKE(limit), { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome() };
   const script = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
   const provider = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
   const ended = async (job) => {

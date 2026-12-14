@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
@@ -27,6 +28,8 @@ fi
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
+
+const CODEX_HOME = codexHome();
 
 test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
   const ghHost = process.env.GH_HOST;
@@ -71,7 +74,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   const bin = join(root, 'bin');
   mkdirSync(bin);
   for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
@@ -181,7 +184,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   mkdirSync(bin);
   // A Claude Code that passes the version and plugin checks of a start, then kills itself.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\nkill -9 $$\n`, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   writeFileSync(join(root, 'brief.md'), 'brief');
   const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
@@ -221,7 +224,7 @@ test('plain provider: cleanup of a finished job removes the containers started f
   const state = join(root, 'containers.json');
   writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
   writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   // A job of an ended worker (no process has its pid's start time), or with live of this running process, its worktree detached at origin's head.
   const job = (id, live = false) => {
     const worktree = join(root, `wt-${id}`);
@@ -307,7 +310,7 @@ limit) echo '{"type":"result","session_id":"s1","is_error":true,"result":"You\u2
 *) echo '{"type":"result","session_id":"s1"}' ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   const finished = async (text) => {
     writeFileSync(join(root, text), text);
@@ -358,7 +361,7 @@ test('plain provider: a Claude Code start whose claude version is below 2.1.345,
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(root, 'brief'), 'build');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const start = (version) => {
     writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\nif [ "$1" = plugin ]; then echo '[]'; fi\n`, { mode: 0o755 });
     return spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
@@ -392,7 +395,7 @@ case "$*" in
   *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
   writeFileSync(join(root, 'brief'), 'build');
 
@@ -421,7 +424,7 @@ function withClaude(plugins) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_PLUGINS: JSON.stringify(plugins) };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, FAKE_PLUGINS: JSON.stringify(plugins) };
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build');
   const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
