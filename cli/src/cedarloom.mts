@@ -644,7 +644,8 @@ const userFile = () => {
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
-function write(c: Command | Command[]) {
+// planned: for setup, the user config's bytes its plan was made from, null for none.
+function write(c: Command | Command[], planned?: Buffer | null) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -678,6 +679,8 @@ function write(c: Command | Command[]) {
     if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
     if (code !== 'ENOENT') throw e;
   }
+  // Another write since the plan may have set what it plans, which setup never changes once set: a new plan decides.
+  if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run cedarloom setup again`);
   let doc: unknown;
   try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
@@ -773,7 +776,11 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   const balanced = /\nbalanced:(?: unchanged|\n(\{[\s\S]*?\n\}))\n/.exec(hosts.stdout);
   if (!balanced) throw new Error(`the setup hosts script printed no balanced roles:\n${hosts.stdout}`);
   const proposed = (balanced[1] ? JSON.parse(balanced[1]) : {}) as { hosts?: string[]; models?: Doc };
-  const user = readJson(userFile());
+  // The bytes the plan is made from, which the write checks.
+  let planned: Buffer | null = null;
+  try { planned = readFileSync(userFile()); } catch { /* none yet */ }
+  let user: unknown;
+  try { user = JSON.parse(planned?.toString('utf8') ?? ''); } catch { /* none, or not JSON: the write refuses it */ }
   const own: Doc = isObject(user) ? user : {};
   const models = isObject(own['models']) ? own['models'] : undefined;
   // A written hosts would move where the file's grade roles run, and a new grade role without it would run on Claude Code alone.
@@ -807,7 +814,7 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   if (!items.length && !labels.length) console.log('nothing to change');
   else if (!c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
   else if (c.yes || (await asked('Apply this plan? [y/N] '))) {
-    if (items.length) write(items);
+    if (items.length) write(items, planned);
     if (labels.length) {
       const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
       process.stdout.write(created.stdout);
