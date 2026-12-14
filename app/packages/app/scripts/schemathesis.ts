@@ -7,12 +7,12 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storeDir } from '@cedarloom/use-cases';
 import { z } from 'zod';
-import { recordRun } from './recorded-run.ts';
+import { recordChange } from './recorded-change.ts';
 import { openSession, startApp } from './started-app.ts';
 
-// Runs Schemathesis against cedarloom-app started in a fixture project that holds run r1, with a session of its token.
-// Each undo case gets a run recorded for it (schemathesis_hooks.py asks the fixture server below), as an undo settles
-// its run.
+// Runs Schemathesis against cedarloom-app started in a fixture project that holds change r1, with a session of its token.
+// Each undo case gets a change recorded for it (schemathesis_hooks.py asks the fixture server below), as an undo settles
+// its change.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-schemathesis-')));
 mkdirSync(join(root, '.git'));
 // The fake cedarloom and gh first on the PATH, and a state folder without a usage report: no route changes or opens real ones.
@@ -24,7 +24,7 @@ const env = {
 };
 const machine = { env, platform: process.platform, home: homedir(), cwd: root };
 const store = storeDir({ ...machine, projectRoot: root, realpath: realpathSync.native });
-recordRun(root, store);
+recordChange(root, store);
 
 const path = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
 const fixtures = createServer();
@@ -36,20 +36,21 @@ try {
   const credentials = { cookie, 'x-cedarloom-csrf': csrf };
   const session = await fetch(`${base}/api/session`, { headers: credentials });
   if (session.status !== 200) throw new Error(`GET /api/session with the cookie answered ${session.status}`);
-  // Only unsafe methods check the CSRF header; an undo of a run that does not exist passes it and answers 404.
-  const unsafe = await fetch(`${base}/api/runs/none/undo`, {
+  // Only unsafe methods check the CSRF header; an undo of a change that does not exist passes it and answers 404.
+  const unsafe = await fetch(`${base}/api/changes/none/undo`, {
     method: 'POST',
     headers: { ...credentials, 'content-type': 'application/json' },
     body: JSON.stringify({ planHash: '0'.repeat(64) }),
   });
-  if (unsafe.status !== 404) throw new Error(`POST /api/runs/none/undo with the CSRF header answered ${unsafe.status}`);
+  if (unsafe.status !== 404)
+    throw new Error(`POST /api/changes/none/undo with the CSRF header answered ${unsafe.status}`);
   let recorded = 0;
   fixtures.on('request', async (_request, reply) => {
     try {
       const id = `u${++recorded}`;
-      recordRun(root, store, id, `${id}.md`);
-      const preview = await fetch(`${base}/api/runs/${id}/undo`, { headers: { cookie } });
-      if (!preview.ok) throw new Error(`GET /api/runs/${id}/undo answered ${preview.status}`);
+      recordChange(root, store, id, `${id}.md`);
+      const preview = await fetch(`${base}/api/changes/${id}/undo`, { headers: { cookie } });
+      if (!preview.ok) throw new Error(`GET /api/changes/${id}/undo answered ${preview.status}`);
       const { planHash } = z.object({ planHash: z.string() }).parse(await preview.json());
       reply.end(JSON.stringify({ id, planHash }));
     } catch (error) {
@@ -72,9 +73,9 @@ try {
   });
   const [code] = await once(run, 'exit');
   process.exitCode = code ?? 1;
-  // The hooks record a run for each undo case; none recorded means they stopped firing and the undo route went untested.
+  // The hooks record a change for each undo case; none recorded means they stopped firing and the undo route went untested.
   if (recorded === 0) {
-    console.error('schemathesis_hooks.py recorded no run');
+    console.error('schemathesis_hooks.py recorded no change');
     process.exitCode = 1;
   }
 } finally {

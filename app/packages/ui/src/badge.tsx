@@ -43,7 +43,12 @@ const LOOKS = {
     unstable: ['warn', TriangleAlert],
     draft: ['neutral', PencilLine],
   },
-  run: { running: ['accent', CircleDot], done: ['ok', Check], failed: ['bad', X], interrupted: ['warn', CirclePause] },
+  change: {
+    running: ['accent', CircleDot],
+    done: ['ok', Check],
+    failed: ['bad', X],
+    interrupted: ['warn', CirclePause],
+  },
   operation: {
     pending: ['neutral', Clock],
     done: ['ok', Check],

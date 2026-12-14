@@ -2,7 +2,7 @@
 slug: /
 title: Home
 hide_title: true
-description: See your project and CedarLoom's watcher in your browser, and undo a run.
+description: See your project and CedarLoom's watcher in your browser, and undo a change.
 ---
 
 import Link from '@docusaurus/Link';
@@ -17,7 +17,7 @@ import styles from './index.module.css';
 <header className={styles.hero}>
   <Heading as="h1">CedarLoom app</Heading>
   <div className={styles.lead}>
-    See your project and CedarLoom's watcher in your browser: the checks, the runs you can undo, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
+    See your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
   </div>
   <div className={styles.actions}>
     <Link className="button button--primary button--lg" to="#install">Install</Link>
@@ -31,7 +31,7 @@ Follow every issue from ready to merged across your repositories.
 
 ## Install
 
-You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's runs:
+You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's changes:
 
 ```bash
 cd my-project

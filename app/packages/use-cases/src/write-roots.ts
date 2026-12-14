@@ -28,8 +28,8 @@ export const isCredentials = (path: string): boolean => {
 const isName = (part: string): boolean => part !== '' && part !== '.' && part !== '..' && !/[\\:\0]/.test(part);
 
 /**
- * What a run's root is: a project, or with `agentHome` the account's home folder, where only the agent home
- * `.orca/bots/<agentHome>/` of the run takes writes.
+ * What a change's root is: a project, or with `agentHome` the account's home folder, where only the agent home
+ * `.orca/bots/<agentHome>/` of the change takes writes.
  */
 export type RootKind = 'project' | { agentHome: string };
 

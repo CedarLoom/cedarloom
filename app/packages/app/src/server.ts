@@ -46,7 +46,7 @@ const requestError = (error: unknown): error is FastifyError & { statusCode: num
   return typeof code === 'string' && code.startsWith('FST_ERR_') && typeof statusCode === 'number' && statusCode < 500;
 };
 
-// Anything else is internal, a thrown non-Error too; a failed step's 500 names its run, whose earlier steps may have written.
+// Anything else is internal, a thrown non-Error too; a failed step's 500 names its change, whose earlier steps may have written.
 const errors = (app: FastifyInstance, log: (text: string) => void): void => {
   app.setErrorHandler((error: FastifyError, req, reply) => {
     if (requestError(error)) return reply.code(error.statusCode).send(badRequest(error));
@@ -54,8 +54,8 @@ const errors = (app: FastifyInstance, log: (text: string) => void): void => {
     if (error instanceof Error && error === req.raw.errored) return reply.code(400).send(refusal('api.bad-request'));
     // depth null: the default hides a finding's params, such as the path of a recovery.skipped in StepFailed.
     log(`${printableLines(inspect(error, { depth: null }))}\n`);
-    const run = error instanceof StepFailed ? { run: error.run } : {};
-    return reply.code(500).send({ ...refusal('api.internal'), ...run });
+    const change = error instanceof StepFailed ? { change: error.change } : {};
+    return reply.code(500).send({ ...refusal('api.internal'), ...change });
   });
   app.setNotFoundHandler((_req, reply) => reply.code(404).send(refusal('api.not-found')));
 };

@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} home {Start} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} agents {Agenten} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} changes {Änderungen} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} home {Start} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} agents {Agenten} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,15 +29,15 @@ msgstr "Claude Code erhält CedarLoom über das Plugin cedarloom:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} hosts {Je Host} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} change {Änderung} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} hosts {Je Host} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} variant {Variante} version {CedarLoom-Version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens je gelöster Aufgabe} per_run {Tokens je Lauf} wall {Laufzeit je Lauf} runs {Läufe} other {{column}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.run.status"
+msgid "ui.change.status"
 msgstr "{status, select, running {Läuft} done {Fertig} failed {Fehlgeschlagen} interrupted {Unterbrochen} other {{status}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.run.empty"
-msgstr "Dieser Lauf hat keine Operationen."
+msgid "ui.change.empty"
+msgstr "Diese Änderung hat keine Operationen."
 
 #. js-lingui-explicit-id
 msgid "ui.operation.kind"
@@ -60,12 +60,12 @@ msgid "ui.kept.failed"
 msgstr "Die neueste Abfrage ist fehlgeschlagen: {reason} Diese Antwort stammt aus der Abfrage davor, {ago}."
 
 #. js-lingui-explicit-id
-msgid "ui.runs.empty"
-msgstr "Noch keine Läufe."
+msgid "ui.changes.empty"
+msgstr "Noch keine Änderungen."
 
 #. js-lingui-explicit-id
-msgid "ui.runs.back"
-msgstr "Alle Läufe"
+msgid "ui.changes.back"
+msgstr "Alle Änderungen"
 
 #. js-lingui-explicit-id
 msgid "ui.findings"
@@ -77,27 +77,35 @@ msgstr "Rückgängig machen"
 
 #. js-lingui-explicit-id
 msgid "ui.undo.nothing"
-msgstr "Jede Datei ist bereits so wie vor dem Lauf. Das Rückgängigmachen ändert keine Datei und vermerkt den Lauf als rückgängig gemacht."
+msgstr "Jede Datei ist bereits so wie vor der Änderung. Das Rückgängigmachen ändert keine Datei und vermerkt die Änderung als rückgängig gemacht."
 
 #. js-lingui-explicit-id
 msgid "ui.undo.apply"
-msgstr "Diesen Lauf rückgängig machen"
+msgstr "Diese Änderung rückgängig machen"
 
 #. js-lingui-explicit-id
 msgid "ui.undo.done"
-msgstr "Durch Lauf {run} rückgängig gemacht."
+msgstr "Durch Änderung {change} rückgängig gemacht."
 
 #. js-lingui-explicit-id
 msgid "ui.undo.recorded"
-msgstr "Das Rückgängigmachen wurde als Lauf {run} gespeichert, und seine Schritte vor dem Abbruch haben möglicherweise Dateien geändert."
+msgstr "Das Rückgängigmachen wurde als Änderung {change} gespeichert, und seine Schritte vor dem Abbruch haben möglicherweise Dateien geändert."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.settle"
+msgstr "Bereinigen"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.settled"
+msgstr "Die unterbrochenen Änderungen sind so weit wie möglich bereinigt, und das Rückgängigmachen unten wird neu geplant."
 
 #. js-lingui-explicit-id
 msgid "ui.diff"
-msgstr "Änderungen"
+msgstr "Diff"
 
 #. js-lingui-explicit-id
 msgid "ui.diff.withheld"
-msgstr "{reason, select, credentials {Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt.} unwritten {Dieser Schritt hat nichts geschrieben.} missing {Weder das Projekt noch der Laufspeicher enthält die Texte dieses Schritts noch.} oversized {Diese Änderung ist zu groß, um sie als Diff anzuzeigen.} other {{reason}}}"
+msgstr "{reason, select, credentials {Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt.} unwritten {Dieser Schritt hat nichts geschrieben.} missing {Weder das Projekt noch der Änderungsspeicher enthält die Texte dieses Schritts noch.} oversized {Dieser Diff ist zu groß, um ihn anzuzeigen.} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.copy"

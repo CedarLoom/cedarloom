@@ -41,12 +41,12 @@ test('the token in the fragment opens the session, leaves the address and each v
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(page.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
   await accessible(page);
-  await opened(page, '/runs', 'Runs');
+  await opened(page, '/changes', 'Changes');
   await accessible(page);
   await opened(page, '/doctor', 'Doctor');
   // A view's link changes the URL, and Back returns to the view before it.
-  await viewLink(page, 'Runs').click();
-  await expect(page).toHaveURL(new URL('/runs', url).href);
+  await viewLink(page, 'Changes').click();
+  await expect(page).toHaveURL(new URL('/changes', url).href);
   await page.goBack();
   await expect(viewLink(page, 'Doctor')).toHaveAttribute('aria-current', 'page');
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
@@ -114,15 +114,15 @@ const diff = {
 };
 type Answers = Record<string, (() => [number, unknown] | Promise<[number, unknown]>) | undefined>;
 
-// The view at `path`, by default Runs, with the API answered by `answers`, by method and path: no recorded run is
+// The view at `path`, by default Changes, with the API answered by `answers`, by method and path: no recorded change is
 // needed. An unlisted request fails as one the server never answered.
-const runsWith = async (page: Page, answers: Answers, path = '/runs'): Promise<void> => {
+const changesWith = async (page: Page, answers: Answers, path = '/changes'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf' }],
-    'GET /api/runs': () => [200, { runs: [r1] }],
-    'GET /api/runs/r1': () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
-    'GET /api/runs/r1/undo': () => [200, preview],
-    'GET /api/runs/r1/diff': () => [200, diff],
+    'GET /api/changes': () => [200, { changes: [r1] }],
+    'GET /api/changes/r1': () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
+    'GET /api/changes/r1/undo': () => [200, preview],
+    'GET /api/changes/r1/diff': () => [200, diff],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {
@@ -135,12 +135,12 @@ const runsWith = async (page: Page, answers: Answers, path = '/runs'): Promise<v
   await page.goto(new URL(path, url).href);
 };
 
-test('the Runs view previews the undo of a run, applies it and shows its findings', async ({ page }) => {
-  const recovered = { code: 'apply.recovered', severity: 'info', params: { run: 'x', path: '.claude/other.md' } };
+test('the Changes view previews the undo of a change, applies it and shows its findings', async ({ page }) => {
+  const recovered = { code: 'apply.recovered', severity: 'info', params: { change: 'x', path: '.claude/other.md' } };
   const undone = { ...r1, id: 'u1', kind: 'undo', action: 'undo', subject: 'r1', undoes: 'r1' };
   let sent: unknown;
-  await runsWith(page, {
-    'POST /api/runs/r1/undo': () => [200, { run: undone, findings: [recovered] }],
+  await changesWith(page, {
+    'POST /api/changes/r1/undo': () => [200, { change: undone, findings: [recovered] }],
   });
   page.on('request', (request) => {
     if (request.method() === 'POST') sent = request.postDataJSON();
@@ -148,15 +148,15 @@ test('the Runs view previews the undo of a run, applies it and shows its finding
   await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('table')).toHaveCount(2);
   await accessible(page);
-  await page.getByRole('button', { name: 'Undo this run' }).click();
+  await page.getByRole('button', { name: 'Undo this change' }).click();
   await expect(page.locator(':focus')).toContainText('u1');
   await expect(page.getByRole('main').getByRole('listitem')).toContainText('.claude/other.md');
   expect(sent).toEqual({ planHash: HASH });
   await accessible(page);
 });
 
-test('the Runs view shows the diff of each step and withholds a credentials file', async ({ page }) => {
-  await runsWith(page, {});
+test('the Changes view shows the diff of each step and withholds a credentials file', async ({ page }) => {
+  await changesWith(page, {});
   await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('heading', { name: '0 .claude/notes.md' })).toBeVisible();
   await expect(page.getByText('+notes', { exact: false })).toBeVisible();
@@ -164,47 +164,73 @@ test('the Runs view shows the diff of each step and withholds a credentials file
   await accessible(page);
 });
 
-test("a failed step's 500 shows the run it recorded in an alert that takes the focus", async ({ page }) => {
-  await runsWith(page, { 'POST /api/runs/r1/undo': () => [500, { code: 'api.internal', params: {}, run: 'u1' }] });
+test("a failed step's 500 shows the change it recorded in an alert that takes the focus", async ({ page }) => {
+  await changesWith(page, {
+    'POST /api/changes/r1/undo': () => [500, { code: 'api.internal', params: {}, change: 'u1' }],
+  });
   await page.getByRole('link', { name: 'r1' }).click();
-  await page.getByRole('button', { name: 'Undo this run' }).click();
+  await page.getByRole('button', { name: 'Undo this change' }).click();
   await expect(page.getByRole('alert')).toBeFocused();
   await expect(page.getByRole('alert')).toContainText('u1');
 });
 
-test('a run that is gone shows an alert that takes the focus', async ({ page }) => {
-  await runsWith(page, { 'GET /api/runs/r1': () => [404, { code: 'run.not-found', params: { run: 'r1' } }] });
-  await page.getByRole('link', { name: 'r1' }).click();
-  await expect(page.getByRole('alert')).toBeFocused();
-});
-
-test('All runs that fails shows an alert that takes the focus', async ({ page }) => {
-  let listed = 0;
-  await runsWith(page, {
-    'GET /api/runs': () =>
-      listed++ === 0 ? [200, { runs: [r1] }] : [500, { code: 'store.unreadable', params: { path: 'runs.sqlite' } }],
+test('Settle recovers an interrupted change, shows what it found and plans the undo again', async ({ page }) => {
+  const unsettled = { code: 'undo.unsettled', params: { change: 'r1', unsettled: 'x' } };
+  const recovered = { code: 'apply.recovered', severity: 'info', params: { change: 'x', path: '.claude/other.md' } };
+  let settled = false;
+  await changesWith(page, {
+    'GET /api/changes/r1/undo': () =>
+      settled ? [200, preview] : [200, { planHash: null, plan: null, refusals: [unsettled], findings: [] }],
+    'POST /api/changes/settle': () => {
+      settled = true;
+      return [200, { findings: [recovered] }];
+    },
   });
   await page.getByRole('link', { name: 'r1' }).click();
-  await page.getByRole('link', { name: 'All runs' }).click();
+  await expect(page.getByRole('button', { name: 'Undo this change' })).toHaveCount(0);
+  await accessible(page);
+  await page.getByRole('button', { name: 'Settle' }).click();
+  await expect(page.getByRole('main').getByRole('listitem')).toContainText('.claude/other.md');
+  await expect(page.getByRole('button', { name: 'Undo this change' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Settle' })).toHaveCount(0);
+  await accessible(page);
+});
+
+test('a change that is gone shows an alert that takes the focus', async ({ page }) => {
+  await changesWith(page, {
+    'GET /api/changes/r1': () => [404, { code: 'change.not-found', params: { change: 'r1' } }],
+  });
+  await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('alert')).toBeFocused();
 });
 
-test('a run opened by URL stays on reload, and its list link focuses the run it left', async ({ page }) => {
-  await runsWith(page, {}, '/runs/r1');
-  await expect(viewLink(page, 'Runs')).toHaveAttribute('aria-current', 'page');
+test('All changes that fails shows an alert that takes the focus', async ({ page }) => {
+  let listed = 0;
+  await changesWith(page, {
+    'GET /api/changes': () =>
+      listed++ === 0 ? [200, { changes: [r1] }] : [500, { code: 'store.unreadable', params: { path: 'runs.sqlite' } }],
+  });
+  await page.getByRole('link', { name: 'r1' }).click();
+  await page.getByRole('link', { name: 'All changes' }).click();
+  await expect(page.getByRole('alert')).toBeFocused();
+});
+
+test('a change opened by URL stays on reload, and its list link focuses the change it left', async ({ page }) => {
+  await changesWith(page, {}, '/changes/r1');
+  await expect(viewLink(page, 'Changes')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('table')).toHaveCount(2);
   await accessible(page);
   await page.reload();
   await expect(page.getByRole('table')).toHaveCount(2);
-  await page.getByRole('link', { name: 'All runs' }).click();
+  await page.getByRole('link', { name: 'All changes' }).click();
   await expect(page.getByRole('link', { name: 'r1' })).toBeFocused();
   await page.goBack();
-  await expect(page).toHaveURL(new URL('/runs/r1', url).href);
+  await expect(page).toHaveURL(new URL('/changes/r1', url).href);
   await expect(page.getByRole('table')).toHaveCount(2);
 });
 
-test('browser Back from a run focuses the link of the run it left', async ({ page }) => {
-  await runsWith(page, {});
+test('browser Back from a change focuses the link of the change it left', async ({ page }) => {
+  await changesWith(page, {});
   await page.getByRole('link', { name: 'r1' }).click();
   await expect(page.getByRole('table')).toHaveCount(2);
   await page.goBack();
@@ -368,7 +394,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   let asked = 0;
   const again = Promise.withResolvers<void>();
   const stopped = { ...overview, health: { ...overview.health, running: false, pid: null } };
-  await runsWith(
+  await changesWith(
     page,
     {
       ...machine,
@@ -417,7 +443,7 @@ test('the work board shows ready, running, review and done cards, the worker slo
     ...queue,
     starts: queue.starts.map((started) => ({ ...started, held: started.held ?? 'held: no room under the worker cap' })),
   };
-  await runsWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
   const panel = page.getByRole('main');
   // A role query of these headings before the axe run crashes Firefox's content process (signal 11) on macOS.
   await expect(panel.locator('.board h2')).toHaveText([
@@ -444,7 +470,7 @@ test('the work board shows ready, running, review and done cards, the worker slo
 
 test('the work board shows its lanes before the owner steps arrive', async ({ page }) => {
   const todo = Promise.withResolvers<void>();
-  await runsWith(
+  await changesWith(
     page,
     {
       ...machine,
@@ -468,7 +494,7 @@ test('the work board shows its lanes before the owner steps arrive', async ({ pa
 
 test('the work board keeps its lanes when the owner steps fail to load', async ({ page }) => {
   const todo = Promise.withResolvers<void>();
-  await runsWith(
+  await changesWith(
     page,
     { ...machine, ...dashboards, 'GET /api/todo': async () => todo.promise.then(() => [503, {}]) },
     '/board',
@@ -483,7 +509,7 @@ test('the work board keeps its lanes when the owner steps fail to load', async (
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
 }) => {
-  await runsWith(page, { ...machine, ...dashboards }, '/');
+  await changesWith(page, { ...machine, ...dashboards }, '/');
   const side = page.getByRole('group', { name: 'Filter' });
   const panel = page.getByRole('main');
   // One organization: only the repositories to choose from, each with its items on the view.
@@ -524,7 +550,7 @@ test('the repository filter narrows each view, stays in the address from view to
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
   const sent: unknown[] = [];
   const reordered = { ...queue, unreached: [] };
-  await runsWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/queue');
+  await changesWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/queue');
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
@@ -544,7 +570,7 @@ test('the Queue view moves local entries to the top or the bottom with the queue
 });
 
 test('the Setup view shows the checks of cedarloom doctor', async ({ page }) => {
-  await runsWith(page, dashboards, '/setup');
+  await changesWith(page, dashboards, '/setup');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('row', { name: /disk/ })).toContainText('free disk 12 GiB');
   await expect(panel).toContainText('cswap: not on the PATH');
@@ -558,7 +584,7 @@ const tasks = JSON.parse(
 // The Tasks view the day after the last task: its relative times and running task stay the same between runs.
 const tasksView = async (page: Page, answers: Answers = {}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await runsWith(page, { 'GET /api/tasks': () => [200, { tasks }], ...answers }, '/tasks');
+  await changesWith(page, { 'GET /api/tasks': () => [200, { tasks }], ...answers }, '/tasks');
   return page.getByRole('main');
 };
 
@@ -635,7 +661,7 @@ test('the cost view shows tokens per merged change per day and host, opens a day
   });
   const refusal = { code: 'command.failed', params: { command: 'cedarloom measures --json', exitCode: 1 } };
   let answered = 0;
-  await runsWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
+  await changesWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
     '2026-12-07786%757.1Kclaude-code 400Kcodex 357.1K510',
@@ -659,7 +685,7 @@ const benchRuns = readFileSync(new URL('../src/fixtures/bench.jsonl', import.met
 test('the bench view names its picks, plots each configuration on the chosen axes and shows another suite', async ({
   page,
 }) => {
-  await runsWith(page, { 'GET /api/bench': () => [200, { runs: benchRuns }] }, '/bench');
+  await changesWith(page, { 'GET /api/bench': () => [200, { runs: benchRuns }] }, '/bench');
   const panel = page.getByRole('main');
   await expect(panel.getByText('31 runs done', { exact: false })).toHaveText(
     '8.6M tokens over 31 runs done in this suite.',
@@ -734,7 +760,7 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     if (sent.pathname === '/api/flow') asked.push(sent.searchParams.get('since'));
   });
   let answered = 0;
-  await runsWith(page, { 'GET /api/flow': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/flow');
+  await changesWith(page, { 'GET /api/flow': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/flow');
   const panel = page.getByRole('main');
   const tiles = [
     'Median claim to pull request1.5 h',
@@ -773,7 +799,7 @@ test('Cost and Flow ask the server for the chosen repositories and say what thei
     const sent = new URL(request.url());
     if (['/api/cost', '/api/flow'].includes(sent.pathname)) asked.push(`${sent.pathname}${sent.search}`);
   });
-  await runsWith(
+  await changesWith(
     page,
     { 'GET /api/cost': () => [200, cost], 'GET /api/flow': () => [200, flow] },
     '/cost?repo=acme/site',
@@ -795,7 +821,7 @@ test('Cost and Flow ask the server for the chosen repositories and say what thei
 });
 
 test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {
-  await runsWith(page, machine, '/config');
+  await changesWith(page, machine, '/config');
   const monitor = page.getByRole('row', { name: /features\.monitor/ });
   await expect(monitor.getByText('cedarloom config set features.monitor false')).toBeVisible();
   await expect(monitor.getByRole('button', { name: 'Copy' })).toBeVisible();
@@ -821,7 +847,7 @@ const agents = {
 };
 
 test('the view of agents shows each model role and each scheduled run', async ({ page }) => {
-  await runsWith(page, { 'GET /api/agents': () => [200, agents] }, '/agents');
+  await changesWith(page, { 'GET /api/agents': () => [200, agents] }, '/agents');
   const [roles, runs] = [
     page.getByRole('main').getByRole('table').first(),
     page.getByRole('main').getByRole('table').nth(1),
@@ -838,7 +864,7 @@ test('the view of agents shows each model role and each scheduled run', async ({
 test('the Shortcuts view pauses a repository and notes a missing usage report', async ({ page }) => {
   let sent: unknown;
   const report = { code: 'report.missing', params: { path: '/state/cedarloom/report.html' } };
-  await runsWith(
+  await changesWith(
     page,
     {
       ...machine,
@@ -863,7 +889,7 @@ test('the Shortcuts view pauses a repository and notes a missing usage report', 
 test('the new views read in the dark scheme at phone width', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 375, height: 740 });
-  await runsWith(page, machine, '/config');
+  await changesWith(page, machine, '/config');
   await expect(page.getByRole('row', { name: /features\.monitor/ })).toBeVisible();
   await accessible(page);
   await opened(page, '/shortcuts', 'Shortcuts');
@@ -879,13 +905,13 @@ test('the views group into Work and Setup, the main content takes the focus, and
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await runsWith(page, dashboards, '/');
+  await changesWith(page, dashboards, '/');
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Home',
     'Board',
     'Queue',
-    'Runs',
+    'Changes',
     'Tasks',
     'Cost',
     'Flow',

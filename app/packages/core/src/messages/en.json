@@ -7,27 +7,27 @@
     "apply.backup-failed": [
       "The backup of ",
       ["path"],
-      " failed, so run ",
-      ["run"],
+      " failed, so change ",
+      ["change"],
       " stopped and the file was not changed."
     ],
     "apply.no-hard-links": [
       ["path"],
       " is on a volume without hard links, such as exFAT, FAT or some network shares. CedarLoom needs them to replace a file, or put one back, without leaving it half written. Move the project to a volume with hard links, such as APFS, NTFS or ext4."
     ],
-    "apply.recovered": [["path"], " was left from the interrupted run ", ["run"], " and was settled."],
+    "apply.recovered": [["path"], " was left from the interrupted change ", ["change"], " and was settled."],
     "apply.unsettled": [
-      "The interrupted run ",
-      ["run"],
+      "The interrupted change ",
+      ["change"],
       " is not settled yet at ",
       ["path"],
       ", so nothing was changed. Check that CedarLoom may change the files there and that no link is on the way, then try again."
     ],
     "apply.write-mismatch": [
       ["path"],
-      " does not match the plan after the write. Run ",
-      ["run"],
-      " stopped; the Runs view of cedarloom-app shows which steps were written."
+      " does not match the plan after the write. Change ",
+      ["change"],
+      " stopped; the Changes view of cedarloom-app shows which steps were written."
     ],
     "attention.check-failed": ["The check ", ["check"], " failed: ", ["detail"]],
     "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
@@ -62,6 +62,8 @@
       ["path"],
       " is no bench run this app can read. Update cedarloom-app, then load this page again."
     ],
+    "change.already-undone": ["Change ", ["change"], " was already undone by change ", ["by"], "."],
+    "change.not-found": ["No change with the id ", ["change"], "."],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],
@@ -169,9 +171,9 @@
       " is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
     ],
     "project.none": [
-      "Runs belong to a project, and cedarloom-app started in ",
+      "Changes belong to a project, and cedarloom-app started in ",
       ["cwd"],
-      ", which is not inside a Git repository. Start it in your project folder to see that project's runs."
+      ", which is not inside a Git repository. Start it in your project folder to see that project's changes."
     ],
     "project.not-found": [
       ["cwd"],
@@ -184,8 +186,8 @@
     ],
     "recovery.skipped": [
       ["path"],
-      " was left from the interrupted run ",
-      ["run"],
+      " was left from the interrupted change ",
+      ["change"],
       " and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
     ],
     "report.missing": [
@@ -193,8 +195,6 @@
       ["path"],
       " does not exist. Run cedarloom report to write it."
     ],
-    "run.already-undone": ["Run ", ["run"], " was already undone by run ", ["by"], "."],
-    "run.not-found": ["No run with the id ", ["run"], "."],
     "server.listen-failed": [
       "The server cannot listen on ",
       ["port", "plural", { "0": ["a free port"], "other": ["port ", "#"] }],
@@ -228,33 +228,34 @@
     "undo.backup-changed": [
       "The backup of ",
       ["path"],
-      " no longer matches its recorded hash, so the run cannot be undone."
+      " no longer matches its recorded hash, so the change cannot be undone."
     ],
-    "undo.backup-missing": ["The backup of ", ["path"], " is missing, so the run cannot be undone."],
-    "undo.file-changed": [["path"], " changed after the run, so undo would lose that change. Nothing was restored."],
+    "undo.backup-missing": ["The backup of ", ["path"], " is missing, so the change cannot be undone."],
+    "undo.file-changed": [
+      ["path"],
+      " was edited after the change, so undo would lose that edit. Nothing was restored."
+    ],
     "undo.replaced": [
-      "Run ",
-      ["run"],
-      " was undone again later by run ",
+      "Change ",
+      ["change"],
+      " was undone again later by change ",
       ["by"],
       ", so an older undo of it can no longer be brought back."
     ],
     "undo.result-kept": [
       ["path"],
-      " is still as run ",
-      ["run"],
-      " left it, and this undo would leave run ",
-      ["run"],
+      " is still as change ",
+      ["change"],
+      " left it, and this undo would leave change ",
+      ["change"],
       " counted as undone. Nothing was restored."
     ],
     "undo.unsettled": [
-      "Run ",
+      "Change ",
       ["unsettled"],
-      " is still running, or it was interrupted and is not settled yet, so the preview plans no undo. Wait for it to end, or run cedarloom undo ",
-      ["run"],
-      " --yes, which settles it first and then undoes run ",
-      ["run"],
-      "."
+      " is still running, or it was interrupted and is not settled yet, so no undo of change ",
+      ["change"],
+      " is planned. Wait for it to end, or choose Settle to settle an interrupted change and plan the undo again."
     ]
   }
 }

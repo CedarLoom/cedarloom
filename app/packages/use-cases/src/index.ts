@@ -24,12 +24,13 @@ export { projectRoot } from './project-root.ts';
 export { resolvedStoreDir, storeDir } from './state-dir.ts';
 export {
   type Opened,
-  openRunView,
+  openChangeView,
   openStore,
-  type RunStore,
-  type RunView,
+  type ChangeStore,
+  type ChangeView,
   type StoreClock,
 } from './store.ts';
-export { runDiff } from './run-diff.ts';
+export { changeDiff } from './change-diff.ts';
 export { cedarloomState } from './cedarloom-state.ts';
+export { recover } from './recover.ts';
 export { previewUndo, undo } from './undo.ts';

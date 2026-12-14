@@ -69,7 +69,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     stateDir: (projectRoot) => dirname(store(projectRoot)),
     storeDir: store,
     uiDir: fileURLToPath(new URL('../dist/ui', import.meta.url)),
-    clock: { now: () => new Date(), newRunId: randomUUID },
+    clock: { now: () => new Date(), newChangeId: randomUUID },
     node: process.versions.node,
     required: manifest.engines.node,
     version: manifest.version,

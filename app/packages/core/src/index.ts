@@ -2,8 +2,9 @@ export {
   ApplyRefusal,
   DoctorReport,
   DoctorResult,
-  RunDiff,
-  RunList,
+  ChangeDiff,
+  ChangeList,
+  Settled,
   UndoApplied,
   UndoApply,
   UndoPreview,
@@ -61,6 +62,6 @@ export {
 export type { MessagePlaceholders } from './messages/catalog.ts';
 export { nodeSupported } from './node-range.js';
 export { CreateFile, DeleteFile, Hash, PlanOperation, PlanPreview, planHash, ReplaceFile } from './plan.ts';
-export { Run, RunId, RunOperation, RunSummary, SettingsEntry } from './run.ts';
+export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
 export { shellLine } from './shell-line.ts';

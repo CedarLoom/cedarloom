@@ -128,6 +128,22 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
     ],
+    "ui.change.empty": ["Diese Änderung hat keine Operationen."],
+    "ui.change.status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Läuft"],
+          "done": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "interrupted": ["Unterbrochen"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.changes.back": ["Alle Änderungen"],
+    "ui.changes.empty": ["Noch keine Änderungen."],
     "ui.checks": [
       [
         "checks",
@@ -150,6 +166,7 @@
           "check": ["Prüfung"],
           "status": ["Status"],
           "run": ["Lauf"],
+          "change": ["Änderung"],
           "action": ["Aktion"],
           "subject": ["Gegenstand"],
           "started": ["Gestartet"],
@@ -253,7 +270,7 @@
     "ui.cost.since": [
       ["since", "select", { "7d": ["Letzte 7 Tage"], "30d": ["Letzte 30 Tage"], "other": ["Letzte 90 Tage"] }]
     ],
-    "ui.diff": ["Änderungen"],
+    "ui.diff": ["Diff"],
     "ui.diff.withheld": [
       [
         "reason",
@@ -261,8 +278,8 @@
         {
           "credentials": ["Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt."],
           "unwritten": ["Dieser Schritt hat nichts geschrieben."],
-          "missing": ["Weder das Projekt noch der Laufspeicher enthält die Texte dieses Schritts noch."],
-          "oversized": ["Diese Änderung ist zu groß, um sie als Diff anzuzeigen."],
+          "missing": ["Weder das Projekt noch der Änderungsspeicher enthält die Texte dieses Schritts noch."],
+          "oversized": ["Dieser Diff ist zu groß, um ihn anzuzeigen."],
           "other": [["reason"]]
         }
       ]
@@ -423,22 +440,6 @@
       " Ihrer Warteschlange."
     ],
     "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
-    "ui.run.empty": ["Dieser Lauf hat keine Operationen."],
-    "ui.run.status": [
-      [
-        "status",
-        "select",
-        {
-          "running": ["Läuft"],
-          "done": ["Fertig"],
-          "failed": ["Fehlgeschlagen"],
-          "interrupted": ["Unterbrochen"],
-          "other": [["status"]]
-        }
-      ]
-    ],
-    "ui.runs.back": ["Alle Läufe"],
-    "ui.runs.empty": ["Noch keine Läufe."],
     "ui.shortcuts.command": [
       [
         "command",
@@ -587,15 +588,19 @@
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Rückgängig machen"],
-    "ui.undo.apply": ["Diesen Lauf rückgängig machen"],
-    "ui.undo.done": ["Durch Lauf ", ["run"], " rückgängig gemacht."],
+    "ui.undo.apply": ["Diese Änderung rückgängig machen"],
+    "ui.undo.done": ["Durch Änderung ", ["change"], " rückgängig gemacht."],
     "ui.undo.nothing": [
-      "Jede Datei ist bereits so wie vor dem Lauf. Das Rückgängigmachen ändert keine Datei und vermerkt den Lauf als rückgängig gemacht."
+      "Jede Datei ist bereits so wie vor der Änderung. Das Rückgängigmachen ändert keine Datei und vermerkt die Änderung als rückgängig gemacht."
     ],
     "ui.undo.recorded": [
-      "Das Rückgängigmachen wurde als Lauf ",
-      ["run"],
+      "Das Rückgängigmachen wurde als Änderung ",
+      ["change"],
       " gespeichert, und seine Schritte vor dem Abbruch haben möglicherweise Dateien geändert."
+    ],
+    "ui.undo.settle": ["Bereinigen"],
+    "ui.undo.settled": [
+      "Die unterbrochenen Änderungen sind so weit wie möglich bereinigt, und das Rückgängigmachen unten wird neu geplant."
     ],
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
@@ -606,7 +611,7 @@
         "select",
         {
           "doctor": ["Diagnose"],
-          "runs": ["Läufe"],
+          "changes": ["Änderungen"],
           "config": ["Konfiguration"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],

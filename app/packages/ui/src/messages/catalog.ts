@@ -33,6 +33,10 @@ export const MESSAGE_IDS = [
   'ui.board.slots',
   'ui.board.steps',
   'ui.board.unblocks',
+  'ui.change.empty',
+  'ui.change.status',
+  'ui.changes.back',
+  'ui.changes.empty',
   'ui.checks',
   'ui.column',
   'ui.config.intro',
@@ -82,10 +86,6 @@ export const MESSAGE_IDS = [
   'ui.queue.move-label',
   'ui.queue.moved',
   'ui.queue.unreached',
-  'ui.run.empty',
-  'ui.run.status',
-  'ui.runs.back',
-  'ui.runs.empty',
   'ui.shortcuts.command',
   'ui.shortcuts.command-repo',
   'ui.shortcuts.list',
@@ -125,6 +125,8 @@ export const MESSAGE_IDS = [
   'ui.undo.done',
   'ui.undo.nothing',
   'ui.undo.recorded',
+  'ui.undo.settle',
+  'ui.undo.settled',
   'ui.unreachable',
   'ui.view',
   'ui.work',
@@ -160,6 +162,10 @@ export interface MessagePlaceholders {
   'ui.board.slots': 'max' | 'workers';
   'ui.board.steps': 'count';
   'ui.board.unblocks': 'count';
+  'ui.change.empty': never;
+  'ui.change.status': 'status';
+  'ui.changes.back': never;
+  'ui.changes.empty': never;
   'ui.checks': 'checks';
   'ui.column': 'column';
   'ui.config.intro': never;
@@ -209,10 +215,6 @@ export interface MessagePlaceholders {
   'ui.queue.move-label': 'issue' | 'to';
   'ui.queue.moved': 'issue' | 'to';
   'ui.queue.unreached': never;
-  'ui.run.empty': never;
-  'ui.run.status': 'status';
-  'ui.runs.back': never;
-  'ui.runs.empty': never;
   'ui.shortcuts.command': 'command';
   'ui.shortcuts.command-repo': 'command' | 'repo';
   'ui.shortcuts.list': never;
@@ -249,9 +251,11 @@ export interface MessagePlaceholders {
   'ui.title': never;
   'ui.undo': never;
   'ui.undo.apply': never;
-  'ui.undo.done': 'run';
+  'ui.undo.done': 'change';
   'ui.undo.nothing': never;
-  'ui.undo.recorded': 'run';
+  'ui.undo.recorded': 'change';
+  'ui.undo.settle': never;
+  'ui.undo.settled': never;
   'ui.unreachable': never;
   'ui.view': 'view';
   'ui.work': 'key' | 'work';

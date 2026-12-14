@@ -7,6 +7,7 @@ type Column =
   | 'check'
   | 'status'
   | 'run'
+  | 'change'
   | 'action'
   | 'subject'
   | 'started'

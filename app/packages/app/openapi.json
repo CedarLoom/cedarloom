@@ -46,6 +46,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -76,8 +78,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -119,10 +119,10 @@
         "required": ["checks", "findings"],
         "additionalProperties": false
       },
-      "RunListInput": {
+      "ChangeListInput": {
         "type": "object",
         "properties": {
-          "runs": {
+          "changes": {
             "type": "array",
             "items": {
               "type": "object",
@@ -172,10 +172,10 @@
             }
           }
         },
-        "required": ["runs"],
+        "required": ["changes"],
         "additionalProperties": false
       },
-      "RunInput": {
+      "ChangeInput": {
         "type": "object",
         "properties": {
           "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
@@ -347,7 +347,7 @@
         ],
         "additionalProperties": false
       },
-      "RunDiffInput": {
+      "ChangeDiffInput": {
         "type": "object",
         "properties": {
           "steps": {
@@ -460,6 +460,8 @@
                             "attention.verdict",
                             "attention.watcher-stopped",
                             "bench.unreadable",
+                            "change.already-undone",
+                            "change.not-found",
                             "cli.bad-value",
                             "cli.flag-conflict",
                             "cli.internal",
@@ -490,8 +492,6 @@
                             "project.path-unresolvable",
                             "recovery.skipped",
                             "report.missing",
-                            "run.already-undone",
-                            "run.not-found",
                             "server.listen-failed",
                             "server.port-in-use",
                             "session.cookie",
@@ -564,6 +564,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -594,8 +596,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -660,6 +660,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -690,8 +692,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -742,7 +742,7 @@
       "UndoAppliedInput": {
         "type": "object",
         "properties": {
-          "run": {
+          "change": {
             "type": "object",
             "properties": {
               "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
@@ -816,6 +816,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -846,8 +848,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -886,7 +886,111 @@
             }
           }
         },
-        "required": ["run", "findings"],
+        "required": ["change", "findings"],
+        "additionalProperties": false
+      },
+      "SettledInput": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.clear",
+                    "attention.job-capped",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.verdict",
+                    "attention.watcher-stopped",
+                    "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.unreadable",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "project.git-unreadable",
+                    "project.none",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "report.missing",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["findings"],
         "additionalProperties": false
       },
       "RefusalInput": {
@@ -915,6 +1019,8 @@
               "attention.verdict",
               "attention.watcher-stopped",
               "bench.unreadable",
+              "change.already-undone",
+              "change.not-found",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -945,8 +1051,6 @@
               "project.path-unresolvable",
               "recovery.skipped",
               "report.missing",
-              "run.already-undone",
-              "run.not-found",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -1008,6 +1112,8 @@
               "attention.verdict",
               "attention.watcher-stopped",
               "bench.unreadable",
+              "change.already-undone",
+              "change.not-found",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -1038,8 +1144,6 @@
               "project.path-unresolvable",
               "recovery.skipped",
               "report.missing",
-              "run.already-undone",
-              "run.not-found",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -1071,7 +1175,7 @@
               ]
             }
           },
-          "run": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
+          "change": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
         },
         "required": ["code", "params"],
         "additionalProperties": false
@@ -1206,6 +1310,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1236,8 +1342,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1548,6 +1652,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1578,8 +1684,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1684,6 +1788,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1714,8 +1820,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -2800,6 +2904,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2830,8 +2936,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -2873,10 +2977,10 @@
         "required": ["checks", "findings"],
         "additionalProperties": false
       },
-      "RunList": {
+      "ChangeList": {
         "type": "object",
         "properties": {
-          "runs": {
+          "changes": {
             "type": "array",
             "items": {
               "type": "object",
@@ -2926,10 +3030,10 @@
             }
           }
         },
-        "required": ["runs"],
+        "required": ["changes"],
         "additionalProperties": false
       },
-      "Run": {
+      "Change": {
         "type": "object",
         "properties": {
           "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
@@ -3101,7 +3205,7 @@
         ],
         "additionalProperties": false
       },
-      "RunDiff": {
+      "ChangeDiff": {
         "type": "object",
         "properties": {
           "steps": {
@@ -3214,6 +3318,8 @@
                             "attention.verdict",
                             "attention.watcher-stopped",
                             "bench.unreadable",
+                            "change.already-undone",
+                            "change.not-found",
                             "cli.bad-value",
                             "cli.flag-conflict",
                             "cli.internal",
@@ -3244,8 +3350,6 @@
                             "project.path-unresolvable",
                             "recovery.skipped",
                             "report.missing",
-                            "run.already-undone",
-                            "run.not-found",
                             "server.listen-failed",
                             "server.port-in-use",
                             "session.cookie",
@@ -3318,6 +3422,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3348,8 +3454,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -3414,6 +3518,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3444,8 +3550,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -3496,7 +3600,7 @@
       "UndoApplied": {
         "type": "object",
         "properties": {
-          "run": {
+          "change": {
             "type": "object",
             "properties": {
               "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
@@ -3570,6 +3674,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3600,8 +3706,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -3640,7 +3744,111 @@
             }
           }
         },
-        "required": ["run", "findings"],
+        "required": ["change", "findings"],
+        "additionalProperties": false
+      },
+      "Settled": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "attention.check-failed",
+                    "attention.check-warned",
+                    "attention.clear",
+                    "attention.job-capped",
+                    "attention.owner-step",
+                    "attention.poll-stale",
+                    "attention.pull-needs-owner",
+                    "attention.task-gave-up",
+                    "attention.verdict",
+                    "attention.watcher-stopped",
+                    "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.shape",
+                    "command.unreadable",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "project.git-unreadable",
+                    "project.none",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "report.missing",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["findings"],
         "additionalProperties": false
       },
       "Refusal": {
@@ -3669,6 +3877,8 @@
               "attention.verdict",
               "attention.watcher-stopped",
               "bench.unreadable",
+              "change.already-undone",
+              "change.not-found",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -3699,8 +3909,6 @@
               "project.path-unresolvable",
               "recovery.skipped",
               "report.missing",
-              "run.already-undone",
-              "run.not-found",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -3762,6 +3970,8 @@
               "attention.verdict",
               "attention.watcher-stopped",
               "bench.unreadable",
+              "change.already-undone",
+              "change.not-found",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -3792,8 +4002,6 @@
               "project.path-unresolvable",
               "recovery.skipped",
               "report.missing",
-              "run.already-undone",
-              "run.not-found",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -3825,7 +4033,7 @@
               ]
             }
           },
-          "run": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
+          "change": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" }
         },
         "required": ["code", "params"],
         "additionalProperties": false
@@ -3964,6 +4172,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3994,8 +4204,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4316,6 +4524,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -4346,8 +4556,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4454,6 +4662,8 @@
                     "attention.verdict",
                     "attention.watcher-stopped",
                     "bench.unreadable",
+                    "change.already-undone",
+                    "change.not-found",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -4484,8 +4694,6 @@
                     "project.path-unresolvable",
                     "recovery.skipped",
                     "report.missing",
-                    "run.already-undone",
-                    "run.not-found",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5649,12 +5857,12 @@
         }
       }
     },
-    "/api/runs": {
+    "/api/changes": {
       "get": {
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunList" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChangeList" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -5667,33 +5875,7 @@
         }
       }
     },
-    "/api/runs/{id}": {
-      "get": {
-        "parameters": [
-          {
-            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-            "in": "path",
-            "name": "id",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Run" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      }
-    },
-    "/api/runs/{id}/diff": {
+    "/api/changes/{id}": {
       "get": {
         "parameters": [
           {
@@ -5706,7 +5888,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunDiff" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Change" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -5719,7 +5901,33 @@
         }
       }
     },
-    "/api/runs/{id}/undo": {
+    "/api/changes/{id}/diff": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChangeDiff" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/changes/{id}/undo": {
       "get": {
         "parameters": [
           {
@@ -5765,6 +5973,24 @@
           "4XX": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/changes/settle": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Settled" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
           },
           "5XX": {
             "description": "Default Response",

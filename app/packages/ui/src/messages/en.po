@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} changes {Changes} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,15 +29,15 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} other {{column}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.run.status"
+msgid "ui.change.status"
 msgstr "{status, select, running {Running} done {Done} failed {Failed} interrupted {Interrupted} other {{status}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.run.empty"
-msgstr "This run has no operations."
+msgid "ui.change.empty"
+msgstr "This change has no operations."
 
 #. js-lingui-explicit-id
 msgid "ui.operation.kind"
@@ -60,12 +60,12 @@ msgid "ui.kept.failed"
 msgstr "The newest read failed: {reason} This answer is from the read before, {ago}."
 
 #. js-lingui-explicit-id
-msgid "ui.runs.empty"
-msgstr "No runs yet."
+msgid "ui.changes.empty"
+msgstr "No changes yet."
 
 #. js-lingui-explicit-id
-msgid "ui.runs.back"
-msgstr "All runs"
+msgid "ui.changes.back"
+msgstr "All changes"
 
 #. js-lingui-explicit-id
 msgid "ui.findings"
@@ -77,27 +77,35 @@ msgstr "Undo"
 
 #. js-lingui-explicit-id
 msgid "ui.undo.nothing"
-msgstr "Every file is already as before the run. The undo changes no file and records the run as undone."
+msgstr "Every file is already as before the change. The undo changes no file and records the change as undone."
 
 #. js-lingui-explicit-id
 msgid "ui.undo.apply"
-msgstr "Undo this run"
+msgstr "Undo this change"
 
 #. js-lingui-explicit-id
 msgid "ui.undo.done"
-msgstr "Undone by run {run}."
+msgstr "Undone by change {change}."
 
 #. js-lingui-explicit-id
 msgid "ui.undo.recorded"
-msgstr "The undo was recorded as run {run}, and its steps before the stop may have changed files."
+msgstr "The undo was recorded as change {change}, and its steps before the stop may have changed files."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.settle"
+msgstr "Settle"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.settled"
+msgstr "The interrupted changes are settled as far as possible, and the undo below is planned again."
 
 #. js-lingui-explicit-id
 msgid "ui.diff"
-msgstr "Changes"
+msgstr "Diff"
 
 #. js-lingui-explicit-id
 msgid "ui.diff.withheld"
-msgstr "{reason, select, credentials {This file holds credentials: its text is never shown.} unwritten {This step wrote nothing.} missing {Neither the project nor the run store still holds the texts of this step.} oversized {This change is too large to show as a diff.} other {{reason}}}"
+msgstr "{reason, select, credentials {This file holds credentials: its text is never shown.} unwritten {This step wrote nothing.} missing {Neither the project nor the change store still holds the texts of this step.} oversized {This diff is too large to show.} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.copy"

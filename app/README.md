@@ -11,7 +11,7 @@
 [![Checks](https://github.com/CedarLoom/app/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/CedarLoom/app/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
 
-The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the runs you can undo, and every issue from ready to merged. A run is a recorded change of files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
+The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. A change is a recorded edit CedarLoom made to files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/board-dark.png">
@@ -22,7 +22,7 @@ Follow every issue from ready to merged across your repositories.
 
 ## Install
 
-You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's runs:
+You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's changes:
 
 ```bash
 npx @cedarloom/app
@@ -30,7 +30,7 @@ npx @cedarloom/app
 
 It opens a page on your computer and runs until you press Ctrl+C. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.
 
-Every view but Runs, Bench and Doctor reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later and `gh`; without them, those views say how to install the command.
+Every view but Changes, Bench and Doctor reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later and `gh`; without them, those views say how to install the command.
 
 ## More
 

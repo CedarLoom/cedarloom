@@ -60,8 +60,8 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   for (const path of [
     '/',
     '/doctor',
-    '/runs',
-    '/runs/:id',
+    '/changes',
+    '/changes/:id',
     '/config',
     '/agents',
     '/steps',

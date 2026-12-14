@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { Finding, Refusal } from './finding.ts';
 import { Hash, PlanPreview } from './plan.ts';
-import { RunId, RunSummary } from './run.ts';
+import { ChangeId, ChangeSummary } from './change.ts';
 
 /** The checks of this installation; the findings carry the details of each failed check. */
 export const DoctorReport = z.strictObject({
@@ -16,14 +16,14 @@ export type DoctorReport = z.infer<typeof DoctorReport>;
 
 // The bodies of the local server's routes.
 export const DoctorResult = DoctorReport.extend({ findings: z.array(Finding) });
-export const RunList = z.strictObject({ runs: z.array(RunSummary) });
+export const ChangeList = z.strictObject({ changes: z.array(ChangeSummary) });
 
 /**
- * Each step of a run in plan order: the unified diff from the text it found to the text it wrote, or why none shows:
+ * Each step of a change in plan order: the unified diff from the text it found to the text it wrote, or why none shows:
  * a credentials file, a step that wrote nothing, a text neither the project nor the store still holds, or a diff too
  * large to build.
  */
-export const RunDiff = z.strictObject({
+export const ChangeDiff = z.strictObject({
   steps: z.array(
     z.union([
       z.strictObject({ path: z.string(), diff: z.string() }),
@@ -31,10 +31,10 @@ export const RunDiff = z.strictObject({
     ]),
   ),
 });
-export type RunDiff = z.infer<typeof RunDiff>;
+export type ChangeDiff = z.infer<typeof ChangeDiff>;
 
 /**
- * The undo plan of a run, or the undo refusals that stop it; the keys are always present. findings: what a recovery
+ * The undo plan of a change, or the undo refusals that stop it; the keys are always present. findings: what a recovery
  * reported, which only an apply runs.
  */
 export const UndoPreview = z.strictObject({
@@ -46,9 +46,11 @@ export const UndoPreview = z.strictObject({
 
 /** The hash of the undo plan the client showed: only that plan applies. */
 export const UndoApply = z.strictObject({ planHash: Hash });
-/** The recorded undo run, and what the recovery before it reported. */
-export const UndoApplied = z.strictObject({ run: RunSummary, findings: z.array(Finding) });
+/** The recorded undo change, and what the recovery before it reported. */
+export const UndoApplied = z.strictObject({ change: ChangeSummary, findings: z.array(Finding) });
 export type UndoApplied = z.infer<typeof UndoApplied>;
-/** A refused or failed apply; run: the run it recorded, whose earlier steps may have written. */
-export const ApplyRefusal = Refusal.extend({ run: RunId.optional() });
+/** What a recovery of the interrupted changes reported: each step it settled, and each it could not settle yet. */
+export const Settled = z.strictObject({ findings: z.array(Finding) });
+/** A refused or failed apply; change: the change it recorded, whose earlier steps may have written. */
+export const ApplyRefusal = Refusal.extend({ change: ChangeId.optional() });
 export type ApplyRefusal = z.infer<typeof ApplyRefusal>;

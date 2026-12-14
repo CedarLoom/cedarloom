@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apply, type Boundary, precheck, StepFailed } from './apply.ts';
-import type { RunStore } from './store.ts';
+import type { ChangeStore } from './store.ts';
 import {
   begin,
   crash,
@@ -29,8 +29,8 @@ import {
   remove,
   replace,
   request,
-  run,
-  runs,
+  change,
+  changes,
   store,
   text,
   thrownBy,
@@ -97,13 +97,13 @@ describe('apply writes', () => {
       remove('.claude/c.md', 'gone\n'),
       create('.cedarloom/workflows/a.json', '{}\n'),
     ];
-    expect(apply(store(state), request(root, plan))).toEqual({ run: 'r1', refusal: null, findings: [] });
+    expect(apply(store(state), request(root, plan))).toEqual({ change: 'r1', refusal: null, findings: [] });
     expect(listing(root)).toEqual(['b.md', 'skills']);
     expect([text(join(root, '.claude/skills/a/SKILL.md')), text(join(root, '.claude/b.md'))]).toEqual(['a\n', 'new\n']);
     expect(readdirSync(join(state, 'backups/r1')).toSorted()).toEqual(['1', '2']);
     expect([text(join(state, 'backups/r1/1')), text(join(state, 'backups/r1/2'))]).toEqual(['old\n', 'gone\n']);
     expect(text(join(root, '.cedarloom/workflows/a.json'))).toBe('{}\n');
-    expect(run(state, 'r1')).toEqual({ status: 'done', steps: ['done', 'done', 'done', 'done'] });
+    expect(change(state, 'r1')).toEqual({ status: 'done', steps: ['done', 'done', 'done', 'done'] });
   });
 
   it('applies two edits of one file in order', () => {
@@ -129,12 +129,12 @@ describe('apply writes', () => {
 });
 
 describe('apply checks the whole plan first', () => {
-  it('does not overwrite a file changed between preview and apply, and records no run', () => {
+  it('does not overwrite a file changed between preview and apply, and records no change', () => {
     const { root, state } = project({ '.claude/b.md': 'theirs\n' });
     const plan = [replace('.claude/b.md', 'old\n', 'new\n')];
     expect(apply(store(state), request(root, plan))).toEqual(refusedAt('plan.file-changed', '.claude/b.md'));
     expect(text(join(root, '.claude/b.md'))).toBe('theirs\n');
-    expect(runs(state)).toEqual([]);
+    expect(changes(state)).toEqual([]);
   });
 
   it('refuses a chain whose second edit does not start where the first one ends', () => {
@@ -149,7 +149,7 @@ describe('apply checks the whole plan first', () => {
     const plan = [create('.claude/a.md', 'a\n'), replace('.claude/b.md', 'old\n', 'new\n')];
     expect(apply(store(state), request(root, plan))).toEqual(refusedAt('plan.file-changed', '.claude/b.md'));
     expect(listing(root)).toEqual(['b.md']);
-    expect(runs(state)).toEqual([]);
+    expect(changes(state)).toEqual([]);
   });
 
   it('refuses a plan whose new text does not match its hash', () => {
@@ -217,14 +217,14 @@ describe('apply checks the plan paths', () => {
   ] as const)('refuses with %s a plan path its steps could not write, before any write', (code, plan, path) => {
     const { root, state } = project();
     expect(apply(store(state), request(root, [...plan]))).toEqual(refusedAt(code, path));
-    expect([listing(root), runs(state)]).toEqual([[], []]);
+    expect([listing(root), changes(state)]).toEqual([[], []]);
   });
 
   // Windows refuses to create the file the test starts from.
   it.skipIf(process.platform === 'win32')('deletes a file whose name Windows does not allow', () => {
     const { root, state } = project({ '.claude/a?b.md': 'a\n' });
     expect(apply(store(state), request(root, [remove('.claude/a?b.md', 'a\n')]))).toEqual({
-      run: 'r1',
+      change: 'r1',
       refusal: null,
       findings: [],
     });
@@ -246,7 +246,7 @@ describe('apply checks the plan paths', () => {
     const { root, state } = project({ '.claude/a.md': 'a\n' });
     const plan = [create('.claude/b.md', 'b\n'), create('.claude/a.md/c.md', 'c\n')];
     expect(apply(store(state), request(root, plan))).toEqual(refusedAt('plan.path-through-file', '.claude/a.md/c.md'));
-    expect([listing(root), runs(state)]).toEqual([['a.md'], []]);
+    expect([listing(root), changes(state)]).toEqual([['a.md'], []]);
   });
 });
 
@@ -272,7 +272,7 @@ describe('apply refuses two spellings of one path on every volume', () => {
         ? refusedAt('plan.file-changed', second)
         : refused({ code: 'plan.spelling-clash', params: { path: second, other: first } });
       expect(apply(store(state), request(root, [create(first, 'a\n'), create(second, 'b\n')]))).toEqual(expected);
-      expect([listing(root), runs(state)]).toEqual([[], []]);
+      expect([listing(root), changes(state)]).toEqual([[], []]);
     },
   );
 
@@ -280,13 +280,13 @@ describe('apply refuses two spellings of one path on every volume', () => {
     const { root, state } = project();
     const plan = [create('.claude/a', 'a\n'), create('.claude/A/b.md', 'b\n')];
     expect(apply(store(state), request(root, plan))).toEqual(refusedAt('plan.path-nested', '.claude/A/b.md'));
-    expect([listing(root), runs(state)]).toEqual([[], []]);
+    expect([listing(root), changes(state)]).toEqual([[], []]);
   });
 
   it.skipIf(!foldsSharpS())('applies a chain over ss.md and ß.md on a volume that reads them as one file', () => {
     const { root, state } = project();
     const plan = [create('.claude/ss.md', 'a\n'), replace('.claude/ß.md', 'a\n', 'b\n')];
-    expect(apply(store(state), request(root, plan))).toEqual({ run: 'r1', refusal: null, findings: [] });
+    expect(apply(store(state), request(root, plan))).toEqual({ change: 'r1', refusal: null, findings: [] });
     expect([listing(root).length, text(join(root, '.claude/ss.md'))]).toEqual([1, 'b\n']);
   });
 
@@ -295,8 +295,8 @@ describe('apply refuses two spellings of one path on every volume', () => {
     const { root, state } = project({ '.claude/B.md': 'v1\n', '.claude/b.md': 'other\n' });
     const before = listing(root);
     const plan = [replace('.claude/B.md', 'v1\n', 'v2\n'), replace('.claude/b.md', 'v2\n', 'v3\n')];
-    expect(apply(store(state), request(root, plan)).run).toBeNull();
-    expect([listing(root), runs(state)]).toEqual([before, []]);
+    expect(apply(store(state), request(root, plan)).change).toBeNull();
+    expect([listing(root), changes(state)]).toEqual([before, []]);
   });
 });
 
@@ -313,7 +313,7 @@ describe('apply probes two spellings in a private folder', () => {
         expect(apply(store(state), request(root, plan))).toEqual(
           refused({ code: 'plan.folder-denied', params: { path: '.claude/b.md', denied: '.claude' } }),
         );
-        expect([listing(root), runs(state)]).toEqual([['B.md'], []]);
+        expect([listing(root), changes(state)]).toEqual([['B.md'], []]);
       } finally {
         chmodSync(folder, 0o700);
       }
@@ -362,7 +362,7 @@ describe('apply keeps to the write roots', () => {
     expect(existsSync(outside)).toBe(false);
   });
 
-  it('stops the run at a folder swapped for a link during the run', () => {
+  it('stops the change at a folder swapped for a link during the change', () => {
     const { root, state } = project();
     const outside = fresh();
     const plan = [create('.claude/a.md', 'a\n'), create('.claude/skills/b/SKILL.md', 'b\n')];
@@ -371,14 +371,14 @@ describe('apply keeps to the write roots', () => {
     };
     expect(apply(store(state), request(root, plan), swap)).toEqual(refusedAt('plan.symlink', '.claude/skills', 'r1'));
     expect(readdirSync(outside)).toEqual([]);
-    expect(run(state, 'r1')).toEqual({ status: 'failed', steps: ['done', 'untouched'] });
+    expect(change(state, 'r1')).toEqual({ status: 'failed', steps: ['done', 'untouched'] });
   });
 });
 
-describe('apply stops the run at a path denied during the run', () => {
+describe('apply stops the change at a path denied during the change', () => {
   // A mode keeps neither root nor any process on Windows out.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'stops the run at the file it replaces denied during the run',
+    'stops the change at the file it replaces denied during the change',
     () => {
       const { root, state } = project({ '.claude/b.md': 'old\n' });
       const deny = (boundary: Boundary, position: number): void => {
@@ -392,7 +392,7 @@ describe('apply stops the run at a path denied during the run', () => {
       } finally {
         chmodSync(join(root, '.claude/b.md'), 0o700);
       }
-      expect([text(join(root, '.claude/b.md')), run(state, 'r1')]).toEqual([
+      expect([text(join(root, '.claude/b.md')), change(state, 'r1')]).toEqual([
         'old\n',
         { status: 'failed', steps: ['done', 'untouched'] },
       ]);
@@ -405,7 +405,7 @@ describe('apply stops a step', () => {
     ['replaced', replace('.claude/b.md', 'old\n', 'new\n')],
     ['created', create('.claude/b.md', 'new\n')],
   ])(
-    'keeps a file another process wrote while the step ran, leaves no temporary file, and fails the run (%s)',
+    'keeps a file another process wrote while the step ran, leaves no temporary file, and fails the change (%s)',
     (_kind, operation) => {
       const { root, state } = project(operation.kind === 'replace' ? { '.claude/b.md': 'old\n' } : {});
       const race = (boundary: Boundary): void => {
@@ -416,7 +416,7 @@ describe('apply stops a step', () => {
       );
       expect(listing(root)).toEqual(['b.md']);
       expect(text(join(root, '.claude/b.md'))).toBe('theirs\n');
-      expect(run(state, 'r1')).toEqual({ status: 'failed', steps: ['untouched'] });
+      expect(change(state, 'r1')).toEqual({ status: 'failed', steps: ['untouched'] });
     },
   );
 
@@ -426,20 +426,20 @@ describe('apply stops a step', () => {
     writeFileSync(join(state, 'backups'), '');
     const plan = [replace('.claude/b.md', 'old\n', 'new\n')];
     expect(apply(store(state), request(root, plan))).toEqual(
-      refused({ code: 'apply.backup-failed', params: { run: 'r1', path: '.claude/b.md' } }, 'r1'),
+      refused({ code: 'apply.backup-failed', params: { change: 'r1', path: '.claude/b.md' } }, 'r1'),
     );
     expect([listing(root), text(join(root, '.claude/b.md'))]).toEqual([['b.md'], 'old\n']);
-    expect(run(state, 'r1')).toEqual({ status: 'failed', steps: ['untouched'] });
+    expect(change(state, 'r1')).toEqual({ status: 'failed', steps: ['untouched'] });
   });
 });
 
-// The next apply settles the run left behind, with nothing to report, and its step was never started.
-const nextApplyRuns = (held: RunStore, root: string, state: string): void => {
-  expect(apply(held, request(root, []))).toEqual({ run: null, refusal: null, findings: [] });
-  expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['pending'] });
+// The next apply settles the change left behind, with nothing to report, and its step was never started.
+const nextApplyRuns = (held: ChangeStore, root: string, state: string): void => {
+  expect(apply(held, request(root, []))).toEqual({ change: null, refusal: null, findings: [] });
+  expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['pending'] });
 };
 
-// Past the check of the volume, as when the project moved to another one during the run.
+// Past the check of the volume, as when the project moved to another one during the change.
 const linksGone = (boundary: Boundary): void => {
   if (boundary === 'temp-written') refuseLinks.on = true;
 };
@@ -448,8 +448,8 @@ const failAtSetAside = (boundary: Boundary): void => {
   if (boundary === 'set-aside') throw new Error('disk gone');
 };
 
-describe('apply stops a run', () => {
-  it('puts the files in order, ends the run and names it with what recovery settled before and after, when a step throws', () => {
+describe('apply stops a change', () => {
+  it('puts the files in order, ends the change and names it with what recovery settled before and after, when a step throws', () => {
     const { root, state } = project({ '.claude/b.md': 'old\n' });
     const held = store(state, 'r0', 'r1');
     begin(held, root, '.claude/a.md');
@@ -459,12 +459,12 @@ describe('apply stops a run', () => {
     );
     expect(thrown).toBeInstanceOf(StepFailed);
     expect(thrown).toMatchObject({
-      run: 'r1',
+      change: 'r1',
       findings: [recovered('.claude/a.md', 'r0'), recovered('.claude/b.md')],
       cause: new Error('disk gone'),
     });
     expect([listing(root), text(join(root, '.claude/b.md'))]).toEqual([['b.md'], 'old\n']);
-    expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched'] });
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched'] });
   });
 
   it('leaves no half-written backup and no temporary file when the copy fails midway', () => {
@@ -474,21 +474,21 @@ describe('apply stops a run', () => {
     const plan = [replace('.claude/b.md', 'old\n', 'new\n')];
     expect(apply(store(state), request(root, plan)).refusal).toEqual({
       code: 'apply.backup-failed',
-      params: { run: 'r1', path: '.claude/b.md' },
+      params: { change: 'r1', path: '.claude/b.md' },
     });
     expect([readdirSync(join(state, 'backups/r1')), readdirSync(join(state, 'backups/r1/0'))]).toEqual([['0'], []]);
     expect(text(join(root, '.claude/b.md'))).toBe('old\n');
   });
 
-  it('stops the run when the written file does not hash as planned', () => {
+  it('stops the change when the written file does not hash as planned', () => {
     const { root, state } = project();
     const tamper = (boundary: Boundary): void => {
       if (boundary === 'linked') writeFileSync(join(root, '.claude/a.md'), 'other\n');
     };
     expect(apply(store(state), request(root, [create('.claude/a.md', 'a\n')]), tamper)).toEqual(
-      refused({ code: 'apply.write-mismatch', params: { run: 'r1', path: '.claude/a.md' } }, 'r1'),
+      refused({ code: 'apply.write-mismatch', params: { change: 'r1', path: '.claude/a.md' } }, 'r1'),
     );
-    expect(run(state, 'r1')).toEqual({ status: 'failed', steps: ['failed'] });
+    expect(change(state, 'r1')).toEqual({ status: 'failed', steps: ['failed'] });
   });
 });
 
@@ -524,7 +524,7 @@ describe('apply after a step throws', () => {
 
   // A folder mode keeps neither root nor any process on Windows out.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'names a run the recovery after the step could not settle',
+    'names a change the recovery after the step could not settle',
     () => {
       const { root, state } = project({ '.claude/c.md': 'gone\n' });
       const folder = join(root, '.claude');
@@ -540,8 +540,8 @@ describe('apply after a step throws', () => {
         chmodSync(folder, 0o700);
       }
       expect(thrown).toMatchObject({
-        run: 'r1',
-        findings: [{ code: 'recovery.skipped', severity: 'warning', params: { run: 'r1', path: '.claude/c.md' } }],
+        change: 'r1',
+        findings: [{ code: 'recovery.skipped', severity: 'warning', params: { change: 'r1', path: '.claude/c.md' } }],
         cause: new Error('disk gone'),
       });
     },
@@ -559,7 +559,7 @@ describe('apply puts the old file back only to a free path', () => {
       'EPERM',
     );
     expect([listing(root), text(join(root, '.claude/b.md'))]).toEqual([['b.md'], 'theirs\n']);
-    expect([text(join(state, 'backups/r1/0')), run(state, 'r1')]).toEqual([
+    expect([text(join(state, 'backups/r1/0')), change(state, 'r1')]).toEqual([
       'old\n',
       { status: 'interrupted', steps: ['settled'] },
     ]);
@@ -576,7 +576,7 @@ describe('apply on a volume without hard links, and a link put back', () => {
       expect(apply(store(state), request(root, [replace('.claude/b.md', 'old\n', 'new\n')]))).toEqual(
         refusedAt('apply.no-hard-links', '.claude/b.md'),
       );
-      expect([listing(root), text(join(root, '.claude/b.md')), runs(state)]).toEqual([['b.md'], 'old\n', []]);
+      expect([listing(root), text(join(root, '.claude/b.md')), changes(state)]).toEqual([['b.md'], 'old\n', []]);
     },
   );
 
@@ -587,7 +587,7 @@ describe('apply on a volume without hard links, and a link put back', () => {
     expect(apply(store(state), request(root, [remove('.claude/c.md', 'gone\n')]))).toEqual(
       refusedAt('apply.no-hard-links', '.claude/c.md'),
     );
-    expect([listing(root), text(join(root, '.claude/c.md')), runs(state)]).toEqual([['c.md'], 'gone\n', []]);
+    expect([listing(root), text(join(root, '.claude/c.md')), changes(state)]).toEqual([['c.md'], 'gone\n', []]);
   });
 
   // Windows makes a file link only with a privilege.
@@ -616,24 +616,24 @@ describe('apply probes the volume', () => {
     refuseLinks.on = true;
     refuseLinks.code = 'EIO';
     expect(() => apply(store(state), request(root, [replace('.claude/b.md', 'old\n', 'new\n')]))).toThrow('EIO');
-    expect([listing(root), text(join(root, '.claude/b.md')), runs(state)]).toEqual([['b.md'], 'old\n', []]);
+    expect([listing(root), text(join(root, '.claude/b.md')), changes(state)]).toEqual([['b.md'], 'old\n', []]);
   });
 
-  it('throws ENOENT when nothing on the way to a plan path exists, before a run is recorded', () => {
+  it('throws ENOENT when nothing on the way to a plan path exists, before a change is recorded', () => {
     const { root, state } = project();
     const held = store(state);
     driveGone.on = true;
     expect(() => apply(held, request(root, [create('.claude/a.md', 'a\n')]))).toThrow('ENOENT');
     driveGone.on = false;
-    expect([listing(root), runs(state)]).toEqual([[], []]);
+    expect([listing(root), changes(state)]).toEqual([[], []]);
   });
 
-  it('throws ENOENT for a removed project root, before a run is recorded, and probes nothing above it', () => {
+  it('throws ENOENT for a removed project root, before a change is recorded, and probes nothing above it', () => {
     const above = fresh();
     const root = join(above, 'project');
     const state = fresh();
     expect(() => apply(store(state), request(root, [create('.claude/a.md', 'a\n')]))).toThrow('ENOENT');
-    expect([readdirSync(above), runs(state)]).toEqual([[], []]);
+    expect([readdirSync(above), changes(state)]).toEqual([[], []]);
   });
 
   // A mode keeps neither root nor any process on Windows out.
@@ -650,19 +650,19 @@ describe('apply probes the volume', () => {
     } finally {
       chmodSync(join(root, denied), 0o700);
     }
-    expect([listing(root), runs(state)]).toEqual([['b.md'], []]);
+    expect([listing(root), changes(state)]).toEqual([['b.md'], []]);
   });
 });
 
 describe('apply makes no folder above the project', () => {
-  it('stops a step whose project root was removed during the run, and makes it not again', () => {
+  it('stops a step whose project root was removed during the change, and makes it not again', () => {
     const { root, state } = project();
     const removeRoot = (boundary: Boundary, position: number): void => {
       if (boundary === 'written' && position === 0) rmSync(root, { recursive: true });
     };
     const plan = [create('.claude/a.md', 'a\n'), create('.claude/skills/b.md', 'b\n')];
     const thrown = thrownBy(() => apply(store(state), request(root, plan), removeRoot));
-    expect(thrown).toMatchObject({ run: 'r1', cause: { code: 'ENOENT' } });
+    expect(thrown).toMatchObject({ change: 'r1', cause: { code: 'ENOENT' } });
     expect(existsSync(root)).toBe(false);
   });
 });
@@ -713,15 +713,15 @@ describe('apply after a step and its recovery throw', () => {
   });
 });
 
-describe('apply ends a run', () => {
-  it('ends the run with its last step, or leaves both open', () => {
+describe('apply ends a change', () => {
+  it('ends the change with its last step, or leaves both open', () => {
     const { root, state } = project();
     const held = store(state);
     const db = new DatabaseSync(join(state, 'runs.sqlite'));
     db.exec(`CREATE TRIGGER no_end BEFORE UPDATE OF status ON runs BEGIN SELECT RAISE(ABORT, 'no end'); END`);
     db.close();
     expect(() => apply(held, request(root, [create('.claude/a.md', 'a\n')]))).toThrow(StepFailed);
-    expect(run(state, 'r1')).toEqual({ status: 'running', steps: ['pending'] });
+    expect(change(state, 'r1')).toEqual({ status: 'running', steps: ['pending'] });
   });
 });
 
@@ -732,21 +732,21 @@ describe('recovery', () => {
     ['linked', 'new\n', 'settled'],
     ['written', 'new\n', 'settled'],
   ] as const)(
-    'settles a replace killed after %s, and the run stays listed as interrupted',
+    'settles a replace killed after %s, and the change stays listed as interrupted',
     async (boundary, left, ended) => {
       const { root, state } = project({ '.claude/b.md': 'old\n' });
       const plan = request(root, [create('.claude/a.md', 'a\n'), replace('.claude/b.md', 'old\n', 'new\n')]);
       await crash(state, plan, boundary, 1);
-      expect(runs(state)).toEqual(['interrupted']);
+      expect(changes(state)).toEqual(['interrupted']);
       const held = store(state);
       expect(apply(held, request(root, []))).toEqual({
-        run: null,
+        change: null,
         refusal: null,
         findings: [recovered('.claude/b.md')],
       });
       expect(listing(root)).toEqual(['a.md', 'b.md']);
       expect(text(join(root, '.claude/b.md'))).toBe(left);
-      expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['done', ended] });
+      expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['done', ended] });
       expect(apply(held, request(root, [])).findings).toEqual([]);
     },
     20_000,
@@ -764,7 +764,7 @@ describe('recovery of a delete and of a step not started', () => {
       await crash(state, request(root, [remove('.claude/c.md', 'gone\n')]), boundary, 0);
       expect(apply(store(state), request(root, [])).findings).toEqual([recovered('.claude/c.md')]);
       expect([listing(root), text(join(root, '.claude/c.md'))]).toEqual([left === null ? [] : ['c.md'], left]);
-      expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: [ended] });
+      expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: [ended] });
     },
     20_000,
   );
@@ -774,20 +774,17 @@ describe('recovery of a delete and of a step not started', () => {
     const plan = request(root, [create('.claude/a.md', 'a\n'), remove('.claude/a.md', 'a\n')]);
     await crash(state, plan, 'temp-written', 0);
     expect(apply(store(state), request(root, [])).findings).toEqual([recovered('.claude/a.md')]);
-    expect([listing(root), run(state, 'r1')]).toEqual([[], { status: 'interrupted', steps: ['untouched', 'pending'] }]);
+    expect(listing(root)).toEqual([]);
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched', 'pending'] });
   }, 20_000);
 
-  it('settles a run whose temporary name is too long to exist, so the next apply runs', () => {
+  it.each([
+    ['temporary name', `.claude/${'n'.repeat(250)}.md`],
+    ['path', `.claude/${'n'.repeat(256)}/a.md`],
+  ])('settles a change whose %s is too long to exist, so the next apply runs', (_name, path) => {
     const { root, state } = project();
     const held = store(state);
-    begin(held, root, `.claude/${'n'.repeat(250)}.md`);
-    nextApplyRuns(held, root, state);
-  });
-
-  it('settles a run whose path is too long to exist, so the next apply runs', () => {
-    const { root, state } = project();
-    const held = store(state);
-    begin(held, root, `.claude/${'n'.repeat(256)}/a.md`);
+    begin(held, root, path);
     nextApplyRuns(held, root, state);
   });
 
@@ -799,12 +796,12 @@ describe('recovery of a delete and of a step not started', () => {
     expect(() => apply(held, request(root, []))).toThrow(expect.objectContaining({ code: 'ERR_FS_EISDIR' }));
   });
 
-  it('leaves a step the run never started pending, and reports nothing for it', async () => {
+  it('leaves a step the change never started pending, and reports nothing for it', async () => {
     const { root, state } = project({ '.claude/b.md': 'old\n' });
     const plan = request(root, [create('.claude/a.md', 'a\n'), replace('.claude/b.md', 'old\n', 'new\n')]);
     await crash(state, plan, 'written', 0);
     expect(apply(store(state), request(root, [])).findings).toEqual([recovered('.claude/a.md')]);
-    expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['settled', 'pending'] });
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['settled', 'pending'] });
     expect(text(join(root, '.claude/b.md'))).toBe('old\n');
   }, 20_000);
 });
@@ -818,7 +815,7 @@ describe('recovery of an aside', () => {
     hardLink(join(root, '.claude/b.md'), join(root, '.claude/.b.md.cedarloom-r1-0.old'));
     expect(apply(held, request(root, [])).findings).toEqual([recovered('.claude/b.md')]);
     expect([listing(root), text(join(root, '.claude/b.md'))]).toEqual([['b.md'], 'theirs\n']);
-    expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched'] });
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched'] });
   });
 });
 
@@ -831,14 +828,14 @@ describe('recovery of a step that changed its path, then edited', () => {
     writeFileSync(join(root, '.claude/.b.md.cedarloom-r1-0.old'), 'old\n');
     expect(apply(held, request(root, [])).findings).toEqual([recovered('.claude/b.md')]);
     expect([listing(root), text(join(root, '.claude/b.md'))]).toEqual([['b.md'], 'theirs\n']);
-    expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['settled'] });
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['settled'] });
   });
 });
 
 describe('recovery blocked by the filesystem', () => {
   // A folder mode keeps neither root nor any process on Windows out.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each([0o500, 0o000])(
-    'reports a run it cannot settle in a folder of mode %o, and refuses every change until it is settled',
+    'reports a change it cannot settle in a folder of mode %o, and refuses every change until it is settled',
     (mode) => {
       const { root, state } = project();
       const held = store(state, 'r1', 'r2');
@@ -846,15 +843,15 @@ describe('recovery blocked by the filesystem', () => {
       begin(held, root, '.claude/b.md');
       writeFileSync(join(root, '.claude/.b.md.cedarloom-r2-0'), 'a\n');
       const folder = join(root, '.claude');
-      const params = { run: 'r2', path: '.claude/b.md' };
+      const params = { change: 'r2', path: '.claude/b.md' };
       const skipped = { code: 'recovery.skipped', severity: 'warning', params };
       const unsettled = { code: 'apply.unsettled', params };
       chmodSync(folder, mode);
       try {
         const plan = request(root, [create('.cedarloom/workflows/c.json', '{}\n')]);
-        expect(apply(held, plan)).toEqual({ run: null, refusal: unsettled, findings: [skipped] });
-        expect(undo(held, { root, run: 'r1' })).toMatchObject({ refusal: unsettled, findings: [skipped] });
-        expect(undo(held, { root, run: 'r2' }).refusal).toEqual(unsettled);
+        expect(apply(held, plan)).toEqual({ change: null, refusal: unsettled, findings: [skipped] });
+        expect(undo(held, { root, change: 'r1' })).toMatchObject({ refusal: unsettled, findings: [skipped] });
+        expect(undo(held, { root, change: 'r2' }).refusal).toEqual(unsettled);
       } finally {
         chmodSync(folder, 0o700);
       }

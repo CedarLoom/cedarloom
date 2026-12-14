@@ -1,6 +1,6 @@
 # Getting started
 
-The CedarLoom app shows your project in your browser: its checks, the runs recorded for it, and what CedarLoom's watcher does. A run is a recorded change of files in the project, which the app can undo. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
+The CedarLoom app shows your project in your browser: its checks, the changes recorded for it, and what CedarLoom's watcher does. A change is a recorded edit CedarLoom made to files in the project, which the app can undo. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
 
 ## Install
 
@@ -12,7 +12,7 @@ npm i -g @cedarloom/app
 
 ## Open a project
 
-Start the app in any folder. Started in the folder of a Git repository, it also shows that project's runs:
+Start the app in any folder. Started in the folder of a Git repository, it also shows that project's changes:
 
 ```bash
 cd my-project
@@ -29,14 +29,14 @@ http://127.0.0.1:<port>/#t=<token>
 - The port is a free one, picked at each start. `--port <n>` sets it (see the [options](web-ui.md#options)).
 - It runs until you press Ctrl+C.
 
-The first view, [Home](web-ui.md#home), says what needs you. [Doctor](web-ui.md#doctor) checks Node.js and the project. Every other view but [Runs](web-ui.md#runs) and [Bench](web-ui.md#bench) needs the [`cedarloom` command](web-ui.md#the-cedarloom-command). [Web UI](web-ui.md) shows each view.
+The first view, [Home](web-ui.md#home), says what needs you. [Doctor](web-ui.md#doctor) checks Node.js and the project. Every other view but [Changes](web-ui.md#changes) and [Bench](web-ui.md#bench) needs the [`cedarloom` command](web-ui.md#the-cedarloom-command). [Web UI](web-ui.md) shows each view.
 
 ## Where state lives
 
-A run and its undo write only below `.claude/` and `.cedarloom/workflows/` in the project.
+A change and its undo write only below `.claude/` and `.cedarloom/workflows/` in the project.
 
-Outside the project, the app keeps one run store per project in its state folder:
+Outside the project, the app keeps one change store per project in its state folder:
 
 - The state folder is `CEDARLOOM_STATE_DIR` when it is set, else `cedarloom` in `XDG_STATE_HOME`, else `~/.local/state/cedarloom` on Linux and macOS and `%LOCALAPPDATA%\cedarloom` on Windows.
 - Each project has a folder in it named by the first 16 hex digits of the SHA-256 of the project's real path, such as `~/.local/state/cedarloom/12183021ea22b532/`.
-- That folder holds `runs.sqlite`, the runs and their steps; `backups/<run>/`, the files a run replaced or deleted, which undo puts back; and `lock.sqlite`, which lets one process change the store at a time.
+- That folder holds `runs.sqlite`, the changes and their steps; `backups/<change>/`, the files a change replaced or deleted, which undo puts back; and `lock.sqlite`, which lets one process change the store at a time.

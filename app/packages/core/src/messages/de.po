@@ -69,55 +69,55 @@ msgstr "{path} liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manch
 
 #. js-lingui-explicit-id
 msgid "apply.backup-failed"
-msgstr "Die Sicherung von {path} ist fehlgeschlagen, daher wurde Lauf {run} angehalten und die Datei nicht geändert."
+msgstr "Die Sicherung von {path} ist fehlgeschlagen, daher wurde Änderung {change} angehalten und die Datei nicht geändert."
 
 #. js-lingui-explicit-id
 msgid "apply.write-mismatch"
-msgstr "{path} passt nach dem Schreiben nicht zum Plan. Lauf {run} wurde angehalten; die Ansicht Läufe von cedarloom-app zeigt, welche Schritte geschrieben wurden."
+msgstr "{path} passt nach dem Schreiben nicht zum Plan. Änderung {change} wurde angehalten; die Ansicht Änderungen von cedarloom-app zeigt, welche Schritte geschrieben wurden."
 
 #. js-lingui-explicit-id
 msgid "apply.recovered"
-msgstr "{path} war vom unterbrochenen Lauf {run} übrig und wurde bereinigt."
+msgstr "{path} war von der unterbrochenen Änderung {change} übrig und wurde bereinigt."
 
 #. js-lingui-explicit-id
 msgid "apply.unsettled"
-msgstr "Der unterbrochene Lauf {run} ist bei {path} noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
+msgstr "Die unterbrochene Änderung {change} ist bei {path} noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
 
 #. js-lingui-explicit-id
 msgid "recovery.skipped"
-msgstr "{path} war vom unterbrochenen Lauf {run} übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
+msgstr "{path} war von der unterbrochenen Änderung {change} übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
 
 #. js-lingui-explicit-id
-msgid "run.not-found"
-msgstr "Kein Lauf mit der ID {run}."
+msgid "change.not-found"
+msgstr "Keine Änderung mit der ID {change}."
 
 #. js-lingui-explicit-id
-msgid "run.already-undone"
-msgstr "Lauf {run} wurde bereits durch Lauf {by} rückgängig gemacht."
+msgid "change.already-undone"
+msgstr "Änderung {change} wurde bereits durch Änderung {by} rückgängig gemacht."
 
 #. js-lingui-explicit-id
 msgid "undo.replaced"
-msgstr "Lauf {run} wurde später durch Lauf {by} erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
+msgstr "Änderung {change} wurde später durch Änderung {by} erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
 
 #. js-lingui-explicit-id
 msgid "undo.file-changed"
-msgstr "{path} wurde nach dem Lauf geändert, daher würde das Rückgängigmachen diese Änderung verlieren. Nichts wurde wiederhergestellt."
+msgstr "{path} wurde nach der Änderung bearbeitet, daher würde das Rückgängigmachen diese Bearbeitung verlieren. Nichts wurde wiederhergestellt."
 
 #. js-lingui-explicit-id
 msgid "undo.result-kept"
-msgstr "{path} ist noch so, wie Lauf {run} die Datei hinterlassen hat, und dieses Rückgängigmachen würde Lauf {run} als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
+msgstr "{path} ist noch so, wie Änderung {change} die Datei hinterlassen hat, und dieses Rückgängigmachen würde Änderung {change} als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
 
 #. js-lingui-explicit-id
 msgid "undo.backup-missing"
-msgstr "Die Sicherung von {path} fehlt, daher kann der Lauf nicht rückgängig gemacht werden."
+msgstr "Die Sicherung von {path} fehlt, daher kann die Änderung nicht rückgängig gemacht werden."
 
 #. js-lingui-explicit-id
 msgid "undo.backup-changed"
-msgstr "Die Sicherung von {path} passt nicht mehr zu ihrem gespeicherten Hash, daher kann der Lauf nicht rückgängig gemacht werden."
+msgstr "Die Sicherung von {path} passt nicht mehr zu ihrem gespeicherten Hash, daher kann die Änderung nicht rückgängig gemacht werden."
 
 #. js-lingui-explicit-id
 msgid "undo.unsettled"
-msgstr "Lauf {unsettled} läuft noch, oder er wurde unterbrochen und ist noch nicht abgeschlossen, daher plant die Vorschau kein Rückgängigmachen. Warten Sie, bis er endet, oder führen Sie cedarloom undo {run} --yes aus, das ihn zuerst abschließt und dann Lauf {run} rückgängig macht."
+msgstr "Änderung {unsettled} läuft noch, oder sie wurde unterbrochen und ist noch nicht bereinigt, daher wird kein Rückgängigmachen von Änderung {change} geplant. Warten Sie, bis sie endet, oder wählen Sie Bereinigen, um eine unterbrochene Änderung zu bereinigen und das Rückgängigmachen neu zu planen."
 
 #. js-lingui-explicit-id
 msgid "node.version-unsupported"
@@ -133,7 +133,7 @@ msgstr "{cwd} liegt nicht im Arbeitsverzeichnis eines Git-Repositorys. Starten S
 
 #. js-lingui-explicit-id
 msgid "project.none"
-msgstr "Läufe gehören zu einem Projekt, und cedarloom-app wurde in {cwd} gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Läufe dieses Projekts zu sehen."
+msgstr "Änderungen gehören zu einem Projekt, und cedarloom-app wurde in {cwd} gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Änderungen dieses Projekts zu sehen."
 
 #. js-lingui-explicit-id
 msgid "project.git-unreadable"

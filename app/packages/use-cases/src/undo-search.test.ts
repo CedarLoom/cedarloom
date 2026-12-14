@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Refusal, Run } from '@cedarloom/core';
+import type { Refusal, Change } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import { type At, apply, type Boundary, StepFailed } from './apply.ts';
 import {
@@ -11,7 +11,7 @@ import {
   project,
   replace,
   request,
-  run,
+  change,
   store,
   text,
   thrownBy,
@@ -28,7 +28,7 @@ const PLAN = [
 const HISTORIES = 2;
 const DEPTH = 6;
 
-// Another process writes `content` to b.md at `boundary` of the step at `position`, so the run fails there.
+// Another process writes `content` to b.md at `boundary` of the step at `position`, so the change fails there.
 const race =
   (boundary: Boundary, position: number, content = 'theirs\n') =>
   (root: string): At =>
@@ -42,7 +42,7 @@ interface FirstRun {
   name: string;
   /** The step hook r1 applies PLAN with. */
   ending: (root: string) => At;
-  status: Run['status'];
+  status: Change['status'];
   /** The seed its histories are drawn from. */
   seed: number;
   /** How often each outcome came up in its histories; "nested" ones came after an unfinished undo and a later done one. */
@@ -65,9 +65,9 @@ const FIRST_RUNS: FirstRun[] = [
     tally: {
       done: 7,
       'nested done': 5,
-      'nested run.already-undone': 1,
+      'nested change.already-undone': 1,
       'nested undo.result-kept': 1,
-      'run.already-undone': 1,
+      'change.already-undone': 1,
       stopped: 2,
       'undo.result-kept': 1,
     },
@@ -77,14 +77,14 @@ const FIRST_RUNS: FirstRun[] = [
     ending: () => failAt('temp-written', 2),
     status: 'interrupted',
     seed: 2018,
-    tally: { done: 6, 'nested run.already-undone': 2, 'run.already-undone': 2, stopped: 2, 'undo.replaced': 1 },
+    tally: { done: 6, 'nested change.already-undone': 2, 'change.already-undone': 2, stopped: 2, 'undo.replaced': 1 },
   },
   {
     name: 'fails at a file written before its first set-aside',
     ending: race('temp-written', 0),
     status: 'failed',
     seed: 3011,
-    tally: { done: 7, 'run.already-undone': 3, 'undo.replaced': 1 },
+    tally: { done: 7, 'change.already-undone': 3, 'undo.replaced': 1 },
   },
   {
     name: 'fails at a file written after its last set-aside',
@@ -94,8 +94,8 @@ const FIRST_RUNS: FirstRun[] = [
     tally: {
       done: 5,
       'nested done': 1,
-      'nested run.already-undone': 1,
-      'run.already-undone': 1,
+      'nested change.already-undone': 1,
+      'change.already-undone': 1,
       stopped: 1,
       'undo.file-changed': 3,
     },
@@ -108,9 +108,9 @@ const FIRST_RUNS: FirstRun[] = [
     tally: {
       done: 3,
       'nested done': 1,
-      'nested run.already-undone': 3,
+      'nested change.already-undone': 3,
       'nested undo.file-changed': 1,
-      'run.already-undone': 3,
+      'change.already-undone': 3,
       stopped: 2,
       'undo.file-changed': 1,
     },
@@ -123,36 +123,36 @@ interface Recorded {
   done: boolean;
 }
 
-// A run is in effect while no done undo of it is in effect.
-const inEffect = (runs: Recorded[], id: string): boolean =>
-  !runs.some((other) => other.undoes === id && other.done && inEffect(runs, other.id));
-const undoneBy = (runs: Recorded[], id: string): string | null =>
-  runs.findLast((other) => other.undoes === id && other.done)?.id ?? null;
-const chainBelow = (runs: Recorded[], id: string): string[] => {
-  const below = runs.find((other) => other.id === id)?.undoes;
-  return below ? [below, ...chainBelow(runs, below)] : [];
+// A change is in effect while no done undo of it is in effect.
+const inEffect = (changes: Recorded[], id: string): boolean =>
+  !changes.some((other) => other.undoes === id && other.done && inEffect(changes, other.id));
+const undoneBy = (changes: Recorded[], id: string): string | null =>
+  changes.findLast((other) => other.undoes === id && other.done)?.id ?? null;
+const chainBelow = (changes: Recorded[], id: string): string[] => {
+  const below = changes.find((other) => other.id === id)?.undoes;
+  return below ? [below, ...chainBelow(changes, below)] : [];
 };
-// The first run down the target's chain that does not stand as the runs above it say, or null. While every run above it
-// is done, a run stands when its newest done undo is the run just above; from an unfinished undo down, a run stands when
-// it is in effect exactly as the run just above says: out of effect under a done undo that stands in effect.
-const outOfStep = (runs: Recorded[], id: string): string | null => {
-  let above = runs.find((other) => other.id === id);
+// The first change down the target's chain that does not stand as the changes above it say, or null. While every change above it
+// is done, a change stands when its newest done undo is the change just above; from an unfinished undo down, a change stands when
+// it is in effect exactly as the change just above says: out of effect under a done undo that stands in effect.
+const outOfStep = (changes: Recorded[], id: string): string | null => {
+  let above = changes.find((other) => other.id === id);
   let aboveInEffect = true;
   let unfinished = false;
   while (above?.undoes) {
     const below: string = above.undoes;
     unfinished ||= !above.done;
     const belowInEffect: boolean = !(above.done && aboveInEffect);
-    const stands = unfinished ? inEffect(runs, below) === belowInEffect : undoneBy(runs, below) === above.id;
+    const stands = unfinished ? inEffect(changes, below) === belowInEffect : undoneBy(changes, below) === above.id;
     if (!stands) return below;
-    above = runs.find((other) => other.id === below);
+    above = changes.find((other) => other.id === below);
     aboveInEffect = belowInEffect;
   }
   return null;
 };
 // An unfinished undo with a done undo recorded after it.
-const nestedIn = (runs: Recorded[]): boolean =>
-  runs.some((r, at) => r.undoes !== null && !r.done && runs.slice(at + 1).some((later) => later.done));
+const nestedIn = (changes: Recorded[]): boolean =>
+  changes.some((r, at) => r.undoes !== null && !r.done && changes.slice(at + 1).some((later) => later.done));
 
 // Each path's text hash, null for no file.
 const hashes = (root: string): Map<string, string | null> =>
@@ -167,40 +167,40 @@ interface History {
   root: string;
   state: string;
   held: ReturnType<typeof store>;
-  runs: Recorded[];
+  changes: Recorded[];
   label: string;
 }
 
-// The run an undo targets, as its journal and the files before the undo show it.
+// The change an undo targets, as its journal and the files before the undo show it.
 interface Target {
   id: string;
-  started: Run['operations'];
+  started: Change['operations'];
   before: Map<string, string | null>;
   /** The paths of its started steps that hold a text none of them found or left. */
   foreign: string[];
   effect: boolean;
-  /** The run down its chain that stands at odds with the undo, as outOfStep gives it. */
+  /** The change down its chain that stands at odds with the undo, as outOfStep gives it. */
   outOfStep: string | null;
-  /** Each path and run that would still hold a result once the undo brought back the undos below it. */
-  kept: { path: string; run: string }[];
+  /** Each path and change that would still hold a result once the undo brought back the undos below it. */
+  kept: { path: string; change: string }[];
 }
 
-const startedOf = (held: History['held'], id: string): Run['operations'] =>
-  (held.run(id)?.operations ?? []).filter((op) => !['pending', 'untouched'].includes(op.status));
+const startedOf = (held: History['held'], id: string): Change['operations'] =>
+  (held.change(id)?.operations ?? []).filter((op) => !['pending', 'untouched'].includes(op.status));
 
-// Undoing the target brings back the done undo just below it, and with it that undo's word that the run it undid left no
-// result; so on for every second run down the chain while the undo brought back is done. A path that undo's started steps
-// did not touch breaks the word while it holds the text a started step of the undone run left, not as before that run's
-// first step there, unless an unfinished undo of the same run, still in effect, left that text as well.
-const keptOf = ({ held, runs }: History, id: string, before: Map<string, string | null>): Target['kept'] => {
-  const chain = chainBelow(runs, id);
-  for (let at = 0; at + 1 < chain.length && runs.find((r) => r.id === chain[at])?.done; at += 2) {
+// Undoing the target brings back the done undo just below it, and with it that undo's word that the change it undid left no
+// result; so on for every second change down the chain while the undo brought back is done. A path that undo's started steps
+// did not touch breaks the word while it holds the text a started step of the undone change left, not as before that change's
+// first step there, unless an unfinished undo of the same change, still in effect, left that text as well.
+const keptOf = ({ held, changes }: History, id: string, before: Map<string, string | null>): Target['kept'] => {
+  const chain = chainBelow(changes, id);
+  for (let at = 0; at + 1 < chain.length && changes.find((r) => r.id === chain[at])?.done; at += 2) {
     const [back, undid] = [String(chain[at]), String(chain[at + 1])];
     const touched = new Set(startedOf(held, back).map((op) => op.path));
     const steps = startedOf(held, undid);
-    const below = runs.find((r) => r.id === undid)?.undoes;
-    const alike = runs
-      .filter((r) => r.undoes === below && r.id !== undid && !r.done && inEffect(runs, r.id))
+    const below = changes.find((r) => r.id === undid)?.undoes;
+    const alike = changes
+      .filter((r) => r.undoes === below && r.id !== undid && !r.done && inEffect(changes, r.id))
       .flatMap((r) => startedOf(held, r.id));
     const left = steps.filter((op) => {
       const now = before.get(op.path) ?? null;
@@ -211,13 +211,13 @@ const keptOf = ({ held, runs }: History, id: string, before: Map<string, string 
         !alike.some((other) => other.path === op.path && other.afterHash === now)
       );
     });
-    if (left.length > 0) return left.map((op) => ({ path: op.path, run: undid }));
+    if (left.length > 0) return left.map((op) => ({ path: op.path, change: undid }));
   }
   return [];
 };
 
 const targetOf = (history: History, id: string): Target => {
-  const { root, held, runs } = history;
+  const { root, held, changes } = history;
   const started = startedOf(held, id);
   const before = hashes(root);
   const foreign = [...new Set(started.map((op) => op.path))].filter(
@@ -231,8 +231,8 @@ const targetOf = (history: History, id: string): Target => {
     started,
     before,
     foreign,
-    effect: inEffect(runs, id),
-    outOfStep: outOfStep(runs, id),
+    effect: inEffect(changes, id),
+    outOfStep: outOfStep(changes, id),
     kept: keptOf(history, id, before),
   };
 };
@@ -241,39 +241,39 @@ const targetOf = (history: History, id: string): Target => {
 const checkUnrefused = (target: Target, label: string): void =>
   expect([target.effect, target.outOfStep, target.foreign, target.kept], label).toEqual([true, null, [], []]);
 
-const checkStopped = ({ state, runs, label }: History, target: Target, thrown: StepFailed): string => {
+const checkStopped = ({ state, changes, label }: History, target: Target, thrown: StepFailed): string => {
   checkUnrefused(target, label);
-  expect(run(state, thrown.run).status, label).toBe('interrupted');
-  runs.push({ id: thrown.run, undoes: target.id, done: false });
+  expect(change(state, thrown.change).status, label).toBe('interrupted');
+  changes.push({ id: thrown.change, undoes: target.id, done: false });
   return 'stopped';
 };
 
 // Each path the target touched is back as before the target's first started step on it.
-const checkDone = ({ root, state, runs, label }: History, target: Target, id: string): string => {
+const checkDone = ({ root, state, changes, label }: History, target: Target, id: string): string => {
   checkUnrefused(target, label);
   const after = hashes(root);
   for (const path of PATHS) {
     const first = target.started.find((op) => op.path === path);
     if (first !== undefined) expect(after.get(path), `${label}: ${path}`).toBe(first.beforeHash);
   }
-  expect(run(state, id).status, label).toBe('done');
-  runs.push({ id, undoes: target.id, done: true });
+  expect(change(state, id).status, label).toBe('done');
+  changes.push({ id, undoes: target.id, done: true });
   return 'done';
 };
 
 // A refusal changes no file, and is the first one the journal and the files call for, naming what they show.
-const checkRefused = ({ root, runs, label }: History, target: Target, { code, params }: Refusal): string => {
+const checkRefused = ({ root, changes, label }: History, target: Target, { code, params }: Refusal): string => {
   expect(hashes(root), label).toEqual(target.before);
   const { path } = params as { path?: string };
   if (!target.effect) {
     expect({ code, params }, label).toEqual({
-      code: 'run.already-undone',
-      params: { run: target.id, by: undoneBy(runs, target.id) },
+      code: 'change.already-undone',
+      params: { change: target.id, by: undoneBy(changes, target.id) },
     });
   } else if (target.outOfStep !== null) {
-    // The run out of step, named with its newest done undo.
-    expect(['run.already-undone', 'undo.replaced'], label).toContain(code);
-    expect(params, label).toEqual({ run: target.outOfStep, by: undoneBy(runs, target.outOfStep) });
+    // The change out of step, named with its newest done undo.
+    expect(['change.already-undone', 'undo.replaced'], label).toContain(code);
+    expect(params, label).toEqual({ change: target.outOfStep, by: undoneBy(changes, target.outOfStep) });
   } else if (target.foreign.length > 0) {
     expect([code, target.foreign], label).toEqual(['undo.file-changed', expect.arrayContaining([path])]);
   } else {
@@ -290,7 +290,7 @@ const checkedUndo = (history: History, id: string, stop: boolean): string => {
   const target = targetOf(history, id);
   let undone: ReturnType<typeof undo> | undefined;
   const thrown = thrownBy(() => {
-    undone = undo(held, { root, run: id }, stop ? failAt('written', 0) : undefined);
+    undone = undo(held, { root, change: id }, stop ? failAt('written', 0) : undefined);
   });
   expect(
     listing(root).filter((name) => !['a.md', 'b.md'].includes(name)),
@@ -305,18 +305,18 @@ const checkedUndo = (history: History, id: string, stop: boolean): string => {
     return checkStopped(history, target, thrown);
   }
   if (undone.refusal !== null) {
-    expect(undone.run, label).toBeNull();
+    expect(undone.change, label).toBeNull();
     return checkRefused(history, target, undone.refusal);
   }
-  return checkDone(history, target, String(undone.run));
+  return checkDone(history, target, String(undone.change));
 };
 
-// Mostly an undo of a run in effect, done or stopped after its first write; now and then an undo of any run, or b.md
+// Mostly an undo of a change in effect, done or stopped after its first write; now and then an undo of any change, or b.md
 // put back by hand (null).
-const drawAction = (runs: Recorded[], draw: () => number): { id: string; stop: boolean } | null => {
+const drawAction = (changes: Recorded[], draw: () => number): { id: string; stop: boolean } | null => {
   const kind = draw() % 8;
   if (kind === 7) return null;
-  const pool = kind === 6 ? runs : runs.filter((r) => inEffect(runs, r.id));
+  const pool = kind === 6 ? changes : changes.filter((r) => inEffect(changes, r.id));
   return { id: pool[draw() % pool.length]?.id ?? 'r1', stop: kind === 4 || kind === 5 };
 };
 
@@ -325,23 +325,23 @@ const history = ({ name, ending, status }: FirstRun, draw: () => number, tally: 
   const { root, state } = project({ '.claude/b.md': 'A\n' });
   const held = store(state, 'r1', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6');
   thrownBy(() => apply(held, request(root, PLAN), ending(root)));
-  expect(run(state, 'r1').status, name).toBe(status);
-  const runs: Recorded[] = [{ id: 'r1', undoes: null, done: status === 'done' }];
+  expect(change(state, 'r1').status, name).toBe(status);
+  const changes: Recorded[] = [{ id: 'r1', undoes: null, done: status === 'done' }];
   const steps: string[] = [];
   for (let depth = 0; depth < DEPTH; depth += 1) {
-    const action = drawAction(runs, draw);
+    const action = drawAction(changes, draw);
     if (action === null) writeFileSync(join(root, '.claude/b.md'), 'A\n');
     steps.push(action === null ? 'b.md put back' : `${action.stop ? 'stopped undo' : 'undo'} of ${action.id}`);
     if (action === null) continue;
-    const nested = nestedIn(runs);
+    const nested = nestedIn(changes);
     const label = `r1 ${name}, then ${steps.join(', ')}`;
-    const outcome = checkedUndo({ root, state, held, runs, label }, action.id, action.stop);
+    const outcome = checkedUndo({ root, state, held, changes, label }, action.id, action.stop);
     for (const key of nested ? [outcome, `nested ${outcome}`] : [outcome]) tally[key] = (tally[key] ?? 0) + 1;
   }
 };
 
 // Each case flushes the disk a few hundred times, for the store's commits and the files' crash order.
-describe('undo over a search of run histories', () => {
+describe('undo over a search of change histories', () => {
   it.each(FIRST_RUNS)('keeps its rules after r1 $name', (first) => {
     // A Lehmer generator from a fixed seed, so each run of the test walks the same histories.
     let next = first.seed;

@@ -1,19 +1,19 @@
 import { join } from 'node:path';
-import type { Run, RunDiff } from '@cedarloom/core';
+import type { Change, ChangeDiff } from '@cedarloom/core';
 import { createTwoFilesPatch, FILE_HEADERS_ONLY } from 'diff';
 import { wayRefusal } from './apply.ts';
 import { type FileFound, fileAt, sha256 } from './project-files.ts';
-import type { Opened, RunView, ViewReads } from './store.ts';
+import type { Opened, ChangeView, ViewReads } from './store.ts';
 import { inWriteRoots, isCredentials, isDenied } from './write-roots.ts';
 
 export interface DiffRequest {
-  /** The project root, absolute; the run's paths are relative to it. */
+  /** The project root, absolute; the change's paths are relative to it. */
   root: string;
-  /** The id of the run, as the caller gave it. */
-  run: string;
+  /** The id of the change, as the caller gave it. */
+  change: string;
 }
 
-type Step = RunDiff['steps'][number];
+type Step = ChangeDiff['steps'][number];
 // A step's texts, null for no file, or why it shows none.
 type Texts = { path: string; before: string | null; after: string | null } | Extract<Step, { withheld: unknown }>;
 
@@ -51,7 +51,7 @@ const textOf = (root: string, store: ViewReads, path: string, hash: string): str
 const textsOf = (
   root: string,
   store: ViewReads,
-  { path, status, beforeHash, afterHash }: Run['operations'][number],
+  { path, status, beforeHash, afterHash }: Change['operations'][number],
   mayHaveStarted: boolean,
 ): Texts => {
   if (isCredentials(path)) return { path, withheld: 'credentials' };
@@ -87,14 +87,14 @@ const diffOf = (texts: Texts): Step => {
 };
 
 /**
- * Each step of a run as the unified diff from the text it found to the text it wrote, or why it shows none; undefined
- * when the store has no such run. The texts come from one snapshot of the store, and the diffs are built after it.
+ * Each step of a change as the unified diff from the text it found to the text it wrote, or why it shows none; undefined
+ * when the store has no such change. The texts come from one snapshot of the store, and the diffs are built after it.
  */
-export const runDiff = (view: RunView, { root, run }: DiffRequest): Opened<RunDiff | undefined> => {
+export const changeDiff = (view: ChangeView, { root, change }: DiffRequest): Opened<ChangeDiff | undefined> => {
   const read = view.reads((store, running) => {
-    const steps = store.run(run)?.operations;
-    // Steps run in order, so in a run still marked running only the first pending step may have started.
-    const first = running.includes(run) ? steps?.findIndex(({ status }) => status === 'pending') : undefined;
+    const steps = store.change(change)?.operations;
+    // Steps run in order, so in a change still marked running only the first pending step may have started.
+    const first = running.includes(change) ? steps?.findIndex(({ status }) => status === 'pending') : undefined;
     return steps?.map((step, position) => textsOf(root, store, step, position === first));
   });
   if (!read.ok) return read;

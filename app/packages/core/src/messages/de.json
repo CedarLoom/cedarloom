@@ -9,27 +9,27 @@
     "apply.backup-failed": [
       "Die Sicherung von ",
       ["path"],
-      " ist fehlgeschlagen, daher wurde Lauf ",
-      ["run"],
+      " ist fehlgeschlagen, daher wurde Änderung ",
+      ["change"],
       " angehalten und die Datei nicht geändert."
     ],
     "apply.no-hard-links": [
       ["path"],
       " liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manche Netzwerkfreigaben. CedarLoom braucht sie, um eine Datei zu ersetzen oder wiederherzustellen, ohne sie halb geschrieben zu hinterlassen. Verschieben Sie das Projekt auf ein Volume mit Hardlinks, etwa APFS, NTFS oder ext4."
     ],
-    "apply.recovered": [["path"], " war vom unterbrochenen Lauf ", ["run"], " übrig und wurde bereinigt."],
+    "apply.recovered": [["path"], " war von der unterbrochenen Änderung ", ["change"], " übrig und wurde bereinigt."],
     "apply.unsettled": [
-      "Der unterbrochene Lauf ",
-      ["run"],
+      "Die unterbrochene Änderung ",
+      ["change"],
       " ist bei ",
       ["path"],
       " noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
     ],
     "apply.write-mismatch": [
       ["path"],
-      " passt nach dem Schreiben nicht zum Plan. Lauf ",
-      ["run"],
-      " wurde angehalten; die Ansicht Läufe von cedarloom-app zeigt, welche Schritte geschrieben wurden."
+      " passt nach dem Schreiben nicht zum Plan. Änderung ",
+      ["change"],
+      " wurde angehalten; die Ansicht Änderungen von cedarloom-app zeigt, welche Schritte geschrieben wurden."
     ],
     "attention.check-failed": ["Die Prüfung ", ["check"], " ist fehlgeschlagen: ", ["detail"]],
     "attention.check-warned": ["Die Prüfung ", ["check"], " warnt: ", ["detail"]],
@@ -72,6 +72,14 @@
       ["path"],
       " ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
     ],
+    "change.already-undone": [
+      "Änderung ",
+      ["change"],
+      " wurde bereits durch Änderung ",
+      ["by"],
+      " rückgängig gemacht."
+    ],
+    "change.not-found": ["Keine Änderung mit der ID ", ["change"], "."],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
     "cli.internal": [
@@ -191,9 +199,9 @@
       " ist weder ein Ordner noch eine Datei, die mit \"gitdir: \" beginnt, oder lässt sich nicht lesen, daher kann CedarLoom nicht erkennen, in welchem Projekt dieser Ordner liegt. Nichts wurde geändert."
     ],
     "project.none": [
-      "Läufe gehören zu einem Projekt, und cedarloom-app wurde in ",
+      "Änderungen gehören zu einem Projekt, und cedarloom-app wurde in ",
       ["cwd"],
-      " gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Läufe dieses Projekts zu sehen."
+      " gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Änderungen dieses Projekts zu sehen."
     ],
     "project.not-found": [
       ["cwd"],
@@ -206,8 +214,8 @@
     ],
     "recovery.skipped": [
       ["path"],
-      " war vom unterbrochenen Lauf ",
-      ["run"],
+      " war von der unterbrochenen Änderung ",
+      ["change"],
       " übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
     ],
     "report.missing": [
@@ -215,8 +223,6 @@
       ["path"],
       " existiert nicht. Führen Sie cedarloom report aus, um ihn zu schreiben."
     ],
-    "run.already-undone": ["Lauf ", ["run"], " wurde bereits durch Lauf ", ["by"], " rückgängig gemacht."],
-    "run.not-found": ["Kein Lauf mit der ID ", ["run"], "."],
     "server.listen-failed": [
       "Der Server kann nicht auf ",
       ["port", "plural", { "0": ["einem freien Port"], "other": ["Port ", "#"] }],
@@ -252,40 +258,38 @@
     "undo.backup-changed": [
       "Die Sicherung von ",
       ["path"],
-      " passt nicht mehr zu ihrem gespeicherten Hash, daher kann der Lauf nicht rückgängig gemacht werden."
+      " passt nicht mehr zu ihrem gespeicherten Hash, daher kann die Änderung nicht rückgängig gemacht werden."
     ],
     "undo.backup-missing": [
       "Die Sicherung von ",
       ["path"],
-      " fehlt, daher kann der Lauf nicht rückgängig gemacht werden."
+      " fehlt, daher kann die Änderung nicht rückgängig gemacht werden."
     ],
     "undo.file-changed": [
       ["path"],
-      " wurde nach dem Lauf geändert, daher würde das Rückgängigmachen diese Änderung verlieren. Nichts wurde wiederhergestellt."
+      " wurde nach der Änderung bearbeitet, daher würde das Rückgängigmachen diese Bearbeitung verlieren. Nichts wurde wiederhergestellt."
     ],
     "undo.replaced": [
-      "Lauf ",
-      ["run"],
-      " wurde später durch Lauf ",
+      "Änderung ",
+      ["change"],
+      " wurde später durch Änderung ",
       ["by"],
       " erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
     ],
     "undo.result-kept": [
       ["path"],
-      " ist noch so, wie Lauf ",
-      ["run"],
-      " die Datei hinterlassen hat, und dieses Rückgängigmachen würde Lauf ",
-      ["run"],
+      " ist noch so, wie Änderung ",
+      ["change"],
+      " die Datei hinterlassen hat, und dieses Rückgängigmachen würde Änderung ",
+      ["change"],
       " als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
     ],
     "undo.unsettled": [
-      "Lauf ",
+      "Änderung ",
       ["unsettled"],
-      " läuft noch, oder er wurde unterbrochen und ist noch nicht abgeschlossen, daher plant die Vorschau kein Rückgängigmachen. Warten Sie, bis er endet, oder führen Sie cedarloom undo ",
-      ["run"],
-      " --yes aus, das ihn zuerst abschließt und dann Lauf ",
-      ["run"],
-      " rückgängig macht."
+      " läuft noch, oder sie wurde unterbrochen und ist noch nicht bereinigt, daher wird kein Rückgängigmachen von Änderung ",
+      ["change"],
+      " geplant. Warten Sie, bis sie endet, oder wählen Sie Bereinigen, um eine unterbrochene Änderung zu bereinigen und das Rückgängigmachen neu zu planen."
     ]
   }
 }

@@ -42,19 +42,19 @@ import { OwnerSteps } from './owner-steps.tsx';
 import { Queue } from './queue.tsx';
 import { type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter, Unscoped } from './repo-scope.tsx';
-import { Run, Runs } from './runs.tsx';
+import { Change, Changes } from './changes.tsx';
 import { Setup } from './setup.tsx';
 import { Shortcuts } from './shortcuts.tsx';
 import { Tasks } from './tasks.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { Clock } from './when.tsx';
 
-// Each view's path, in its group of the navigation; a run's path falls under its view.
+// Each view's path, in its group of the navigation; a change's path falls under its view.
 const VIEWS = [
   { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
   { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
   { to: '/queue', view: 'queue', group: 'work', filtered: true, icon: <ListOrdered size={16} aria-hidden /> },
-  { to: '/runs', view: 'runs', group: 'work', icon: <History size={16} aria-hidden /> },
+  { to: '/changes', view: 'changes', group: 'work', icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
   { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
@@ -166,20 +166,20 @@ const root = createRootRouteWithContext<{ session: Session }>()({
   search: { middlewares: [retainSearchParams(['org', 'repo'])] },
 });
 
-const runRoute = createRoute({
+const changeRoute = createRoute({
   getParentRoute: () => root,
-  path: '/runs/$id',
+  path: '/changes/$id',
   component: () => {
-    const { id } = runRoute.useParams();
-    return <Run key={id} client={useClient()} id={id} />;
+    const { id } = changeRoute.useParams();
+    return <Change key={id} client={useClient()} id={id} />;
   },
 });
 
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/', component: () => <Home client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/doctor', component: () => <Doctor client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/runs', component: () => <Runs client={useClient()} /> }),
-  runRoute,
+  createRoute({ getParentRoute: () => root, path: '/changes', component: () => <Changes client={useClient()} /> }),
+  changeRoute,
   createRoute({ getParentRoute: () => root, path: '/config', component: () => <Config client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/agents', component: () => <Agents client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/steps', component: () => <OwnerSteps client={useClient()} /> }),

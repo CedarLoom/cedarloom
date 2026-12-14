@@ -1,6 +1,6 @@
 # Web UI
 
-`cedarloom-app` shows CedarLoom in your browser. It starts in any folder; started in a project's folder, a Git repository, it also shows that project's runs ([install steps](getting-started.md#install)):
+`cedarloom-app` shows CedarLoom in your browser. It starts in any folder; started in a project's folder, a Git repository, it also shows that project's changes ([install steps](getting-started.md#install)):
 
 ```bash
 cd my-project
@@ -13,7 +13,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Runs, Bench and Doctor reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine. Without the command, these views say how to install it:
+Every view but Changes, Bench and Doctor reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine. Without the command, these views say how to install it:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -29,7 +29,7 @@ The Filter under the navigation narrows Home (all but its attention list), Board
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
 - Cost and Flow pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories.
-- Runs and Bench say the filter does not apply to them: a run names no repository, and a bench task names one only when it came from an issue.
+- Changes and Bench say the filter does not apply to them: a change names no repository, and a bench task names one only when it came from an issue.
 
 ## Views
 
@@ -76,21 +76,22 @@ Decide what the watcher starts next.
 
 From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`.
 
-### Runs
+### Changes
 
 Find a recorded change to the project and undo it.
 
-![Runs: the recorded runs of the project, one undone and one failed.](/img/screenshots/runs-light.png#gh-light-mode-only)![Runs: the recorded runs of the project, one undone and one failed.](/img/screenshots/runs-dark.png#gh-dark-mode-only)
+![Changes: the recorded changes of the project, one undone and one failed.](/img/screenshots/changes-light.png#gh-light-mode-only)![Changes: the recorded changes of the project, one undone and one failed.](/img/screenshots/changes-dark.png#gh-dark-mode-only)
 
-A run is a recorded change of files in the project, below `.claude/` or `.cedarloom/workflows/`. Runs lists them newest first; a run's id opens it. Started outside a Git repository, the app has no project, and Runs says to start it in the project's folder.
+A change is a recorded edit CedarLoom made to files in the project, below `.claude/` or `.cedarloom/workflows/`. Changes lists them newest first; a change's id opens it. Started outside a Git repository, the app has no project, and Changes says to start it in the project's folder.
 
-Read what a run changed before you undo it.
+Read what a change did before you undo it.
 
-![One run: its steps and the diff of each changed file, above the plan of its undo.](/img/screenshots/run-light.png#gh-light-mode-only)![One run: its steps and the diff of each changed file, above the plan of its undo.](/img/screenshots/run-dark.png#gh-dark-mode-only)
+![One change: its steps and the diff of each file it wrote, above the plan of its undo.](/img/screenshots/change-light.png#gh-light-mode-only)![One change: its steps and the diff of each file it wrote, above the plan of its undo.](/img/screenshots/change-dark.png#gh-dark-mode-only)
 
 - Under Changes, each step shows the diff from the text it found to the text it wrote, and a created or removed file in full.
 - The text of a `.credentials.json` never shows.
 - Undo shows its plan first, which changes nothing, and applies it on your click.
+- A change interrupted before its end stops every undo plan until it is settled. Settle puts its files in order, shows what it found and plans the undo again; while another CedarLoom process holds the store, it refuses.
 
 ### Tasks
 

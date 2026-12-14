@@ -127,12 +127,12 @@ export const hashAt = (path: string): string | null => {
 };
 
 /** The temporary file of one step, next to its target, so recovery finds it from the journal. */
-export const tempPath = (path: string, runId: string, position: number): string =>
-  join(dirname(path), `.${basename(path)}.cedarloom-${runId}-${position}`);
+export const tempPath = (path: string, changeId: string, position: number): string =>
+  join(dirname(path), `.${basename(path)}.cedarloom-${changeId}-${position}`);
 
 /** Where a step moves the file it replaces or deletes while it checks it; recovery finds it from the journal too. */
-export const asidePath = (path: string, runId: string, position: number): string =>
-  `${tempPath(path, runId, position)}.old`;
+export const asidePath = (path: string, changeId: string, position: number): string =>
+  `${tempPath(path, changeId, position)}.old`;
 
 const flushFolder = (path: string): void => {
   // Windows cannot open a folder to flush it; NTFS journals the rename.

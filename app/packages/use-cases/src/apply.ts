@@ -24,7 +24,7 @@ import {
   writeNew,
 } from './project-files.ts';
 import { recover, unsettledBy } from './recover.ts';
-import type { NewRun, RunStore } from './store.ts';
+import type { NewChange, ChangeStore } from './store.ts';
 import { blockOnWay, inWriteRoots, isDenied, isPortable, type RootKind } from './write-roots.ts';
 
 /**
@@ -39,7 +39,7 @@ export interface ApplyRequest {
   /** What the root is; a project by default. */
   kind?: RootKind | undefined;
   plan: PlanPreview;
-  run: Pick<NewRun, 'kind' | 'action' | 'subject' | 'undoes' | 'generatedFrom'>;
+  change: Pick<NewChange, 'kind' | 'action' | 'subject' | 'undoes' | 'generatedFrom'>;
   /** What a recovery right before, on the same held store, reported; the apply's findings start with it. */
   earlier?: Finding[];
   /** The permission bits of the file each create writes, by its position in the plan; a new file's default otherwise. */
@@ -51,10 +51,10 @@ export interface ApplyRequest {
 }
 
 export interface Applied {
-  /** The run's id once it is recorded, also when it failed; null when nothing was recorded. */
-  run: string | null;
+  /** The change's id once it is recorded, also when it failed; null when nothing was recorded. */
+  change: string | null;
   refusal: Refusal | null;
-  /** apply.recovered for each file an interrupted run left and this apply settled first, recovery.skipped for each it could not. */
+  /** apply.recovered for each file an interrupted change left and this apply settled first, recovery.skipped for each it could not. */
   findings: Finding[];
 }
 
@@ -62,8 +62,8 @@ export interface Applied {
 export type At = (boundary: Boundary, position: number) => void;
 
 interface Step {
-  store: RunStore;
-  run: string;
+  store: ChangeStore;
+  change: string;
   root: string;
   at: At;
   modes: ReadonlyMap<number, number>;
@@ -196,7 +196,7 @@ const textProblem = ({ path, after, afterHash }: PlanOperation): Refusal | undef
   return bytes.length > FILE_LIMIT ? refusal('plan.not-text', path) : undefined;
 };
 
-// RunId allows 64 characters.
+// ChangeId allows 64 characters.
 const LONGEST_RUN_ID = 'r'.repeat(64);
 // UTF-8 bytes, also of the decomposed form: never fewer than the bytes or UTF-16 units any volume counts.
 const size = (text: string): number => Math.max(Buffer.byteLength(text), Buffer.byteLength(text.normalize('NFD')));
@@ -228,7 +228,7 @@ const folderKeys = (path: string): string[] => {
 const planProblem = (root: string, op: PlanOperation, position: number, nested: boolean): Refusal | undefined =>
   nameProblem(root, op.path, position) ?? (nested ? refusal('plan.path-nested', op.path) : textProblem(op));
 
-// An undo restores names a run found on this disk, and a delete writes no name.
+// An undo restores names a change found on this disk, and a delete writes no name.
 const whereProblem = (op: PlanOperation, restores: boolean, kind?: RootKind): Refusal | undefined => {
   if (!inWriteRoots(op.path, kind)) return refusal('plan.path-outside-roots', op.path);
   return !restores && op.after !== null && !isPortable(op.path)
@@ -318,10 +318,10 @@ const linkNew = (temp: string, path: string, aside: string | null): void => {
 };
 
 // Write beside, set the old file aside and check it, link the new one in, drop the old one; no temporary file stays.
-const change = ({ run, root, at }: Step, position: number, op: PlanOperation, mode?: number): void => {
+const writeStep = ({ change, root, at }: Step, position: number, op: PlanOperation, mode?: number): void => {
   const path = join(root, op.path);
-  const temp = tempPath(path, run, position);
-  const aside = asidePath(path, run, position);
+  const temp = tempPath(path, change, position);
+  const aside = asidePath(path, change, position);
   try {
     if (op.after !== null) {
       writeNew(temp, Buffer.from(op.after), mode);
@@ -354,18 +354,21 @@ const change = ({ run, root, at }: Step, position: number, op: PlanOperation, mo
 // The write of a step, and whether it changed the path when it stops.
 const written = (context: Step, position: number, op: PlanOperation, mode: number | undefined): Stop | undefined => {
   try {
-    change(context, position, op, mode);
+    writeStep(context, position, op, mode);
   } catch (error) {
     if (!(error instanceof Changed)) throw error;
     return { refusal: refusal('plan.file-changed', op.path), end: error instanceof Dropped ? 'failed' : 'untouched' };
   }
   if (hashAt(join(context.root, op.path)) === op.afterHash) return undefined;
-  return { refusal: { code: 'apply.write-mismatch', params: { run: context.run, path: op.path } }, end: 'failed' };
+  return {
+    refusal: { code: 'apply.write-mismatch', params: { change: context.change, path: op.path } },
+    end: 'failed',
+  };
 };
 
 // Re-checked before the missing folders are made, which would follow a link, and again right before the write.
 const step = (context: Step, position: number, op: PlanOperation): Stop | undefined => {
-  const { store, run, root, at } = context;
+  const { store, change, root, at } = context;
   const path = join(root, op.path);
   const linked = wayRefusal(root, op.path);
   if (linked !== undefined) return untouched(linked);
@@ -373,14 +376,14 @@ const step = (context: Step, position: number, op: PlanOperation): Stop | undefi
   if (op.beforeHash !== null) {
     const file = expected(op.path, op.beforeHash, readAt(root, op.path));
     if ('code' in file) return untouched(file);
-    if (!backUp(file.bytes, store.backupPath(run, position))) {
-      return untouched({ code: 'apply.backup-failed', params: { run, path: op.path } });
+    if (!backUp(file.bytes, store.backupPath(change, position))) {
+      return untouched({ code: 'apply.backup-failed', params: { change, path: op.path } });
     }
     mode = file.mode;
-    if (op.afterHash === null) store.deleting(run, position, mode);
+    if (op.afterHash === null) store.deleting(change, position, mode);
   }
   const made = makeFolders(dirname(path), context.folderMode, levels(op.path));
-  if (made > 0) store.madeFolders(run, position, made);
+  if (made > 0) store.madeFolders(change, position, made);
   const relinked = wayRefusal(root, op.path);
   if (relinked !== undefined) return untouched(relinked);
   const stopped = written(context, position, op, mode);
@@ -388,20 +391,20 @@ const step = (context: Step, position: number, op: PlanOperation): Stop | undefi
   return stopped;
 };
 
-/** What a step's exception becomes: the run it stopped, what the recoveries around it reported, and the cause. */
+/** What a step's exception becomes: the change it stopped, what the recoveries around it reported, and the cause. */
 export class StepFailed extends Error {
-  readonly run: string;
+  readonly change: string;
   readonly findings: Finding[];
 
-  constructor(run: string, findings: Finding[], cause: unknown) {
-    super(`run ${run} stopped: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
-    this.run = run;
+  constructor(change: string, findings: Finding[], cause: unknown) {
+    super(`change ${change} stopped: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.change = change;
     this.findings = findings;
   }
 }
 
 // What recovery reports once a step threw, and the cause: the step's own error, kept first when recovery fails too.
-const afterRecovery = (store: RunStore, root: string, error: unknown): { findings: Finding[]; cause: unknown } => {
+const afterRecovery = (store: ChangeStore, root: string, error: unknown): { findings: Finding[]; cause: unknown } => {
   try {
     return { findings: recover(store, root), cause: error };
   } catch (failure) {
@@ -417,49 +420,49 @@ const afterRecovery = (store: RunStore, root: string, error: unknown): { finding
 const journal = (
   { before: _before, after: _after, ...hashes }: PlanOperation,
   entries: SettingsEntry[] | undefined,
-): NewRun['operations'][number] => ({ ...hashes, entries: entries ?? null });
+): NewChange['operations'][number] => ({ ...hashes, entries: entries ?? null });
 
-// Writes each step in order and ends the run with its last one: null when every step is done, else the step's refusal.
+// Writes each step in order and ends the change with its last one: null when every step is done, else the step's refusal.
 const steps = (context: Step, operations: readonly PlanOperation[]): Refusal | null => {
-  const { store, run } = context;
+  const { store, change } = context;
   const last = operations.length - 1;
   for (const [position, op] of operations.entries()) {
     const stopped = step(context, position, op);
     if (stopped !== undefined) {
-      store.finish(run, 'failed', [position, stopped.end]);
+      store.finish(change, 'failed', [position, stopped.end]);
       return stopped.refusal;
     }
-    if (position < last) store.settle(run, position, 'done');
+    if (position < last) store.settle(change, position, 'done');
   }
-  store.finish(run, 'done', [last, 'done']);
+  store.finish(change, 'done', [last, 'done']);
   return null;
 };
 
 /**
- * Applies a plan as one run on the held store: settles what interrupted runs left, refuses while one is unsettled,
+ * Applies a plan as one change on the held store: settles what interrupted changes left, refuses while one is unsettled,
  * checks every operation and that the volume makes hard links, then writes each one crash-ordered and stops at the first that fails. An empty plan records
- * no run. `at` runs at each boundary. A step that throws ends the run, or leaves it to a later recovery as the
+ * no change. `at` runs at each boundary. A step that throws ends the change, or leaves it to a later recovery as the
  * findings of StepFailed report, and throws StepFailed.
  */
-export const apply = (store: RunStore, request: ApplyRequest, at: At = () => undefined): Applied => {
-  const { root, kind, plan, run, earlier = [], modes = new Map(), folderMode } = request;
+export const apply = (store: ChangeStore, request: ApplyRequest, at: At = () => undefined): Applied => {
+  const { root, kind, plan, change, earlier = [], modes = new Map(), folderMode } = request;
   const findings = [...earlier, ...recover(store, root)];
   const { operations } = plan;
-  if (operations.length === 0) return { run: null, refusal: null, findings };
+  if (operations.length === 0) return { change: null, refusal: null, findings };
   const problem =
-    unsettledBy(findings) ?? precheck(root, operations, run.undoes !== null, kind) ?? linksProblem(root, operations);
-  if (problem !== undefined) return { run: null, refusal: problem, findings };
+    unsettledBy(findings) ?? precheck(root, operations, change.undoes !== null, kind) ?? linksProblem(root, operations);
+  if (problem !== undefined) return { change: null, refusal: problem, findings };
   const journaled = operations.map((op, position) => journal(op, request.entries?.get(position)));
-  const begun = store.begin({ ...run, planHash: plan.planHash, operations: journaled });
-  if (!begun.ok) return { run: null, refusal: begun.refusal, findings };
+  const begun = store.begin({ ...change, planHash: plan.planHash, operations: journaled });
+  if (!begun.ok) return { change: null, refusal: begun.refusal, findings };
   try {
     return {
-      run: begun.value,
-      refusal: steps({ store, run: begun.value, root, at, modes, folderMode }, operations),
+      change: begun.value,
+      refusal: steps({ store, change: begun.value, root, at, modes, folderMode }, operations),
       findings,
     };
   } catch (error) {
-    // Settled now where the filesystem allows, so the run is not listed as running while this process holds the store.
+    // Settled now where the filesystem allows, so the change is not listed as running while this process holds the store.
     const after = afterRecovery(store, root, error);
     throw new StepFailed(begun.value, [...findings, ...after.findings], after.cause);
   }

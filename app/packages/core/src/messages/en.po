@@ -69,55 +69,55 @@ msgstr "{path} is on a volume without hard links, such as exFAT, FAT or some net
 
 #. js-lingui-explicit-id
 msgid "apply.backup-failed"
-msgstr "The backup of {path} failed, so run {run} stopped and the file was not changed."
+msgstr "The backup of {path} failed, so change {change} stopped and the file was not changed."
 
 #. js-lingui-explicit-id
 msgid "apply.write-mismatch"
-msgstr "{path} does not match the plan after the write. Run {run} stopped; the Runs view of cedarloom-app shows which steps were written."
+msgstr "{path} does not match the plan after the write. Change {change} stopped; the Changes view of cedarloom-app shows which steps were written."
 
 #. js-lingui-explicit-id
 msgid "apply.recovered"
-msgstr "{path} was left from the interrupted run {run} and was settled."
+msgstr "{path} was left from the interrupted change {change} and was settled."
 
 #. js-lingui-explicit-id
 msgid "apply.unsettled"
-msgstr "The interrupted run {run} is not settled yet at {path}, so nothing was changed. Check that CedarLoom may change the files there and that no link is on the way, then try again."
+msgstr "The interrupted change {change} is not settled yet at {path}, so nothing was changed. Check that CedarLoom may change the files there and that no link is on the way, then try again."
 
 #. js-lingui-explicit-id
 msgid "recovery.skipped"
-msgstr "{path} was left from the interrupted run {run} and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
+msgstr "{path} was left from the interrupted change {change} and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
 
 #. js-lingui-explicit-id
-msgid "run.not-found"
-msgstr "No run with the id {run}."
+msgid "change.not-found"
+msgstr "No change with the id {change}."
 
 #. js-lingui-explicit-id
-msgid "run.already-undone"
-msgstr "Run {run} was already undone by run {by}."
+msgid "change.already-undone"
+msgstr "Change {change} was already undone by change {by}."
 
 #. js-lingui-explicit-id
 msgid "undo.replaced"
-msgstr "Run {run} was undone again later by run {by}, so an older undo of it can no longer be brought back."
+msgstr "Change {change} was undone again later by change {by}, so an older undo of it can no longer be brought back."
 
 #. js-lingui-explicit-id
 msgid "undo.file-changed"
-msgstr "{path} changed after the run, so undo would lose that change. Nothing was restored."
+msgstr "{path} was edited after the change, so undo would lose that edit. Nothing was restored."
 
 #. js-lingui-explicit-id
 msgid "undo.result-kept"
-msgstr "{path} is still as run {run} left it, and this undo would leave run {run} counted as undone. Nothing was restored."
+msgstr "{path} is still as change {change} left it, and this undo would leave change {change} counted as undone. Nothing was restored."
 
 #. js-lingui-explicit-id
 msgid "undo.backup-missing"
-msgstr "The backup of {path} is missing, so the run cannot be undone."
+msgstr "The backup of {path} is missing, so the change cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "undo.backup-changed"
-msgstr "The backup of {path} no longer matches its recorded hash, so the run cannot be undone."
+msgstr "The backup of {path} no longer matches its recorded hash, so the change cannot be undone."
 
 #. js-lingui-explicit-id
 msgid "undo.unsettled"
-msgstr "Run {unsettled} is still running, or it was interrupted and is not settled yet, so the preview plans no undo. Wait for it to end, or run cedarloom undo {run} --yes, which settles it first and then undoes run {run}."
+msgstr "Change {unsettled} is still running, or it was interrupted and is not settled yet, so no undo of change {change} is planned. Wait for it to end, or choose Settle to settle an interrupted change and plan the undo again."
 
 #. js-lingui-explicit-id
 msgid "node.version-unsupported"
@@ -133,7 +133,7 @@ msgstr "{cwd} is not inside the working tree of a Git repository. Run CedarLoom 
 
 #. js-lingui-explicit-id
 msgid "project.none"
-msgstr "Runs belong to a project, and cedarloom-app started in {cwd}, which is not inside a Git repository. Start it in your project folder to see that project's runs."
+msgstr "Changes belong to a project, and cedarloom-app started in {cwd}, which is not inside a Git repository. Start it in your project folder to see that project's changes."
 
 #. js-lingui-explicit-id
 msgid "project.git-unreadable"

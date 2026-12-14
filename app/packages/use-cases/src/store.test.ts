@@ -19,15 +19,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import {
   connectReader,
-  type NewRun,
+  type NewChange,
   type Opened,
-  openRunView,
+  openChangeView,
   openStore,
-  type RunStore,
+  type ChangeStore,
   type StoreClock,
 } from './store.ts';
 
-const clock: StoreClock = { now: () => new Date('2026-11-18T22:17:39.123Z'), newRunId: randomUUID };
+const clock: StoreClock = { now: () => new Date('2026-11-18T22:17:39.123Z'), newChangeId: randomUUID };
 const folders: string[] = [];
 const fresh = (): string => {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-store-'));
@@ -38,7 +38,7 @@ const fresh = (): string => {
 const posixIt = it.skipIf(process.platform === 'win32');
 // A file mode does not keep root out.
 const deniedIt = it.skipIf(process.platform === 'win32' || process.getuid?.() === 0);
-const newRun: NewRun = {
+const newChange: NewChange = {
   kind: 'apply',
   action: 'workflow.new',
   subject: 'demo',
@@ -52,8 +52,8 @@ const entries = [
   { pointer: '/enabledPlugins/x', value: true, before: null },
   { pointer: '/permissions/deny', value: ['Bash(rm:*)'] },
 ];
-const everyField: NewRun = {
-  ...newRun,
+const everyField: NewChange = {
+  ...newChange,
   operations: [
     { kind: 'create', path: '.claude/a.md', beforeHash: null, afterHash: 'b'.repeat(64), entries: null },
     { kind: 'replace', path: '.claude/settings.json', beforeHash: 'c'.repeat(64), afterHash: 'd'.repeat(64), entries },
@@ -112,14 +112,14 @@ const value = <T>(result: Opened<T>): T => {
   return result.value;
 };
 
-const store = (dir: string): RunStore => {
+const store = (dir: string): ChangeStore => {
   const result = value(openStore(dir, clock));
   opened.push(result);
   return result;
 };
 
 const view = (dir: string) => {
-  const result = value(openRunView(dir));
+  const result = value(openChangeView(dir));
   opened.push(result);
   return result;
 };
@@ -137,14 +137,14 @@ const ready = (child: ChildProcess & { stdout: Readable }): Promise<unknown> =>
     once(child, 'exit').then(([code]) => Promise.reject(new Error(`the child exited with ${String(code)}`))),
   ]);
 
-// Another process that opens the store, starts a run and holds the store until it is killed.
+// Another process that opens the store, starts a change and holds the store until it is killed.
 const holder = async (dir: string): Promise<ChildProcess> => {
   const script = `
     import { randomUUID } from 'node:crypto';
     import { openStore } from ${JSON.stringify(new URL('store.ts', import.meta.url).href)};
-    const store = openStore(process.argv[1], { now: () => new Date('2026-11-18T22:00:00.000Z'), newRunId: randomUUID });
+    const store = openStore(process.argv[1], { now: () => new Date('2026-11-18T22:00:00.000Z'), newChangeId: randomUUID });
     if (!store.ok) throw new Error(store.refusal.code);
-    store.value.begin(${JSON.stringify(newRun)});
+    store.value.begin(${JSON.stringify(newChange)});
     process.stdout.write('held\\n');
     setInterval(() => store, 60_000);
   `;
@@ -163,7 +163,7 @@ const waiter = (dir: string) => {
     import { writeSync } from 'node:fs';
     import { openStore } from ${JSON.stringify(new URL('store.ts', import.meta.url).href)};
     writeSync(1, 'opening\\n');
-    const store = openStore(process.argv[1], { now: () => new Date('2026-11-18T22:00:00.000Z'), newRunId: () => 'r1' });
+    const store = openStore(process.argv[1], { now: () => new Date('2026-11-18T22:00:00.000Z'), newChangeId: () => 'r1' });
     writeSync(1, (store.ok ? 'taken' : store.refusal.code) + '\\n');
   `;
   const child = spawn(process.execPath, ['--input-type=module', '--eval', script, dir], {
@@ -203,74 +203,79 @@ describe('the store lock', () => {
     });
   }, 20_000);
 
-  it('shows a run as running while its process holds the store, and as interrupted once that process is gone', async () => {
+  it('shows a change as running while its process holds the store, and as interrupted once that process is gone', async () => {
     const dir = fresh();
     const child = await holder(dir);
-    expect(value(view(dir).runs()).map((run) => run.status)).toEqual(['running']);
+    expect(value(view(dir).changes()).map((change) => change.status)).toEqual(['running']);
     child.kill();
     await once(child, 'exit');
-    expect(value(view(dir).runs()).map((run) => run.status)).toEqual(['interrupted']);
+    expect(value(view(dir).changes()).map((change) => change.status)).toEqual(['interrupted']);
   }, 20_000);
 });
 
-describe('the run store', () => {
-  it('keeps every field of a run', () => {
+describe('the change store', () => {
+  it('keeps every field of a change', () => {
     const dir = fresh();
     const held = store(dir);
     const id = value(held.begin(everyField));
     held.madeFolders(id, 0, 2);
     held.deleting(id, 1, 0o640);
-    expect(value(view(dir).run(id))).toEqual({ id, ...everyFieldStored });
+    expect(value(view(dir).change(id))).toEqual({ id, ...everyFieldStored });
   });
 
-  it('gives two runs started at the same moment different ids', () => {
+  it('gives two changes started at the same moment different ids', () => {
     const dir = fresh();
-    const runs = store(dir);
-    const ids = [value(runs.begin(newRun)), value(runs.begin(newRun))];
+    const changes = store(dir);
+    const ids = [value(changes.begin(newChange)), value(changes.begin(newChange))];
     expect(new Set(ids).size).toBe(2);
     expect(
-      value(view(dir).runs())
-        .map((run) => run.id)
+      value(view(dir).changes())
+        .map((change) => change.id)
         .toSorted(),
     ).toEqual(ids.toSorted());
   });
 
-  it('refuses a run its view could not read, and records nothing', () => {
+  it('refuses a change its view could not read, and records nothing', () => {
     const dir = fresh();
-    expect(() => store(dir).begin({ ...newRun, action: 'undo' })).toThrow('action is undo exactly when kind is undo');
-    expect(value(view(dir).runs())).toEqual([]);
+    expect(() => store(dir).begin({ ...newChange, action: 'undo' })).toThrow(
+      'action is undo exactly when kind is undo',
+    );
+    expect(value(view(dir).changes())).toEqual([]);
   });
 
-  it('names the newest done undo run of a run as the one that undid it', () => {
+  it('names the newest done undo change of a change as the one that undid it', () => {
     const dir = fresh();
     let second = 0;
-    const runs = value(
-      openStore(dir, { now: () => new Date(Date.UTC(2026, 10, 18, 22, 0, second++)), newRunId: randomUUID }),
+    const changes = value(
+      openStore(dir, { now: () => new Date(Date.UTC(2026, 10, 18, 22, 0, second++)), newChangeId: randomUUID }),
     );
-    const undo = (id: string): NewRun => ({ ...newRun, kind: 'undo', action: 'undo', subject: id, undoes: id });
-    const a = value(runs.begin(newRun));
-    const u1 = value(runs.begin(undo(a)));
-    const u2 = value(runs.begin(undo(u1)));
-    const u3 = value(runs.begin(undo(a)));
-    runs.close();
+    const undo = (id: string): NewChange => ({ ...newChange, kind: 'undo', action: 'undo', subject: id, undoes: id });
+    const a = value(changes.begin(newChange));
+    const u1 = value(changes.begin(undo(a)));
+    const u2 = value(changes.begin(undo(u1)));
+    const u3 = value(changes.begin(undo(a)));
+    changes.close();
     const db = new DatabaseSync(join(dir, 'runs.sqlite'));
     db.exec(`UPDATE runs SET status = 'done', endedAt = '2026-11-18T22:01:00.000Z'`);
     db.close();
-    const undoneBy = new Map(value(view(dir).runs()).map((run) => [run.id, run.undoneBy]));
+    const undoneBy = new Map(value(view(dir).changes()).map((change) => [change.id, change.undoneBy]));
     expect([undoneBy.get(a), undoneBy.get(u1), undoneBy.get(u2), undoneBy.get(u3)]).toEqual([u3, u2, null, null]);
   });
 });
 
-describe('the run end', () => {
-  it('records the end of a run and its last step together, or neither', () => {
+describe('the change end', () => {
+  it('records the end of a change and its last step together, or neither', () => {
     const dir = fresh();
-    const runs = store(dir);
-    const id = value(runs.begin(everyField));
+    const changes = store(dir);
+    const id = value(changes.begin(everyField));
     const db = new DatabaseSync(join(dir, 'runs.sqlite'));
     db.exec(`CREATE TRIGGER no_end BEFORE UPDATE OF status ON runs BEGIN SELECT RAISE(ABORT, 'no end'); END`);
     db.close();
-    expect(() => runs.finish(id, 'done', [1, 'done'])).toThrow('no end');
-    expect(value(view(dir).run(id))?.operations.map((operation) => operation.status)).toEqual(['pending', 'pending']);
+    expect(() => changes.finish(id, 'done', [1, 'done'])).toThrow('no end');
+    expect(value(view(dir).change(id))?.operations.map((operation) => operation.status)).toEqual([
+      'pending',
+      'pending',
+    ]);
   });
 });
 
@@ -278,7 +283,7 @@ describe('the store files', () => {
   posixIt('creates its files readable by their owner only', () => {
     const dir = fresh();
     chmodSync(dir, 0o755);
-    store(dir).begin(newRun);
+    store(dir).begin(newChange);
     const modes = Object.fromEntries(readdirSync(dir).map((name) => [name, statSync(join(dir, name)).mode & 0o777]));
     expect(modes).toEqual({
       'lock.sqlite': 0o600,
@@ -316,7 +321,7 @@ describe('the store refusals', () => {
     const path = join(dir, 'runs.sqlite');
     const bytes = readFileSync(path);
     writeFileSync(path, Buffer.concat([bytes.subarray(0, 4096), Buffer.alloc(bytes.length - 4096, 0x41)]));
-    expect([store(dir).begin(newRun), view(dir).runs()]).toEqual([unreadable(path), unreadable(path)]);
+    expect([store(dir).begin(newChange), view(dir).changes()]).toEqual([unreadable(path), unreadable(path)]);
   });
 
   it('refuses a store of another version, for writing and for reading', () => {
@@ -327,7 +332,7 @@ describe('the store refusals', () => {
     db.exec('PRAGMA user_version = 3');
     db.close();
     const refused = { ok: false, refusal: { code: 'store.version-unsupported', params: { found: 3, supported: 2 } } };
-    expect([openStore(dir, clock), openRunView(dir)]).toEqual([refused, refused]);
+    expect([openStore(dir, clock), openChangeView(dir)]).toEqual([refused, refused]);
   });
 
   it.each([
@@ -336,19 +341,19 @@ describe('the store refusals', () => {
   ])('refuses a row with %s with the parse error as the cause, for the held store and for reading', (_, set, error) => {
     const dir = fresh();
     const held = store(dir);
-    const id = value(held.begin(newRun));
+    const id = value(held.begin(newChange));
     const db = new DatabaseSync(join(dir, 'runs.sqlite'));
     db.exec(`UPDATE runs SET ${set}`);
     db.close();
     const refused = { ...unreadable(join(dir, 'runs.sqlite')), cause: expect.any(error) };
-    expect([held.read(() => held.run(id)), view(dir).run(id)]).toEqual([refused, refused]);
+    expect([held.read(() => held.change(id)), view(dir).change(id)]).toEqual([refused, refused]);
   });
 
   it('refuses a store that is not a database, for writing and for reading', () => {
     const dir = fresh();
     writeFileSync(join(dir, 'runs.sqlite'), 'not a database, only text. '.repeat(20));
     const refused = unreadable(join(dir, 'runs.sqlite'));
-    expect([openStore(dir, clock), openRunView(dir)]).toEqual([refused, refused]);
+    expect([openStore(dir, clock), openChangeView(dir)]).toEqual([refused, refused]);
   });
 });
 
@@ -371,40 +376,40 @@ describe('the store ACLs', () => {
 });
 
 describe('the read-only view', () => {
-  it('reads a missing store as no runs and creates nothing', () => {
+  it('reads a missing store as no changes and creates nothing', () => {
     const dir = join(fresh(), 'state');
-    expect(value(view(dir).runs())).toEqual([]);
-    expect(value(view(dir).run('r1'))).toBeUndefined();
+    expect(value(view(dir).changes())).toEqual([]);
+    expect(value(view(dir).change('r1'))).toBeUndefined();
     expect(existsSync(dir)).toBe(false);
   });
 
   it('refuses a lock that is not a database', () => {
     const dir = fresh();
-    store(dir).begin(newRun);
+    store(dir).begin(newChange);
     for (const item of opened.splice(0)) item.close();
     writeFileSync(join(dir, 'lock.sqlite'), 'not a database, only text. '.repeat(20));
-    expect(view(dir).runs()).toEqual(unreadable(join(dir, 'lock.sqlite')));
+    expect(view(dir).changes()).toEqual(unreadable(join(dir, 'lock.sqlite')));
   });
 
   deniedIt('refuses a store folder it cannot write, as a read must create runs.sqlite-shm', () => {
     const dir = fresh();
-    store(dir).begin(newRun);
+    store(dir).begin(newChange);
     for (const item of opened.splice(0)) item.close();
     chmodSync(dir, 0o500);
-    expect(openRunView(dir)).toEqual(unreadable(join(dir, 'runs.sqlite')));
+    expect(openChangeView(dir)).toEqual(unreadable(join(dir, 'runs.sqlite')));
   });
 
-  deniedIt('refuses a store folder it cannot enter, as a missing store is the only one read as no runs', () => {
+  deniedIt('refuses a store folder it cannot enter, as a missing store is the only one read as no changes', () => {
     const dir = fresh();
-    store(dir).begin(newRun);
+    store(dir).begin(newChange);
     for (const item of opened.splice(0)) item.close();
     chmodSync(dir, 0o600);
-    expect(openRunView(dir)).toEqual(unreadable(join(dir, 'runs.sqlite')));
+    expect(openChangeView(dir)).toEqual(unreadable(join(dir, 'runs.sqlite')));
   });
 
   it('cannot write the store', () => {
     const dir = fresh();
-    store(dir).begin(newRun);
+    store(dir).begin(newChange);
     const db = connectReader(join(dir, 'runs.sqlite'));
     expect(() => db.exec('DELETE FROM runs')).toThrow('attempt to write a readonly database');
     db.close();

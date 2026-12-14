@@ -151,7 +151,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/runs': {
+  '/api/changes': {
     parameters: {
       query?: never;
       header?: never;
@@ -173,7 +173,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['RunList'];
+            'application/json': components['schemas']['ChangeList'];
           };
         };
         /** @description Default Response */
@@ -204,7 +204,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/runs/{id}': {
+  '/api/changes/{id}': {
     parameters: {
       query?: never;
       header?: never;
@@ -228,7 +228,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['Run'];
+            'application/json': components['schemas']['Change'];
           };
         };
         /** @description Default Response */
@@ -259,7 +259,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/runs/{id}/diff': {
+  '/api/changes/{id}/diff': {
     parameters: {
       query?: never;
       header?: never;
@@ -283,7 +283,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['RunDiff'];
+            'application/json': components['schemas']['ChangeDiff'];
           };
         };
         /** @description Default Response */
@@ -314,7 +314,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/runs/{id}/undo': {
+  '/api/changes/{id}/undo': {
     parameters: {
       query?: never;
       header?: never;
@@ -393,6 +393,59 @@ export interface paths {
           };
           content: {
             'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/changes/settle': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Settled'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
           };
         };
         /** @description Default Response */
@@ -1533,6 +1586,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1563,8 +1618,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -1588,8 +1641,8 @@ export interface components {
         };
       }[];
     };
-    RunListInput: {
-      runs: {
+    ChangeListInput: {
+      changes: {
         id: string;
         /** @enum {string} */
         kind: 'apply' | 'undo';
@@ -1614,7 +1667,7 @@ export interface components {
         undoneBy: string | null;
       }[];
     };
-    RunInput: {
+    ChangeInput: {
       id: string;
       /** @enum {string} */
       kind: 'apply' | 'undo';
@@ -1702,7 +1755,7 @@ export interface components {
         definition: string;
       }[];
     };
-    RunDiffInput: {
+    ChangeDiffInput: {
       steps: (
         | {
             path: string;
@@ -1771,6 +1824,8 @@ export interface components {
             | 'attention.verdict'
             | 'attention.watcher-stopped'
             | 'bench.unreadable'
+            | 'change.already-undone'
+            | 'change.not-found'
             | 'cli.bad-value'
             | 'cli.flag-conflict'
             | 'cli.internal'
@@ -1801,8 +1856,6 @@ export interface components {
             | 'project.path-unresolvable'
             | 'recovery.skipped'
             | 'report.missing'
-            | 'run.already-undone'
-            | 'run.not-found'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -1849,6 +1902,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1879,8 +1934,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -1924,6 +1977,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1954,8 +2009,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -1983,7 +2036,7 @@ export interface components {
       planHash: string;
     };
     UndoAppliedInput: {
-      run: {
+      change: {
         id: string;
         /** @enum {string} */
         kind: 'apply' | 'undo';
@@ -2030,6 +2083,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2060,8 +2115,85 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
+    SettledInput: {
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.unreadable'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.git-unreadable'
+          | 'project.none'
+          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2108,6 +2240,8 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
+        | 'change.already-undone'
+        | 'change.not-found'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -2138,8 +2272,6 @@ export interface components {
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'report.missing'
-        | 'run.already-undone'
-        | 'run.not-found'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -2183,6 +2315,8 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
+        | 'change.already-undone'
+        | 'change.not-found'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -2213,8 +2347,6 @@ export interface components {
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'report.missing'
-        | 'run.already-undone'
-        | 'run.not-found'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -2234,7 +2366,7 @@ export interface components {
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
-      run?: string;
+      change?: string;
     };
     ConfigCompareInput: {
       rows: {
@@ -2307,6 +2439,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2337,8 +2471,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2486,6 +2618,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2516,8 +2650,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2575,6 +2707,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2605,8 +2739,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2947,6 +3079,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2977,8 +3111,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3002,8 +3134,8 @@ export interface components {
         };
       }[];
     };
-    RunList: {
-      runs: {
+    ChangeList: {
+      changes: {
         id: string;
         /** @enum {string} */
         kind: 'apply' | 'undo';
@@ -3028,7 +3160,7 @@ export interface components {
         undoneBy: string | null;
       }[];
     };
-    Run: {
+    Change: {
       id: string;
       /** @enum {string} */
       kind: 'apply' | 'undo';
@@ -3116,7 +3248,7 @@ export interface components {
         definition: string;
       }[];
     };
-    RunDiff: {
+    ChangeDiff: {
       steps: (
         | {
             path: string;
@@ -3185,6 +3317,8 @@ export interface components {
             | 'attention.verdict'
             | 'attention.watcher-stopped'
             | 'bench.unreadable'
+            | 'change.already-undone'
+            | 'change.not-found'
             | 'cli.bad-value'
             | 'cli.flag-conflict'
             | 'cli.internal'
@@ -3215,8 +3349,6 @@ export interface components {
             | 'project.path-unresolvable'
             | 'recovery.skipped'
             | 'report.missing'
-            | 'run.already-undone'
-            | 'run.not-found'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -3263,6 +3395,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3293,8 +3427,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3338,6 +3470,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3368,8 +3502,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3397,7 +3529,7 @@ export interface components {
       planHash: string;
     };
     UndoApplied: {
-      run: {
+      change: {
         id: string;
         /** @enum {string} */
         kind: 'apply' | 'undo';
@@ -3444,6 +3576,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3474,8 +3608,85 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
+    Settled: {
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.unreadable'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.git-unreadable'
+          | 'project.none'
+          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3522,6 +3733,8 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
+        | 'change.already-undone'
+        | 'change.not-found'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -3552,8 +3765,6 @@ export interface components {
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'report.missing'
-        | 'run.already-undone'
-        | 'run.not-found'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -3597,6 +3808,8 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-stopped'
         | 'bench.unreadable'
+        | 'change.already-undone'
+        | 'change.not-found'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -3627,8 +3840,6 @@ export interface components {
         | 'project.path-unresolvable'
         | 'recovery.skipped'
         | 'report.missing'
-        | 'run.already-undone'
-        | 'run.not-found'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -3648,7 +3859,7 @@ export interface components {
       params: {
         [key: string]: string | number | boolean | null | string[];
       };
-      run?: string;
+      change?: string;
     };
     ConfigCompare: {
       rows: {
@@ -3721,6 +3932,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3751,8 +3964,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3900,6 +4111,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3930,8 +4143,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3989,6 +4200,8 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-stopped'
           | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -4019,8 +4232,6 @@ export interface components {
           | 'project.path-unresolvable'
           | 'recovery.skipped'
           | 'report.missing'
-          | 'run.already-undone'
-          | 'run.not-found'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'

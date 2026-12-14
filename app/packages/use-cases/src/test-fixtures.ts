@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { PlanOperation, Refusal } from '@cedarloom/core';
 import { afterEach, expect } from 'vitest';
 import type { Applied, ApplyRequest, Boundary } from './apply.ts';
-import { openRunView, openStore, type RunStore, type RunView, type StoreClock } from './store.ts';
+import { openChangeView, openStore, type ChangeStore, type ChangeView, type StoreClock } from './store.ts';
 import type { UndoRequest } from './undo.ts';
 
 const folders: string[] = [];
@@ -33,19 +33,19 @@ export const project = (files: Record<string, string> = {}): { root: string; sta
   return { root, state: fresh() };
 };
 
-export const storeWith = (state: string, clock: StoreClock): RunStore => {
+export const storeWith = (state: string, clock: StoreClock): ChangeStore => {
   const result = openStore(state, clock);
   if (!result.ok) throw new Error(result.refusal.code);
   opened.push(result.value);
   return result.value;
 };
 
-// The store gives the run ids in order, then r1.
-export const store = (state: string, ...ids: string[]): RunStore =>
-  storeWith(state, { now: () => new Date('2026-11-18T22:17:39.123Z'), newRunId: () => ids.shift() ?? 'r1' });
+// The store gives the change ids in order, then r1.
+export const store = (state: string, ...ids: string[]): ChangeStore =>
+  storeWith(state, { now: () => new Date('2026-11-18T22:17:39.123Z'), newChangeId: () => ids.shift() ?? 'r1' });
 
 // Releases a store before another process takes it.
-export const release = (held: RunStore): void => {
+export const release = (held: ChangeStore): void => {
   const at = opened.indexOf(held);
   if (at === -1) throw new Error('release of a store no fixture holds');
   opened.splice(at, 1);
@@ -92,51 +92,51 @@ export const remove = (path: string, before: string): PlanOperation => ({
 export const request = (root: string, operations: PlanOperation[]): ApplyRequest => ({
   root,
   plan: { planHash: 'a'.repeat(64), operations, skipped: [] },
-  run: { kind: 'apply', action: 'workflow.new', subject: 'demo', undoes: null, generatedFrom: [] },
+  change: { kind: 'apply', action: 'workflow.new', subject: 'demo', undoes: null, generatedFrom: [] },
 });
 
-// A run recorded as running whose one step never started: a create at `path`, or a replace of the file hashed `before`.
-export const begin = (held: RunStore, root: string, path: string, before?: string): void => {
+// A change recorded as running whose one step never started: a create at `path`, or a replace of the file hashed `before`.
+export const begin = (held: ChangeStore, root: string, path: string, before?: string): void => {
   const afterHash = hash('a\n');
   const operation =
     before === undefined
       ? ({ kind: 'create', path, beforeHash: null, afterHash, entries: null } as const)
       : ({ kind: 'replace', path, beforeHash: before, afterHash, entries: null } as const);
-  held.begin({ ...request(root, []).run, planHash: 'a'.repeat(64), operations: [operation] });
+  held.begin({ ...request(root, []).change, planHash: 'a'.repeat(64), operations: [operation] });
 };
 
-const view = (state: string): RunView => {
-  const opening = openRunView(state);
+const view = (state: string): ChangeView => {
+  const opening = openChangeView(state);
   if (!opening.ok) throw new Error(opening.refusal.code);
   opened.push(opening.value);
   return opening.value;
 };
 
-export const run = (state: string, id: string) => {
-  const found = view(state).run(id);
-  if (!found.ok || found.value === undefined) throw new Error(`no run ${id}`);
+export const change = (state: string, id: string) => {
+  const found = view(state).change(id);
+  if (!found.ok || found.value === undefined) throw new Error(`no change ${id}`);
   return { status: found.value.status, steps: found.value.operations.map((operation) => operation.status) };
 };
 
-export const runs = (state: string): string[] => {
-  const found = view(state).runs();
+export const changes = (state: string): string[] => {
+  const found = view(state).changes();
   if (!found.ok) throw new Error(found.refusal.code);
   return found.value.map((summary) => summary.status);
 };
 
 export const undone = (state: string, id: string): string | null => {
-  const found = view(state).run(id);
-  if (!found.ok || found.value === undefined) throw new Error(`no run ${id}`);
+  const found = view(state).change(id);
+  if (!found.ok || found.value === undefined) throw new Error(`no change ${id}`);
   return found.value.undoneBy;
 };
 
 export const text = (path: string): string | null => (existsSync(path) ? readFileSync(path, 'utf8') : null);
 export const listing = (root: string): string[] => readdirSync(join(root, '.claude')).toSorted();
-export const refused = (refusal: Refusal, id: string | null = null): Applied => ({ run: id, refusal, findings: [] });
+export const refused = (refusal: Refusal, id: string | null = null): Applied => ({ change: id, refusal, findings: [] });
 export const recovered = (path: string, id = 'r1') => ({
   code: 'apply.recovered',
   severity: 'info',
-  params: { run: id, path },
+  params: { change: id, path },
 });
 export const refusedAt = (code: Refusal['code'], path: string, id: string | null = null): Applied =>
   refused({ code, params: { path } }, id);
@@ -158,7 +158,7 @@ export const failAt =
     if (at === boundary && index === position) throw new Error('disk gone');
   };
 
-// Another process that applies the plan as run r1, or undoes the run as run u1, and kills itself at `boundary` of the
+// Another process that applies the plan as change r1, or undoes the change as change u1, and kills itself at `boundary` of the
 // operation at `position`.
 export const crash = async (
   state: string,
@@ -173,7 +173,7 @@ export const crash = async (
     const [state, plan, boundary, position] = process.argv.slice(1);
     const request = JSON.parse(plan);
     const id = 'plan' in request ? 'r1' : 'u1';
-    const store = openStore(state, { now: () => new Date('2026-11-18T22:00:00.000Z'), newRunId: () => id });
+    const store = openStore(state, { now: () => new Date('2026-11-18T22:00:00.000Z'), newChangeId: () => id });
     if (!store.ok) throw new Error(store.refusal.code);
     ('plan' in request ? apply : undo)(store.value, request, (at, index) => {
       if (at === boundary && index === Number(position)) process.kill(process.pid, 'SIGKILL');

@@ -4,9 +4,9 @@ import {
   DoctorResult,
   Flow,
   OwnerStepsResult,
-  Run,
-  RunDiff,
-  RunList,
+  Change,
+  ChangeDiff,
+  ChangeList,
   SetupChecks,
   StartQueueResult,
   TaskList,
@@ -731,11 +731,11 @@ const todo = {
   findings: [],
 };
 
-// The local runs of the project: notes workflows added and changed, a bot install that failed, and an undo.
-const RUN = '3f6c2a91-5d0e-4b7a-9c1f-8e2d4a6b0c13';
+// The local changes of the project: notes workflows added and changed, a bot install that failed, and an undo.
+const CHANGE = '3f6c2a91-5d0e-4b7a-9c1f-8e2d4a6b0c13';
 const HASH = (seed: string): string => seed.repeat(64).slice(0, 64);
 const edited = {
-  id: RUN,
+  id: CHANGE,
   kind: 'apply',
   action: 'workflow.edit',
   subject: 'release-notes',
@@ -745,7 +745,7 @@ const edited = {
   undoes: null,
   undoneBy: null,
 } as const;
-const runs = [
+const changes = [
   {
     id: '9a41e7c2-0b3d-4f58-a6e9-1c7d2b5f8e04',
     kind: 'undo',
@@ -804,7 +804,7 @@ Collect the merged pull requests since the last tag and group them by label.
 Name each contributor once, under the change they made.
 Write the notes to CHANGELOG.md and open a pull request with them.
 `;
-const run = {
+const change = {
   ...edited,
   planHash: HASH('7c'),
   operations: [
@@ -894,11 +894,11 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/cost': CostReport.parse({ periods: DAYS.map(periodOf), rows, tasks, repos: flow.repos }),
   'GET /api/flow': Flow.parse(flow),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
-  'GET /api/runs': RunList.parse({ runs }),
-  [`GET /api/runs/${RUN}`]: Run.parse(run),
-  [`GET /api/runs/${RUN}/diff`]: RunDiff.parse(diff),
-  [`GET /api/runs/${RUN}/undo`]: UndoPreview.parse(undo),
+  'GET /api/changes': ChangeList.parse({ changes }),
+  [`GET /api/changes/${CHANGE}`]: Change.parse(change),
+  [`GET /api/changes/${CHANGE}/diff`]: ChangeDiff.parse(diff),
+  [`GET /api/changes/${CHANGE}/undo`]: UndoPreview.parse(undo),
 };
 
-/** The task the task screenshot opens, and the run the run screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, run: RUN, repo: TIDE };
+/** The task the task screenshot opens, and the change the change screenshot opens. */
+export const SHOWN = { task: `${TIDE}#101`, change: CHANGE, repo: TIDE };

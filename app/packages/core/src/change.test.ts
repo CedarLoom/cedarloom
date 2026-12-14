@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Run, RunSummary, SettingsEntry } from './run.ts';
+import { Change, ChangeSummary, SettingsEntry } from './change.ts';
 
 const summary = {
   id: 'r1',
@@ -13,20 +13,20 @@ const summary = {
   undoneBy: null,
 };
 
-describe('RunSummary', () => {
+describe('ChangeSummary', () => {
   it('accepts a timestamp as Date.toISOString writes it', () => {
-    expect(RunSummary.safeParse(summary).success).toBe(true);
+    expect(ChangeSummary.safeParse(summary).success).toBe(true);
   });
 
   it.each(['2026-11-18T22:17:39Z', '2026-11-18T22:17:39.5Z', '2026-11-18T22:17:39.123456789Z'])(
     'refuses the timestamp %s',
     (startedAt) => {
-      expect(RunSummary.safeParse({ ...summary, startedAt }).success).toBe(false);
+      expect(ChangeSummary.safeParse({ ...summary, startedAt }).success).toBe(false);
     },
   );
 
-  it('accepts an undo that names the run it undoes', () => {
-    expect(RunSummary.safeParse({ ...summary, id: 'r2', kind: 'undo', action: 'undo', undoes: 'r1' }).success).toBe(
+  it('accepts an undo that names the change it undoes', () => {
+    expect(ChangeSummary.safeParse({ ...summary, id: 'r2', kind: 'undo', action: 'undo', undoes: 'r1' }).success).toBe(
       true,
     );
   });
@@ -36,21 +36,21 @@ describe('RunSummary', () => {
     ['an undo with no undoes', { kind: 'undo', action: 'undo' }],
     ['an apply that sets undoes', { undoes: 'r0' }],
     ['an undo with another action', { kind: 'undo', undoes: 'r0' }],
-    ['a running run with an end', { status: 'running' }],
-    ['a run that undoes itself', { kind: 'undo', action: 'undo', undoes: 'r1' }],
-    ['a run undone by itself', { undoneBy: 'r1' }],
-  ])('refuses %s', (_name, change) => {
-    expect(RunSummary.safeParse({ ...summary, ...change }).success).toBe(false);
+    ['a running change with an end', { status: 'running' }],
+    ['a change that undoes itself', { kind: 'undo', action: 'undo', undoes: 'r1' }],
+    ['a change undone by itself', { undoneBy: 'r1' }],
+  ])('refuses %s', (_name, fields) => {
+    expect(ChangeSummary.safeParse({ ...summary, ...fields }).success).toBe(false);
   });
 });
 
-describe('Run', () => {
-  const run = { ...summary, planHash: 'a'.repeat(64), operations: [], generatedFrom: [] };
+describe('Change', () => {
+  const change = { ...summary, planHash: 'a'.repeat(64), operations: [], generatedFrom: [] };
 
   it('applies the same rules as the summary', () => {
-    expect(Run.safeParse(run).success).toBe(true);
-    expect(Run.safeParse({ ...run, action: 'undo' }).success).toBe(false);
-    expect(Run.safeParse({ ...run, startedAt: '2026-11-18T22:17:39Z' }).success).toBe(false);
+    expect(Change.safeParse(change).success).toBe(true);
+    expect(Change.safeParse({ ...change, action: 'undo' }).success).toBe(false);
+    expect(Change.safeParse({ ...change, startedAt: '2026-11-18T22:17:39Z' }).success).toBe(false);
   });
 });
 

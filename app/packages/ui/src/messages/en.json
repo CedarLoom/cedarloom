@@ -126,6 +126,22 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
     ],
+    "ui.change.empty": ["This change has no operations."],
+    "ui.change.status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Running"],
+          "done": ["Done"],
+          "failed": ["Failed"],
+          "interrupted": ["Interrupted"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.changes.back": ["All changes"],
+    "ui.changes.empty": ["No changes yet."],
     "ui.checks": [
       [
         "checks",
@@ -148,6 +164,7 @@
           "check": ["Check"],
           "status": ["Status"],
           "run": ["Run"],
+          "change": ["Change"],
           "action": ["Action"],
           "subject": ["Subject"],
           "started": ["Started"],
@@ -251,7 +268,7 @@
     "ui.cost.since": [
       ["since", "select", { "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }]
     ],
-    "ui.diff": ["Changes"],
+    "ui.diff": ["Diff"],
     "ui.diff.withheld": [
       [
         "reason",
@@ -259,8 +276,8 @@
         {
           "credentials": ["This file holds credentials: its text is never shown."],
           "unwritten": ["This step wrote nothing."],
-          "missing": ["Neither the project nor the run store still holds the texts of this step."],
-          "oversized": ["This change is too large to show as a diff."],
+          "missing": ["Neither the project nor the change store still holds the texts of this step."],
+          "oversized": ["This diff is too large to show."],
           "other": [["reason"]]
         }
       ]
@@ -415,22 +432,6 @@
       " of your queue."
     ],
     "ui.queue.unreached": ["Queued, not reached by the last poll"],
-    "ui.run.empty": ["This run has no operations."],
-    "ui.run.status": [
-      [
-        "status",
-        "select",
-        {
-          "running": ["Running"],
-          "done": ["Done"],
-          "failed": ["Failed"],
-          "interrupted": ["Interrupted"],
-          "other": [["status"]]
-        }
-      ]
-    ],
-    "ui.runs.back": ["All runs"],
-    "ui.runs.empty": ["No runs yet."],
     "ui.shortcuts.command": [
       ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
     ],
@@ -570,16 +571,18 @@
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Undo"],
-    "ui.undo.apply": ["Undo this run"],
-    "ui.undo.done": ["Undone by run ", ["run"], "."],
+    "ui.undo.apply": ["Undo this change"],
+    "ui.undo.done": ["Undone by change ", ["change"], "."],
     "ui.undo.nothing": [
-      "Every file is already as before the run. The undo changes no file and records the run as undone."
+      "Every file is already as before the change. The undo changes no file and records the change as undone."
     ],
     "ui.undo.recorded": [
-      "The undo was recorded as run ",
-      ["run"],
+      "The undo was recorded as change ",
+      ["change"],
       ", and its steps before the stop may have changed files."
     ],
+    "ui.undo.settle": ["Settle"],
+    "ui.undo.settled": ["The interrupted changes are settled as far as possible, and the undo below is planned again."],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
     "ui.view": [
       [
@@ -587,7 +590,7 @@
         "select",
         {
           "doctor": ["Doctor"],
-          "runs": ["Runs"],
+          "changes": ["Changes"],
           "config": ["Config"],
           "steps": ["Owner steps"],
           "board": ["Board"],

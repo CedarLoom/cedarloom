@@ -1,4 +1,4 @@
-import { ApplyRefusal, type Finding } from '@cedarloom/core';
+import { ApplyRefusal, type Finding, Refusal } from '@cedarloom/core';
 import { Button, Stack, Text, Title } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -7,15 +7,16 @@ import { Listing } from './listing.tsx';
 import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
 
-type Applied = { run: string; findings: Finding[] } | { refusal: ApplyRefusal | null };
+type Applied = { change: string; findings: Finding[] } | { refusal: ApplyRefusal | null };
+type Settled = { findings: Finding[] } | { refusal: Refusal | null };
 
 const Answered = ({ applied }: { applied: Applied }): ReactNode => {
-  if ('run' in applied) {
+  if ('change' in applied) {
     return (
       <WithFindings findings={applied.findings}>
         {/* The answer replaces the button that asked for it, so it takes the focus. */}
         <Text tabIndex={-1} ref={focused}>
-          {text('ui.undo.done', { run: applied.run })}
+          {text('ui.undo.done', { change: applied.change })}
         </Text>
       </WithFindings>
     );
@@ -23,29 +24,51 @@ const Answered = ({ applied }: { applied: Applied }): ReactNode => {
   const { refusal } = applied;
   if (refusal === null) return <Failed message={text('ui.unreachable')} focus />;
   const message = text(refusal.code, refusal.params);
-  // A run that recorded the undo before it stopped may have changed files with its earlier steps.
-  const recorded = refusal.run === undefined ? '' : ` ${text('ui.undo.recorded', { run: refusal.run })}`;
+  // A change that recorded the undo before it stopped may have changed files with its earlier steps.
+  const recorded = refusal.change === undefined ? '' : ` ${text('ui.undo.recorded', { change: refusal.change })}`;
   return <Failed message={`${message}${recorded}`} focus />;
 };
 
-// The undo's plan, or the refusals that stop it, with a button that applies the plan.
+// What the recovery of the interrupted changes found, above the undo it planned again; it takes the focus from its button.
+const SettleAnswer = ({ settled }: { settled: Settled }): ReactNode => {
+  if ('findings' in settled) {
+    return (
+      <WithFindings findings={settled.findings}>
+        <Text tabIndex={-1} ref={focused}>
+          {text('ui.undo.settled')}
+        </Text>
+      </WithFindings>
+    );
+  }
+  const { refusal } = settled;
+  return <Failed message={refusal === null ? text('ui.unreachable') : text(refusal.code, refusal.params)} focus />;
+};
+
+// The undo's plan, or the refusals that stop it, with a button that applies the plan, or one that settles first.
 const Preview = ({
   client,
   id,
   sending,
   send,
+  settle,
 }: {
   client: Api;
   id: string;
   sending: boolean;
   send: (planHash: string) => void;
+  settle: () => void;
 }): ReactNode => (
-  <Load request={() => client.GET('/api/runs/{id}/undo', { params: { path: { id } } })}>
+  <Load request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id } } })}>
     {({ plan, refusals, findings }) => (
       <WithFindings findings={findings}>
         {refusals.map((refusal) => (
           <Text key={refusal.code}>{text(refusal.code, refusal.params)}</Text>
         ))}
+        {refusals.some(({ code }) => code === 'undo.unsettled') && (
+          <Button variant="light" onClick={settle} loading={sending}>
+            {text('ui.undo.settle')}
+          </Button>
+        )}
         {plan !== null && (
           <>
             <Listing
@@ -67,21 +90,45 @@ const Preview = ({
   </Load>
 );
 
-/** The undo of a run: its plan from a preview that changes nothing, then the apply of that plan by its hash. */
+// Settle: the recovery of the interrupted changes, its answer, and a round that loads the preview again once it answered.
+const useSettle = (client: Api) => {
+  const [settled, setSettled] = useState<Settled | 'sending' | null>(null);
+  const [round, setRound] = useState(0);
+  const settle = async (): Promise<void> => {
+    setSettled('sending');
+    try {
+      const { data, error } = await client.POST('/api/changes/settle');
+      const refusal = Refusal.safeParse(error);
+      setSettled(data ?? { refusal: refusal.success ? refusal.data : null });
+    } catch (error) {
+      setSettled({ refusal: null });
+      throw error;
+    } finally {
+      setRound((count) => count + 1);
+    }
+  };
+  return { settled, round, settle };
+};
+
+/**
+ * The undo of a change: its plan from a preview that changes nothing, then the apply of that plan by its hash. While an
+ * interrupted change stops the plan, Settle recovers it, shows what it found and loads the preview again.
+ */
 export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => {
   const [applied, setApplied] = useState<Applied | 'sending' | null>(null);
+  const { settled, round, settle } = useSettle(client);
   const send = async (planHash: string): Promise<void> => {
     setApplied('sending');
     try {
-      const { data, error } = await client.POST('/api/runs/{id}/undo', {
+      const { data, error } = await client.POST('/api/changes/{id}/undo', {
         params: { path: { id } },
         body: { planHash },
       });
       if (data !== undefined) {
-        setApplied({ run: data.run.id, findings: data.findings });
+        setApplied({ change: data.change.id, findings: data.findings });
         return;
       }
-      // A failed step's 500 names the run it recorded, as a refusal does; any other answer is not the server's own.
+      // A failed step's 500 names the change it recorded, as a refusal does; any other answer is not the server's own.
       const refusal = ApplyRefusal.safeParse(error);
       setApplied({ refusal: refusal.success ? refusal.data : null });
     } catch (error) {
@@ -95,7 +142,17 @@ export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => 
       {applied !== null && applied !== 'sending' ? (
         <Answered applied={applied} />
       ) : (
-        <Preview client={client} id={id} sending={applied === 'sending'} send={(planHash) => void send(planHash)} />
+        <>
+          {settled !== null && settled !== 'sending' && <SettleAnswer settled={settled} />}
+          <Preview
+            key={round}
+            client={client}
+            id={id}
+            sending={applied === 'sending' || settled === 'sending'}
+            send={(planHash) => void send(planHash)}
+            settle={() => void settle()}
+          />
+        </>
       )}
     </Stack>
   );

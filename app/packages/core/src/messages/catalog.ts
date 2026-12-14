@@ -25,6 +25,8 @@ export const MESSAGE_IDS = [
   'attention.verdict',
   'attention.watcher-stopped',
   'bench.unreadable',
+  'change.already-undone',
+  'change.not-found',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -55,8 +57,6 @@ export const MESSAGE_IDS = [
   'project.path-unresolvable',
   'recovery.skipped',
   'report.missing',
-  'run.already-undone',
-  'run.not-found',
   'server.listen-failed',
   'server.port-in-use',
   'session.cookie',
@@ -81,11 +81,11 @@ export interface MessagePlaceholders {
   'api.bad-request': never;
   'api.internal': never;
   'api.not-found': never;
-  'apply.backup-failed': 'path' | 'run';
+  'apply.backup-failed': 'change' | 'path';
   'apply.no-hard-links': 'path';
-  'apply.recovered': 'path' | 'run';
-  'apply.unsettled': 'path' | 'run';
-  'apply.write-mismatch': 'path' | 'run';
+  'apply.recovered': 'change' | 'path';
+  'apply.unsettled': 'change' | 'path';
+  'apply.write-mismatch': 'change' | 'path';
   'attention.check-failed': 'check' | 'detail';
   'attention.check-warned': 'check' | 'detail';
   'attention.clear': never;
@@ -97,6 +97,8 @@ export interface MessagePlaceholders {
   'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-stopped': never;
   'bench.unreadable': 'line' | 'path';
+  'change.already-undone': 'by' | 'change';
+  'change.not-found': 'change';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': never;
@@ -125,10 +127,8 @@ export interface MessagePlaceholders {
   'project.none': 'cwd';
   'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
-  'recovery.skipped': 'path' | 'run';
+  'recovery.skipped': 'change' | 'path';
   'report.missing': 'path';
-  'run.already-undone': 'by' | 'run';
-  'run.not-found': 'run';
   'server.listen-failed': 'error' | 'port';
   'server.port-in-use': 'port';
   'session.cookie': never;
@@ -142,7 +142,7 @@ export interface MessagePlaceholders {
   'undo.backup-changed': 'path';
   'undo.backup-missing': 'path';
   'undo.file-changed': 'path';
-  'undo.replaced': 'by' | 'run';
-  'undo.result-kept': 'path' | 'run';
-  'undo.unsettled': 'run' | 'unsettled';
+  'undo.replaced': 'by' | 'change';
+  'undo.result-kept': 'change' | 'path';
+  'undo.unsettled': 'change' | 'unsettled';
 }

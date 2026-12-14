@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { recover } from './recover.ts';
-import { begin, hash, project, recovered, request, run, store } from './test-fixtures.ts';
+import { begin, hash, project, recovered, request, change, store } from './test-fixtures.ts';
 
 const replaceStep = {
   kind: 'replace',
@@ -20,7 +20,7 @@ describe('recovery', () => {
     writeFileSync(join(root, '.claude/.a.md.cedarloom-r1-0'), 'a\n');
     mkdirSync(join(root, '.claude/a.md'));
     expect(recover(held, root)).toEqual([recovered('.claude/a.md')]);
-    expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['settled'] });
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['settled'] });
   });
 
   // Recovery puts a link back by a new link only off Windows.
@@ -32,13 +32,13 @@ describe('recovery', () => {
   ] as const)('keeps one link and settles %s as untouched', (_, step, temp, aside) => {
     const { root, state } = project();
     const held = store(state);
-    held.begin({ ...request(root, []).run, planHash: 'a'.repeat(64), operations: [{ ...step, entries: null }] });
+    held.begin({ ...request(root, []).change, planHash: 'a'.repeat(64), operations: [{ ...step, entries: null }] });
     if (temp) writeFileSync(join(root, '.claude/.l.md.cedarloom-r1-0'), 'a\n');
     symlinkSync('target.md', join(root, '.claude/l.md'));
     if (aside) symlinkSync('target.md', join(root, '.claude/.l.md.cedarloom-r1-0.old'));
     expect(recover(held, root)).toEqual([recovered('.claude/l.md')]);
     expect(recover(held, root)).toEqual([]);
-    expect(run(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched'] });
+    expect(change(state, 'r1')).toEqual({ status: 'interrupted', steps: ['untouched'] });
     expect(readdirSync(join(root, '.claude'))).toEqual(['l.md']);
     expect(readlinkSync(join(root, '.claude/l.md'))).toBe('target.md');
   });

@@ -1,17 +1,17 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { RunDiff } from '@cedarloom/core';
+import type { ChangeDiff } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import { apply } from './apply.ts';
-import { runDiff } from './run-diff.ts';
-import { openRunView, type RunStore } from './store.ts';
+import { changeDiff } from './change-diff.ts';
+import { openChangeView, type ChangeStore } from './store.ts';
 import { begin, create, project, remove, replace, request, store } from './test-fixtures.ts';
 
-const diffOf = (state: string, root: string, run: string): RunDiff | undefined => {
-  const view = openRunView(state);
+const diffOf = (state: string, root: string, change: string): ChangeDiff | undefined => {
+  const view = openChangeView(state);
   if (!view.ok) throw new Error(view.refusal.code);
   try {
-    const diff = runDiff(view.value, { root, run });
+    const diff = changeDiff(view.value, { root, change });
     if (!diff.ok) throw new Error(diff.refusal.code);
     return diff.value;
   } finally {
@@ -19,15 +19,15 @@ const diffOf = (state: string, root: string, run: string): RunDiff | undefined =
   }
 };
 
-// A done run r1 whose one step created `path` with "a\n", recorded in the journal alone.
-const recorded = (held: RunStore, path: string): void => {
+// A done change r1 whose one step created `path` with "a\n", recorded in the journal alone.
+const recorded = (held: ChangeStore, path: string): void => {
   begin(held, '', path);
   held.finish('r1', 'done', [0, 'done']);
 };
 
 const lines = (prefix: string): string => Array.from({ length: 1001 }, (_, line) => `${prefix}${line}\n`).join('');
 
-describe('runDiff texts', () => {
+describe('changeDiff texts', () => {
   it('shows a replace from its backup to the written text, and a create and a delete in full', () => {
     const { root, state } = project({ '.claude/b.md': 'one\ntwo\n', '.claude/c.md': 'gone\n' });
     apply(
@@ -47,7 +47,7 @@ describe('runDiff texts', () => {
     });
   });
 
-  it('reads the text a step wrote from the backup of a later run that replaced it', () => {
+  it('reads the text a step wrote from the backup of a later change that replaced it', () => {
     const { root, state } = project();
     const held = store(state, 'r1', 'r2');
     apply(held, request(root, [create('.claude/a.md', 'first\n'), replace('.claude/a.md', 'first\n', 'second\n')]));
@@ -59,7 +59,7 @@ describe('runDiff texts', () => {
       ],
     });
   });
-  it('shows the first pending step of a run still marked running, as it may have written', () => {
+  it('shows the first pending step of a change still marked running, as it may have written', () => {
     const { root, state } = project();
     begin(store(state, 'r1'), root, '.claude/a.md');
     writeFileSync(join(root, '.claude/a.md'), 'a\n');
@@ -69,7 +69,7 @@ describe('runDiff texts', () => {
   });
 });
 
-describe('runDiff bounds', () => {
+describe('changeDiff bounds', () => {
   it('withholds a create larger than it diffs', () => {
     const { root, state } = project();
     apply(store(state, 'r1'), request(root, [create('.claude/a.md', 'a'.repeat(1024 * 1024 + 1))]));
@@ -83,7 +83,7 @@ describe('runDiff bounds', () => {
   });
 });
 
-describe('runDiff withholds', () => {
+describe('changeDiff withholds', () => {
   it('withholds a text neither the project nor the store holds, and a step that wrote nothing', () => {
     const { root, state } = project({ '.claude/a.md': 'old\n' });
     const held = store(state, 'r1', 'r2');
@@ -119,7 +119,7 @@ describe('runDiff withholds', () => {
     expect(diffOf(state, root, 'r2')).toEqual({ steps: [{ path: '.claude/a.md', withheld: 'missing' }] });
   });
 
-  it('gives undefined for a run the store does not have', () => {
+  it('gives undefined for a change the store does not have', () => {
     const { root, state } = project();
     store(state, 'r1');
     expect(diffOf(state, root, 'r9')).toBeUndefined();

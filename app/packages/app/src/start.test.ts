@@ -51,7 +51,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     stateDir: () => state,
     storeDir: () => folder(),
     uiDir: join(state, 'ui'),
-    clock: { now: () => new Date(0), newRunId: () => 'r1' },
+    clock: { now: () => new Date(0), newChangeId: () => 'r1' },
     node: '26.13.0',
     required: '>=26',
     version: '1.2.3',
@@ -148,7 +148,7 @@ describe('start', () => {
 });
 
 describe('start, outside a Git repository', () => {
-  it('starts outside a Git repository, serves the doctor and refuses the runs with project.none', async () => {
+  it('starts outside a Git repository, serves the doctor and refuses the changes with project.none', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
     const cwd = folder();
     const result = await start({ ...io, cwd });
@@ -160,9 +160,9 @@ describe('start, outside a Git repository', () => {
       body: '{"token":"secret-0"}',
     });
     const headers = { cookie: `cedarloom_session_${port}=secret-1` };
-    const runs = await fetch(`http://127.0.0.1:${port}/api/runs`, { headers });
+    const changes = await fetch(`http://127.0.0.1:${port}/api/changes`, { headers });
     const doctor = await fetch(`http://127.0.0.1:${port}/api/doctor`, { headers });
-    expect([exchange.status, runs.status, await runs.json(), doctor.status]).toEqual([
+    expect([exchange.status, changes.status, await changes.json(), doctor.status]).toEqual([
       200,
       409,
       { code: 'project.none', params: { cwd } },
@@ -205,7 +205,7 @@ const pageIo = (stateDir: string) => ({
   open: () => undefined,
   platform: 'darwin' as const,
   stderr: () => undefined,
-  clock: { now: () => new Date('2026-01-01T00:00:00Z'), newRunId: () => 'r1' },
+  clock: { now: () => new Date('2026-01-01T00:00:00Z'), newChangeId: () => 'r1' },
   env: {},
 });
 
@@ -238,7 +238,7 @@ describe('openPage', () => {
 
   it('keeps its own page when the clock runs more than 10 minutes ahead of the state folder', () => {
     const state = folder();
-    const clock = { now: () => new Date('2100-01-01T00:00:00Z'), newRunId: () => 'r1' };
+    const clock = { now: () => new Date('2100-01-01T00:00:00Z'), newChangeId: () => 'r1' };
     openPage({ ...pageIo(state), clock }, '/project', 'http://127.0.0.1:4000/#t=abc', true);
     expect(readdirSync(state).map((name) => readdirSync(join(state, name)))).toEqual([['cedarloom-app.html']]);
   });

@@ -11,12 +11,12 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'home', path: '/' },
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
-  { name: 'runs', path: '/runs' },
+  { name: 'changes', path: '/changes' },
   {
-    name: 'run',
-    path: `/runs/${SHOWN.run}`,
-    // A run opened by URL focuses its list link; the screenshot shows the view at rest.
-    open: (page) => page.getByRole('link', { name: 'All runs' }).blur(),
+    name: 'change',
+    path: `/changes/${SHOWN.change}`,
+    // A change opened by URL focuses its list link; the screenshot shows the view at rest.
+    open: (page) => page.getByRole('link', { name: 'All changes' }).blur(),
   },
   { name: 'tasks', path: '/tasks' },
   {

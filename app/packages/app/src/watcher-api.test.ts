@@ -12,7 +12,7 @@ const BENCH = '/state/cedarloom/bench.jsonl';
 const withSession = async (machine: Machine) => {
   let count = 0;
   const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
-  const clock = { now: () => new Date(0), newRunId: () => 'r1' };
+  const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
   const project = { tree: null, clock, node: '26.13.0', required: '>=26', cwd: '' };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: '' });
   onTestFinished(() => app.close());

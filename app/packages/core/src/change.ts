@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
 import { CreateFile, DeleteFile, Hash, ReplaceFile } from './plan.ts';
 
-/** A run id: file-name safe, and with no leading "-", so a command line never reads it as a flag. */
-export const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+/** A change id: file-name safe, and with no leading "-", so a command line never reads it as a flag. */
+export const ChangeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
 
 // Exactly what Date.prototype.toISOString writes, so stored timestamps sort as text.
 const timestamp = z.iso.datetime({ precision: 3 });
 
-/** What a run changed for the user. */
+/** What a change did for the user. */
 const Action = z.enum([
   'workflow.new',
   'workflow.edit',
@@ -22,22 +22,22 @@ const Action = z.enum([
 ]);
 
 const summaryShape = {
-  id: RunId,
+  id: ChangeId,
   kind: z.enum(['apply', 'undo']),
   action: Action,
-  /** The workflow name or run id the run acted on. */
+  /** The workflow name or change id the change acted on. */
   subject: z.string().nullable(),
-  /** interrupted: the run stopped without an end, and no process holds the store lock. */
+  /** interrupted: the change stopped without an end, and no process holds the store lock. */
   status: z.enum(['running', 'done', 'failed', 'interrupted']),
   startedAt: timestamp,
   endedAt: timestamp.nullable(),
-  undoes: RunId.nullable(),
-  undoneBy: RunId.nullable(),
+  undoes: ChangeId.nullable(),
+  undoneBy: ChangeId.nullable(),
 };
 
-// A run is an undo exactly when it names the run it undoes; a running run has no end.
+// A change is an undo exactly when it names the change it undoes; a running change has no end.
 const consistent = (
-  run: {
+  change: {
     id: string;
     kind: string;
     action: string;
@@ -51,16 +51,17 @@ const consistent = (
   const issue = (path: string, message: string): void => {
     context.addIssue({ code: 'custom', path: [path], message });
   };
-  if ((run.kind === 'undo') !== (run.undoes !== null)) issue('undoes', 'undoes is set exactly when kind is undo');
-  if ((run.kind === 'undo') !== (run.action === 'undo')) issue('action', 'action is undo exactly when kind is undo');
-  if (run.status === 'running' && run.endedAt !== null) issue('endedAt', 'a running run has no end');
-  if (run.undoes === run.id || run.undoneBy === run.id) issue('id', 'a run cannot undo itself');
+  if ((change.kind === 'undo') !== (change.undoes !== null)) issue('undoes', 'undoes is set exactly when kind is undo');
+  if ((change.kind === 'undo') !== (change.action === 'undo'))
+    issue('action', 'action is undo exactly when kind is undo');
+  if (change.status === 'running' && change.endedAt !== null) issue('endedAt', 'a running change has no end');
+  if (change.undoes === change.id || change.undoneBy === change.id) issue('id', 'a change cannot undo itself');
 };
 
-export const RunSummary = z.strictObject(summaryShape).superRefine(consistent);
-export type RunSummary = z.infer<typeof RunSummary>;
+export const ChangeSummary = z.strictObject(summaryShape).superRefine(consistent);
+export type ChangeSummary = z.infer<typeof ChangeSummary>;
 
-/** A settings entry the run wrote or removed, by a JSON Pointer with no array index; `before`: the value it replaced. */
+/** A settings entry the change wrote or removed, by a JSON Pointer with no array index; `before`: the value it replaced. */
 export const SettingsEntry = z.strictObject({
   pointer: z.string().startsWith('/'),
   value: JsonValue,
@@ -81,20 +82,20 @@ const journal = {
 };
 const texts = { before: true, after: true } as const;
 
-export const RunOperation = z.discriminatedUnion('kind', [
+export const ChangeOperation = z.discriminatedUnion('kind', [
   CreateFile.omit(texts).extend(journal),
   ReplaceFile.omit(texts).extend(journal),
   DeleteFile.omit(texts).extend(journal),
 ]);
 
-/** A run with its journal: every field the store keeps, so the store schema holds all of them from its first version. */
-export const Run = z
+/** A change with its journal: every field the store keeps, so the store schema holds all of them from its first version. */
+export const Change = z
   .strictObject({
     ...summaryShape,
     planHash: Hash,
-    operations: z.array(RunOperation),
+    operations: z.array(ChangeOperation),
     /** The definition text each generation used, by workflow name. */
     generatedFrom: z.array(z.strictObject({ name: z.string(), definition: z.string() })),
   })
   .superRefine(consistent);
-export type Run = z.infer<typeof Run>;
+export type Change = z.infer<typeof Change>;
