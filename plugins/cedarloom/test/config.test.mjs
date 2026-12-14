@@ -424,6 +424,22 @@ test('config: feature keys, feature set: each feature and the mode come from the
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
+test('config: bench key: suites, k and maxTokens come from the last of the user and local config, with their defaults; a project config may not set it', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
+  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null });
+  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000 } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000 });
+  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null });
+  for (const [files, message] of [
+    [{ project: { bench: { k: 1 } } }, /cedarloom\.json: bench: set it in the user or local config/],
+    [{ user: { bench: { k: 0 } } }, /bench\.k: must be a whole number from 1 to 99/],
+    [{ user: { bench: { suites: [] } } }, /bench\.suites: must be a non-empty list of suite names/],
+    [{ user: { bench: { suites: ['web', 'web'] } } }, /bench\.suites: must be a non-empty list of suite names, each once/],
+    [{ user: { bench: { suites: ['../web'] } } }, /bench\.suites: must be a non-empty list of suite names/],
+    [{ user: { bench: { maxTokens: 0 } } }, /bench\.maxTokens: must be a whole number of tokens above 0/],
+    [{ user: { bench: { budget: 1 } } }, /bench\.budget: unknown key/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
 test('config: readyIssues and schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });

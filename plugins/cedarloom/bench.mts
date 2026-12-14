@@ -2,8 +2,9 @@
 // The bench (docs/plugins.md#bench): runs each task of a suite in each of its configurations k times, each run a headless worker in a
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
-// --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. init writes the user's
-// default suite, the one run runs without a suite, from the tasks suggest picks for the clone's repository. add, remove and list manage
+// --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. The bench key of the user and
+// local config gives the suite run runs without one (the first of bench.suites), its k, and bench.maxTokens, the tokens one run may
+// spend. init writes the user's default suite from the tasks suggest picks for the clone's repository. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of one repository in the watcher's task log that add
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. report gives each configuration's solve
 // rate with its 95% interval, and paired differences, from bench.jsonl.
@@ -28,7 +29,7 @@ import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } fr
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from './watcher/tasks.mts';
-import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
+import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from './skills/workflow/config.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
 
@@ -454,8 +455,9 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
   });
 }
 
-// source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository.
-type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
+// source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository. maxTokens: the tokens the
+// suite run may spend, none without it.
+type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
 // configuration as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and
@@ -575,8 +577,9 @@ async function screen(suite: Suite, repo: string, refs: { start: string; merge?:
 // Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
 // nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other gets its task's reference files
 // over its clone and is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which
-// kill the running worker or check and record nothing of that run; stopped names why.
-export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+// kill the running worker or check and record nothing of that run; stopped names why. Once its runs have spent maxTokens, it starts
+// no more.
+export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const started = now().toISOString();
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
@@ -621,6 +624,8 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
       const h = harness(c.variant, user, config.workers.plugins, task.prompt);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
+        const used = runs.reduce((n, r) => n + spent(r.tokens), 0);
+        if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
@@ -668,7 +673,6 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
 // repository (projectFolder). A project suite replaces the user's of the same name.
 type Scope = 'user' | 'project';
 const SCOPES: Scope[] = ['user', 'project'];
-const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 function suiteFolder(scope: Scope, env: Env): string {
   if (scope === 'user') return join(userFolder(env), 'bench');
   let top: string;
@@ -931,11 +935,11 @@ function clone(): { top: string; repo: string } {
   return { top, repo };
 }
 
-// What bench run plans for suite: its tasks times its configurations times k runs, each capped.
-const plan = (suite: Suite, k: number) => `${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * k} runs, each capped at ${suite.tokenCap} tokens`;
+// What bench run plans for suite: its tasks times its configurations times k runs, each capped, and its budget.
+const plan = (suite: Suite, k: number, maxTokens: number | null) => `${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * k} runs, each capped at ${suite.tokenCap} tokens${maxTokens === null ? '' : `, no run started past ${maxTokens} tokens in all`}`;
 const BENCH_OFF = 'features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true';
-// The runs of a suite bench run runs without --k, and the tasks bench init picks.
-const K = 3, INIT_TASKS = 12;
+// The tasks bench init picks.
+const INIT_TASKS = 12;
 
 // Writes the user's default suite of the clone's repository: the tasks bench suggest --pick INIT_TASKS picks, in the build role's
 // Claude configuration. It refuses to replace one, and never turns features.bench on. Returns what it did and what bench run plans.
@@ -943,10 +947,10 @@ function init(env: Env = process.env): string[] {
   const { top, repo } = clone();
   const file = join(suiteFolder('user', env), 'default.json');
   if (plainFile(file) !== null) throw new Error(`${file}: your default suite exists already; bench add adds a task to it`);
-  // The repository's default suite is the one bench run runs without a suite.
+  const { features, bench } = resolveConfig({ project: top, env });
+  // The repository's default suite is the one bench run runs without a suite, while default is the first of bench.suites.
   const theirs = join(suiteFolder('project', env), 'default.json');
-  const shadowed = plainFile(theirs) !== null;
-  const { bench } = resolveConfig({ project: top, env }).features;
+  const shadowed = bench.suites[0] === 'default' && plainFile(theirs) !== null;
   const configurations = [buildConfiguration(env)];
   const tasks = suggest(repo, INIT_TASKS, env).map((s) => s.task);
   if (!tasks.length) throw new Error(`no merged task of ${repo} in the task log is one bench add would take: bench init writes no suite`);
@@ -954,9 +958,9 @@ function init(env: Env = process.env): string[] {
   return [
     `wrote ${file} with ${tasks.length} tasks of ${repo}; bench run runs their checks as shell commands:`,
     ...tasks.flatMap((t) => [`  ${t.title}`, ...t.successCriteria.map((c) => `    ${escaped(c)}`)]),
-    plan(suiteOf({ name: 'default', configurations, tasks }, file), K),
+    plan(suiteOf({ name: 'default', configurations, tasks }, file), bench.k, bench.maxTokens),
     ...(shadowed ? [`bench run without a suite runs this repository's default suite, ${theirs}, before yours: run yours with bench run ${file}`] : []),
-    ...(bench ? [] : [BENCH_OFF]),
+    ...(features.bench ? [] : [BENCH_OFF]),
   ];
 }
 
@@ -1010,17 +1014,19 @@ async function main() {
     if (refused) process.exitCode = 1;
     return;
   }
-  const k = values.k ?? String(K);
-  if (!/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
+  if (values.k !== undefined && !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
-  if (!resolveConfig({ project: repo }).features.bench) throw new Error(BENCH_OFF);
-  // A suite name names a suite of the suite folders, default without one; anything else is a file's path from the current folder.
+  const config = resolveConfig({ project: repo });
+  if (!config.features.bench) throw new Error(BENCH_OFF);
+  const k = values.k === undefined ? config.bench.k : Number(values.k);
+  // A suite name names a suite of the suite folders, the first of bench.suites without one; anything else is a file's path from the
+  // current folder.
   const named = given === undefined || SUITE_NAME.test(given);
-  const file = named ? namedSuite(given ?? 'default') : resolve(given);
+  const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
   const read = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
-  console.error(plan(suite, Number(k)));
-  const { runs, stopped, refused } = await runSuite(suite, { repo, k: Number(k) });
+  console.error(plan(suite, k, config.bench.maxTokens));
+  const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });
   console.log([matrix(suite, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
   if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
 }

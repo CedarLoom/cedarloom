@@ -107,6 +107,20 @@ test('bench: a run stops at its token cap unsolved, without its checks', async (
   assert.deepEqual(run.checks, []);
 });
 
+test('bench: run takes the bench key: k and the first suite of the user config, and starts no run once maxTokens is spent', () => {
+  const { repo, suite, lines } = machine('pass,pass,pass,pass');
+  const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
+  mkdirSync(join(config, 'cedarloom', 'bench'), { recursive: true });
+  const task = suite.tasks[0];
+  writeFileSync(join(config, 'cedarloom', 'bench', 'core.json'), JSON.stringify({ name: 'core', configurations: [CLAUDE], tasks: [task, { ...task, title: 'add done again' }] }));
+  // Each run spends 200 tokens: the third reaches 600, past the budget of 500, so the fourth does not start.
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { bench: true }, bench: { suites: ['core', 'other'], k: 2, maxTokens: 500 } }));
+  const out = spawnSync(process.execPath, [BENCH, 'run'], { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
+  assert.equal(out.status, 1, out.stderr);
+  assert.match(out.stderr, /the bench stopped: bench\.maxTokens is spent: 600 tokens, at most 500/);
+  assert.deepEqual(lines().map((l) => [l.suite, l.task, l.run, l.planned]), [['core', 'add done', 1, 4], ['core', 'add done', 2, 4], ['core', 'add done again', 1, 4]]);
+});
+
 test('bench: a variant has one layer off, ponytail, the rules or review, and the rest as full', () => {
   const user = { features: { judge: true } };
   const plugins = ['ponytail@ponytail', 'tidy@acme'];
