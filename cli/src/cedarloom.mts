@@ -59,6 +59,8 @@ export const USAGE = `usage: cedarloom <command>
   poll                             wake the watcher for a poll now
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
+  issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
+                                   check of a spec; prints owner/repo#n, else the failures, and files nothing
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -123,6 +125,7 @@ export type Command =
   | { name: 'list'; json: boolean }
   | { name: 'cap'; task: string; value: string }
   | { name: 'ready'; issue: string }
+  | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
@@ -188,6 +191,10 @@ export function parse(argv: string[]): Command {
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
       return { name: 'ready', issue: second };
+    case 'issue':
+      if (second !== 'new' || !fourth) throw new Usage('issue new <owner/repo> <file>');
+      count(4);
+      return { name: 'issue new', repo: repoArg(third), file: resolve(fourth) };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -936,6 +943,25 @@ function ready(issue: string) {
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
   wake();
+}
+
+// Files one issue in repo from file: its first line, without a heading's #, the title, the lines after it the body. The body must pass
+// the plugin's ready check of an issue (text.mts ready), else the command prints the failures and files nothing. The issue gets no
+// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the GitHub guard keeps from every session.
+function issueNew(repo: string, file: string) {
+  const [first = '', ...rest] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n');
+  const title = first.replace(/^#+\s/, '').trim();
+  if (!title) throw new Error(`${file}: not filed, its first line, the title, is empty`);
+  const body = rest.join('\n').replace(/^\s*\n/, '').trimEnd();
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-issue-'));
+  try {
+    writeFileSync(join(folder, 'body.md'), body);
+    const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'text.mts'), 'ready', join(folder, 'body.md')]);
+    if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+  const out = run('gh', ['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { ...GH_LIMITS, input: JSON.stringify({ title, body }) });
+  if (out.status !== 0 || !/^\d+$/.test(out.stdout.trim())) throw new Error(`gh api repos/${repo}/issues: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+  console.log(`${repo}#${out.stdout.trim()}`);
 }
 
 // The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
@@ -2445,6 +2471,7 @@ async function main(c: Command) {
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
+    case 'issue new': return issueNew(c.repo, c.file);
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
