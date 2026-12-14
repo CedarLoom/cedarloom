@@ -1790,17 +1790,17 @@ function printScores(r: ScoreReport) {
   if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
 }
 
-// The improve script's report: the ranked causes with their pull requests, the rank's reason under each, then the counts.
+// The improve script's report: the ranked causes with their issues, the rank's reason under each, then the counts.
 type Improvements = {
   window: { since: string; until: string };
-  causes: { cause: string; score: number; reason: string; pullRequest: { number: number; url: string; state: string; draft: boolean } | null }[];
-  counts: { open: number; merged: number; closed: number };
+  causes: { cause: string; score: number; reason: string; issue: { number: number; url: string; state: string } | null }[];
+  counts: { open: number; closed: number };
 };
 function printImprovements(r: Improvements) {
   console.log(`ranked causes from ${r.window.since} to ${r.window.until}${r.causes.length ? '' : ': none'}`);
-  const rows = r.causes.map((c) => [String(c.score), c.cause, c.pullRequest ? `${c.pullRequest.state}${c.pullRequest.draft ? ', draft' : ''}` : '', c.pullRequest?.url ?? '']);
+  const rows = r.causes.map((c) => [String(c.score), c.cause, c.issue?.state ?? '', c.issue?.url ?? '']);
   if (rows.length) console.log(`\n${table(['SCORE', 'CAUSE', 'STATE', 'URL'], rows, 1, r.causes.map((c) => c.reason))}`);
-  console.log(`\npull requests: ${r.counts.open} open, ${r.counts.merged} merged, ${r.counts.closed} closed`);
+  console.log(`\nissues: ${r.counts.open} open, ${r.counts.closed} closed`);
 }
 
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
