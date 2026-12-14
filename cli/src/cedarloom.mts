@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
-// doctor's cache of the CedarLoom Directory's data and the status line's counts.
+// doctor's cache of the CedarLoom Directory's data, the status line's counts and the head repository of each run todo read.
 import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -1389,24 +1389,53 @@ function openPrs(): string[] {
   }
   return listedPrs;
 }
-// The head repository of each run read so far, by run id: it never changes.
-const runHeads = new Map<number, string>();
+// The head repository of each run, by run id, as run-heads.json in the watcher's state folder keeps it with the time it was read:
+// it never changes, so a run is read from GitHub once, and the file keeps the entries of the last 30 days.
+type RunHead = { repo: string; at: string };
+const runHeadsFile = () => join(stateFolder(), 'run-heads.json');
+const RUN_HEADS_KEPT = 30 * 24 * HOUR;
+let runHeads: Map<number, RunHead> | undefined;
+// A file that cannot be read or holds no entries is read as empty: a run it lacks is read from GitHub again.
+function knownHeads(): Map<number, RunHead> {
+  if (runHeads) return runHeads;
+  let doc: unknown = {};
+  try { doc = JSON.parse(readFileSync(runHeadsFile(), 'utf8')); } catch { /* none yet, or written again below */ }
+  const since = Date.now() - RUN_HEADS_KEPT;
+  runHeads = new Map(Object.entries(isObject(doc) ? doc : {}).flatMap(([id, e]): [number, RunHead][] => (
+    Number(id) > 0 && isObject(e) && typeof e['repo'] === 'string' && (e['repo'] === '' || REPO.test(e['repo'])) && typeof e['at'] === 'string' && Date.parse(e['at']) > since ? [[Number(id), { repo: e['repo'], at: e['at'] }]] : [])));
+  return runHeads;
+}
+function keepHeads(heads: Map<number, RunHead>) {
+  const file = runHeadsFile();
+  const own = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(own, JSON.stringify(Object.fromEntries(heads)));
+  renameSync(own, file);
+}
 // The checks of rollup that repo's own GitHub Actions runs report, as the watcher reads them (ownChecks in the plugin's
 // watcher/merge.mjs): a fork pull request's runs at the same commit are left out; a run whose head repository cannot be read counts as
 // pending, and an Actions check that names no run stays as GitHub reports it.
 function ownChecks(repo: string, rollup: CheckRun[]): CheckRun[] {
-  return rollup.flatMap((c) => {
+  const heads = knownHeads();
+  let read = false;
+  const own = rollup.flatMap((c) => {
     if (!c.workflowName) return [c];
     const id = Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
     if (!(id > 0)) return [c];
-    let head = runHeads.get(id);
+    let head = heads.get(id)?.repo;
     if (head === undefined) {
       const out = run('gh', ['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""'], GH_LIMITS);
-      if (out.status === 0) runHeads.set(id, head = out.stdout.trim());
+      if (out.status === 0) {
+        heads.set(id, { repo: head = out.stdout.trim(), at: new Date().toISOString() });
+        read = true;
+      }
     }
     if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
     return same(head, repo) ? [c] : [];
   });
+  // A failed write costs the next run its reads again, not this one its steps.
+  if (read) try { keepHeads(heads); } catch (e) { console.error(`warning: ${runHeadsFile()}: not written: ${(e as Error).message}`); }
+  return own;
 }
 // The pull requests whose checks are repo's own already (ownChecks); a fork's own runs have the fork as head, so its checks stay.
 const owned = new Set<Pr>();

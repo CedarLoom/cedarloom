@@ -399,6 +399,23 @@ esac
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the ruleset requires thread resolution']);
 });
 
+test('cli: todo keeps each run\'s head repository in run-heads.json, so a run GitHub answers once still counts as the repository\'s own', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/21/job/1' }], headRefOid: 'abc' };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2" in
+  "pr list") echo '${JSON.stringify([pr])}';;
+  "api repos/o/r/actions/runs/21") [ -e '${home}/asked' ] && exit 1; touch '${home}/asked'; echo o/r;;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const merges = () => JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.kind === 'merge').map((s) => s.target);
+  assert.deepEqual(merges(), ['o/r#1']);
+  assert.deepEqual(merges(), ['o/r#1']);
+});
+
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
