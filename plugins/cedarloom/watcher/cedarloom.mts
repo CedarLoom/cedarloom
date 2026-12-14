@@ -669,8 +669,12 @@ function runHead(repo: string, id: number): string | null {
 const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id));
 
 // The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
-const CONTEXTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt } } pageInfo { hasNextPage endCursor } } } } } } }';
+const CONTEXTS = () => `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string };
+const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt }';
+// A check context of the GraphQL API as gh prints it in a statusCheckRollup.
+const checkOf = (c: Context): Check => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '' }
+  : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' });
 // The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs: a red state is read again from its
 // own checks (any red FAILURE, any pending PENDING, else SUCCESS, null for none). A failed read, of the checks or of a run's head
 // repository, keeps GitHub's state.
@@ -679,9 +683,7 @@ function ownState(repo: string, oid: string, state: string | null): string | nul
   const [owner = '', name = ''] = repo.split('/');
   try {
     const unread = () => { throw new Error('a run not read'); };
-    const checks = checkStates(ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]')
-      .map((c) => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '' }
-        : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' })), repo, (id) => runHead(repo, id) ?? unread()));
+    const checks = checkStates(ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS()}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]').map(checkOf), repo, (id) => runHead(repo, id) ?? unread()));
     return checks.some((c) => c.state === 'red') ? 'FAILURE' : checks.some((c) => c.state === 'pending') ? 'PENDING' : checks.length ? 'SUCCESS' : null;
   } catch { return state; }
 }
@@ -1148,7 +1150,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-type Memory = { open?: Map<string, number>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<WorkerAgent>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<WorkerAgent>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1448,7 +1450,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const list = (limit: number) => JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt')) as Pr[];
   const count = poll.open?.get(repo.toLowerCase());
   const limit = count === undefined ? 200 : Math.min(200, count + 10);
-  let prs = count === 0 ? [] : list(limit);
+  // The list the count query brought (readHeads), where it holds all of them.
+  const listed = poll.lists?.get(repo.toLowerCase());
+  let prs = count === 0 ? [] : listed && listed.prs.length < listed.asked ? listed.prs : list(limit);
   if (count && limit < 200 && prs.length === limit) prs = list(200);
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched', 'warn');
@@ -2727,23 +2731,50 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   return found;
 }
 
+// The fields of an open pull request that pollRepo reads, as GraphQL gives them, and that pull request as gh pr list prints it (Pr):
+// gh names a GitHub App author app/<slug> and an empty review decision "".
+const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
+type PrNode = Omit<Pr, 'author' | 'labels' | 'reviewDecision' | 'statusCheckRollup'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+const listedPr = ({ author, labels, reviewDecision, commits, ...pr }: PrNode): Pr => ({
+  ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
+  statusCheckRollup: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
+});
+// The most pull requests the count query lists in one query (readHeads).
+const LISTED = 500;
+
 // Each watched repository's default branch, whether its newest commit is red, into memory.red before any start, and its number of open
-// pull requests into memory.open: one GraphQL query per 50 repositories. A query that fails (a repository gone, say) leaves its
-// repositories red as their last read had them, and without a count.
+// pull requests into memory.open: one GraphQL query per 50 repositories. A repository with open pull requests at the last read also
+// gets their list, as gh pr list gives it, into memory.lists: the count then plus 10, newest first (pollRepo). A query that fails
+// (a repository gone, say) leaves its repositories red as their last read had them, and without a count or list.
 function readHeads(repos: [string, string | undefined][], memory: Memory) {
-  const open = (memory.open ??= new Map());
+  const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map());
+  const before = new Map(open);
   open.clear();
+  lists.clear();
   for (let i = 0; i < repos.length; i += 50) {
     const part = repos.slice(i, i + 50);
+    // The size of each list asked, 0 for none: at most LISTED pull requests a query, so it stays well below GitHub's node limit, which
+    // counts each list's labels and checks as asked; a repository past it lists by gh pr list (pollRepo).
+    let left = LISTED;
+    const asked = part.map(([repo]) => {
+      const last = before.get(repo.toLowerCase()) ?? 0;
+      const n = last && Math.min(100, last + 10);
+      if (n > left) return 0;
+      left -= n;
+      return n;
+    });
     const query = `query { ${part.map(([repo], j) => {
       const [owner = '', name = ''] = repo.split('/');
-      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN) { totalCount } defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
+      const prs = asked[j] ? `pullRequests(states: OPEN, first: ${asked[j]}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { ${PR_NODE} } }` : 'pullRequests(states: OPEN) { totalCount }';
+      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${prs} defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
     }).join(' ')} }`;
     try {
-      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { pullRequests?: { totalCount?: number }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
+      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
       part.forEach(([repo], j) => {
         const count = found[`r${j}`]?.pullRequests?.totalCount;
         if (typeof count === 'number') open.set(repo.toLowerCase(), count);
+        const nodes = found[`r${j}`]?.pullRequests?.nodes;
+        if (nodes && asked[j]) lists.set(repo.toLowerCase(), { prs: nodes.map(listedPr), asked: asked[j] ?? 0 });
         const head = found[`r${j}`]?.defaultBranchRef?.target;
         markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) ? { oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) } : null);
       });
