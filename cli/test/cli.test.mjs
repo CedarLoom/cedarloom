@@ -201,20 +201,51 @@ test('cli: doctor prints each host\'s usage lines and their source, and fails cs
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
 });
 
-test('cli: doctor notes rulesets GitHub Free does not show a private repository, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {} } }));
+test('cli: doctor counts the rulesets of every repository in one GraphQL query, notes those GitHub Free does not show a private repository, and fails any other failed read', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {} } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
+  // GitHub answers the repositories it read and names each failed one by its alias in errors; gh then exits 1.
+  writeFileSync(join(bin, 'rulesets.mjs'), `const query = process.argv.find((a) => a.startsWith('query=')) ?? '', data = {}, errors = [];
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ rulesets\\(first: 1\\) \\{ totalCount \\} \\}/g)) {
+  const repo = owner + '/' + name;
+  if (repo === 'o/free') { data[alias] = { rulesets: null }; errors.push({ type: 'FORBIDDEN', path: [alias, 'rulesets'], message: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' }); }
+  else if (repo === 'o/gone') { data[alias] = null; errors.push({ type: 'NOT_FOUND', path: [alias], message: "Could not resolve to a Repository with the name 'o/gone'." }); }
+  else data[alias] = { rulesets: { totalCount: repo === 'o/kept' ? 2 : 0 } };
+}
+console.log(JSON.stringify({ data, errors }));
+if (errors.length) { console.error('gh: GraphQL: ' + errors.map((e) => e.message).join(', ')); process.exitCode = 1; }
+`);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$2" in
-  repos/o/free/rulesets) echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1 ;;
-  repos/o/gone/rulesets) echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1 ;;
+case "$1 $2 $3" in
+  "api graphql -f") exec '${process.execPath}' '${join(bin, 'rulesets.mjs')}' "$@";;
 esac
 exit 1
 `, { mode: 0o755 });
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
-  assert.equal(checks['ruleset:o/free'].status, 'advice');
-  assert.equal(checks['ruleset:o/gone'].status, 'fail');
+  assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
+  assert.match(checks['ruleset:o/gone'].text, /Could not resolve to a Repository/);
+  assert.match(checks['ruleset:o/kept'].text, /rulesets: 2$/);
+});
+
+test('cli: doctor keeps the usage scan of the day with its date and plugin version, and a second doctor that day reports the usage checks with a scan that now fails', () => {
+  const { home, file, cli } = setup('{}');
+  const skill = join(home, 'claude', 'skills', 'dusty', 'SKILL.md');
+  mkdirSync(dirname(skill), { recursive: true });
+  writeFileSync(skill, '---\nname: dusty\n---\n');
+  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  utimesSync(skill, longAgo, longAgo);
+  const unused = () => JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
+  assert.deepEqual(unused(), [['skills:unused:skill:dusty', 'advice']]);
+  const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
+  const day = new Date().toISOString().slice(0, 10);
+  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [day, '0.0.0']);
+  // The scan refuses to run from now on; the day's scan still counts.
+  writeFileSync(file, '{ "monitor": { "scripts": false } }');
+  assert.deepEqual(unused(), [['skills:unused:skill:dusty', 'advice']]);
+  // A scan of another day is not reused.
+  writeFileSync(kept, JSON.stringify({ ...JSON.parse(readFileSync(kept, 'utf8')), day: '2026-01-01' }));
+  assert.deepEqual(unused(), [['skills:unused', 'skipped']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {

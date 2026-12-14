@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
-// doctor's cache of the CedarLoom Directory's data, the status line's counts and the head repository of each run todo read.
+// doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
+// each run todo read.
 import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
 import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -955,8 +956,8 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
-// Runs no model and writes no state but the Directory cache (the hooks run on a temporary state folder): each check as a line, or
-// all as one JSON document.
+// Runs no model and writes no state but the Directory cache and the day's usage scan (the hooks run on a temporary state folder):
+// each check as a line, or all as one JSON document.
 // True when one fails.
 async function doctor(json: boolean) {
   const checks: Check[] = [];
@@ -1023,12 +1024,13 @@ async function doctor(json: boolean) {
         if (host === 'claude' && cswap) usageLinesOfCswap(line);
         else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
       }
-      for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
-        const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
-        // GitHub Free shows no rulesets of a private repository and answers 403 with an upgrade message: nothing the owner fixes.
-        if (/Upgrade to GitHub .*\(HTTP 403\)/.test(rules.stderr)) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
-        else line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
-      }
+      const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
+      eachRepository<{ rulesets?: { totalCount?: unknown } | null }>(repos, () => 'rulesets(first: 1) { totalCount }', (repo, answer, error) => {
+        const count = answer?.rulesets?.totalCount;
+        // GitHub Free shows no rulesets of a private repository and answers with an upgrade message: nothing the owner fixes.
+        if (typeof count !== 'number' && /Upgrade to GitHub /.test(error)) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
+        else line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+      });
     }
     try {
       const running = watcher('status')['running'] === true;
@@ -1045,7 +1047,7 @@ async function doctor(json: boolean) {
       line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
     }
   } catch (e) { line('hooks', false, `hooks not checked: ${(e as Error).message}`); }
-  const scan = usageScan(own?.folder);
+  const scan = usageScan(own);
   skillFindings(scan).forEach(report);
   memoryFindings(scan).forEach(report);
   (await directoryFindings()).forEach(report);
@@ -1065,13 +1067,27 @@ const nameIn = (file: string, fallback: string) => {
 // Folders without the ones that are the same folder by real path, as from the home folder.
 const distinct = (folders: string[]) => [...new Map(folders.map((f) => [real(f), f])).values()];
 
-// The usage rows of the plugin's usage scan over the last 30 days, else why it did not run.
-function usageScan(plugin: string | undefined): Doc[] | string {
+// The usage rows of the plugin's usage scan over the last 30 days, else why it did not run. Its rows are kept in usage-scan.json in the
+// watcher's state folder with the UTC day and the plugin version, and reused that day by that version.
+function usageScan(plugin: Install | undefined): Doc[] | string {
   if (!plugin) return `${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it`;
-  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
+  const file = join(stateFolder(), 'usage-scan.json');
+  const day = new Date().toISOString().slice(0, 10);
+  let kept: unknown;
+  try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet, or scanned again below */ }
+  if (isObject(kept) && kept['day'] === day && kept['version'] === plugin.version && Array.isArray(kept['usage'])) return kept['usage'].filter(isObject);
+  const scan = run(process.execPath, [join(plugin.folder, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
   let rows: unknown;
   try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
-  return scan.status === 0 && Array.isArray(rows) ? rows.filter(isObject) : scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
+  if (scan.status !== 0 || !Array.isArray(rows)) return scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
+  const usage = rows.filter(isObject);
+  // A failed write costs the next doctor a scan, not this one its checks.
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(`${file}.${process.pid}`, JSON.stringify({ day, version: plugin.version, usage }), { mode: 0o600 });
+    renameSync(`${file}.${process.pid}`, file);
+  } catch (e) { console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
+  return usage;
 }
 
 // Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
@@ -1401,8 +1417,9 @@ const gh = (...args: string[]) => {
   if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   return out.stdout;
 };
-// Reads fields of each repository in one GraphQL query per 50 repositories, each under its alias, and hands each its answer, or none
-// with gh's first error line where gh read none (a repository gone, say). gh prints the data it read when another repository fails.
+// Reads fields of each repository in one GraphQL query per 50 repositories, each under its alias, and hands each what GitHub answered
+// for it, with the error GitHub names for its alias, else gh's first error line, for a field it did not read (a repository gone, say).
+// gh prints the data it read when another repository fails.
 function eachRepository<T>(repos: string[], fields: (repo: string) => string, each: (repo: string, answer: T | undefined, error: string) => void) {
   for (let i = 0; i < repos.length; i += 50) {
     const part = repos.slice(i, i + 50);
@@ -1411,9 +1428,13 @@ function eachRepository<T>(repos: string[], fields: (repo: string) => string, ea
       return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields(repo)} }`;
     }).join(' ')} }`;
     const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
-    let data: Record<string, T | null> | undefined;
-    try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
-    part.forEach((repo, j) => each(repo, data?.[`r${j}`] ?? undefined, out.stderr.split('\n')[0] || `exit status ${out.status}`));
+    let body: { data?: Record<string, T | null>; errors?: { path?: unknown[]; message?: string }[] } | undefined;
+    try { body = JSON.parse(out.stdout); } catch { /* named below */ }
+    const failed = out.stderr.split('\n')[0] || `exit status ${out.status}`;
+    part.forEach((repo, j) => {
+      const named = Array.isArray(body?.errors) ? body.errors.find((e) => e?.path?.[0] === `r${j}`)?.message : undefined;
+      each(repo, body?.data?.[`r${j}`] ?? undefined, typeof named === 'string' ? named : failed);
+    });
   }
 }
 // run, without waiting for the child, so several run at once.
