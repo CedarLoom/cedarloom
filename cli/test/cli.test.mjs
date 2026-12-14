@@ -253,6 +253,7 @@ test('cli: doctor keeps the usage scan of the day with its date and plugin versi
   writeFileSync(skill, '---\nname: dusty\n---\n');
   const longAgo = new Date(Date.now() - 40 * 86_400_000);
   utimesSync(skill, longAgo, longAgo);
+  // shortcut: a run across 00:00 UTC scans again and fails here; give doctor's day a seam if that flakes.
   const unused = () => JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
   assert.deepEqual(unused(), [['skills:unused:skill:dusty', 'advice']]);
   const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
