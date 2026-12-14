@@ -239,7 +239,7 @@ test('cli: setup --apply applies the plan --plan saved only while a new plan is 
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // The repository's labels are the lines of the file labels; gh label create adds one.
   const existing = join(home, 'labels');
-  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'needs-owner', 'cl:plan'];
+  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner', 'cl:plan'];
   writeFileSync(existing, all.filter((l) => l !== 'cl:triage').join('\n'));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
