@@ -1431,9 +1431,10 @@ const gh = (...args: string[]) => {
   return out.stdout;
 };
 // Reads fields of each repository in one GraphQL query per 50 repositories, each under its alias, and hands each what GitHub answered
-// for it, with the error GitHub names for its alias, else gh's first error line, for a field it did not read (a repository gone, say).
-// gh prints the data it read when another repository fails.
-function eachRepository<T>(repos: string[], fields: (repo: string) => string, each: (repo: string, answer: T | undefined, error: string) => void) {
+// for it, with the error GitHub names for its alias (named), else gh's first error line, for a field it did not read (a repository
+// gone, say). gh prints the data it read when another repository fails.
+type GraphqlError = { path?: unknown[]; type?: unknown; message?: unknown };
+function eachRepository<T>(repos: string[], fields: (repo: string) => string, each: (repo: string, answer: T | undefined, error: string, named: GraphqlError | undefined) => void) {
   for (let i = 0; i < repos.length; i += 50) {
     const part = repos.slice(i, i + 50);
     const query = `query { ${part.map((repo, j) => {
@@ -1441,12 +1442,12 @@ function eachRepository<T>(repos: string[], fields: (repo: string) => string, ea
       return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields(repo)} }`;
     }).join(' ')} }`;
     const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
-    let body: { data?: Record<string, T | null>; errors?: { path?: unknown[]; message?: string }[] } | undefined;
+    let body: { data?: Record<string, T | null>; errors?: GraphqlError[] } | undefined;
     try { body = JSON.parse(out.stdout); } catch { /* named below */ }
     const failed = out.stderr.split('\n')[0] || `exit status ${out.status}`;
     part.forEach((repo, j) => {
-      const named = Array.isArray(body?.errors) ? body.errors.find((e) => e?.path?.[0] === `r${j}`)?.message : undefined;
-      each(repo, body?.data?.[`r${j}`] ?? undefined, typeof named === 'string' ? named : failed);
+      const named = Array.isArray(body?.errors) ? body.errors.find((e) => Array.isArray(e?.path) && e.path[0] === `r${j}`) : undefined;
+      each(repo, body?.data?.[`r${j}`] ?? undefined, typeof named?.message === 'string' ? named.message : failed, named);
     });
   }
 }
@@ -1515,17 +1516,8 @@ function watchedRepos(cfg = resolved(undefined)): string[] {
 async function watchList(json: boolean) {
   const cfg = resolved(undefined);
   const names = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  const files = new Map<string, string | null>();
-  eachRepository<{ object: { text?: string | null; isTruncated?: boolean } | null }>(names, () => 'object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } }', (repo, answer, error) => {
-    if (!answer) throw new Error(`${repo}: cedarloom.json not read: ${error}`);
-    const { text, isTruncated } = answer.object ?? {};
-    if (answer.object && (typeof text !== 'string' || isTruncated)) throw new Error(`${repo}: cedarloom.json not read: no text file, or one GitHub cuts`);
-    files.set(repo, answer.object ? text as string : null);
-  });
-  const merges = await pooled(names, 4, async (repo) => {
-    const text = files.get(repo) ?? null;
-    return (await (text === null ? resolving(undefined, '--repo', repo) : resolving(text, '--repository', '-', '--repo', repo))).merge;
-  });
+  const files = cedarloomFiles(names);
+  const merges = await pooled(names, 4, async (repo) => (await resolving(...mergeInput(repo, files.get(repo) ?? null))).merge);
   const repos = names.map((repo, i) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: merges[i] }));
   if (json) return console.log(JSON.stringify({ repos }, null, 2));
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
@@ -1673,14 +1665,26 @@ function allGreen(rollup: CheckRun[]) {
 const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
+// The cedarloom.json of each repository's default branch, null where it has none or GitHub finds no such repository, as the watcher
+// reads it. Any other answer short of the file's whole text ends the command.
+function cedarloomFiles(repos: string[]): Map<string, string | null> {
+  const files = new Map<string, string | null>();
+  eachRepository<{ object: { text?: string | null; isTruncated?: boolean } | null }>(repos, () => 'object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } }', (repo, answer, error, named) => {
+    if (named?.type === 'NOT_FOUND' && named.path?.length === 1) files.set(repo, null);
+    else if (!answer || named) throw new Error(`${repo}: cedarloom.json not read: ${error}`);
+    else if (answer.object && (typeof answer.object.text !== 'string' || answer.object.isTruncated)) throw new Error(`${repo}: cedarloom.json not read: no text file, or one GitHub cuts`);
+    else files.set(repo, answer.object?.text ?? null);
+  });
+  return files;
+}
+// The loader's input and arguments for repo's merge: the user config, with the project file text where there is one.
+const mergeInput = (repo: string, text: string | null): [string | undefined, ...string[]] => (text === null ? [undefined, '--repo', repo] : [text, '--repository', '-', '--repo', repo]);
 // merge as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
 const merges = new Map<string, boolean>();
 function mergeOn(repo: string): boolean {
   let on = merges.get(repo);
   if (on === undefined) {
-    const file = run('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/cedarloom.json`], GH_LIMITS);
-    if (file.status !== 0 && !file.stderr.includes('HTTP 404')) throw new Error(`${repo}: cedarloom.json not read: ${file.stderr.split('\n')[0]}`);
-    on = (file.status === 0 ? resolved(file.stdout, '--repository', '-', '--repo', repo) : resolved(undefined, '--repo', repo)).merge;
+    on = resolved(...mergeInput(repo, cedarloomFiles([repo]).get(repo) ?? null)).merge;
     merges.set(repo, on);
   }
   return on;
