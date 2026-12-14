@@ -92,9 +92,7 @@ const BUDGETS = [
 ];
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
-const AT_SIZE = {
-  'plugins/cedarloom/claude-code/agents/review.md': 664,
-};
+const AT_SIZE = {};
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
 export function wordBudget(path, text, atSize = AT_SIZE) {
