@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { args, PROGRAMS } from '../../adapter/hosts.mts';
+import { agent } from '../agent/contract.mts';
 import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
@@ -66,7 +66,7 @@ function start(argv: string[]) {
     const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
-    const cli = program(PROGRAMS[worker.host]);
+    const cli = program(agent(worker.host).program);
     writeBrief(worktree, brief);
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
@@ -89,7 +89,7 @@ function start(argv: string[]) {
     const script = join(dir, 'run.sh');
     writeFileSync(script, [
       '#!/bin/sh',
-      `# CedarLoom worker ${job}: records its process, then becomes ${PROGRAMS[worker.host]} in the worktree.`,
+      `# CedarLoom worker ${job}: records its process, then becomes ${agent(worker.host).program} in the worktree.`,
       'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
       // In the script, since the window's environment is the terminal app's, not this call's.
       `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
@@ -98,7 +98,7 @@ function start(argv: string[]) {
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
-      `exec ${[cli, ...args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
+      `exec ${[cli, ...agent(worker.host).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
     writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
