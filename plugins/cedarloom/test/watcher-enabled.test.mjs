@@ -24,7 +24,7 @@ case "$*" in
   "pr list -R o/off --state open"*) echo '[]' ;;
   "pr view 7 -R o/off --json state") echo '{"state":"MERGED"}' ;;
   "pr view 7 -R o/off --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[]}' ;;
-  "api --paginate repos/o/off/actions/runs"*|"api repos/o/off/issues/7/"*|"api repos/o/off/pulls/7/"*) ;;
+  "api --paginate repos/o/off/actions/runs"*|"api -i repos/o/off/issues/7/"*|"api -i repos/o/off/pulls/7/"*) ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });

@@ -25,11 +25,11 @@ case "$*" in
   "pr view 7 -R o/r --json state") echo '{"state":"MERGED"}' ;;
   "pr view 7 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[{"oid":"a1"}]}' ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F5-x&per_page=100"*) echo '{"head_sha":"a1","created_at":"2026-12-09T01:30:00Z","updated_at":"2026-12-09T02:00:00Z","status":"completed","conclusion":"success"}'; echo '{"head_sha":"b2","created_at":"2026-12-01T01:30:00Z","updated_at":"2026-12-01T02:00:00Z","status":"completed","conclusion":"failure"}' ;;
-  "api repos/o/r/issues/7/"*|"api repos/o/r/pulls/7/"*) ;;
+  "api -i repos/o/r/issues/7/"*|"api -i repos/o/r/pulls/7/"*) ;;
   "api -X DELETE repos/o/r/issues/5/labels/"*) echo "unlabel \${4##*/}" >> '${join(root, 'calls.log')}' ;;
   "pr view 11 -R o/r --json state") echo '{"state":"CLOSED"}' ;;
   "pr view 11 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":null,"headRefName":"feat/6-y","commits":[]}' ;;
-  "api --paginate repos/o/r/actions/runs?branch=feat%2F6-y"*|"api repos/o/r/issues/11/"*|"api repos/o/r/pulls/11/"*|"api -X DELETE repos/o/r/issues/6/labels/"*) ;;
+  "api --paginate repos/o/r/actions/runs?branch=feat%2F6-y"*|"api -i repos/o/r/issues/11/"*|"api -i repos/o/r/pulls/11/"*|"api -X DELETE repos/o/r/issues/6/labels/"*) ;;
   "api -X POST repos/o/r/issues/6/labels -f labels[]=needs-owner") echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
   # The body is read, as gh does: an unread one fails the watcher's write with EPIPE once this exits. A shell builtin reads it, as only gh is on PATH.
   "issue comment 6 -R o/r --body-file -") while IFS= read -r line || [ -n "$line" ]; do :; done; echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
