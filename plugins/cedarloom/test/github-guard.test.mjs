@@ -397,3 +397,130 @@ test('github guard: every other workflow dispatch stays refused', () => {
   // A user config that cannot be read allows no workflow.
   assert.match(dispatchRepo('{').run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/);
 });
+
+// A gh on PATH that shows the issues given ({ "<n>": { labels, body } }) for gh issue view <n> and fails for any other call, and a
+// user config of machine; returns the hook's answer to a command.
+function removalGuard(issues = {}, machine = {}) {
+  const bin = mkdtempSync(join(tmpdir(), 'guard-gh-'));
+  writeFileSync(join(bin, 'issues.json'), JSON.stringify(issues));
+  writeFileSync(join(bin, 'gh'), [
+    `#!${process.execPath}`,
+    `const issues = JSON.parse(require('fs').readFileSync(${JSON.stringify(join(bin, 'issues.json'))}, 'utf8'));`,
+    'const [group, sub, n] = process.argv.slice(2);',
+    'const issue = issues[n];',
+    "if (group !== 'issue' || sub !== 'view' || !issue) { process.stderr.write('not found'); process.exit(1); }",
+    "process.stdout.write(JSON.stringify({ labels: (issue.labels ?? []).map((name) => ({ name })), body: issue.body ?? '' }));",
+  ].join('\n'), { mode: 0o755 });
+  const home = mkdtempSync(join(tmpdir(), 'guard-removal-config-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
+  return (command) => {
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
+  };
+}
+const REMOVED = /refused a removal of an issue without the owner's consent/;
+const done = (...items) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
+
+test('github guard: a removal refused without consent, in each form', () => {
+  const guard = removalGuard({ 5: { body: done('a') } });
+  for (const command of [
+    'gh issue close 5 --reason "not planned"',
+    "gh issue close 5 -r 'not planned'",
+    'gh issue close 5 -R o/r --reason=not_planned',
+    'gh issue close 5 -R o/r --reason "not planned"',
+    'gh issue close 5 -rduplicate',
+    'gh issue close 5 --duplicate-of 6',
+    'gh issue close 5 -r "$R"',
+    'gh -R o/r issue close 5 -r "not planned"',
+    'gh issue delete 5 --yes',
+    "sh -c 'gh issue close 5 -r \"not planned\"'",
+    'gh api -X PATCH repos/o/r/issues/5 -f state=closed -f state_reason=not_planned',
+    'gh api --method PATCH /repos/o/r/issues/5 -F state_reason=duplicate',
+    `gh api graphql -f query='mutation { closeIssue(input: {issueId: "I_1", stateReason: NOT_PLANNED}) { issue { id } } }'`,
+    `gh api graphql -f query='mutation($r: IssueClosedStateReason!) { closeIssue(input: {issueId: "I_1", stateReason: $r}) { issue { id } } }' -f r=DUPLICATE`,
+    `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`,
+  ]) assert.match(guard(command) ?? '', REMOVED, command);
+  assert.match(guard('gh issue close 5 -R o/r --reason "not planned"'), /Ask the owner: they close it on GitHub, or add the label cl:removal-ok/);
+  for (const command of [
+    'gh issue close 5',
+    'gh issue close 5 --reason completed',
+    'gh issue reopen 5',
+    'gh issue list --label cl:removal-ok',
+    'gh issue comment 5 --body "not planned, cl:removal-ok"',
+    'gh api -X PATCH repos/o/r/issues/5 -f state=closed -f state_reason=completed',
+    'gh api repos/o/r/issues/5',
+    `gh api graphql -f query='mutation { closeIssue(input: {issueId: "I_1"}) { issue { id } } }'`,
+    `gh api graphql -f query='mutation { deleteIssueComment(input: {id: "C_1"}) { clientMutationId } }'`,
+  ]) assert.equal(guard(command), null, command);
+});
+
+test('github guard: a removal passes with consent: the owner\'s label on the issue, or allowRemovals in the user config', () => {
+  const guard = removalGuard({ 5: { labels: ['bug', 'CL:Removal-OK'] }, 6: { labels: ['bug'] } });
+  for (const command of ['gh issue close 5 -R o/r --reason "not planned"', 'gh issue close 5 --repo=o/r -r duplicate -c "The owner rejected it."']) assert.equal(guard(command), null, command);
+  for (const command of [
+    'gh issue close 6 -R o/r --reason "not planned"',
+    'gh issue close 7 -R o/r --reason "not planned"',
+    'gh issue close 5 --reason "not planned"',
+    'gh issue close 5 -R o/r --reason "not planned"; gh issue close 6 -R o/r --reason "not planned"',
+    'gh issue close 5 -R o/r --reason "not planned" --repo o/x',
+    'gh issue close 5 -R o/r --reason "not planned" -c "$(echo x)"',
+    'gh issue close 5 6 -R o/r --reason "not planned"',
+  ]) assert.match(guard(command) ?? '', REMOVED, command);
+  for (const command of [
+    'gh issue edit 6 --add-label cl:removal-ok',
+    'gh issue edit 6 -R o/r --add-label=bug,CL:REMOVAL-OK',
+    'gh issue create -t x -b y -l cl:removal-ok',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
+    "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=cl:removal-ok'",
+  ]) assert.match(guard(command) ?? '', /refused a change that sets the owner's consent label/, command);
+  const allowed = removalGuard({}, { allowRemovals: true });
+  for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(allowed(command), null, command);
+  assert.match(allowed('gh pr merge 1') ?? '', /refused a merge/);
+  // A user config refused for another key turns nothing on.
+  assert.match(removalGuard({}, { allowRemovals: true, maxWorkers: 'many' })('gh issue close 6 --reason "not planned"') ?? '', REMOVED);
+});
+
+test('github guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', () => {
+  const guard = removalGuard({
+    5: { body: done('The guard refuses x. Check: `true`', 'Docs name it. Check: `true`') },
+    6: { body: '**Done when:**\n* The guard refuses x.\n  Check: `true`\n1. Docs name it. Check: `true`\n' },
+    7: { body: done('The guard refuses x. Check: `true`') },
+    8: { body: 'Add a dark mode.' },
+    9: { body: 'Moved from #8: Add a dark mode.' },
+  });
+  for (const command of ['gh issue close 5 -R o/r --duplicate-of 6', 'gh issue close 5 -R o/r --reason duplicate --duplicate-of 6', 'gh issue close 8 -R o/r --duplicate-of 9']) assert.equal(guard(command), null, command);
+  for (const command of [
+    'gh issue close 5 -R o/r --duplicate-of 7',
+    'gh issue close 5 -R o/r --reason "not planned" --duplicate-of 6',
+    'gh issue close 8 -R o/r --duplicate-of 7',
+    'gh issue close 5 -R o/r --duplicate-of 5',
+    'gh issue close 5 -R o/r -r duplicate',
+  ]) assert.match(guard(command) ?? '', REMOVED, command);
+});
+
+test('github guard: a body edit keeps Done when items or needs the owner\'s label', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-body-'));
+  writeFileSync(join(dir, 'two.md'), done('a sharper a. Check: `true`', 'b. Check: `true`'));
+  writeFileSync(join(dir, 'one.md'), done('a. Check: `true`'));
+  const guard = removalGuard({ 5: { body: done('a. Check: `true`', 'b. Check: `true`') }, 6: { labels: ['cl:removal-ok'], body: done('a', 'b') } });
+  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/two.md`, `gh issue edit 5 --repo=o/r -F ${dir}/two.md -t "A new title"`, `gh issue edit 6 -R o/r --body-file ${dir}/one.md`]) assert.equal(guard(command), null, command);
+  for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/one.md`, `gh issue edit 5 -R o/r --body-file ${dir}/none.md`]) assert.match(guard(command) ?? '', /refused an issue body edit that may drop Done when items/, command);
+});
+
+test('github guard: an unreadable body edit refused, naming the readable form', () => {
+  const guard = removalGuard({ 5: { body: done('a', 'b') } });
+  for (const command of [
+    'gh issue edit 5 --body x',
+    'gh issue edit 5 -R o/r -b x',
+    'gh issue edit 5 -F body.md',
+    'gh issue edit 5 -R o/r --body-file body.md',
+    'gh issue edit 5 -R o/r --body-file /tmp/b.md --add-label bug',
+    'cat b.md | gh issue edit 5 -R o/r --body-file -',
+    'gh api -X PATCH repos/o/r/issues/5 -f body=x',
+    'gh api -X PATCH repos/o/r/issues/5 --input b.json',
+    `gh api graphql -f query='mutation { updateIssue(input: {id: "I_1", body: "x"}) { issue { id } } }'`,
+  ]) assert.match(guard(command) ?? '', /refused an issue body edit that may drop Done when items: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/, command);
+  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x']) assert.equal(guard(command), null, command);
+});

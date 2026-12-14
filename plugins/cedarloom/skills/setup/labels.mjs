@@ -15,6 +15,7 @@ const LABELS = [
   ['cl:deferred', 'The owner parked it: it does not start and the question queue skips it.'],
   ['cl:follow-up', 'Found during other work, sized for one pull request; the owner chooses whether it starts.'],
   ['cl:triage', 'Filed through the issue template; the owner reads it before adding another label.'],
+  ['cl:removal-ok', 'The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.'],
 ];
 
 // GitHub matches label names without regard to case.

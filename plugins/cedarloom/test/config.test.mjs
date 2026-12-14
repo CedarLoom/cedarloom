@@ -633,6 +633,16 @@ test('config: the project config from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
+test('config: allowRemovals is off by default and only the user config turns it on', () => {
+  assert.equal(resolveConfig({ ...setup({}), repo: 'owner/repo' }).allowRemovals, false);
+  assert.equal(resolveConfig({ ...setup({ user: { allowRemovals: true } }), repo: 'owner/repo' }).allowRemovals, true);
+  for (const [files, message] of [
+    [{ user: { allowRemovals: 'yes' } }, /allowRemovals: must be true or false/],
+    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals: user-only/],
+    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /allowRemovals/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
 test('config: pluginHost is claude, codex or antigravity, in the user config only', () => {
   assert.equal(resolveConfig({ ...setup({ user: { pluginHost: 'antigravity' } }), repo: 'owner/repo' }).pluginHost, 'antigravity');
   for (const [files, message] of [
