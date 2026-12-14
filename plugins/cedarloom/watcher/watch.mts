@@ -593,7 +593,6 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
-  if (!checks.length) return { action: 'wait', reason: 'no checks on the head' };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
   // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
@@ -603,7 +602,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners);
   const fix = red && (workerFix || adopted);
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
-  return { action: 'merge', reason: fix ? `CI green, the fix of red ${c.defaultBranch}` : 'CI green', minor };
+  const passed = checks.length ? 'CI green' : 'no checks';
+  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, minor };
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
