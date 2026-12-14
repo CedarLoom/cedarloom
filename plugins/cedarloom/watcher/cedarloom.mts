@@ -280,8 +280,9 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
 }
 // The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
 // ran out of time, `cedarloom stop` stopped it (the watcher stops a waiting worker when a reply starts the next) or it is a follow-up
-// that failed: a build or fix worker's reason is no failure once its pull request is open.
-export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
+// that failed: a build or fix worker's reason is no failure once its pull request is open. One without a pull request whose result
+// file holds a question ends as question.
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
 // A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
 // opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
 // follow-up worker, whose pull request was there before it started.
@@ -2630,7 +2631,7 @@ export function cycle(memory: Memory) {
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-        ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? { ...s, status: 'stopped' } : s));
+        ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, s.status === 'needs-you' ? { ...s, status: 'stopped' } : s));
         job.handled = true;
         writeJson(JOBS, jobs);
         const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);

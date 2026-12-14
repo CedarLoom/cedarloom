@@ -91,6 +91,14 @@ test('watcher: the pull request decides the outcome of a build or fix worker wha
   assert.equal(outcomeOf({ pr: 7, outOfTime: true }, s), 'timed out');
 });
 
+test('watcher: a worker that asked a question without a pull request ends with the question outcome, one with a pull request leaves it to the pull request', () => {
+  const asked = { question: 'Which command prints the data?', reason: null };
+  assert.equal(outcomeOf({ issue: 3 }, { status: 'done', result: asked }), 'question');
+  assert.equal(outcomeOf({ alerts: ['dependabot-1'] }, { status: 'failed', result: { ...asked, reason: 'unclear' } }), 'question');
+  assert.equal(outcomeOf({ pr: 7 }, { status: 'done', result: asked }), null);
+  assert.equal(outcomeOf({ issue: 3, stopped: true }, { status: 'done', result: asked }), 'stopped');
+});
+
 test('watcher: a repository with no default branch ref has no commits, a default branch whose name fails the check is an error', () => {
   assert.equal(defaultBranch(null), null);
   assert.equal(defaultBranch(undefined), null);

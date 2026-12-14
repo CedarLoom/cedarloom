@@ -27,7 +27,7 @@ const REVIEW_AGENT = 'claude-code/agents/review.md';
 // The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
 // passing flagged it. A cause takes the highest severity of its failures.
 const SEVERITY = { job: 3, review: 2, score: 1 } as const;
-// The job outcomes that count as failed: the job ended without its work, not by the owner's stop, a host's refusal or a usage limit.
+// The job outcomes that count as failed: the job ended without its work, not by the owner's stop, a host's refusal, a usage limit or a question.
 const FAILED = ['failed', 'timed out', 'stalled', 'capped'];
 // A cause qualifies when seen in this many runs; at most this many proposals open.
 const MIN_RUNS = 2;
