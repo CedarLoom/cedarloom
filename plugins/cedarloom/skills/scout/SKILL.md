@@ -1,7 +1,6 @@
 ---
 name: scout
-description: "Reads the changelogs, releases, docs and blogs of the tools and dependencies a repository builds on, ranks what the project could gain or must handle, and reports, for you to decide."
-disable-model-invocation: true
+description: "Reports upstream changes in a repository's tools and dependencies that the project could use or must handle."
 metadata:
   when: "On request in a clone of the repository, for example once a week or before planning work; the first run proposes the sources from the repository's dependencies and agent tools and asks you to confirm them."
   writes: "The source list, the last-seen state and one report per run in `.cedarloom/scout/`, kept out of git by its line in `.git/info/exclude`. Issues only on your word. No install, upgrade or setting change."

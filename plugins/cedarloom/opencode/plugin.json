@@ -61,8 +61,8 @@
     },
     {
       "name": "audit",
-      "description": "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence, changing nothing; with fix, applies the findings as line cuts and one diff per finding, each on your approval.",
-      "autoinvoke": false
+      "description": "Audits instructions, docs, code or doc drift, reporting findings with file and line evidence; fix applies each on approval.",
+      "autoinvoke": true
     },
     {
       "name": "away",
@@ -86,13 +86,13 @@
     },
     {
       "name": "research",
-      "description": "Runs one task as research by the research playbook.",
-      "autoinvoke": false
+      "description": "Researches a question or several items, with a source and a confidence per claim.",
+      "autoinvoke": true
     },
     {
       "name": "scout",
-      "description": "Reads the changelogs, releases, docs and blogs of the tools and dependencies a repository builds on, ranks what the project could gain or must handle, and reports, for you to decide.",
-      "autoinvoke": false
+      "description": "Reports upstream changes in a repository's tools and dependencies that the project could use or must handle.",
+      "autoinvoke": true
     },
     {
       "name": "setup",
@@ -101,8 +101,8 @@
     },
     {
       "name": "spec",
-      "description": "Settles one task with you and writes the spec the workflow builds against: goal, scope, risk class, the steps, an acceptance table and the open questions.",
-      "autoinvoke": false
+      "description": "Settles one task with the user and writes its spec: goal, scope, risk, steps and acceptance.",
+      "autoinvoke": true
     },
     {
       "name": "workflow",
