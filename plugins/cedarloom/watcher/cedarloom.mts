@@ -788,7 +788,7 @@ function redText(repo: string, oid: string, state: RedState) {
   else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix worker starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`needs-owner\`. If it fails a check or closes, a fix worker starts.`;
   else if (state.end?.rerun) {
     const { cause, reran } = state.end.rerun;
-    const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher did not rerun them all: the commit was no longer the red head it last read, GitHub refused a rerun, the runs could not be read, or each was rerun before (its log says which). Fix it yourself.';
+    const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher did not rerun them all: the commit was no longer the newest, GitHub refused a rerun, the runs could not be read, or each was rerun before (its log says which). Fix it yourself.';
     what = `The CedarLoom fix worker on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause it gave:\n\n${quote(cause)}`;
   } else if (state.end) {
     const said = state.end.question ? `\n\nIts question:\n\n${quote(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
@@ -920,22 +920,33 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
   return null;
 }
 
+const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { oid } } } }';
+// The newest commit of repo's default branch, or null for a repository with no commits.
+function newestOid(repo: string): string | null {
+  const [owner = '', name = ''] = repo.split('/');
+  return (JSON.parse(gh('api', 'graphql', '-f', `query=${HEAD_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: { defaultBranchRef: { target: { oid?: string } | null } | null } } }).data.repository.defaultBranchRef?.target?.oid ?? null;
+}
+
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
 // without one and quotes its question or reason (the adapter's goes to the log only), labelled needs-owner. No second fix worker starts
 // for its commit. A worker that waits for an answer with no pull request to ask on is stopped. One that found no cause in the code
 // (its result's rerun) gets the commit's failed runs that are still on their first attempt rerun, so none runs a second time, while
-// the commit is still the red head of the last read (memory.red): a newer commit's runs may have deployed. The owner issue says so
+// the commit is still the newest of the default branch, read now: a newer commit's runs may have deployed. The owner issue says so
 // and stays for a commit still red after it; the green commit closes it (closeRed).
-function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen' | 'red'>): string {
+function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
   const opened = prOf(job);
   if (!opened && s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
   const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
   const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
   let reran: string[] = [];
-  const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
-  if (cause && memory.red.get(job.repo.toLowerCase())?.oid !== job.red) note(memory, `${at} rerun`, 'not run: the default branch was not red at this commit at its last read', 'warn');
-  else if (cause) {
-    try { reran = rerunAll(job.repo, failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.run_attempt === 1), memory, at).map((r) => `${r.name} (${r.id})`); } catch (e) { note(memory, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
+  if (cause) {
+    const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
+    try {
+      const runs = newestOid(job.repo) === job.red ? failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.run_attempt === 1) : null;
+      if (runs === null) note(memory, `${at} rerun`, 'not run: the default branch has a newer commit', 'warn');
+      else if (!runs.length) note(memory, `${at} rerun`, 'not run: no failed run is on its first attempt', 'warn');
+      else reran = rerunAll(job.repo, runs, memory, at).map((r) => `${r.name} (${r.id})`);
+    } catch (e) { note(memory, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
   }
   const told = { ...end, ...(cause ? { rerun: { cause, reran } } : {}) };
   const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end: told } : { pr: job.pr }) }), false, job.issue);

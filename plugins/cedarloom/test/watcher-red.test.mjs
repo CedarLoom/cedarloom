@@ -145,12 +145,10 @@ test('watcher red rerun asked: a fix worker that found no cause in the code gets
   const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: n, workflow_id: 3, created_at: '2026-12-07T06:00:00Z', head_repository: { full_name: 'o/r' } })}\n`);
   const fix = { job: 'rerun', runtime, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() };
   const edit = (gh) => gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
-  // The last read found the default branch red at RED.
-  const redAt = () => new Map([['o/r', { oid: RED }]]);
   try {
     attempt(1);
     jobs([busy, fix]);
-    const asked = run(redAt());
+    const asked = run(new Map());
     assert.deepEqual(asked.gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
     assert.match(edit(asked.gh), /--add-label needs-owner/);
     assert.match(edit(asked.gh), /> The runner lost its network\./);
@@ -167,7 +165,7 @@ test('watcher red rerun asked: a fix worker that found no cause in the code gets
     assert.ok(!red.lines.some((l) => l.startsWith('o/r main: ')), red.lines.join('\n'));
     // A rerun asked for runs already rerun once is none: the owner issue keeps needs-owner.
     jobs([busy, { ...fix, job: 'rerun-again' }]);
-    const again = run(redAt());
+    const again = run(new Map());
     assert.doesNotMatch(again.gh, /^run rerun /m);
     assert.match(edit(again.gh), /--add-label needs-owner/);
   } finally {
