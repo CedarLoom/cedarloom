@@ -219,6 +219,11 @@ function up(args: string[]) {
   const docker = option(args, '--docker-path') ?? 'docker';
   const engine = isAbsolute(docker) ? docker : program(docker);
   const devcontainer = program('devcontainer');
+  // Every Docker build of this script and its children runs on the docker driver builder of the engine's current context, which
+  // buildx names after the context: a Compose stage builds FROM a shared image in the engine's image store, which a builder of another
+  // driver the user selected (docker-container) cannot read (https://docs.docker.com/build/builders/). Podman has no context show.
+  const context = spawnSync(engine, ['context', 'show'], { encoding: 'utf8', env: workerEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  if (context.status === 0 && context.stdout.trim()) process.env['BUILDX_BUILDER'] = context.stdout.trim();
   const shared = ['--workspace-folder', workspace, ...(['--config', '--docker-path', '--docker-compose-path'] as const).flatMap((o) => { const v = option(args, o); return v === undefined ? [] : [o, v]; })];
   const { configuration } = JSON.parse(run(devcontainer, ['read-configuration', ...shared])) as { configuration: Record<string, unknown> & { configFilePath: { fsPath: string } } };
   const configFile = configuration.configFilePath.fsPath;

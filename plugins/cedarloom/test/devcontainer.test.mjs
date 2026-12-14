@@ -100,12 +100,13 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
   assert.notEqual(key(b), arg);
 });
 
-test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds; a changed build input builds a new set', () => {
+test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder; a changed build input builds a new set', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-compose-')));
   const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log');
   mkdirSync(bin);
   writeFileSync(state, '[]');
-  // The dev container CLI: read-configuration reads the workspace's config, build adds its --image-name to the engine, up logs its override.
+  // The dev container CLI: read-configuration reads the workspace's config, build adds its --image-name to the engine, up logs its override
+  // and the builder its Compose builds run on.
   writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -113,16 +114,18 @@ const at = (o) => rest[rest.indexOf(o) + 1];
 const file = at('--workspace-folder') + '/.devcontainer/devcontainer.json';
 if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
 if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
-if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.stringify(cmd === 'up' ? ['up', JSON.parse(readFileSync(at('--override-config'), 'utf8'))] : [cmd, at('--image-name')]) + '\\n');
+if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.stringify(cmd === 'up' ? ['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')), process.env.BUILDX_BUILDER] : [cmd, at('--image-name')]) + '\\n');
 `, { mode: 0o755 });
-  // Podman with podman-compose: compose config prints the services as podman-compose does, compose build adds the images its last -f names.
-  writeFileSync(join(bin, 'podman'), `#!${process.execPath}
+  // The engine: context show answers as Docker does, compose config prints the services as podman-compose does, compose build adds the
+  // images its last -f names.
+  writeFileSync(join(bin, 'engine'), `#!${process.execPath}
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
 const args = process.argv.slice(2);
 const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const files = args.filter((a, i) => args[i - 1] === '-f');
 if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
+else if (args[0] === 'context') console.log('desktop-linux');
 else if (args.includes('config')) {
   const ws = dirname(dirname(files[0]));
   // The app's build args come from the version file, as an extends file outside the config's folder would set them.
@@ -151,7 +154,7 @@ else if (args.includes('config')) {
   for (const w of ['a', 'b']) git('worktree', 'add', '-q', join(root, w));
   const up = (w) => {
     writeFileSync(log, '');
-    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', join(root, w), '--docker-path', join(bin, 'podman')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', join(root, w), '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
     assert.equal(r.status, 0, r.stderr);
     return readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   };
@@ -168,7 +171,8 @@ else if (args.includes('config')) {
   assert.match(app, new RegExp(`^cedarloom-clone-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}/app:[0-9a-f]{16}$`));
   assert.deepEqual(a.slice(0, 2), [['build', app], ['compose build', tool, worker]]);
   assert.deepEqual([tool, worker], [app.replace('/app:', '/tool:'), app.replace('/app:', '/worker:')]);
-  const [, configA] = a[2];
+  const [, configA, builder] = a[2];
+  assert.equal(builder, 'desktop-linux');
   assert.deepEqual(from(configA), { app: `FROM ${app} AS cedarloom\n`, tool: `inline FROM ${tool} AS cedarloom\n`, worker: `FROM ${worker} AS cedarloom\n` });
   assert.deepEqual(configA.dockerComposeFile.slice(0, -1), [join(root, 'a', '.devcontainer', 'compose.yml')]);
   assert.equal(configA.features, undefined);
