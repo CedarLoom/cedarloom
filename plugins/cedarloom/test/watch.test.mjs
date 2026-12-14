@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -154,6 +154,27 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
   assert.deepEqual(d.reasons, ['1 unresolved review thread(s) at abc']);
   const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
+});
+
+test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request and answered review bot threads; strict asks the owner', () => {
+  // A worker stopped at its usage cap: needs-owner at strict, none at balanced and autonomous while no check is red.
+  const pending = { statusCheckRollup: [{ ...run('checks', null), status: 'IN_PROGRESS' }] };
+  assert.equal(capDefault('strict', pr()), false);
+  for (const ask of ['balanced', 'autonomous']) {
+    for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over)), true, JSON.stringify({ ask, over }));
+    for (const over of [red, { labels: [{ name: 'needs-owner' }] }]) assert.equal(capDefault(ask, pr(over)), false, JSON.stringify({ ask, over }));
+  }
+  // Review bot threads a follow-up answered at this head: resolved once at balanced, the owner's at strict, when one is unanswered,
+  // or once resolved at this head before.
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const thread = (answeredBy) => ({ id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy });
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  const resolved = decide(blocked, ctx({ texts: [count], threads: () => [thread('me')], ownerAsk: 'balanced' }));
+  assert.deepEqual([resolved.action, resolved.threads], ['resolve', ['PRRT_1']]);
+  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread('me')], ownerAsk: 'strict' })).action, 'needs-owner');
+  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(null)], ownerAsk: 'balanced' })).action, 'needs-owner');
+  const once = say('me', 'OWNER', `${resolved.comment}${AGENT}`, '2026-12-01T11:00:00Z');
+  assert.equal(decide(blocked, ctx({ texts: [count, once], threads: () => [thread('me')], ownerAsk: 'balanced' })).action, 'needs-owner');
 });
 
 test('watch: the watcher\'s needs-owner for review threads waits on open threads and stays under a change request or a later label', () => {

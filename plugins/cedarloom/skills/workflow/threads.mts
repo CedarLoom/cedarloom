@@ -1,6 +1,6 @@
 // Review threads of a pull request in the repository of the current folder (gh picks it, or GH_REPO).
 // Usage: node threads.mts list <pr>: prints the unresolved threads as a JSON array, each by its opening comment: id (the thread),
-//        comment (the opening comment's id, for reply), path, line (GitHub's, may be null), outdated, author, bot, url, body.
+//        comment (the opening comment's id, for reply), path, line (GitHub's, may be null), outdated, author, bot, url, body, answeredBy.
 // Usage: node threads.mts reply <pr> <comment id> <file>: posts the file's text as a reply in that comment's thread, ending with the agent line.
 // Usage: node threads.mts resolve <thread id>...: resolves each thread.
 // Exit 2 on a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { program } from '../../adapter/plain.mts';
 import { AGENT_LINE, agentPost } from '../../pipeline/thread.mjs';
 
-export const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } } pageInfo { hasNextPage endCursor } } } } }';
-// One JSON line per unresolved thread; a bot author gets its <slug>[bot] login, as trustedAuthors names it.
-export const UNRESOLVED = '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // "")}';
-const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
+export const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } newest: comments(last: 1) { totalCount nodes { author { login } body } } } pageInfo { hasNextPage endCursor } } } } }';
+// One JSON line per unresolved thread; a bot author gets its <slug>[bot] login, as trustedAuthors names it. answeredBy: the login of
+// its last reply where that reply carries the agent line, else null.
+export const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then ($r.nodes[0].author.login // null) else null end)}`;
+export const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
 
 const gh = (args: string[], input?: string) => {
   try { return execFileSync(program('gh'), args, { input, encoding: 'utf8', stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'inherit'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true }); } catch (e) {
