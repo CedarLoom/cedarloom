@@ -582,7 +582,9 @@ let mismatchAllowed = false;
 function pluginFolder(host = pluginHost()): string {
   const install = installOf(host);
   if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${userFile()}): ${PLUGIN_HOSTS[host].install}`);
-  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version}; bring both to one version: cedarloom update`);
+  // cedarloom update updates only the plugin host's plugin: another host's names its own commands.
+  const fix = host === pluginHost() ? 'cedarloom update' : PLUGIN_HOSTS[host].update.map((c) => c.join(' ')).join(' && ');
+  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_HOSTS[host].name}; bring both to one version: ${fix}`);
   return install.folder;
 }
 
@@ -987,8 +989,9 @@ function update() {
   const watched = installOf(host) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
-  // Without usage: the installed plugin, still the version before the update, need not list the metrics this command reads.
-  if (kept.length) console.log(`kept running:\n${kept.map((j) => task(j).join('\t')).join('\n')}`);
+  // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
+  // command reads.
+  if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
   const endFirst = running && PLUGIN_HOSTS[host].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   for (const [file = '', ...args] of PLUGIN_HOSTS[host].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
@@ -2473,7 +2476,8 @@ async function main(c: Command) {
     case 'start': return start(c.debug);
     case 'stop': mismatchAllowed = true; return stop();
     case 'status': return status(c.json);
-    case 'statusline': return statusLine();
+    // Claude Code shows only stdout: a status line that fails says why there instead of going blank.
+    case 'statusline': try { return statusLine(); } catch (e) { console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); process.exitCode = 1; return; }
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);

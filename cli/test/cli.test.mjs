@@ -735,7 +735,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     const updated = run('update');
     pids.add(pid());
     assert.equal(updated.status, 0, updated.stderr);
-    assert.match(updated.stdout, /o\/r#1\t.*\trunning\tw1/);
+    assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
     assert.equal(pids.size, 2, 'the watcher runs again as a new process');
     // The new watcher's first poll read the worker: wait for its end.
     const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
@@ -783,11 +783,11 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.10.0'), { recursive: true });
   symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.11.0'));
   // A plugin at another version than the command's: a command that runs its scripts refuses, the new host's loader for a change of
-  // pluginHost too, and update repairs it.
+  // pluginHost too, which names that host's own update commands, and update repairs it.
   rmSync(file);
   const mismatch = cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex');
   assert.equal(mismatch.status, 1);
-  assert.match(mismatch.stderr, /^cedarloom \d+\.\d+\.\d+ does not run cedarloom 9\.11\.0; bring both to one version: cedarloom update$/m);
+  assert.match(mismatch.stderr, /^cedarloom \d+\.\d+\.\d+ does not run cedarloom 9\.11\.0 in Codex; bring both to one version: codex plugin marketplace upgrade cedarloom && codex plugin add cedarloom@cedarloom$/m);
   assert.equal(run('codex', 'list', noClaude).status, 1);
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);

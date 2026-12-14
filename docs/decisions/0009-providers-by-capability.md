@@ -18,7 +18,7 @@ The core keeps the registry, the configuration and the lifecycle. The watcher is
 
 Each capability follows the same layout and rules:
 
-- **Layout.** A capability's providers live in `plugins/cedarloom/providers/<capability>/`: a `contract.mts` that states the contract, and one file per implementation. Each file is `.mts` with no dependencies: it needs nothing beyond Node.js ([0003](0003-typescript-without-a-build.md)).
+- **Layout.** A capability's providers live in `plugins/cedarloom/providers/<capability>/`: one file per implementation, and a `contract.mts` that states the contract in code once the core calls the providers in-process. Each file is `.mts` with no dependencies: it needs nothing beyond Node.js ([0003](0003-typescript-without-a-build.md)).
 - **Registry.** The core lists the built-in providers of a capability and maps a configured name to its file. For sessions, that is `PROVIDERS` in [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts).
 - **Configuration.** The user config names a provider by the capability's name, such as `session`. A name picks a built-in provider; an absolute path picks one outside the plugin.
 - **Lifecycle.** The core starts, watches, stops and cleans up through the contract only. A provider keeps its own state in `<state>/cedarloom/<capability>/<provider>/`.
