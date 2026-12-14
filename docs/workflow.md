@@ -2,7 +2,7 @@
 
 The `workflow` skill decides how much checking a task gets. Before the first edit, the session picks the task's kind and risk class, and the class picks the flow. This page states each rule with its default, its limits, the files that hold it, how it fails and an example. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#kind-and-risk-class).
 
-The skill text is what agents load: [SKILL.md](../plugins/cedarloom/skills/workflow/SKILL.md) and the files beside it. The session loads the skill on its own; it has no command. What each host runs: [Hosts](plugins.md#hosts).
+The skill text is what agents load: [SKILL.md](../plugins/cedarloom/skills/workflow/SKILL.md) and the files beside it. The session loads the skill on its own; it has no command. What each agent runs: [Agents](plugins.md#agents).
 
 ## The risk line
 
@@ -38,7 +38,7 @@ The kind picks a variant of the flow:
 | Diagnosis | a bug of unknown cause | [Diagnose](#diagnose), then the flow of its class |
 | Settle | a critical change, or a request that reads two ways | [Settle](#settle), then the flow of its class |
 
-The `research` skill starts a task as research, and the `spec` skill writes a spec before any code ([Skills](skills.md); how each host types them: [Hosts](plugins.md#hosts)).
+The `research` skill starts a task as research, and the `spec` skill writes a spec before any code ([Skills](skills.md); how each agent types them: [Agents](plugins.md#agents)).
 
 ## The default flow
 
@@ -110,10 +110,10 @@ A critical change replaces steps 2 to 4 of the default flow with four steps, the
    - Each row of the table names the requirement, the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed.
    - A spec the task brings, from the `spec` skill, a bot or the user, counts when it has that table.
 2. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
-3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the spec's acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)), and skips them where the [review loop](review-loop.md#reviewers) says.
+3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the spec's acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the agents that have one ([Agents](plugins.md#agents)), and skips them where the [review loop](review-loop.md#reviewers) says.
 4. **Rounds**: a Blocking or Important finding starts a round, unless the reviewer tagged it Pre-existing (on code the change neither made nor exposed, [Review loop](review-loop.md#left-after-the-last-round)), with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
 
-Models: each reviewer on the session's host runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
+Models: each reviewer on the session's agent runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
 
 Example: a change to an API's token check writes a spec with one row per requirement. One row: "an expired token is refused", test `auth.test.mjs`, rejects code that skips the expiry. The session builds row by row, and the reviewers mark that row met or not met and add a security pass.
 
@@ -148,7 +148,7 @@ READMEs, docs sites, changelogs, skill texts and product copy: several documents
    - A finding is a statement the code, config or an official source contradicts, a missing current feature, or a stale name or version.
    - Copy that misses its reader is a finding too, as is text that records who decided, when, or a tracker reference.
    - Levels: a listed topic that lacks its quick or its in-depth document, or both, is a finding. So are two levels that state a fact differently.
-   - Where the project keeps a host table to link, host-specific text in a page meant for every host is a finding. Such text is a command prefix, a tool name or a host claim.
+   - Where the project keeps an agent table to link, agent-specific text in a page meant for every agent is a finding. Such text is a command prefix, a tool name or an agent claim.
    - The quick level explains the concepts first, one screen per concept, and links to the in-depth level. The in-depth level states every rule, setting, default, limit and failure case, and links back.
    - With copy or marketing skills installed, each analyst gets their paths for the copy findings.
 3. **Decide**: the session alone checks each finding at its cited file, line or URL, takes or rejects it with a one-line reason, and makes every edit. It writes a missing level only when the pass's scope includes that topic; otherwise its finding stays open.
@@ -208,7 +208,7 @@ Example: a test that fails since last week gets `git bisect run node --test test
 | verify | the verifier | a research answer a critical change builds on |
 | research | `light` | one research item when items run in parallel |
 
-- Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins.md#model-map)). A host without the plugin's agents briefs a general subagent with the agent's lines ([Hosts](plugins.md#hosts)).
+- Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins.md#model-map)). An agent without the plugin's agents briefs a general subagent with the agent's lines ([Agents](plugins.md#agents)).
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.
 - Scratch files (fields, bodies, commit messages, notes, logs) go in a task-named subfolder of the session's scratch folder, never at its top level. Agents of one session share that folder, so each subagent's brief names its own subfolder, and one agent's pull request body never replaces another's.
 - The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins.md#github-texts)). A template wins: for a pull request, the script's `pr` mode finds the repository's own, else the owner's default in `<owner>/.github`, fills its sections from the fields and checks the body in one call, given the issue's body. For a work issue, the `template` mode writes the template, and the session fills its sections and checks the text with the `check` mode. A pull request of a task with an issue always holds `Closes <owner/repo>#<n>` and marks each Done when item of the issue met or not met, with evidence; the script refuses a row count other than the issue's.

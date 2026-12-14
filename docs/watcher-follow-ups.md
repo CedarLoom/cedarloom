@@ -75,7 +75,7 @@ The watcher acts only on text from you and your collaborators, the repository ow
 
 ## Config facts
 
-Each build, follow-up and conflict brief carries the config facts, resolved from the user config, its local section and `cedarloom.json` on the default branch: the model line the `SessionStart` hook would give on the worker's host ([Model map](plugins.md#model-map)), each reviewer with its run line where it has one, and `trustedAuthors`. A graded reviewer with a row on another host is picked by the usage reading the start already took, with no read of its own; where that reading lacks a host the pick needs, or usage reading is off, the facts name the reviewer's candidates, picked by usage room at review time. So the worker reads no config for them; `config.mts --get <key>` prints any other value.
+Each build, follow-up and conflict brief carries the config facts, resolved from the user config, its local section and `cedarloom.json` on the default branch: the model line the `SessionStart` hook would give on the worker's agent ([Model map](plugins.md#model-map)), each reviewer with its run line where it has one, and `trustedAuthors`. A graded reviewer with a row on another agent is picked by the usage reading the start already took, with no read of its own; where that reading lacks an agent the pick needs, or usage reading is off, the facts name the reviewer's candidates, picked by usage room at review time. So the worker reads no config for them; `config.mts --get <key>` prints any other value.
 
 ## Sensitive paths
 
