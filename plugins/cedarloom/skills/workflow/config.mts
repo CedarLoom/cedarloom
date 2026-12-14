@@ -191,9 +191,9 @@ type Resolved = {
   daysKept: number;
   pluginHost: string;
   usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
-  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, and waits, the hours of waits
-  // after which the watcher sets a job aside (false: never).
-  caps: Record<Metric, boolean> & { waits: number | false };
+  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
+  // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
+  caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   workerPermissionMode: string;
@@ -627,10 +627,10 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const caps = doc['caps'];
   if (caps !== undefined) {
-    const bad = unknownKeys(caps, 'caps', [...METRICS, 'waits']);
+    const bad = unknownKeys(caps, 'caps', [...METRICS, 'waits', 'progress']);
     if (bad.length || !isObject(caps)) found.push(...bad);
     else {
-      for (const key of METRICS) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
+      for (const key of [...METRICS, 'progress']) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
       if (caps['waits'] !== undefined && caps['waits'] !== false && !isWhole(caps['waits'], 1, 168)) found.push('caps.waits: must be false or a whole number of hours from 1 to 168');
     }
   }
@@ -1242,7 +1242,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
       return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
-    caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS } as Resolved['caps'],
+    caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as Resolved['caps'],
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
@@ -1418,7 +1418,7 @@ function main() {
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginHost: ${result.pluginHost}`);
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([host, l]) => `${host} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
-  console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}`);
+  console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);

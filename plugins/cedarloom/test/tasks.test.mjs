@@ -171,7 +171,7 @@ test('tasks: ended reason: a job that failed, stalled, stopped or was capped rec
     [{}, 'failed', gaveUp('I could not check the spec, the build failed.'), { class: 'other', text: 'I could not check the spec, the build failed.' }],
     [{}, 'failed', gaveUp('Checks passed; the reviewer found a failing assertion.'), { class: 'other', text: 'Checks passed; the reviewer found a failing assertion.' }],
     [{ outOfTime: true, schedule: 'maintain' }, 'timed out', stop, { class: 'out of time', text: 'stopped after scheduleHours of active time' }],
-    [{ outOfTime: true, stalled: true }, 'stalled', stop, { class: 'out of time', text: 'stopped after 15 minutes without a transcript write' }],
+    [{ outOfTime: true, stalled: true, stall: 30 }, 'stalled', stop, { class: 'out of time', text: 'stopped after 30 active minutes without progress' }],
     [{ outOfTime: true, capped: { metric: 'tokens', cap: 4000 } }, 'capped', stop, { class: 'cap', text: 'stopped after its usage cap of 4000 tokens' }],
     [{ stopped: true }, 'stopped', stop, { class: 'stopped', text: 'stopped by cedarloom stop' }],
     [{ pr: 7 }, null, gaveUp('Done: checks green, handed to the watcher.'), null],

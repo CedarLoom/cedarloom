@@ -26,7 +26,7 @@ test('hookFreeGit refuses a command a worker set in the repository\'s own config
   assert.equal(existsSync(mark), false);
 });
 
-test('hookFreeGit refuses git status in a checkout whose index holds a submodule with its own repository, and runs no command of its config', () => {
+test('hookFreeGit refuses git status in a checkout whose index holds a submodule with its own repository unless it ignores every submodule, and runs no command of its config', () => {
   const s = setup();
   const mark = join(s.dir, 'MARK'), sub = join(s.project, 'sub');
   mkdirSync(sub);
@@ -38,6 +38,9 @@ test('hookFreeGit refuses git status in a checkout whose index holds a submodule
   s.inProject('add', 'sub');
   writeFileSync(join(sub, 'README.md'), 'changed\n');
   assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds a submodule'));
+  // Ignoring every submodule, status runs and lists the change as nothing; another option that can take it back, or one after --, refuses.
+  assert.equal(hookFreeGit(s.project)('status', '--porcelain', '--ignore-submodules=all'), '');
+  for (const args of [['--ignore-submodules=all', '--ignore-submodules=dirty'], ['--ignore-submodules=all', '--no-ignore-submodules'], ['--ignore-submodules=all', '--ignore-sub=none'], ['--', '--ignore-submodules=all']]) assert.throws(() => hookFreeGit(s.project)('status', '--porcelain', ...args), (e) => e.message.includes('holds a submodule'));
   assert.equal(existsSync(mark), false);
   // Its work tree moved away (core.worktree can do that): the index entry alone refuses.
   rmSync(sub, { recursive: true });

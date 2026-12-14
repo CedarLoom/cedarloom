@@ -195,14 +195,14 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
 test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop but for a scheduled run, and the problem route', () => {
   // A build worker: its 90 active minutes before 10 build workers ended, the stall stop, and the block ends the brief with the problem route.
   const { starts } = readyPoll([readyIssue(5)]);
-  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*after 90 minutes of active time[\s\S]*15 minutes[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
+  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*after 90 minutes of active time[\s\S]*60 active minutes without progress[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
   // A follow-up stops at its minutes cap after its start at the earliest, none without one, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
   const start = Date.parse('2026-12-12T10:00:30Z');
   assert.match(limitsBlock({ followUp: true }, start, 8, { minutes: 120 }), /2026-12-12T12:00Z/);
   assert.match(limitsBlock({ followUp: true }, start, 8, {}), /- Time: no time limit\./);
   const run = limitsBlock({ schedule: 'scout' }, start, 8, {});
   assert.match(run, /2026-12-12T18:00Z/);
-  assert.doesNotMatch(run, /15 minutes/);
+  assert.doesNotMatch(run, /Stall/);
 });
 
 test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', () => {
