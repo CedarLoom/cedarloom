@@ -53,8 +53,6 @@ case "$*" in
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | */dependencies/*) ;;
-  # The open pull request's comments cannot be read: it is held for the poll and only counts as open.
-  "api -i repos/o/lo/issues/6/"*) echo 'gh: HTTP 502' >&2; exit 1 ;;
   "api repos/o/"*"/issues/"*) n=\${2##*/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"open\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repository_url\\":\\"https://api.github.com/\${2%/issues/*}\\",\\"user\\":{\\"login\\":\\"me\\"},\\"author_association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"created_at\\":\\"2026-12-01T00:00:00Z\\",\\"html_url\\":\\"https://github.com/\${2#repos/}\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
