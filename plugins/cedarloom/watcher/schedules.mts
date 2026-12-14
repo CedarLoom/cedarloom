@@ -77,8 +77,9 @@ export function due({ at, last, now }: { at: string; last: number | undefined; n
 }
 
 // What schedules.json keeps per repository and run: last, as kept gives it; slot, the time the last start or skip used up; head, the
-// default branch's head at the last start, none while the run is off, so a run switched on counts merges from then.
-export type Kept = { last: number | undefined; slot: number | undefined; head: string | undefined };
+// default branch's head at the last start, none while the run is off, so a run switched on counts merges from then; ended, for backlog,
+// GitHub's time of its last run's write to its plan issue, after the run's own writes; none from a start until then.
+export type Kept = { last: number | undefined; slot: number | undefined; head: string | undefined; ended: number | undefined };
 
 // The merges since head: the commits of history (the default branch's, newest first) before head, an app's (bot) left out.
 // shortcut: history holds the newest 100 commits, so a head older than those counts the others among them, and a count above that waits

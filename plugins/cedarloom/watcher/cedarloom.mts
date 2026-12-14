@@ -47,7 +47,7 @@ import { CHANGE_PAGE, issueChange, kept, mergesSince, REPORTS, runBrief, runRepo
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from '../plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, PLAN_TITLE, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -1961,7 +1961,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
   const save = (k: string, value: Kept) => {
     // Read again: other starts wrote schedules.json since this repository's read.
     const all = readJson<Record<string, unknown>>(SCHEDULES, {});
-    all[k] = { last: stamp(value.last), slot: stamp(value.slot), head: value.head };
+    all[k] = { last: stamp(value.last), slot: stamp(value.slot), head: value.head, ended: stamp(value.ended) };
     writeJson(SCHEDULES, all);
   };
   for (const run of Object.keys(RUNS) as Run[]) {
@@ -1970,12 +1970,13 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     const r = cfg.schedules.runs[run];
     const on = scheduled(cfg.schedules, run);
     const s = stored[k] !== null && typeof stored[k] === 'object' ? stored[k] as Record<string, unknown> : {};
-    const was: Kept = { last: time(s['last']), slot: time(s['slot']), head: typeof s['head'] === 'string' && COMMIT.test(s['head']) ? s['head'] : undefined };
+    const was: Kept = { last: time(s['last']), slot: time(s['slot']), head: typeof s['head'] === 'string' && COMMIT.test(s['head']) ? s['head'] : undefined, ended: time(s['ended']) };
     // First seen on, the head is the default branch's; while off, none.
-    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined };
+    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined, ended: was.ended };
     if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
-    // Changes count from the run's last start; its own plan issue counts as none (issueChange).
-    const since = was.last ?? 0;
+    // A backlog run's own writes count as no change: changes count from its last run's write to its plan issue, else (no plan
+    // written) from its last start; the owner's ticks and edits on a plan count as none either (issueChange).
+    const since = was.ended ?? was.last ?? 0;
     const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, since, poll.self ?? ''), now }) : null;
     if (!fired) continue;
     if (fired.by === 'skip') {
@@ -1987,7 +1988,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     if (isPaused(cfg, repo)) { note(poll, at, `due, held: ${PAUSED}`); continue; }
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     queueRun(poll, { repo, run, at, clone, base, build: r.models ? { candidates: r.models } : cfg.models.build, schedules: cfg.schedules, by: `its ${fired.by} trigger` }, () => {
-      save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
+      save(k, { last: now, slot: fired.slot, head: head ?? keep.head, ended: undefined });
       return runBrief({ repo, run, skill });
     });
   }
@@ -2112,6 +2113,19 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
     }
     return `report filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], body).trim()}`;
   } catch (e) { return `report not filed: ${message(e)}`; }
+}
+
+// Records in schedules.json GitHub's time of a backlog run's last write to its plan issue (plan.mts): the newest plan of self labelled
+// FROM_BACKLOG, when GitHub updated it after the run started (pollSchedules). GitHub's clock, not the machine's, so a skewed machine
+// clock neither counts the run's own writes nor misses later changes. A run that wrote no plan records nothing: changes count from
+// its start.
+function planEnded(repo: string, started: string, self: string) {
+  const at = gh('api', `repos/${repo}/issues?labels=${encodeURIComponent(FROM_BACKLOG)}&creator=${encodeURIComponent(self)}&state=all&sort=updated&direction=desc&per_page=1`, '--jq', `.[0] | select(.title | startswith(${JSON.stringify(PLAN_TITLE)})) | .updated_at`).trim();
+  if (!at || Number.isNaN(Date.parse(at)) || Date.parse(at) < Date.parse(started)) return;
+  const k = `${repo.toLowerCase()} backlog`;
+  const all = readJson<Record<string, unknown>>(SCHEDULES, {});
+  const s = all[k] !== null && typeof all[k] === 'object' ? all[k] as Record<string, unknown> : {};
+  writeJson(SCHEDULES, { ...all, [k]: { ...s, ended: at } });
 }
 
 // A leftover run as leftover.json records it: its kind, the model whose bench run it is, its process (pid and start time, as plain.mts
@@ -2872,6 +2886,9 @@ export function cycle(memory: Memory) {
         job.handled = true;
         writeJson(JOBS, jobs);
         const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
+        if (job.schedule === 'backlog' && s.status === 'done' && !job.stopped) {
+          try { planEnded(job.repo, job.started, memory.self ||= gh('api', 'user', '--jq', '.login').trim()); } catch (e) { log(`${job.repo}: backlog run ${job.job}: its plan's time not read, changes count from its start: ${message(e)}`, 'warn'); }
+        }
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }
