@@ -4,7 +4,7 @@
   "description": "TypeScript toolchain for the plugin scripts, for development and CI only; the plugin installs nothing.",
   "packageManager": "pnpm@12.28.0",
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
