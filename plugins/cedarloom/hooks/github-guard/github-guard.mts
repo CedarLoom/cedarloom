@@ -30,6 +30,9 @@ const WRAPPERS = new Map(Object.entries({
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a']),
 }));
+// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES).
+const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
+const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -60,6 +63,7 @@ const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variab
 const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 const BODY = 'an issue body edit that may drop Done when items';
 const LABEL = "a change that sets an owner's label";
+const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
 const CONSENT = 'cl:removal-ok';
 const PLAN_ACCEPTED = 'cl:plan-accepted';
 const UNCAPPED = 'cl:uncapped';
@@ -68,6 +72,7 @@ const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
   [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}, on GitHub.`,
+  [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
 };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
 const DEEP_ALIAS = '\0alias';
@@ -441,9 +446,11 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The words of a gh or git call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for
-// any other program. A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads
-// every here-document body as commands, since its output may run.
+// The words of a gh, git or cedarloom call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again;
+// [] for any other program. A RUNNERS call reads as cedarloom from its first word that names the cedarloom command (CLI_FILES, or the
+// package @cedarloom/cli), the runner's own options skipped whatever values they take. A credential helper run as
+// git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every here-document body as commands, since its
+// output may run.
 function guarded(words: string[], depth: number): string[][] {
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
@@ -461,6 +468,21 @@ function guarded(words: string[], depth: number): string[][] {
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
+  if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
+  if (RUNNERS.has(name)) {
+    let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
+    if (at < 1) return [];
+    // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
+    // that names the cedarloom command, as in npx -p @cedarloom/cli --loglevel silent cedarloom merge. A package given as the
+    // command, as in npx @cedarloom/cli merge, runs with the words after it.
+    if (/^(-p|--package)$/.test(rest[at - 1] ?? '')) {
+      const dash = rest.indexOf('--', at + 1);
+      at = rest.findIndex((w, k) => k > (dash > 0 ? dash : at) && CLI_FILES.has(program(w)));
+      if (at < 0) return [];
+    }
+    while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
+    return [['cedarloom', ...rest.slice(at + 1)]];
+  }
   return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
 
@@ -781,6 +803,9 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   return isAbsolute(file) && items(readFileSync(file, 'utf8')).length >= items(issue.body).length;
 }
 
+// The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
+const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? CLI_MERGE : null);
+
 // The refusal for a tool command, or null. allow: allowRemovals; consent: whether the owner consented to the command's removal.
 async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
   let calls: string[][];
@@ -793,7 +818,8 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
   // The whole tool command is read for mutations once, so a query in a here-document counts too.
   const whole = mutations(command);
   for (const words of calls) {
-    const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), whole, allow);
+    const head = program(words[0] ?? '');
+    const found = head === 'git' ? gitCategory(words.slice(1)) : head === 'cedarloom' ? cliCategory(words.slice(1)) : category(words.slice(1), whole, allow);
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this on GitHub.'}`;
   }

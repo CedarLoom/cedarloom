@@ -542,3 +542,25 @@ test('github guard: an unreadable body edit refused, naming the readable form', 
   ]) assert.match(guard(command) ?? '', /refused an issue body edit that may drop Done when items: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/, command);
   for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues --input issue.json --jq .html_url']) assert.equal(guard(command), null, command);
 });
+
+test('github guard: guard refuses cedarloom merge, however it is run, and lets the other cedarloom commands pass', () => {
+  for (const command of [
+    'cedarloom merge',
+    '/abs/bin/cedarloom merge',
+    'env A=1 cedarloom merge',
+    "bash -c 'cedarloom merge'",
+    'node /x/dist/cedarloom.mjs merge',
+    'node --import y /x/cedarloom.mts merge',
+    'npx @cedarloom/cli merge',
+    'npx @cedarloom/cli@1.2.3 merge',
+    'pnpm exec cedarloom merge',
+    'npx -p @cedarloom/cli cedarloom merge',
+    'npm exec --package @cedarloom/cli -- cedarloom merge',
+    'npm exec --package @cedarloom/cli --yes -- cedarloom merge',
+    'npx -p @cedarloom/cli --yes cedarloom merge',
+    'npx -p @cedarloom/cli --loglevel silent cedarloom merge',
+    'npm exec --package @cedarloom/cli --loglevel silent -- cedarloom merge',
+    '/usr/local/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs merge',
+  ]) assert.notEqual(guard(command), null, command);
+  for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(guard(command), null, command);
+});
