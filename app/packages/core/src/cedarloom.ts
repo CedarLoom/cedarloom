@@ -4,11 +4,11 @@ import { Finding, type Refusal } from './finding.ts';
 
 // The JSON of the cedarloom command as its README documents it; z.object drops keys a newer command adds.
 
-/** `cedarloom config compare`: each host's config against CedarLoom's suggestions, with the fix of each row that differs. */
+/** `cedarloom config compare`: each agent's config against CedarLoom's suggestions, with the fix of each row that differs. */
 export const ConfigCompare = z.object({
   rows: z.array(
     z.object({
-      host: z.string(),
+      agent: z.string(),
       key: z.string(),
       suggested: JsonValue.optional(),
       actual: JsonValue.optional(),
@@ -29,7 +29,7 @@ const Layer = z.string();
 /** The scopes `cedarloom config set --scope` writes: the user config, its entry of the repository here, the repository's cedarloom.json. */
 export const ConfigScope = ConfigLayer.exclude(['default']);
 export type ConfigScope = z.infer<typeof ConfigScope>;
-const Candidate = z.object({ host: z.string(), model: z.string(), effort: z.string().optional() });
+const Candidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
 const Role = z.object({ candidates: z.array(Candidate), layer: Layer });
 
 /** `cedarloom config show --json`: the model of each role with the config layer that set it, and the scheduled runs. */
@@ -81,14 +81,14 @@ export const ConfigThresholds = z
   .transform(({ app }) => app);
 
 /**
- * The agents: a row per model candidate of each role, a command reviewer's with its command in place of host and model, and the
+ * The agents: a row per model candidate of each role, a command reviewer's with its command in place of agent and model, and the
  * verifier without a layer; a row per scheduled run, on while the schedules, the run and one of its triggers are.
  */
 export const AgentSetup = z.strictObject({
   roles: z.array(
     z.strictObject({
       role: z.enum(['build', 'light', 'review', 'verifier']),
-      host: z.string().nullable(),
+      agent: z.string().nullable(),
       model: z.string().nullable(),
       command: z.string().nullable(),
       effort: z.string().nullable(),
@@ -279,13 +279,13 @@ export type SetupChecks = z.infer<typeof SetupChecks>;
 const UsageWindow = z.object({ pct: z.number().min(0), resetsAt: z.iso.datetime().nullable() });
 
 /**
- * `cedarloom usage --json` (0.38.0 or later): each host's accounts by number with their 5-hour and 7-day use and the usage
- * lines in force, in percent, from the watcher's last reading of the host at readAt.
+ * `cedarloom usage --json` (0.38.0 or later): each agent's accounts by number with their 5-hour and 7-day use and the usage
+ * lines in force, in percent, from the watcher's last reading of the agent at readAt.
  */
 export const UsageReport = z.object({
-  hosts: z.array(
+  agents: z.array(
     z.object({
-      host: z.string(),
+      agent: z.string(),
       readAt: z.iso.datetime(),
       accounts: z.array(
         z.object({
@@ -300,15 +300,15 @@ export const UsageReport = z.object({
 });
 export type UsageReport = z.infer<typeof UsageReport>;
 
-/** A reading of a host's usage the app took: the 5-hour use of each account at its time. */
+/** A reading of an agent's usage the app took: the 5-hour use of each account at its time. */
 export const UsageReading = z.strictObject({
-  host: z.string(),
+  agent: z.string(),
   at: z.iso.datetime(),
   fiveHour: z.array(z.strictObject({ account: z.int(), pct: z.number().min(0) })),
 });
 export type UsageReading = z.infer<typeof UsageReading>;
 
-/** The usage report, and the readings of the 24 hours before each host's last one that the app took, oldest first. */
+/** The usage report, and the readings of the 24 hours before each agent's last one that the app took, oldest first. */
 export const UsageResult = UsageReport.extend({ past: z.array(UsageReading) });
 export type UsageResult = z.infer<typeof UsageResult>;
 
@@ -351,7 +351,7 @@ const TaskWaits = z.object(WAIT_FIELDS);
 
 /**
  * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
- * and conflict rounds, its workers' hosts and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
+ * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
  * and tokens, and its waits by cause.
  */
 export const TaskRecords = z.array(
@@ -377,7 +377,7 @@ export const TaskRecords = z.array(
     jobs: z.array(
       z.object({
         kind: z.string(),
-        host: z.string().nullable(),
+        agent: z.string().nullable(),
         tokens: z
           .array(
             z.object({
@@ -513,7 +513,7 @@ export type CostWindow = z.infer<typeof CostWindow>;
 export const PeriodMeasures = z.array(
   z.object({
     tokensPerMerge: z.int(),
-    tokensPerMergeByHost: z.record(z.string(), z.int()),
+    tokensPerMergeByAgent: z.record(z.string(), z.int()),
     merges: z.int(),
     firstTryRate: z.number(),
     // The tasks that ended in the period, which firstTryRate rests on.
@@ -533,7 +533,7 @@ export const JobRows = z.array(
     pr: z.int().positive().nullable(),
     job: z.string(),
     kind: z.string(),
-    host: z.string().nullable(),
+    agent: z.string().nullable(),
     start: z.iso.datetime(),
     end: z.iso.datetime(),
     outcome: z.string().nullable(),
@@ -570,7 +570,7 @@ export const BenchRun = z.object({
   suite: z.string(),
   task: z.string(),
   configuration: z.object({
-    host: z.string(),
+    agent: z.string(),
     model: z.string(),
     effort: z.string().optional(),
     variant: z.string(),
@@ -655,7 +655,7 @@ export const ReportData = z.object({
         session: z.string(),
         kind: z.string(),
         name: z.string(),
-        host: z.string(),
+        agent: z.string(),
         count: z.int(),
         errors: z.int(),
       }),
@@ -693,7 +693,7 @@ export const Report = z.strictObject({
       repo: ReportRepo,
       kind: z.string(),
       name: z.string(),
-      host: z.string(),
+      agent: z.string(),
       count: z.int(),
       errors: z.int(),
     }),

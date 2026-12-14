@@ -8,14 +8,14 @@ import rows from './fixtures/measures-rows.json' with { type: 'json' };
 const report = CostReport.parse({ periods, rows, tasks, repos: [] });
 const days = periodsOf(report);
 
-it('cost view numbers: tokens per merged change per host and day, tool calls per day, per model and per job kind', () => {
+it('cost view numbers: tokens per merged change per agent and day, tool calls per day, per model and per job kind', () => {
   expect(
-    days.map(({ since, merges, firstTryRate, tokensPerMerge, hosts, calls }) => [
+    days.map(({ since, merges, firstTryRate, tokensPerMerge, agents, calls }) => [
       since,
       merges,
       firstTryRate,
       tokensPerMerge,
-      hosts,
+      agents,
       calls,
     ]),
   ).toEqual([
@@ -132,7 +132,7 @@ it('cost view periods: newest first, the periods without a merge or a job apart'
     merges: 0,
     firstTryRate: 0,
     tokensPerMerge: 0,
-    tokensPerMergeByHost: {},
+    tokensPerMergeByAgent: {},
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since, until },
   });

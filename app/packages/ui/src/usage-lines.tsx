@@ -62,16 +62,16 @@ const UsageBar = ({ label, meter: { pct, line, resetsAt, near } }: { label: stri
   );
 };
 
-// A row per host and account: its 5-hour and 7-day meters.
+// A row per agent and account: its 5-hour and 7-day meters.
 const Meters = ({ accounts }: { accounts: readonly AccountUsage[] }): ReactNode => (
   <Listing
-    columns={['host', 'account', 'five_hour', 'seven_day']}
-    rows={accounts.map(({ host, account, fiveHour, sevenDay }) => [
-      `${host} ${String(account)}`,
-      host,
+    columns={['agent', 'account', 'five_hour', 'seven_day']}
+    rows={accounts.map(({ agent, account, fiveHour, sevenDay }) => [
+      `${agent} ${String(account)}`,
+      agent,
       String(account),
-      <UsageBar label={text('ui.usage.meter', { host, account, window: 'fiveHour' })} meter={fiveHour} />,
-      <UsageBar label={text('ui.usage.meter', { host, account, window: 'sevenDay' })} meter={sevenDay} />,
+      <UsageBar label={text('ui.usage.meter', { agent, account, window: 'fiveHour' })} meter={fiveHour} />,
+      <UsageBar label={text('ui.usage.meter', { agent, account, window: 'sevenDay' })} meter={sevenDay} />,
     ])}
   />
 );
@@ -89,12 +89,12 @@ interface Series {
 
 // The use now as the meters show it, 0 for a window whose reset passed; how near the line it is plays no part.
 const seriesOf = (usage: UsageResult, now: number): Series[] =>
-  usageMeters(usage, 0, now).map(({ host, account, fiveHour: { pct: current } }, index) => ({
-    name: text('ui.usage.series', { host, account }),
+  usageMeters(usage, 0, now).map(({ agent, account, fiveHour: { pct: current } }, index) => ({
+    name: text('ui.usage.series', { agent, account }),
     color: chartColor(index),
     pct: current,
-    points: usage.past.flatMap(({ host: read, at, fiveHour }) => {
-      const pct = read === host ? fiveHour.find((one) => one.account === account)?.pct : undefined;
+    points: usage.past.flatMap(({ agent: read, at, fiveHour }) => {
+      const pct = read === agent ? fiveHour.find((one) => one.account === account)?.pct : undefined;
       // The clock reads up to a minute late, so a reading after it shows at now.
       const x = Math.min(HOURS, HOURS - (now - Date.parse(at)) / HOUR);
       return pct === undefined || x < 0 ? [] : [{ at, x, pct }];
@@ -149,7 +149,7 @@ const PastDay = ({ usage }: { usage: UsageResult }): ReactNode => {
   const now = useNow();
   const title = text('ui.usage.chart');
   const series = seriesOf(usage, now);
-  const lines = [...new Set(usage.hosts.flatMap(({ accounts }) => accounts.map((one) => one.lines.fiveHour)))];
+  const lines = [...new Set(usage.agents.flatMap(({ accounts }) => accounts.map((one) => one.lines.fiveHour)))];
   const top = Math.max(100, ...series.flatMap(({ points }) => points.map(({ pct }) => pct)));
   const last = series.map(({ name, pct }) => `${name} ${percentText(pct / 100)}`);
   return (
@@ -187,7 +187,7 @@ export const useUsage = (client: Api): Renewed<UsageResult> =>
   useAnswer(['usage'], () => client.GET('/api/usage'), REFRESH_MS);
 
 /**
- * Each host's accounts against their usage lines from `cedarloom usage`: the 5-hour and 7-day use as meters with a tick
+ * Each agent's accounts against their usage lines from `cedarloom usage`: the 5-hour and 7-day use as meters with a tick
  * at the line and when the window resets, amber within `app.usageNearPoints` of the line; then the 5-hour use of the
  * last 24 hours as a line chart.
  */
@@ -199,7 +199,7 @@ export const UsageLines = ({ client }: { client: Api }): ReactNode => {
     <Section title={text('ui.usage.title')}>
       <Shown {...usage}>
         {(report) =>
-          report.hosts.length === 0 ? (
+          report.agents.length === 0 ? (
             <Empty>{text('ui.usage.none')}</Empty>
           ) : (
             <Shown {...thresholds}>

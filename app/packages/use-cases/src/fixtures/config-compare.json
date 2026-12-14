@@ -1,8 +1,8 @@
 {
   "rows": [
-    { "host": "claude-code", "key": "version", "suggested": "0.25.0", "actual": "0.25.0", "state": "match" },
+    { "agent": "claude-code", "key": "version", "suggested": "0.25.0", "actual": "0.25.0", "state": "match" },
     {
-      "host": "claude-code",
+      "agent": "claude-code",
       "key": "features.monitor",
       "suggested": false,
       "actual": true,
@@ -10,7 +10,7 @@
       "fix": "cedarloom config set features.monitor false"
     },
     {
-      "host": "opencode",
+      "agent": "opencode",
       "key": "installed",
       "suggested": true,
       "actual": false,

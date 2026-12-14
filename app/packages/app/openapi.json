@@ -1234,14 +1234,14 @@
             "items": {
               "type": "object",
               "properties": {
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "key": { "type": "string" },
                 "suggested": {},
                 "actual": {},
                 "state": { "type": "string", "enum": ["match", "differs", "missing"] },
                 "fix": { "type": "string" }
               },
-              "required": ["host", "key", "state"]
+              "required": ["agent", "key", "state"]
             }
           }
         },
@@ -1256,13 +1256,13 @@
               "type": "object",
               "properties": {
                 "role": { "type": "string", "enum": ["build", "light", "review", "verifier"] },
-                "host": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "model": { "type": ["string", "null"] },
                 "command": { "type": ["string", "null"] },
                 "effort": { "type": ["string", "null"] },
                 "layer": { "type": ["string", "null"] }
               },
-              "required": ["role", "host", "model", "command", "effort", "layer"],
+              "required": ["role", "agent", "model", "command", "effort", "layer"],
               "additionalProperties": false
             }
           },
@@ -1646,11 +1646,11 @@
                 },
                 "kind": { "type": "string" },
                 "name": { "type": "string" },
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
               },
-              "required": ["repo", "kind", "name", "host", "count", "errors"],
+              "required": ["repo", "kind", "name", "agent", "count", "errors"],
               "additionalProperties": false
             }
           },
@@ -2460,7 +2460,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "host": { "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -2510,7 +2510,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "host", "tokens"]
+                    "required": ["kind", "agent", "tokens"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -2579,7 +2579,7 @@
               "type": "object",
               "properties": {
                 "tokensPerMerge": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "tokensPerMergeByHost": {
+                "tokensPerMergeByAgent": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
                   "additionalProperties": {
@@ -2614,7 +2614,7 @@
                   "required": ["since", "until"]
                 }
               },
-              "required": ["tokensPerMerge", "tokensPerMergeByHost", "merges", "firstTryRate", "runs", "window"]
+              "required": ["tokensPerMerge", "tokensPerMergeByAgent", "merges", "firstTryRate", "runs", "window"]
             }
           },
           "rows": {
@@ -2637,7 +2637,7 @@
                 },
                 "job": { "type": "string" },
                 "kind": { "type": "string" },
-                "host": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -2678,7 +2678,7 @@
                 "pr",
                 "job",
                 "kind",
-                "host",
+                "agent",
                 "start",
                 "end",
                 "outcome",
@@ -2954,7 +2954,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "host": { "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -3004,7 +3004,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "host", "tokens"]
+                    "required": ["kind", "agent", "tokens"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -3423,13 +3423,13 @@
                 "configuration": {
                   "type": "object",
                   "properties": {
-                    "host": { "type": "string" },
+                    "agent": { "type": "string" },
                     "model": { "type": "string" },
                     "effort": { "type": "string" },
                     "variant": { "type": "string" },
                     "version": { "type": "string" }
                   },
-                  "required": ["host", "model", "variant"]
+                  "required": ["agent", "model", "variant"]
                 },
                 "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                 "solved": { "type": "boolean" },
@@ -3843,12 +3843,12 @@
       "UsageInput": {
         "type": "object",
         "properties": {
-          "hosts": {
+          "agents": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "readAt": {
                   "type": "string",
                   "format": "date-time",
@@ -3904,7 +3904,7 @@
                   }
                 }
               },
-              "required": ["host", "readAt", "accounts"]
+              "required": ["agent", "readAt", "accounts"]
             }
           },
           "past": {
@@ -3912,7 +3912,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "at": {
                   "type": "string",
                   "format": "date-time",
@@ -3931,12 +3931,12 @@
                   }
                 }
               },
-              "required": ["host", "at", "fiveHour"],
+              "required": ["agent", "at", "fiveHour"],
               "additionalProperties": false
             }
           }
         },
-        "required": ["hosts", "past"]
+        "required": ["agents", "past"]
       },
       "WatcherRunsInput": {
         "type": "object",
@@ -5223,14 +5223,14 @@
             "items": {
               "type": "object",
               "properties": {
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "key": { "type": "string" },
                 "suggested": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
                 "actual": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
                 "state": { "type": "string", "enum": ["match", "differs", "missing"] },
                 "fix": { "type": "string" }
               },
-              "required": ["host", "key", "state"],
+              "required": ["agent", "key", "state"],
               "additionalProperties": false
             }
           }
@@ -5247,13 +5247,13 @@
               "type": "object",
               "properties": {
                 "role": { "type": "string", "enum": ["build", "light", "review", "verifier"] },
-                "host": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "model": { "type": ["string", "null"] },
                 "command": { "type": ["string", "null"] },
                 "effort": { "type": ["string", "null"] },
                 "layer": { "type": ["string", "null"] }
               },
-              "required": ["role", "host", "model", "command", "effort", "layer"],
+              "required": ["role", "agent", "model", "command", "effort", "layer"],
               "additionalProperties": false
             }
           },
@@ -5640,11 +5640,11 @@
                 },
                 "kind": { "type": "string" },
                 "name": { "type": "string" },
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                 "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
               },
-              "required": ["repo", "kind", "name", "host", "count", "errors"],
+              "required": ["repo", "kind", "name", "agent", "count", "errors"],
               "additionalProperties": false
             }
           },
@@ -6482,7 +6482,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "host": { "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -6534,7 +6534,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "host", "tokens", "reason"],
+                    "required": ["kind", "agent", "tokens", "reason"],
                     "additionalProperties": false
                   }
                 },
@@ -6609,7 +6609,7 @@
               "type": "object",
               "properties": {
                 "tokensPerMerge": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                "tokensPerMergeByHost": {
+                "tokensPerMergeByAgent": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
                   "additionalProperties": {
@@ -6646,7 +6646,7 @@
                   "additionalProperties": false
                 }
               },
-              "required": ["tokensPerMerge", "tokensPerMergeByHost", "merges", "firstTryRate", "runs", "window"],
+              "required": ["tokensPerMerge", "tokensPerMergeByAgent", "merges", "firstTryRate", "runs", "window"],
               "additionalProperties": false
             }
           },
@@ -6670,7 +6670,7 @@
                 },
                 "job": { "type": "string" },
                 "kind": { "type": "string" },
-                "host": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -6712,7 +6712,7 @@
                 "pr",
                 "job",
                 "kind",
-                "host",
+                "agent",
                 "start",
                 "end",
                 "outcome",
@@ -7001,7 +7001,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "host": { "type": ["string", "null"] },
+                      "agent": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -7053,7 +7053,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "host", "tokens", "reason"],
+                    "required": ["kind", "agent", "tokens", "reason"],
                     "additionalProperties": false
                   }
                 },
@@ -7491,13 +7491,13 @@
                 "configuration": {
                   "type": "object",
                   "properties": {
-                    "host": { "type": "string" },
+                    "agent": { "type": "string" },
                     "model": { "type": "string" },
                     "effort": { "type": "string" },
                     "variant": { "type": "string" },
                     "version": { "type": "string" }
                   },
-                  "required": ["host", "model", "variant"],
+                  "required": ["agent", "model", "variant"],
                   "additionalProperties": false
                 },
                 "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -7917,12 +7917,12 @@
       "Usage": {
         "type": "object",
         "properties": {
-          "hosts": {
+          "agents": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "readAt": {
                   "type": "string",
                   "format": "date-time",
@@ -7982,7 +7982,7 @@
                   }
                 }
               },
-              "required": ["host", "readAt", "accounts"],
+              "required": ["agent", "readAt", "accounts"],
               "additionalProperties": false
             }
           },
@@ -7991,7 +7991,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "host": { "type": "string" },
+                "agent": { "type": "string" },
                 "at": {
                   "type": "string",
                   "format": "date-time",
@@ -8010,12 +8010,12 @@
                   }
                 }
               },
-              "required": ["host", "at", "fiveHour"],
+              "required": ["agent", "at", "fiveHour"],
               "additionalProperties": false
             }
           }
         },
-        "required": ["hosts", "past"],
+        "required": ["agents", "past"],
         "additionalProperties": false
       },
       "WatcherRuns": {

@@ -7,7 +7,7 @@
     "skipped_lines": 0,
     "usage": [
       {
-        "host": "claude",
+        "agent": "claude",
         "project": "-home-owner-site",
         "repo": "acme/site",
         "session": "s1",
@@ -20,7 +20,7 @@
         "reviewer": false
       },
       {
-        "host": "claude",
+        "agent": "claude",
         "project": "-home-owner-site",
         "repo": "acme/site",
         "session": "s1",
@@ -33,7 +33,7 @@
         "reviewer": false
       },
       {
-        "host": "codex",
+        "agent": "codex",
         "project": "-home-owner-notes",
         "repo": null,
         "session": "s3",
@@ -46,7 +46,7 @@
         "reviewer": false
       },
       {
-        "host": "claude",
+        "agent": "claude",
         "project": "-home-owner-site",
         "repo": "acme/site",
         "session": "s2",
@@ -61,7 +61,7 @@
     ],
     "tokens": [
       {
-        "host": "claude",
+        "agent": "claude",
         "project": "-home-owner-site",
         "repo": "acme/site",
         "session": "s1",
@@ -76,7 +76,7 @@
         "reviewer": false
       },
       {
-        "host": "claude",
+        "agent": "claude",
         "project": "-home-owner-site",
         "repo": "acme/site",
         "session": "s2",
@@ -91,7 +91,7 @@
         "reviewer": false
       },
       {
-        "host": "codex",
+        "agent": "codex",
         "project": "-home-owner-notes",
         "repo": null,
         "session": "s3",
@@ -131,7 +131,7 @@
       "rounds": 0,
       "shares": { "time": {}, "tokens": null },
       "model": null,
-      "host": "claude",
+      "agent": "claude",
       "tokens": null,
       "work": "issue",
       "issue": 3,
@@ -148,8 +148,8 @@
       "rounds": 1,
       "shares": { "time": { "build": 0.5 }, "tokens": null },
       "model": "opus",
-      "host": "claude",
-      "tokens": [{ "host": "claude", "model": "opus", "tokens": 137 }],
+      "agent": "claude",
+      "tokens": [{ "agent": "claude", "model": "opus", "tokens": 137 }],
       "work": "issue",
       "issue": 7,
       "pr": 9

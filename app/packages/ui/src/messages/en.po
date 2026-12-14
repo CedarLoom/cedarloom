@@ -85,7 +85,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -177,7 +177,7 @@ msgstr "{copied, select, true {Copied} other {Copy}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.intro"
-msgstr "Each host's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
+msgstr "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
 
 #. js-lingui-explicit-id
 msgid "ui.config.state"
@@ -565,11 +565,11 @@ msgstr "{section, select, periods {Tokens per merged change} jobs {Jobs of {peri
 
 #. js-lingui-explicit-id
 msgid "ui.cost.chart"
-msgstr "Tokens per merged change per host and {by, select, day {day} other {week}}"
+msgstr "Tokens per merged change per agent and {by, select, day {day} other {week}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.legend"
-msgstr "Hosts"
+msgstr "Agents"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.empty"
@@ -781,7 +781,7 @@ msgstr "Usage against the lines"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.meter"
-msgstr "{host} account {account}: {window, select, fiveHour {5-hour use} other {7-day use}}"
+msgstr "{agent} account {account}: {window, select, fiveHour {5-hour use} other {7-day use}}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
@@ -801,7 +801,7 @@ msgstr "5-hour use, last 24 hours"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.series"
-msgstr "{host} account {account}"
+msgstr "{agent} account {account}"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.line"

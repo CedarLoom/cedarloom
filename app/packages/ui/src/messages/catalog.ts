@@ -458,12 +458,12 @@ export interface MessagePlaceholders {
   'ui.usage.chart': never;
   'ui.usage.intro': never;
   'ui.usage.line': 'line';
-  'ui.usage.meter': 'account' | 'host' | 'window';
+  'ui.usage.meter': 'account' | 'agent' | 'window';
   'ui.usage.no-repo': never;
   'ui.usage.none': never;
   'ui.usage.resets': 'when';
   'ui.usage.section': 'section';
-  'ui.usage.series': 'account' | 'host';
+  'ui.usage.series': 'account' | 'agent';
   'ui.usage.since': never;
   'ui.usage.tile': 'tile';
   'ui.usage.title': never;

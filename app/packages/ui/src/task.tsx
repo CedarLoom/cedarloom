@@ -186,16 +186,16 @@ const Artifacts = ({ task }: { task: Task }): ReactNode =>
     </Group>
   );
 
-// Each worker of the task: its host, the models and hashed accounts its tokens went to, and its tokens.
+// Each worker of the task: its agent, the models and hashed accounts its tokens went to, and its tokens.
 const Metadata = ({ task }: { task: Task }): ReactNode => (
   <Listing
-    columns={['kind', 'host', 'model', 'account', 'tokens']}
+    columns={['kind', 'agent', 'model', 'account', 'tokens']}
     numbers={['tokens']}
     empty={text('ui.empty')}
     rows={task.jobs.map((job, index): [string, ...ReactNode[]] => [
       String(index),
       job.kind,
-      job.host ?? text('ui.tasks.none'),
+      job.agent ?? text('ui.tasks.none'),
       [...new Set(job.tokens?.map(({ model }) => model))].join(', ') || text('ui.tasks.none'),
       [...new Set(job.tokens?.flatMap(({ account }) => (account === null ? [] : [account])))].join(', ') ||
         text('ui.tasks.none'),

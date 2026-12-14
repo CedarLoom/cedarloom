@@ -3,7 +3,7 @@
     "scope": "user",
     "file": "/home/owner/.config/cedarloom/bench/default.json",
     "name": "default",
-    "configurations": [{ "host": "claude", "model": "opus", "effort": "high", "variant": "full" }],
+    "configurations": [{ "agent": "claude", "model": "opus", "effort": "high", "variant": "full" }],
     "tasks": [
       {
         "title": "acme/site#3",
@@ -22,7 +22,7 @@
     "scope": "user",
     "file": "/home/owner/.config/cedarloom/bench/smoke.json",
     "name": "smoke",
-    "configurations": [{ "host": "claude", "model": "sonnet", "variant": "full" }],
+    "configurations": [{ "agent": "claude", "model": "sonnet", "variant": "full" }],
     "tasks": [
       {
         "title": "acme/site#5",
@@ -39,7 +39,7 @@
     "scope": "project",
     "file": "/home/owner/src/site/.cedarloom/bench/ui.json",
     "name": "ui",
-    "configurations": [{ "host": "claude", "model": "opus", "variant": "no-review" }],
+    "configurations": [{ "agent": "claude", "model": "opus", "variant": "no-review" }],
     "tasks": [
       {
         "title": "acme/site#4",

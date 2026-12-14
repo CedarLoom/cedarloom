@@ -39,7 +39,7 @@ const TIDE = 'larkspur-studio/tidepool-api';
 const APP = 'larkspur-studio/tidepool-web';
 const CLI = 'larkspur-studio/survey-cli';
 
-type Job = { kind: string; host: string; model: string; tokens: number; reason?: Task['jobs'][number]['reason'] };
+type Job = { kind: string; agent: string; model: string; tokens: number; reason?: Task['jobs'][number]['reason'] };
 type Story = {
   repo: string;
   issue: number;
@@ -59,19 +59,19 @@ type Story = {
 
 const opus = (kind: string, thousands: number): Job => ({
   kind,
-  host: 'claude-code',
+  agent: 'claude-code',
   model: 'claude-opus-5-5',
   tokens: thousands * 1000,
 });
 const sonnet = (kind: string, thousands: number): Job => ({
   kind,
-  host: 'claude-code',
+  agent: 'claude-code',
   model: 'claude-sonnet-5-5',
   tokens: thousands * 1000,
 });
 const codex = (kind: string, thousands: number): Job => ({
   kind,
-  host: 'codex',
+  agent: 'codex',
   model: 'gpt-6',
   tokens: thousands * 1000,
 });
@@ -323,7 +323,7 @@ const timeline = (from: string) => {
   };
 };
 
-// One job's tokens as the host reports them: input, output and cache writes.
+// One job's tokens as the agent reports them: input, output and cache writes.
 const tokensOf = (model: string, tokens: number) => {
   const output = Math.round(tokens * 0.12);
   const cache = Math.round(tokens * 0.31);
@@ -436,9 +436,9 @@ const taskOf = (story: Story): Task => {
       followUps: story.jobs.filter(({ kind }) => kind === 'follow-up').length,
       conflicts: story.jobs.filter(({ kind }) => kind === 'conflict').length,
     },
-    jobs: story.jobs.map(({ kind, host, model, tokens, reason = null }) => ({
+    jobs: story.jobs.map(({ kind, agent, model, tokens, reason = null }) => ({
       kind,
-      host,
+      agent,
       tokens: tokensOf(model, tokens),
       reason,
     })),
@@ -464,7 +464,7 @@ const rowsOf = (story: Story, task: Task): Row[] => {
     pr: story.pr,
     job: `${job.kind}-${story.repo.replace('/', '-')}-${story.issue}`,
     kind: job.kind,
-    host: job.host,
+    agent: job.agent,
     start: index === 0 ? build.start : later.start,
     end: (index === 0 ? build.end : later.end) ?? NOW.toISOString(),
     outcome: story.outcome === 'failed' ? 'failed' : null,
@@ -488,12 +488,12 @@ const periodOf = (day: string) => {
   const jobs = rows.filter((row) => onDay(day, row.end));
   const perMerge = (picked: Row[]): number =>
     merged.length === 0 ? 0 : Math.round(picked.reduce((sum, row) => sum + (row.tokens ?? 0), 0) / merged.length);
-  const hosts = [...new Set(jobs.map(({ host }) => host ?? ''))];
+  const agents = [...new Set(jobs.map(({ agent }) => agent ?? ''))];
   const green = merged.filter((task) => task.phases.ci[0]?.result === 'green').length;
   return {
     tokensPerMerge: perMerge(jobs),
-    tokensPerMergeByHost: Object.fromEntries(
-      hosts.map((host) => [host, perMerge(jobs.filter((row) => row.host === host))]),
+    tokensPerMergeByAgent: Object.fromEntries(
+      agents.map((agent) => [agent, perMerge(jobs.filter((row) => row.agent === agent))]),
     ),
     merges: merged.length,
     firstTryRate: merged.length === 0 ? 0 : Math.round((green / merged.length) * 1000) / 1000,
@@ -531,10 +531,10 @@ const flow = {
 
 // The bench: four tasks, four configurations, three runs each; a capped run, a timeout and a crash among them.
 const CONFIGURATIONS = [
-  { host: 'claude', model: 'claude-opus-5-5', effort: 'high', variant: 'full', version: 'v0.32.0', scale: 1.25 },
-  { host: 'claude', model: 'claude-opus-5-5', effort: 'high', variant: 'no-review', version: 'v0.32.0', scale: 0.8 },
-  { host: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full', version: 'v0.32.0', scale: 0.55 },
-  { host: 'codex', model: 'gpt-6', effort: 'high', variant: 'full', version: 'v0.32.0', scale: 1.05 },
+  { agent: 'claude', model: 'claude-opus-5-5', effort: 'high', variant: 'full', version: 'v0.32.0', scale: 1.25 },
+  { agent: 'claude', model: 'claude-opus-5-5', effort: 'high', variant: 'no-review', version: 'v0.32.0', scale: 0.8 },
+  { agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full', version: 'v0.32.0', scale: 0.55 },
+  { agent: 'codex', model: 'gpt-6', effort: 'high', variant: 'full', version: 'v0.32.0', scale: 1.05 },
 ];
 // Per task, its runs in the order of CONFIGURATIONS: solved (s), not solved (x), capped (c), timed out (t), crashed (e).
 const BENCH: [string, string][] = [
@@ -950,7 +950,7 @@ const DAY = 24 * 60;
 
 // The 5-hour use of two accounts every half hour of the last day, each climbing through its window until it resets.
 const usagePast = Array.from({ length: 48 }, (_, index) => ({
-  host: 'claude',
+  agent: 'claude',
   at: iso(NOW.getTime() - (47 - index) * HALF_HOUR - 4 * MINUTE),
   fiveHour: [
     { account: 1, pct: ((index + 5) * 7) % 80 },
@@ -966,9 +966,9 @@ const usageAccount = (account: number, fiveHour: number, sevenDay: number) => ({
 });
 
 const usage = {
-  hosts: [
+  agents: [
     {
-      host: 'claude',
+      agent: 'claude',
       readAt: usagePast.at(-1)?.at,
       accounts: [usageAccount(1, 44, 62), usageAccount(2, 33, 38)],
     },

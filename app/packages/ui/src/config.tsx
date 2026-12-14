@@ -19,22 +19,22 @@ const shown = (value: Row['actual']): string => {
   return typeof value === 'string' ? value : JSON.stringify(value);
 };
 
-/** The rows of `cedarloom config compare` per host, each marked by its state, with the fix of each row that differs. */
+/** The rows of `cedarloom config compare` per agent, each marked by its state, with the fix of each row that differs. */
 export const Config = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['config']} request={() => client.GET('/api/config')}>
     {({ rows }) => (
       <Stack>
         <Text>{text('ui.config.intro')}</Text>
         {rows.length === 0 && <Empty>{text('ui.empty')}</Empty>}
-        {[...new Set(rows.map(({ host }) => host))].map((host) => (
-          <Stack key={host} gap="xs">
+        {[...new Set(rows.map(({ agent }) => agent))].map((agent) => (
+          <Stack key={agent} gap="xs">
             <Title order={2} size="h4">
-              {host}
+              {agent}
             </Title>
             <Listing
               columns={['setting', 'suggested', 'actual', 'state', 'fix']}
               rows={rows
-                .filter((row) => row.host === host)
+                .filter((row) => row.agent === agent)
                 .map(({ key, suggested, actual, state, fix }) => [
                   key,
                   key,

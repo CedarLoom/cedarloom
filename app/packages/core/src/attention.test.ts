@@ -52,7 +52,7 @@ const account = (fiveHour: number, sevenDay: number) => ({
   lines: { fiveHour: 95, weekly: 95 },
 });
 const usageOf = (fiveHour: number, sevenDay: number) => ({
-  hosts: [{ host: 'claude', readAt: ago(5), accounts: [account(fiveHour, sevenDay)] }],
+  agents: [{ agent: 'claude', readAt: ago(5), accounts: [account(fiveHour, sevenDay)] }],
 });
 
 // Every read answered, with nothing that needs the owner.
@@ -173,8 +173,8 @@ describe('attention rows of jobs', () => {
   it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
     const reason = { class: 'no result', text: 'ended failed without a pull request' };
     const tasks = [
-      { ...task, jobs: [{ kind: 'build', host: 'codex', tokens: null, reason }] },
-      { ...task, issue: 14, jobs: [{ kind: 'build', host: 'codex', tokens: null, reason: null }] },
+      { ...task, jobs: [{ kind: 'build', agent: 'codex', tokens: null, reason }] },
+      { ...task, issue: 14, jobs: [{ kind: 'build', agent: 'codex', tokens: null, reason: null }] },
     ];
     expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
       gaveUp('acme/app#13', 'failed', 'ended failed without a pull request'),
@@ -240,7 +240,7 @@ describe('usage thresholds', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { host: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, over: false },
+        params: { agent: 'claude', account: 1, window: 'sevenDay', pct: 87, line: 95, over: false },
       },
     ]);
     expect(attentionItems({ ...near, thresholds: ConfigThresholds.parse({ models: {} }) }, NOW)).toEqual([]);
@@ -249,7 +249,7 @@ describe('usage thresholds', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { host: 'claude', account: 1, window: 'fiveHour', pct: 96, line: 95, over: true },
+        params: { agent: 'claude', account: 1, window: 'fiveHour', pct: 96, line: 95, over: true },
       },
     ]);
     // Once its window reset, a reading from before it holds no use.

@@ -18,7 +18,7 @@ import {
   totalsOf,
   type Unseparated,
 } from './bench-measures.ts';
-import { hostColor } from './chart-color.ts';
+import { agentColor } from './chart-color.ts';
 import { ChartFrame, type Ticks } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
@@ -112,7 +112,7 @@ const ticksFor = (axis: Axis, values: readonly number[]): Ticks => {
   return { ticks: ticks(top), text: named };
 };
 
-/** A configuration's mark: its host's color, and its shape (0 the circle, then POLYGONS) among its host's configurations. */
+/** A configuration's mark: its agent's color, and its shape (0 the circle, then POLYGONS) among its agent's configurations. */
 type Look = { color: string; shape: number };
 
 // The corners of the shapes after the circle, as offsets from the center at radius r: square, diamond, triangle.
@@ -155,14 +155,14 @@ const Mark = ({
 
 type Looked = Total & { look: Look };
 
-// Each configuration with its look: its host's color, and the shapes in turn among the configurations of one host.
+// Each configuration with its look: its agent's color, and the shapes in turn among the configurations of one agent.
 const looksOf = (totals: readonly Total[]): Looked[] => {
   const seen = new Map<string, number>();
   return totals.map((total) => {
-    const { host } = total.configuration;
-    const shape = seen.get(host) ?? 0;
-    seen.set(host, shape + 1);
-    return { ...total, look: { color: hostColor(host), shape: shape % (POLYGONS.length + 1) } };
+    const { agent } = total.configuration;
+    const shape = seen.get(agent) ?? 0;
+    seen.set(agent, shape + 1);
+    return { ...total, look: { color: agentColor(agent), shape: shape % (POLYGONS.length + 1) } };
   });
 };
 
@@ -318,7 +318,7 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
   <Section title={text('ui.bench.section', { section: 'totals' })}>
     <Listing
       columns={[
-        'host',
+        'agent',
         'model',
         'effort',
         'variant',
@@ -335,7 +335,7 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
       numbers={['solve_rate', 'pass_at_k', 'pass_hat_k', 'per_solved', 'per_run', 'wall', 'runs']}
       rows={totals.map(({ key, configuration: c, ...total }) => [
         key,
-        c.host,
+        c.agent,
         c.model,
         c.effort ?? none,
         c.variant,

@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { hostColor } from './chart-color.ts';
+import { agentColor } from './chart-color.ts';
 import { ChartFrame } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
@@ -39,13 +39,13 @@ const WIDEST = 48;
 // A period by its start's UTC date, as measures names it.
 const dayOf = (period: Period): string => period.since.slice(0, 10);
 
-// A period's height: its hosts' tokens per merged change stacked.
-const heightOf = (period: Period): number => period.hosts.reduce((sum, [, tokens]) => sum + tokens, 0);
+// A period's height: its agents' tokens per merged change stacked.
+const heightOf = (period: Period): number => period.agents.reduce((sum, [, tokens]) => sum + tokens, 0);
 
-// A bar per period, its hosts' tokens per merged change stacked; each period's tooltip names every host's.
+// A bar per period, its agents' tokens per merged change stacked; each period's tooltip names every agent's.
 const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): ReactNode => {
-  const hosts = [...new Set(periods.flatMap((period) => period.hosts.map(([host]) => host)))].toSorted();
-  const keys = hosts.map((host) => ({ name: host, color: hostColor(host) }));
+  const agents = [...new Set(periods.flatMap((period) => period.agents.map(([agent]) => agent)))].toSorted();
+  const keys = agents.map((agent) => ({ name: agent, color: agentColor(agent) }));
   return (
     <ChartFrame
       label={text('ui.cost.chart', { by })}
@@ -54,7 +54,7 @@ const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): Re
       x={{ bands: periods.map((period) => dayOf(period).slice(5)) }}
       y={{ ticks: ticks(Math.max(0, ...periods.map(heightOf))), text: tokensText }}
       tips={periods.map((period, index) => {
-        const spent = new Map(period.hosts);
+        const spent = new Map(period.agents);
         return {
           title: by === 'day' ? dayOf(period) : text('ui.chart.week', { week: dayOf(period) }),
           x: index,
@@ -65,21 +65,21 @@ const Chart = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): Re
       marks={({ xOf, band, yOf }) => {
         const width = Math.min(band * 0.6, WIDEST);
         return periods.map((period, index) => {
-          // The top of the hosts stacked so far.
+          // The top of the agents stacked so far.
           let below = 0;
           return (
             <g key={period.since}>
-              {period.hosts.map(([host, tokens]) => {
+              {period.agents.map(([agent, tokens]) => {
                 const from = below;
                 below += tokens;
                 return (
                   <rect
-                    key={host}
+                    key={agent}
                     x={xOf(index) - width / 2}
                     y={yOf(below)}
                     width={width}
                     height={yOf(from) - yOf(below)}
-                    fill={hostColor(host)}
+                    fill={agentColor(agent)}
                   />
                 );
               })}
@@ -116,8 +116,8 @@ const periodRow = (period: Period, open: string | null, toggle: (since: string) 
   percentText(period.firstTryRate),
   tokensText(period.tokensPerMerge),
   <Stack gap={0}>
-    {period.hosts.map(([host, tokens]) => (
-      <span key={host}>{`${host} ${tokensText(tokens)}`}</span>
+    {period.agents.map(([agent, tokens]) => (
+      <span key={agent}>{`${agent} ${tokensText(tokens)}`}</span>
     ))}
   </Stack>,
   callsText(period, 'failed'),
@@ -128,7 +128,7 @@ const jobRow = (job: JobRow): [string, ...ReactNode[]] => [
   job.job,
   itemOf({ repo: job.repo, number: job.issue ?? job.pr }),
   workText(job.kind),
-  job.host ?? text('ui.tasks.none'),
+  job.agent ?? text('ui.tasks.none'),
   job.outcome ?? text('ui.tasks.none'),
   tokensText(job.tokens),
   job.calls === null ? text('ui.tasks.none') : String(job.calls.failed),
@@ -146,7 +146,7 @@ const Periods = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): 
     <Section title={text('ui.cost.section', { section: 'periods' })}>
       {periods.length > 0 && <Chart periods={periods} by={by} />}
       <Listing
-        columns={['period', 'merges', 'first_try', 'per_merged', 'hosts', 'failed_calls', 'repeated_calls']}
+        columns={['period', 'merges', 'first_try', 'per_merged', 'agents', 'failed_calls', 'repeated_calls']}
         numbers={['merges', 'first_try', 'per_merged', 'failed_calls', 'repeated_calls']}
         empty={text('ui.empty')}
         rows={listed.map((period) => periodRow(period, open, (since) => setOpen(since === open ? null : since)))}
@@ -156,7 +156,7 @@ const Periods = ({ periods, by }: { periods: Period[]; by: CostWindow['by'] }): 
             detail: (
               <Section title={text('ui.cost.section', { section: 'jobs', period: dayOf(opened) })}>
                 <Listing
-                  columns={['task', 'kind', 'host', 'outcome', 'tokens', 'failed_calls', 'repeated_calls']}
+                  columns={['task', 'kind', 'agent', 'outcome', 'tokens', 'failed_calls', 'repeated_calls']}
                   numbers={['tokens', 'failed_calls', 'repeated_calls']}
                   empty={text('ui.empty')}
                   rows={opened.jobs.map(jobRow)}

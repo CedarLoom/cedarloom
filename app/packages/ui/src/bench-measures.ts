@@ -37,12 +37,12 @@ export type Total = Cell & {
 };
 
 /** A configuration's identity: two configurations whose labels read alike, such as model a/b and model a with effort b, stay apart. */
-const keyOf = ({ host, model, effort, variant, version }: Configuration): string =>
-  JSON.stringify([host, model, effort ?? null, variant, version ?? null]);
+const keyOf = ({ agent, model, effort, variant, version }: Configuration): string =>
+  JSON.stringify([agent, model, effort ?? null, variant, version ?? null]);
 
-/** A configuration's label, as `cedarloom bench run` prints it: host/model[/effort]/variant[@version]. */
-const labelOf = ({ host, model, effort, variant, version }: Configuration): string =>
-  `${[host, model, ...(effort === undefined ? [] : [effort]), variant].join('/')}${version === undefined ? '' : `@${version}`}`;
+/** A configuration's label, as `cedarloom bench run` prints it: agent/model[/effort]/variant[@version]. */
+const labelOf = ({ agent, model, effort, variant, version }: Configuration): string =>
+  `${[agent, model, ...(effort === undefined ? [] : [effort]), variant].join('/')}${version === undefined ? '' : `@${version}`}`;
 
 // The tokens a run spent, as the bench's cap counts them: input, output and cache writes.
 const spent = ({ tokens }: BenchRun): number =>

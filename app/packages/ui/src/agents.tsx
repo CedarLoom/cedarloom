@@ -15,12 +15,12 @@ export const Agents = ({ client }: { client: Api }): ReactNode => (
         <Text>{text('ui.agents.intro')}</Text>
         <Section title={text('ui.agents.section', { section: 'roles' })}>
           <Listing
-            columns={['role', 'host', 'model', 'effort', 'layer']}
+            columns={['role', 'agent', 'model', 'effort', 'layer']}
             empty={text('ui.empty')}
-            rows={roles.map(({ role, host, model, command, effort, layer }, index) => [
+            rows={roles.map(({ role, agent, model, command, effort, layer }, index) => [
               String(index),
               role,
-              command === null ? host : <Code>{command}</Code>,
+              command === null ? agent : <Code>{command}</Code>,
               model ?? '',
               effort ?? '',
               layer ?? '',

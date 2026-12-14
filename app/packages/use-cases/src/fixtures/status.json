@@ -50,7 +50,7 @@
   ],
   "version": "0.38.0",
   "plugin": {
-    "host": "claude",
+    "agent": "claude",
     "version": "0.38.0"
   }
 }

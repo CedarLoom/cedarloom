@@ -6,24 +6,24 @@
     "project": "/work/acme/app/cedarloom.json"
   },
   "ignored": [],
-  "hosts": ["claude", "codex", "antigravity"],
+  "agents": ["claude", "codex", "antigravity"],
   "grades": {},
   "models": {
     "build": {
       "candidates": [
-        { "host": "claude", "model": "opus", "effort": "high" },
-        { "host": "antigravity", "model": "gemini-4-neon-high" }
+        { "agent": "claude", "model": "opus", "effort": "high" },
+        { "agent": "antigravity", "model": "gemini-4-neon-high" }
       ],
       "layer": "user"
     },
     "light": {
       "grade": "fast",
-      "candidates": [{ "host": "claude", "model": "sonnet", "effort": "medium" }],
+      "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
       "layer": "default"
     },
     "review": [
       {
-        "candidates": [{ "host": "codex", "model": "gpt-6", "effort": "xhigh", "run": ["codex", "exec", "-"] }],
+        "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh", "run": ["codex", "exec", "-"] }],
         "layer": "local"
       },
       {
@@ -33,7 +33,7 @@
       }
     ]
   },
-  "verifier": { "host": "claude", "model": "opus", "effort": "max" },
+  "verifier": { "agent": "claude", "model": "opus", "effort": "max" },
   "sources": { "features.rules": "default", "features.bench": "default" },
   "features": { "rules": true, "bench": false },
   "mode": "here",

@@ -30,7 +30,7 @@ npx @cedarloom/app
 
 It opens a page on your computer and runs until you press Ctrl+C. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.
 
-Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later (0.38.0 for Kaizen, the logs, and the usage and watcher runs of Home and Health) and `gh`; without them, those views say how to install the command, and Health shows only the app's own checks.
+Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.39.0 or later and `gh`; without them, those views say how to install the command, and Health shows only the app's own checks.
 
 ## More
 

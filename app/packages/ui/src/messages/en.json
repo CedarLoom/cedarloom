@@ -282,7 +282,7 @@
           "share": ["Share of time"],
           "typical": ["Typical"],
           "timeline": ["Timeline"],
-          "host": ["Host"],
+          "agent": ["Agent"],
           "model": ["Model"],
           "account": ["Account"],
           "week": ["Week"],
@@ -294,7 +294,7 @@
           "merges": ["Merges"],
           "period": ["Period"],
           "first_try": ["First-try rate"],
-          "hosts": ["Per host"],
+          "agents": ["Per agent"],
           "failed_calls": ["Failed tool calls"],
           "repeated_calls": ["Repeated tool calls"],
           "jobs": ["Jobs"],
@@ -352,7 +352,7 @@
       ]
     ],
     "ui.config.intro": [
-      "Each host's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
+      "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
     ],
     "ui.config.state": [
       [
@@ -364,14 +364,14 @@
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
     "ui.cost.by": [["by", "select", { "day": ["Day"], "other": ["Week"] }]],
     "ui.cost.chart": [
-      "Tokens per merged change per host and ",
+      "Tokens per merged change per agent and ",
       ["by", "select", { "day": ["day"], "other": ["week"] }]
     ],
     "ui.cost.empty": [
       ["shown", "select", { "yes": ["Hide empty periods"], "other": ["Show empty periods (", ["count"], ")"] }]
     ],
     "ui.cost.filter": [["filter", "select", { "since": ["Window"], "other": ["Per"] }]],
-    "ui.cost.legend": ["Hosts"],
+    "ui.cost.legend": ["Agents"],
     "ui.cost.section": [
       [
         "section",
@@ -1125,7 +1125,7 @@
     ],
     "ui.usage.line": ["Line ", ["line"], "%"],
     "ui.usage.meter": [
-      ["host"],
+      ["agent"],
       " account ",
       ["account"],
       ": ",
@@ -1150,7 +1150,7 @@
         }
       ]
     ],
-    "ui.usage.series": [["host"], " account ", ["account"]],
+    "ui.usage.series": [["agent"], " account ", ["account"]],
     "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
     "ui.usage.tile": [
       [

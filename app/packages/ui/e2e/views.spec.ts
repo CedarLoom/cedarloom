@@ -256,9 +256,9 @@ test('browser Back from a change focuses the link of the change it left', async 
 
 const compared = {
   rows: [
-    { host: 'claude-code', key: 'version', suggested: '0.25.0', actual: '0.25.0', state: 'match' },
+    { agent: 'claude-code', key: 'version', suggested: '0.25.0', actual: '0.25.0', state: 'match' },
     {
-      host: 'claude-code',
+      agent: 'claude-code',
       key: 'features.monitor',
       suggested: false,
       actual: true,
@@ -386,9 +386,9 @@ const doctor = {
 };
 // An account well under its lines, read twice in the last hours.
 const usage = {
-  hosts: [
+  agents: [
     {
-      host: 'claude',
+      agent: 'claude',
       readAt: '2026-11-19T06:05:00.000Z',
       accounts: [
         {
@@ -401,8 +401,8 @@ const usage = {
     },
   ],
   past: [
-    { host: 'claude', at: '2026-11-19T04:00:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
-    { host: 'claude', at: '2026-11-19T06:05:00.000Z', fiveHour: [{ account: 1, pct: 40 }] },
+    { agent: 'claude', at: '2026-11-19T04:00:00.000Z', fiveHour: [{ account: 1, pct: 20 }] },
+    { agent: 'claude', at: '2026-11-19T06:05:00.000Z', fiveHour: [{ account: 1, pct: 40 }] },
   ],
 };
 // The watcher down for an hour four days ago, running since.
@@ -884,10 +884,10 @@ const healthOverview = {
 };
 
 // The usage of the health view: the account near its 5-hour line.
-const account = usage.hosts[0]?.accounts[0];
+const account = usage.agents[0]?.accounts[0];
 const nearUsage = {
   ...usage,
-  hosts: [{ ...usage.hosts[0], accounts: [{ ...account, fiveHour: { ...account?.fiveHour, pct: 92 } }] }],
+  agents: [{ ...usage.agents[0], accounts: [{ ...account, fiveHour: { ...account?.fiveHour, pct: 92 } }] }],
 };
 
 test('the health view lists the failing checks first, meters each scope against its caps and ranks the held starts', async ({
@@ -1291,7 +1291,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
     rows: [
       ...compared.rows,
       {
-        host: 'codex',
+        agent: 'codex',
         key: 'version',
         suggested: '0.25.0',
         actual: '0.24.0',
@@ -1336,7 +1336,7 @@ const cost = {
   repos: ['acme/app', 'acme/site'],
 };
 
-test('the cost view shows tokens per merged change per day and host, opens a day and shows a refused read', async ({
+test('the cost view shows tokens per merged change per day and agent, opens a day and shows a refused read', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
@@ -1396,7 +1396,7 @@ test('Tasks and Cost open with their key numbers first, in light and dark', asyn
     'Tokens per merged change1.3M',
     'First-try rate91%',
   ]);
-  const chart = panel.getByRole('img', { name: 'Tokens per merged change per host and day' });
+  const chart = panel.getByRole('img', { name: 'Tokens per merged change per agent and day' });
   expect(await top(tilesOf(panel).first())).toBeLessThan(await top(chart));
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
@@ -1840,7 +1840,7 @@ test('a chart tooltip names each series value on hover and keyboard focus, and C
   await changesWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/flow': () => [200, flow] }, '/cost');
   const panel = page.getByRole('main');
   const tip = page.getByRole('tooltip');
-  const bars = panel.getByRole('img', { name: 'Tokens per merged change per host and day' });
+  const bars = panel.getByRole('img', { name: 'Tokens per merged change per agent and day' });
   // Focus opens the newest period; the arrow keys step to the others.
   await bars.focus();
   await expect(tip).toHaveText('2026-12-09claude-code1.9Mcodex0');
@@ -1876,7 +1876,7 @@ test('Cost lists its periods newest first, folds the empty ones and opens the pe
     merges: 0,
     firstTryRate: 0,
     tokensPerMerge: 0,
-    tokensPerMergeByHost: {},
+    tokensPerMergeByAgent: {},
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since: '2026-12-06T00:00:00.000Z', until: '2026-12-07T00:00:00.000Z' },
   };
@@ -1968,9 +1968,9 @@ test('the Config and Owner steps views show what cedarloom prints, ready to copy
 // A role of a model, a reviewer by its command and the verifier, which has no layer.
 const agents = {
   roles: [
-    { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
-    { role: 'review', host: null, model: null, command: 'review-bot', effort: null, layer: 'committed' },
-    { role: 'verifier', host: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: null },
+    { role: 'light', agent: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
+    { role: 'review', agent: null, model: null, command: 'review-bot', effort: null, layer: 'committed' },
+    { role: 'verifier', agent: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: null },
   ],
   automations: [
     { run: 'maintain', on: true, time: 'Mon 04:00', merges: null },
@@ -2007,10 +2007,10 @@ const usageAnswer = {
     { repo: null, day: '2026-11-19', model: 'gpt-6', tokens: 90_000 },
   ],
   calls: [
-    { repo: 'acme/site', kind: 'tool', name: 'Bash', host: 'claude', count: 40, errors: 4 },
-    { repo: 'acme/docs', kind: 'tool', name: 'Bash', host: 'claude', count: 10, errors: 0 },
-    { repo: 'acme/site', kind: 'skill', name: 'workflow', host: 'claude', count: 3, errors: 0 },
-    { repo: null, kind: 'tool', name: 'Read', host: 'codex', count: 6, errors: 1 },
+    { repo: 'acme/site', kind: 'tool', name: 'Bash', agent: 'claude', count: 40, errors: 4 },
+    { repo: 'acme/docs', kind: 'tool', name: 'Bash', agent: 'claude', count: 10, errors: 0 },
+    { repo: 'acme/site', kind: 'skill', name: 'workflow', agent: 'claude', count: 3, errors: 0 },
+    { repo: null, kind: 'tool', name: 'Read', agent: 'codex', count: 6, errors: 1 },
   ],
   tasks: [
     { repo: 'acme/site', day: '2026-11-19', outcome: 'merged', score: 82, issue: 12, pr: 14 },

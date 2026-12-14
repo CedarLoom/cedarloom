@@ -100,7 +100,7 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
 const Calls = ({ calls }: { calls: readonly Call[] }): ReactNode => {
   const sums = new Map<string, Call>();
   for (const call of calls) {
-    const key = JSON.stringify([call.kind, call.name, call.host]);
+    const key = JSON.stringify([call.kind, call.name, call.agent]);
     const total = sums.get(key);
     sums.set(
       key,
@@ -114,16 +114,16 @@ const Calls = ({ calls }: { calls: readonly Call[] }): ReactNode => {
   return (
     <Section title={text('ui.usage.section', { section: 'calls' })}>
       <Listing
-        columns={['kind', 'name', 'host', 'calls', 'errors']}
+        columns={['kind', 'name', 'agent', 'calls', 'errors']}
         empty={text('ui.empty')}
         rows={[...byKind.values()].flatMap((rows) =>
           rows
             .slice(0, TOP)
-            .map(([key, { kind, name, host, count, errors }]) => [
+            .map(([key, { kind, name, agent, count, errors }]) => [
               key,
               kind,
               name,
-              host,
+              agent,
               numberText(count),
               numberText(errors),
             ]),

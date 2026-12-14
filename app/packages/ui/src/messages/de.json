@@ -294,7 +294,7 @@
           "share": ["Zeitanteil"],
           "typical": ["Üblich"],
           "timeline": ["Zeitachse"],
-          "host": ["Host"],
+          "agent": ["Agent"],
           "model": ["Modell"],
           "account": ["Konto"],
           "week": ["Woche"],
@@ -306,7 +306,7 @@
           "merges": ["Merges"],
           "period": ["Zeitraum"],
           "first_try": ["Quote beim ersten Versuch"],
-          "hosts": ["Je Host"],
+          "agents": ["Je Agent"],
           "failed_calls": ["Fehlgeschlagene Tool-Aufrufe"],
           "repeated_calls": ["Wiederholte Tool-Aufrufe"],
           "jobs": ["Jobs"],
@@ -364,7 +364,7 @@
       ]
     ],
     "ui.config.intro": [
-      "Die CedarLoom-Konfiguration jedes Hosts im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Die App schreibt keine Konfigurationsdatei: Kopieren Sie eine Korrektur und führen Sie sie in einem Terminal aus."
+      "Die CedarLoom-Konfiguration jedes Agenten im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Die App schreibt keine Konfigurationsdatei: Kopieren Sie eine Korrektur und führen Sie sie in einem Terminal aus."
     ],
     "ui.config.state": [
       [
@@ -376,7 +376,7 @@
     "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
     "ui.cost.by": [["by", "select", { "day": ["Tag"], "other": ["Woche"] }]],
     "ui.cost.chart": [
-      "Tokens je gemergter Änderung, Host und ",
+      "Tokens je gemergter Änderung, Agent und ",
       ["by", "select", { "day": ["Tag"], "other": ["Woche"] }]
     ],
     "ui.cost.empty": [
@@ -387,7 +387,7 @@
       ]
     ],
     "ui.cost.filter": [["filter", "select", { "since": ["Zeitfenster"], "other": ["Je"] }]],
-    "ui.cost.legend": ["Hosts"],
+    "ui.cost.legend": ["Agenten"],
     "ui.cost.section": [
       [
         "section",
@@ -1179,7 +1179,7 @@
     ],
     "ui.usage.line": ["Linie ", ["line"], " %"],
     "ui.usage.meter": [
-      ["host"],
+      ["agent"],
       "-Konto ",
       ["account"],
       ": ",
@@ -1206,7 +1206,7 @@
         }
       ]
     ],
-    "ui.usage.series": [["host"], "-Konto ", ["account"]],
+    "ui.usage.series": [["agent"], "-Konto ", ["account"]],
     "ui.usage.since": [
       "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
     ],

@@ -234,7 +234,7 @@ describe('a command output of another shape', () => {
 
 describe('the watcher routes', () => {
   it('answers GET /api/config with the rows cedarloom printed', async () => {
-    const row = { host: 'codex', key: 'hooks', suggested: true, actual: false, state: 'differs', fix: 'trust' };
+    const row = { agent: 'codex', key: 'hooks', suggested: true, actual: false, state: 'differs', fix: 'trust' };
     const { send } = await served({ 'cedarloom config compare': JSON.stringify({ rows: [row] }) });
     expect(await send('GET', '/api/config')).toEqual([200, { rows: [row] }]);
   });
@@ -425,7 +425,7 @@ describe('the cost route', () => {
 const HOURS = { claimToPr: 1, prToOwner: 1, ownerToMerge: 1, claimToMerge: 1 };
 const measuresOf = (since: string, until: string) => ({
   tokensPerMerge: 1,
-  tokensPerMergeByHost: {},
+  tokensPerMergeByAgent: {},
   merges: 1,
   firstTryRate: 1,
   ownerStops: 0,
@@ -446,7 +446,7 @@ const ROWS = ['acme/site', 'acme/app', 'acme/site'].map((repo) => ({
   pr: null,
   job: 'build',
   kind: 'build',
-  host: null,
+  agent: null,
   start: '2026-12-07T09:00:00.000Z',
   end: '2026-12-07T10:00:00.000Z',
   outcome: null,
@@ -675,7 +675,7 @@ const refused = (field: string) => [400, { code: 'api.bad-fields', params: { iss
 describe('the bench routes', () => {
   it('reads the runs of bench.jsonl in the state folder', async () => {
     const tokens = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 };
-    const configuration = { host: 'claude', model: 'opus', variant: 'full' };
+    const configuration = { agent: 'claude', model: 'opus', variant: 'full' };
     const run = {
       at: '2026-12-12T10:00:00.000Z',
       suite: 'default',
@@ -869,9 +869,9 @@ describe('the usage route', () => {
     const window = { pct: 40, resetsAt: null };
     const reading = (readAt: string, pct: number) =>
       JSON.stringify({
-        hosts: [
+        agents: [
           {
-            host: 'claude',
+            agent: 'claude',
             readAt,
             accounts: [
               { account: 2, fiveHour: { ...window, pct }, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } },
@@ -893,9 +893,9 @@ describe('the usage route', () => {
     const [status, body] = await send('GET', '/api/usage');
     expect(status).toBe(200);
     expect(body.past).toEqual([
-      { host: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
-      { host: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
+      { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
+      { agent: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
     ]);
-    expect(body.hosts[0].accounts[0].fiveHour).toEqual({ pct: 30, resetsAt: null });
+    expect(body.agents[0].accounts[0].fiveHour).toEqual({ pct: 30, resetsAt: null });
   });
 });

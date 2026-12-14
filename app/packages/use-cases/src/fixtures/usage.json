@@ -1,7 +1,7 @@
 {
-  "hosts": [
+  "agents": [
     {
-      "host": "claude",
+      "agent": "claude",
       "readAt": "2026-12-14T15:02:24.696Z",
       "accounts": [
         {

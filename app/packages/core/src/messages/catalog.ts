@@ -100,7 +100,7 @@ export interface MessagePlaceholders {
   'attention.poll-stale': 'limit' | 'minutes';
   'attention.pull-needs-owner': 'pull' | 'reason';
   'attention.task-gave-up': 'outcome' | 'task';
-  'attention.usage-near': 'account' | 'host' | 'line' | 'over' | 'pct' | 'window';
+  'attention.usage-near': 'account' | 'agent' | 'line' | 'over' | 'pct' | 'window';
   'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;

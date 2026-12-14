@@ -47,10 +47,10 @@
         "end": "2026-12-07T06:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 60000,
@@ -124,10 +124,10 @@
         "end": "2026-12-07T07:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 120000,
@@ -148,10 +148,10 @@
         "end": "2026-12-07T08:30:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "codex",
+        "agent": "codex",
         "tokens": [
           {
-            "host": "codex",
+            "agent": "codex",
             "model": "gpt-6",
             "account": null,
             "input_tokens": 2000000,
@@ -220,10 +220,10 @@
         "end": "2026-12-07T08:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 180000,
@@ -292,10 +292,10 @@
         "end": "2026-12-07T09:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 240000,
@@ -364,10 +364,10 @@
         "end": "2026-12-07T10:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 300000,
@@ -436,10 +436,10 @@
         "end": "2026-12-07T11:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 360000,
@@ -508,10 +508,10 @@
         "end": "2026-12-07T12:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 420000,
@@ -580,10 +580,10 @@
         "end": "2026-12-08T06:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 480000,
@@ -652,10 +652,10 @@
         "end": "2026-12-08T07:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 540000,
@@ -724,10 +724,10 @@
         "end": "2026-12-08T08:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 600000,
@@ -796,10 +796,10 @@
         "end": "2026-12-08T09:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 660000,
@@ -868,10 +868,10 @@
         "end": "2026-12-08T10:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 720000,
@@ -940,10 +940,10 @@
         "end": "2026-12-08T11:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 780000,
@@ -1012,10 +1012,10 @@
         "end": "2026-12-08T12:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 840000,
@@ -1084,10 +1084,10 @@
         "end": "2026-12-08T13:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 900000,
@@ -1156,10 +1156,10 @@
         "end": "2026-12-09T06:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 960000,
@@ -1228,10 +1228,10 @@
         "end": "2026-12-09T07:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 1020000,
@@ -1300,10 +1300,10 @@
         "end": "2026-12-09T08:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 1080000,
@@ -1372,10 +1372,10 @@
         "end": "2026-12-09T09:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 1140000,
@@ -1444,10 +1444,10 @@
         "end": "2026-12-09T10:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 1200000,
@@ -1516,10 +1516,10 @@
         "end": "2026-12-09T11:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 1260000,
@@ -1588,10 +1588,10 @@
         "end": "2026-12-09T12:00:00.000Z",
         "outcome": null,
         "sessionProvider": "plain",
-        "host": "claude-code",
+        "agent": "claude-code",
         "tokens": [
           {
-            "host": "claude-code",
+            "agent": "claude-code",
             "model": "claude-opus-5-5",
             "account": null,
             "input_tokens": 1320000,
@@ -1648,10 +1648,10 @@
         "end": "2026-12-08T15:30:00.000Z",
         "outcome": "failed",
         "sessionProvider": "plain",
-        "host": "codex",
+        "agent": "codex",
         "tokens": [
           {
-            "host": "codex",
+            "agent": "codex",
             "model": "gpt-6",
             "account": null,
             "input_tokens": 400000,

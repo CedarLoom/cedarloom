@@ -28,9 +28,9 @@
     "schedules.enabled": "user",
     "schedules.minRoom": "default",
     "schedules.runs": "user",
-    "hosts": "default",
+    "agents": "default",
     "grades": "default",
-    "pluginHost": "default",
+    "pluginAgent": "default",
     "usage": "default",
     "caps": "default",
     "maxWorkers": "default",
@@ -54,7 +54,7 @@
     "ownerAsk": "user"
   },
   "ignored": [],
-  "hosts": ["claude"],
+  "agents": ["claude"],
   "grades": {
     "claude": {
       "frontier": {
@@ -100,12 +100,12 @@
     "build": {
       "candidates": [
         {
-          "host": "claude",
+          "agent": "claude",
           "model": "opus",
           "effort": "high"
         },
         {
-          "host": "antigravity",
+          "agent": "antigravity",
           "model": "gemini-4-neon-high"
         }
       ],
@@ -114,12 +114,12 @@
     "light": {
       "candidates": [
         {
-          "host": "claude",
+          "agent": "claude",
           "model": "sonnet",
           "effort": "medium"
         },
         {
-          "host": "antigravity",
+          "agent": "antigravity",
           "model": "gemini-4-neon-medium"
         }
       ],
@@ -128,12 +128,12 @@
     "judge": {
       "candidates": [
         {
-          "host": "claude",
+          "agent": "claude",
           "model": "sonnet",
           "effort": "medium"
         },
         {
-          "host": "antigravity",
+          "agent": "antigravity",
           "model": "gemini-4-neon-medium"
         }
       ],
@@ -143,12 +143,12 @@
     "improve": {
       "candidates": [
         {
-          "host": "claude",
+          "agent": "claude",
           "model": "sonnet",
           "effort": "medium"
         },
         {
-          "host": "antigravity",
+          "agent": "antigravity",
           "model": "gemini-4-neon-medium"
         }
       ],
@@ -158,12 +158,12 @@
     "analyze": {
       "candidates": [
         {
-          "host": "claude",
+          "agent": "claude",
           "model": "sonnet",
           "effort": "medium"
         },
         {
-          "host": "antigravity",
+          "agent": "antigravity",
           "model": "gemini-4-neon-medium"
         }
       ],
@@ -175,7 +175,7 @@
         "grade": "frontier",
         "candidates": [
           {
-            "host": "claude",
+            "agent": "claude",
             "model": "opus",
             "effort": "high"
           }
@@ -185,7 +185,7 @@
     ]
   },
   "verifier": {
-    "host": "claude",
+    "agent": "claude",
     "model": "opus",
     "effort": "high"
   },
@@ -211,7 +211,7 @@
   "dispatchWorkflows": [],
   "alerts": true,
   "daysKept": 7,
-  "pluginHost": "claude",
+  "pluginAgent": "claude",
   "usage": {
     "lines": {
       "claude": {

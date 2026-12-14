@@ -3121,7 +3121,7 @@ export interface components {
     };
     ConfigCompareInput: {
       rows: {
-        host: string;
+        agent: string;
         key: string;
         suggested?: unknown;
         actual?: unknown;
@@ -3134,7 +3134,7 @@ export interface components {
       roles: {
         /** @enum {string} */
         role: 'build' | 'light' | 'review' | 'verifier';
-        host: string | null;
+        agent: string | null;
         model: string | null;
         command: string | null;
         effort: string | null;
@@ -3370,7 +3370,7 @@ export interface components {
         repo: string | null;
         kind: string;
         name: string;
-        host: string;
+        agent: string;
         count: number;
         errors: number;
       }[];
@@ -3728,7 +3728,7 @@ export interface components {
         };
         jobs: {
           kind: string;
-          host: string | null;
+          agent: string | null;
           tokens:
             | {
                 model: string;
@@ -3765,7 +3765,7 @@ export interface components {
     CostReportInput: {
       periods: {
         tokensPerMerge: number;
-        tokensPerMergeByHost: {
+        tokensPerMergeByAgent: {
           [key: string]: number;
         };
         merges: number;
@@ -3786,7 +3786,7 @@ export interface components {
         pr: number | null;
         job: string;
         kind: string;
-        host: string | null;
+        agent: string | null;
         /** Format: date-time */
         start: string;
         /** Format: date-time */
@@ -3867,7 +3867,7 @@ export interface components {
         };
         jobs: {
           kind: string;
-          host: string | null;
+          agent: string | null;
           tokens:
             | {
                 model: string;
@@ -4039,7 +4039,7 @@ export interface components {
         suite: string;
         task: string;
         configuration: {
-          host: string;
+          agent: string;
           model: string;
           effort?: string;
           variant: string;
@@ -4292,8 +4292,8 @@ export interface components {
       cut: boolean;
     };
     UsageInput: {
-      hosts: {
-        host: string;
+      agents: {
+        agent: string;
         /** Format: date-time */
         readAt: string;
         accounts: {
@@ -4313,7 +4313,7 @@ export interface components {
         }[];
       }[];
       past: {
-        host: string;
+        agent: string;
         /** Format: date-time */
         at: string;
         fiveHour: {
@@ -5193,7 +5193,7 @@ export interface components {
     };
     ConfigCompare: {
       rows: {
-        host: string;
+        agent: string;
         key: string;
         suggested?: components['schemas']['__shared']['$defs']['schema0'];
         actual?: components['schemas']['__shared']['$defs']['schema0'];
@@ -5206,7 +5206,7 @@ export interface components {
       roles: {
         /** @enum {string} */
         role: 'build' | 'light' | 'review' | 'verifier';
-        host: string | null;
+        agent: string | null;
         model: string | null;
         command: string | null;
         effort: string | null;
@@ -5442,7 +5442,7 @@ export interface components {
         repo: string | null;
         kind: string;
         name: string;
-        host: string;
+        agent: string;
         count: number;
         errors: number;
       }[];
@@ -5800,7 +5800,7 @@ export interface components {
         };
         jobs: {
           kind: string;
-          host: string | null;
+          agent: string | null;
           tokens:
             | {
                 model: string;
@@ -5837,7 +5837,7 @@ export interface components {
     CostReport: {
       periods: {
         tokensPerMerge: number;
-        tokensPerMergeByHost: {
+        tokensPerMergeByAgent: {
           [key: string]: number;
         };
         merges: number;
@@ -5858,7 +5858,7 @@ export interface components {
         pr: number | null;
         job: string;
         kind: string;
-        host: string | null;
+        agent: string | null;
         /** Format: date-time */
         start: string;
         /** Format: date-time */
@@ -5939,7 +5939,7 @@ export interface components {
         };
         jobs: {
           kind: string;
-          host: string | null;
+          agent: string | null;
           tokens:
             | {
                 model: string;
@@ -6111,7 +6111,7 @@ export interface components {
         suite: string;
         task: string;
         configuration: {
-          host: string;
+          agent: string;
           model: string;
           effort?: string;
           variant: string;
@@ -6364,8 +6364,8 @@ export interface components {
       cut: boolean;
     };
     Usage: {
-      hosts: {
-        host: string;
+      agents: {
+        agent: string;
         /** Format: date-time */
         readAt: string;
         accounts: {
@@ -6385,7 +6385,7 @@ export interface components {
         }[];
       }[];
       past: {
-        host: string;
+        agent: string;
         /** Format: date-time */
         at: string;
         fiveHour: {

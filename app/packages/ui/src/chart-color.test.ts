@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { hostColor } from './chart-color.ts';
+import { agentColor } from './chart-color.ts';
 
-it('gives a host the same series color whatever other hosts a window holds', () => {
-  expect(['claude', 'Claude-Code', 'codex', 'antigravity', 'opencode', 'kiro', 'KIRO'].map(hostColor)).toEqual([
+it('gives an agent the same series color whatever other agents a window holds', () => {
+  expect(['claude', 'Claude-Code', 'codex', 'antigravity', 'opencode', 'kiro', 'KIRO'].map(agentColor)).toEqual([
     'var(--cl-chart-1)',
     'var(--cl-chart-2)',
     'var(--cl-chart-3)',

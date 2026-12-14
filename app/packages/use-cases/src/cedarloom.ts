@@ -127,16 +127,16 @@ const whole = async <T>(
   return read.value.exitCode === 0 ? { ok: true, value: read.value.data } : failed(command, args, read.value);
 };
 
-/** Each host's config against CedarLoom's suggestions, from `cedarloom config compare`. */
+/** Each agent's config against CedarLoom's suggestions, from `cedarloom config compare`. */
 export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
   whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
 
 type RoleRow = AgentSetup['roles'][number];
 const candidate = (
   role: RoleRow['role'],
-  { host, model, effort }: ConfigShow['verifier'],
+  { agent, model, effort }: ConfigShow['verifier'],
   layer: RoleRow['layer'],
-): RoleRow => ({ role, host, model, command: null, effort: effort ?? null, layer });
+): RoleRow => ({ role, agent, model, command: null, effort: effort ?? null, layer });
 
 /** Each model role and scheduled run, from `cedarloom config show --json`. */
 export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
@@ -152,7 +152,7 @@ export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
         ? [
             {
               role: 'review' as const,
-              host: null,
+              agent: null,
               model: null,
               command: reviewer.command,
               effort: null,
@@ -477,7 +477,7 @@ export const report = async (exec: Exec, window: MeasureWindow): Promise<Opened<
   );
   const calls = summed(
     scan.usage,
-    ({ repo, kind, name, host }) => JSON.stringify([repo, kind, name, host]),
+    ({ repo, kind, name, agent }) => JSON.stringify([repo, kind, name, agent]),
     ({ count, errors }) => [count, errors],
   );
   const from = scan.since?.slice(0, 10) ?? '';
@@ -486,11 +486,11 @@ export const report = async (exec: Exec, window: MeasureWindow): Promise<Opened<
     value: {
       sessions: [...sessions].map(([repo, ids]) => ({ repo, sessions: ids.size })),
       tokens: tokens.map(({ row: { repo, day, model }, sums: [sum = 0] }) => ({ repo, day, model, tokens: sum })),
-      calls: calls.map(({ row: { repo, kind, name, host }, sums: [count = 0, errors = 0] }) => ({
+      calls: calls.map(({ row: { repo, kind, name, agent }, sums: [count = 0, errors = 0] }) => ({
         repo,
         kind,
         name,
-        host,
+        agent,
         count,
         errors,
       })),
@@ -514,7 +514,7 @@ export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
   return read.ok ? { ok: true, value: read.value.data } : read;
 };
 
-/** Each host's accounts with their 5-hour and 7-day use and usage lines, from `cedarloom usage --json`, which reads only local files. */
+/** Each agent's accounts with their 5-hour and 7-day use and usage lines, from `cedarloom usage --json`, which reads only local files. */
 export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
   whole(exec, 'cedarloom', ['usage', '--json'], UsageReport);
 

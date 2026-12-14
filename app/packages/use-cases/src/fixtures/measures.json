@@ -1,6 +1,6 @@
 {
   "tokensPerMerge": 3900000,
-  "tokensPerMergeByHost": {
+  "tokensPerMergeByAgent": {
     "codex": 3900000
   },
   "merges": 1,

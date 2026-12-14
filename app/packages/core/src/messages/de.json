@@ -53,7 +53,7 @@
     "attention.pull-needs-owner": [["pull"], " braucht Sie: ", ["reason"]],
     "attention.task-gave-up": [["task"], " hat aufgegeben: ", ["outcome"], "."],
     "attention.usage-near": [
-      ["host"],
+      ["agent"],
       "-Konto ",
       ["account"],
       " hat ",

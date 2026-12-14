@@ -12,7 +12,7 @@ export type Period = {
   merges: number;
   firstTryRate: number | null;
   tokensPerMerge: number;
-  hosts: [string, number][];
+  agents: [string, number][];
   calls: { failed: number; repeated: number } | null;
   jobs: JobRow[];
 };
@@ -23,7 +23,7 @@ const byTokens = (a: { tokens: number | null }, b: { tokens: number | null }): n
 
 /** Each period's measures with the jobs that ended in it. */
 export const periodsOf = ({ periods, rows }: Pick<Report, 'periods' | 'rows'>): Period[] =>
-  periods.map(({ window: { since, until }, merges, firstTryRate, runs, tokensPerMerge, tokensPerMergeByHost }) => {
+  periods.map(({ window: { since, until }, merges, firstTryRate, runs, tokensPerMerge, tokensPerMergeByAgent }) => {
     const jobs = rows.filter(({ end }) => end >= since && end < until).toSorted(byTokens);
     const counted = jobs.flatMap(({ calls }) => (calls === null ? [] : [calls]));
     const calls =
@@ -36,7 +36,7 @@ export const periodsOf = ({ periods, rows }: Pick<Report, 'periods' | 'rows'>): 
       merges,
       firstTryRate: runs.tasks === 0 ? null : firstTryRate,
       tokensPerMerge,
-      hosts: Object.entries(tokensPerMergeByHost),
+      agents: Object.entries(tokensPerMergeByAgent),
       calls,
       jobs,
     };

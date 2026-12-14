@@ -51,7 +51,7 @@
     "attention.pull-needs-owner": [["pull"], " needs you: ", ["reason"]],
     "attention.task-gave-up": [["task"], " gave up: ", ["outcome"], "."],
     "attention.usage-near": [
-      ["host"],
+      ["agent"],
       " account ",
       ["account"],
       " used ",

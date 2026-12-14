@@ -60,38 +60,45 @@ const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(r
 
 // The build role both recorded config shows set in the user config.
 const USER_BUILD = [
-  { role: 'build', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'user' },
-  { role: 'build', host: 'antigravity', model: 'gemini-4-neon-high', command: null, effort: null, layer: 'user' },
+  { role: 'build', agent: 'claude', model: 'opus', command: null, effort: 'high', layer: 'user' },
+  { role: 'build', agent: 'antigravity', model: 'gemini-4-neon-high', command: null, effort: null, layer: 'user' },
 ];
 
 describe('the agent setup of cedarloom config show', () => {
-  it('agents roles with the scope names: a row per candidate with its host, model, effort and layer, a command reviewer by its command', async () => {
+  it('agents roles with the scope names: a row per candidate with its agent, model, effort and layer, a command reviewer by its command', async () => {
     const roles = await agents();
     expect(roles.ok && roles.value.roles).toEqual([
       ...USER_BUILD,
-      { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
-      { role: 'review', host: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: 'local' },
+      { role: 'light', agent: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
+      { role: 'review', agent: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: 'local' },
       {
         role: 'review',
-        host: null,
+        agent: null,
         model: null,
         command: 'review-bot --diff "$(cat)"',
         effort: null,
         layer: 'project',
       },
-      { role: 'verifier', host: 'claude', model: 'opus', command: null, effort: 'max', layer: null },
+      { role: 'verifier', agent: 'claude', model: 'opus', command: null, effort: 'max', layer: null },
     ]);
   });
 
-  it('reads the output of cedarloom 0.36.0, its layers named user and project and its keys this app does not use', async () => {
-    const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-0.36.0.json')) });
+  it('reads the whole output of cedarloom config show, its layers named user and project and its keys this app does not use', async () => {
+    const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-full.json')) });
     const read = await agentSetup(exec);
     expect(read.ok && read.value.roles).toEqual([
       ...USER_BUILD,
-      { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'user' },
-      { role: 'light', host: 'antigravity', model: 'gemini-4-neon-medium', command: null, effort: null, layer: 'user' },
-      { role: 'review', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'default' },
-      { role: 'verifier', host: 'claude', model: 'opus', command: null, effort: 'high', layer: null },
+      { role: 'light', agent: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'user' },
+      {
+        role: 'light',
+        agent: 'antigravity',
+        model: 'gemini-4-neon-medium',
+        command: null,
+        effort: null,
+        layer: 'user',
+      },
+      { role: 'review', agent: 'claude', model: 'opus', command: null, effort: 'high', layer: 'default' },
+      { role: 'verifier', agent: 'claude', model: 'opus', command: null, effort: 'high', layer: null },
     ]);
   });
 
@@ -255,7 +262,7 @@ describe('the refusals', () => {
 
   it('refuses a document of another shape with the first field it cannot read and the command version', async () => {
     const { exec } = fake({
-      'cedarloom config compare': printed('{"rows": [{"host": "codex"}]}'),
+      'cedarloom config compare': printed('{"rows": [{"agent": "codex"}]}'),
       'cedarloom --version': printed('0.36.0\n'),
     });
     const params = {
@@ -307,9 +314,9 @@ describe('the usage report of cedarloom report --json', () => {
           { repo: null, day: '2026-12-09', model: 'gpt-6', tokens: 55 },
         ],
         calls: [
-          { repo: 'acme/site', kind: 'tool', name: 'Bash', host: 'claude', count: 8, errors: 1 },
-          { repo: 'acme/site', kind: 'skill', name: 'daily', host: 'claude', count: 1, errors: 0 },
-          { repo: null, kind: 'tool', name: 'Read', host: 'codex', count: 2, errors: 0 },
+          { repo: 'acme/site', kind: 'tool', name: 'Bash', agent: 'claude', count: 8, errors: 1 },
+          { repo: 'acme/site', kind: 'skill', name: 'daily', agent: 'claude', count: 1, errors: 0 },
+          { repo: null, kind: 'tool', name: 'Read', agent: 'codex', count: 2, errors: 0 },
         ],
         tasks: [{ repo: 'acme/site', day: '2026-12-08', outcome: 'merged', score: 64.5, issue: 7, pr: 9 }],
         held: [{ reason: 'cap', count: 2 }],
@@ -561,7 +568,7 @@ const cost = (answers: Record<string, Executed | null>) =>
 // A period of `cedarloom measures --json --by week` from `since` to `until`.
 const weekOf = (since: string, until: string) => ({
   tokensPerMerge: 2,
-  tokensPerMergeByHost: { codex: 2 },
+  tokensPerMergeByAgent: { codex: 2 },
   merges: 1,
   firstTryRate: 1,
   runs: { tasks: 1 },
@@ -583,7 +590,7 @@ describe('the cost report', () => {
       pr: 4,
       job: 'build-acme-app-3',
       kind: 'build',
-      host: 'codex',
+      agent: 'codex',
       start: '2026-11-12T09:00:00.000Z',
       end: '2026-11-12T10:00:00.000Z',
       outcome: null,
@@ -621,7 +628,7 @@ describe('the repo filter of the cost report', () => {
   it('narrows the periods with the flags of the scope, and the jobs and tasks to it in any case, but names every job repository once', async () => {
     const other = { repo: 'beta/api', job: 'build-beta-api-1', kind: 'build', start: '2026-11-12T09:00:00.000Z' };
     const site = { ...other, repo: 'acme/site', job: 'build-acme-site-2' };
-    const row = { issue: 1, pr: null, host: null, end: '2026-11-12T10:00:00.000Z', outcome: null, tokens: 1 };
+    const row = { issue: 1, pr: null, agent: null, end: '2026-11-12T10:00:00.000Z', outcome: null, tokens: 1 };
     const job = { calls: null, taskOutcome: null, taskScore: null, ...row };
     const { exec } = fake({
       [`${PERIODS} --repo ACME/site --owner Beta`]: printed(
@@ -902,7 +909,7 @@ const unread: AttentionReads = {
 
 // An account of the recorded usage as usageMeters gives it, its lines at 95 and calm unless `near` says so.
 const account = (number: number, fiveHour: object, sevenDay: object) => ({
-  host: 'claude',
+  agent: 'claude',
   account: number,
   fiveHour: { line: 95, near: false, ...fiveHour },
   sevenDay: { line: 95, near: false, ...sevenDay },
@@ -926,7 +933,7 @@ describe('the usage and runs of the watcher', () => {
       {
         code: 'attention.usage-near',
         severity: 'warning',
-        params: { host: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, over: false },
+        params: { agent: 'claude', account: 2, window: 'fiveHour', pct: 93, line: 95, over: false },
       },
     ]);
   });

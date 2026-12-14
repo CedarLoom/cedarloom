@@ -107,12 +107,12 @@ const cappedItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): F
 const usageItems = (usage: UsageReport | null, thresholds: AttentionThresholds | null, now: number): Finding[] =>
   usage === null || thresholds === null
     ? []
-    : usageMeters(usage, thresholds.usageNearPoints, now).flatMap(({ host, account, ...windows }) =>
+    : usageMeters(usage, thresholds.usageNearPoints, now).flatMap(({ agent, account, ...windows }) =>
         (['fiveHour', 'sevenDay'] as const)
           .filter((window) => windows[window].near)
           .map((window) => {
             const { pct, line } = windows[window];
-            return amber('attention.usage-near', { host, account, window, pct, line, over: pct >= line });
+            return amber('attention.usage-near', { agent, account, window, pct, line, over: pct >= line });
           }),
       );
 

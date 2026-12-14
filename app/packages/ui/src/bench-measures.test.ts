@@ -41,8 +41,8 @@ it('bench recommendations: no pass pick the tasks cannot separate, the fewest to
 
 it('bench totals: configurations whose labels read alike stay apart', () => {
   const alike = suite.slice(0, 1).flatMap((run) => [
-    { ...run, configuration: { host: 'claude', model: 'a/b', variant: 'full' } },
-    { ...run, configuration: { host: 'claude', model: 'a', effort: 'b', variant: 'full' } },
+    { ...run, configuration: { agent: 'claude', model: 'a/b', variant: 'full' } },
+    { ...run, configuration: { agent: 'claude', model: 'a', effort: 'b', variant: 'full' } },
   ]);
   expect(totalsOf(alike).map(({ label, k }) => [label, k])).toEqual([
     ['claude/a/b/full', 1],
@@ -57,7 +57,7 @@ const runsOf = (model: string, outcomes: Record<string, string>) =>
       solved.split('').map((outcome) =>
         Object.assign({}, run, {
           task,
-          configuration: { host: 'claude', model, variant: 'full' },
+          configuration: { agent: 'claude', model, variant: 'full' },
           solved: outcome === 's',
         }),
       ),

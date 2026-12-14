@@ -6,7 +6,7 @@ const run = {
   at: '2026-12-12T10:00:00.000Z',
   suite: 'default',
   task: 'acme/site#7',
-  configuration: { host: 'claude', model: 'opus', effort: 'high', variant: 'full', version: 'v0.31.0' },
+  configuration: { agent: 'claude', model: 'opus', effort: 'high', variant: 'full', version: 'v0.31.0' },
   run: 1,
   solved: false,
   capped: true,

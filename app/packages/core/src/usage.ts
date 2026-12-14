@@ -10,9 +10,9 @@ export interface UsageMeter {
   near: boolean;
 }
 
-/** An account of a host with its 5-hour and 7-day use against their lines. */
+/** An account of an agent with its 5-hour and 7-day use against their lines. */
 export interface AccountUsage {
-  host: string;
+  agent: string;
   account: number;
   fiveHour: UsageMeter;
   sevenDay: UsageMeter;
@@ -23,15 +23,15 @@ export interface AccountUsage {
  * it. A window whose reset passed by `now` holds no use, as a reading taken before it may be the last one while the watcher
  * is down. `now` in milliseconds.
  */
-export const usageMeters = ({ hosts }: UsageReport, nearPoints: number, now: number): AccountUsage[] => {
-  const meter = ({ pct, resetsAt }: UsageReport['hosts'][number]['accounts'][number]['fiveHour'], line: number) => {
+export const usageMeters = ({ agents }: UsageReport, nearPoints: number, now: number): AccountUsage[] => {
+  const meter = ({ pct, resetsAt }: UsageReport['agents'][number]['accounts'][number]['fiveHour'], line: number) => {
     const reset = resetsAt !== null && Date.parse(resetsAt) <= now;
     const use = reset ? 0 : pct;
     return { pct: use, line, resetsAt: reset ? null : resetsAt, near: use >= line - nearPoints };
   };
-  return hosts.flatMap(({ host, accounts }) =>
+  return agents.flatMap(({ agent, accounts }) =>
     accounts.map(({ account, fiveHour, sevenDay, lines }) => ({
-      host,
+      agent,
       account,
       fiveHour: meter(fiveHour, lines.fiveHour),
       sevenDay: meter(sevenDay, lines.weekly),
@@ -40,22 +40,22 @@ export const usageMeters = ({ hosts }: UsageReport, nearPoints: number, now: num
 };
 
 /**
- * `past` with each host's reading of `report` added once, by its time, keeping the readings of the 24 hours before each
- * host's last one, oldest first.
+ * `past` with each agent's reading of `report` added once, by its time, keeping the readings of the 24 hours before each
+ * agent's last one, oldest first.
  */
-export const usagePast = (past: readonly UsageReading[], { hosts }: UsageReport): UsageReading[] => {
-  const known = new Set(past.map(({ host, at }) => `${host} ${at}`));
-  const added = hosts
-    .filter(({ host, readAt }) => !known.has(`${host} ${readAt}`))
-    .map(({ host, readAt, accounts }) => ({
-      host,
+export const usagePast = (past: readonly UsageReading[], { agents }: UsageReport): UsageReading[] => {
+  const known = new Set(past.map(({ agent, at }) => `${agent} ${at}`));
+  const added = agents
+    .filter(({ agent, readAt }) => !known.has(`${agent} ${readAt}`))
+    .map(({ agent, readAt, accounts }) => ({
+      agent,
       at: readAt,
       fiveHour: accounts.map(({ account, fiveHour: { pct } }) => ({ account, pct })),
     }));
   const all = [...past, ...added];
   const last = new Map<string, number>();
-  for (const { host, at } of all) last.set(host, Math.max(last.get(host) ?? -Infinity, Date.parse(at)));
+  for (const { agent, at } of all) last.set(agent, Math.max(last.get(agent) ?? -Infinity, Date.parse(at)));
   return all
-    .filter(({ host, at }) => Date.parse(at) >= (last.get(host) ?? 0) - DAY_MS)
+    .filter(({ agent, at }) => Date.parse(at) >= (last.get(agent) ?? 0) - DAY_MS)
     .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
 };
