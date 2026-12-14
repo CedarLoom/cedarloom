@@ -97,12 +97,14 @@ export const USAGE = `usage: cedarloom <command>
                                    one) in each of its configurations k times (3),
                                    graded by its checks, and print a matrix of tasks by configurations; --compare adds each
                                    configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
-  bench add <owner/repo#n> [--suite <name>] [--scope user|project]
+  bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
-                                   request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
+                                   request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
+                                   --dry-run writes nothing; --json prints the suite file, the task and the reason bench suggest gives it
   bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
                                    take a task out of a suite
-  bench list                       the suites of your and this repository's suite folders, with their tasks
+  bench list [--json]              the suites of your and this repository's suite folders, with their tasks; --json: each with its scope
+                                   and file
   bench suggest [--repo <owner/repo>] [--pick <n>]
                                    merged tasks of this clone's repository (or --repo) in the watcher's task log that bench add takes
                                    and no suite holds, several tries and low task scores first, each with why; --pick n picks a set
@@ -331,26 +333,29 @@ function report(args: string[]): Command {
   return c;
 }
 
-// bench's arguments: init; run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>] [--scope <scope>];
-// list; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>] [--since <t>]. bench.mts checks the suite, the version and the
-// option values.
+// bench's arguments: init; run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>]
+// [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>]
+// [--since <t>]. bench.mts checks the suite, the version and the option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
-  // Each option of rest once, each one of valued with a value.
-  const only = (rest: string[], valued: string[]) => {
+  // Each option of rest once: one of valued with a value, one of flags alone.
+  const only = (rest: string[], valued: string[], flags: string[] = []) => {
     const seen = new Set<string>();
-    for (let i = 0; i < rest.length; i += 2) {
+    for (let i = 0; i < rest.length; i++) {
       const option = rest[i]!, value = rest[i + 1];
-      if (!valued.includes(option) || seen.has(option) || !value || value.startsWith('-')) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
+      if (seen.has(option)) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
+      if (valued.includes(option) && value && !value.startsWith('-')) i++;
+      else if (!flags.includes(option)) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
       seen.add(option);
     }
     return { name: 'bench', args } as const;
   };
   if (sub === 'add' || sub === 'remove') {
     if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
-    return only(options, ['--suite', '--scope']);
+    return only(options, ['--suite', '--scope'], sub === 'add' ? ['--dry-run', '--json'] : []);
   }
-  if ((sub === 'init' || sub === 'list') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'init' && args.length === 1) return { name: 'bench', args };
+  if (sub === 'list') return only(args.slice(1), [], ['--json']);
   if (sub === 'suggest') return only(args.slice(1), ['--repo', '--pick']);
   if (sub === 'report') {
     let suite = false, since = false;
@@ -363,7 +368,7 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   const c: Command = { name: 'bench run', k: 3 };
-  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list, bench suggest [--repo <owner/repo>] [--pick <n>] or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--compare <version>], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>] or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);

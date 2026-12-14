@@ -413,3 +413,29 @@ test('bench: init writes the default suite of the picked tasks in the build conf
   assert.match(again.stderr, /exists already/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), suite);
 });
+
+test('bench: list as JSON gives every suite with its scope, file and tasks, and a refused one with why', () => {
+  const { bench, repo, suites } = widgetHome(SIX);
+  suiteFile(suites, 'default', ['acme/widget#1']);
+  writeFileSync(join(suites, 'broken.json'), '{}');
+  const project = join(realpathSync(repo), '.cedarloom', 'bench');
+  suiteFile(project, 'core', ['acme/widget#2', 'acme/widget#3']);
+  const out = bench('list', '--json');
+  assert.equal(out.status, 1);
+  const listed = JSON.parse(out.stdout);
+  assert.deepEqual(listed.map((s) => [s.scope, s.file, s.name, s.tasks?.map((t) => [t.title, t.repo])]), [
+    ['user', join(suites, 'broken.json'), undefined, undefined],
+    ['user', join(suites, 'default.json'), 'default', [['acme/widget#1', 'acme/widget']]],
+    ['project', join(project, 'core.json'), 'core', [['acme/widget#2', 'acme/widget'], ['acme/widget#3', 'acme/widget']]],
+  ]);
+  assert.match(listed[0].error, /name: must be a non-empty text/);
+});
+
+test('bench: add dry run prints the task it would add with its reason as JSON, and writes no suite', () => {
+  const { bench, suites } = widgetHome(SIX);
+  const out = bench('add', 'acme/widget#2', '--dry-run', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { file, task, reason } = JSON.parse(out.stdout);
+  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
+  assert.equal(existsSync(suites), false);
+});

@@ -9,8 +9,9 @@
 // rate with its 95% interval, and paired differences, from bench.jsonl.
 // Usage: node bench.mts init
 //        node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
-//        node bench.mts add|remove <owner/repo#n> [--suite <name>] [--scope user|project]
-//        node bench.mts list
+//        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
+//        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
+//        node bench.mts list [--json]
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -772,8 +773,9 @@ function buildConfiguration(env: Env): Configuration {
 const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title']).toLowerCase() === ref.toLowerCase();
 
 // Adds the task of issue ref to the suite; a new suite gets the build configuration. A suite holds one repository's tasks: bench run
-// starts each at a commit of the repository it runs in. Returns what it did.
-function addTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
+// starts each at a commit of the repository it runs in. dryRun writes nothing. Returns what it did, or with json the suite file, the
+// task and the reason bench suggest gives it (null for a task the watcher's task log holds no merge of).
+function addTask(ref: string, suite: string, scope: Scope, { dryRun, json }: { dryRun: boolean; json: boolean }, env: Env = process.env): string {
   const [repo = '', n = ''] = ref.split('#');
   const { name, found } = issuesOf(repo, [Number(n)]);
   const issue = found.get(Number(n));
@@ -785,8 +787,9 @@ function addTask(ref: string, suite: string, scope: Scope, env: Env = process.en
   if (tasks.some((t) => sameTitle(t, task.title))) throw new Error(`${file}: ${task.title} is in the suite already`);
   const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
   if (other) throw new Error(`${file}: the suite holds tasks of ${escaped(String((other as Doc)['title']).split('#')[0]!)}, not ${name}; add ${task.title} to another suite`);
-  writeSuite(file, { ...doc, tasks: [...tasks, task] });
-  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, merged at ${task.mergeRef}, graded by ${escaped(task.referencePaths!.join(' ')) || 'no test file of its pull request'}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
+  if (!dryRun) writeSuite(file, { ...doc, tasks: [...tasks, task] });
+  if (json) return JSON.stringify({ file, task, reason: mergedTasks().get(task.title.toLowerCase())?.why ?? null }, null, 2);
+  return [`${dryRun ? 'would add' : 'added'} ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, merged at ${task.mergeRef}, graded by ${escaped(task.referencePaths!.join(' ')) || 'no test file of its pull request'}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
 }
 
 // Takes the task of issue ref out of the suite. A suite keeps one task at least: it refuses the last one.
@@ -957,12 +960,12 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list, suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'compare'], add: ['suite', 'scope'], remove: ['suite', 'scope'], init: [], list: [], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'compare'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -973,7 +976,7 @@ async function main() {
     if (!REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
     if (!SUITE_NAME.test(suite)) throw new Error(`--suite takes a name of letters, digits, - and _, not ${escaped(suite)}`);
     if (!SCOPES.includes(scope)) throw new Error(`--scope takes user or project, not ${escaped(scope)}`);
-    console.log(command === 'add' ? addTask(given!, suite, scope) : removeTask(given!, suite, scope));
+    console.log(command === 'add' ? addTask(given!, suite, scope, { dryRun: values['dry-run'] === true, json: values.json === true }) : removeTask(given!, suite, scope));
     return;
   }
   if (command === 'report') {
@@ -996,6 +999,12 @@ async function main() {
   }
   if (command === 'list') {
     if (given !== undefined) throw new Error(USAGE);
+    if (values.json) {
+      const listed = suites();
+      console.log(JSON.stringify(listed.map((l) => ('suite' in l ? { scope: l.scope, file: l.file, ...l.suite } : l)), null, 2));
+      if (listed.some((l) => 'error' in l)) process.exitCode = 1;
+      return;
+    }
     const { lines, refused } = listSuites();
     console.log(lines.join('\n'));
     if (refused) process.exitCode = 1;
