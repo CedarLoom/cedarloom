@@ -95,7 +95,8 @@ test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const { pid } = run('start');
   try {
-    await until(() => existsSync(seen));
+    // The shell creates the file before it writes the line: wait for a whole line.
+    await until(() => existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));
     assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset']);
   } finally {
     run('stop');
