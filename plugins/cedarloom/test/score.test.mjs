@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -139,6 +139,19 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
   assert.deepEqual(rows, expected);
   assert.deepEqual(readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), expected);
   assert.deepEqual(score({ env: m.env, since: SINCE, judge, now, log: () => {} }), []);
+});
+
+test('the runner reads a sandboxed job\'s transcripts in its private home, and no project folder there that is a link', () => {
+  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-h', ['s-home']), ended('job-l', ['s-linked'])]);
+  const projects = (job) => join(m.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', job, 'home', '.claude', 'projects');
+  const transcript = readFileSync(join(FIXTURES, 'projects', '-work-alpha', 's-clean.jsonl'), 'utf8');
+  write(join(projects('job-h'), '-w-job-h', 's-home.jsonl'), transcript);
+  write(join(m.env.HOME, 'outside', 's-linked.jsonl'), transcript);
+  mkdirSync(projects('job-l'), { recursive: true });
+  symlinkSync(join(m.env.HOME, 'outside'), join(projects('job-l'), '-w-job-l'));
+  const logged = [];
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: () => ({ text: '{"label": "efficient"}', tokens: null }), now, log: (line) => logged.push(line) })), [['job-h', 'efficiency', 'efficient']]);
+  assert.deepEqual(logged, ['job-l: a transcript of its sessions is gone, not graded']);
 });
 
 test('the judge switch: off grades nothing; on, the light role\'s other vendor grades the sampled jobs by the chosen scorers', () => {
