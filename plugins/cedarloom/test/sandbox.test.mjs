@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
@@ -152,17 +152,20 @@ test('sandbox: cleanup of a seatbelt job\'s own clone runs nothing its hostile g
   const elsewhere = join(root, 'elsewhere');
   mkdirSync(elsewhere);
   writeFileSync(join(elsewhere, 'secret'), 'not the job\'s\n');
-  for (const [what, point] of [
-    ['core.worktree', (worktree) => gitAt(worktree)('config', 'core.worktree', elsewhere)],
-    ['a .git file', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); writeFileSync(join(worktree, '.git'), `gitdir: ${join(clone, '.git')}\n`); }],
-    ['a .git link', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); symlinkSync(join(clone, '.git'), join(worktree, '.git')); }],
+  const linkedOut = /its \.git\/objects holds a link/;
+  for (const [what, point, reason] of [
+    ['core.worktree', (worktree) => gitAt(worktree)('config', 'core.worktree', elsewhere), /core\.worktree/],
+    ['a .git file', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); writeFileSync(join(worktree, '.git'), `gitdir: ${join(clone, '.git')}\n`); }, /its \.git is no folder/],
+    ['a .git link', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); symlinkSync(join(clone, '.git'), join(worktree, '.git')); }, /its \.git is no folder/],
+    ['an objects link', (worktree) => { renameSync(join(worktree, '.git', 'objects'), join(elsewhere, `objects-${basename(worktree)}`)); symlinkSync(join(elsewhere, `objects-${basename(worktree)}`), join(worktree, '.git', 'objects')); }, linkedOut],
+    ['a loose object folder link', (worktree) => symlinkSync(elsewhere, join(worktree, '.git', 'objects', 'ab')), linkedOut],
   ]) {
     const { id, worktree } = cloneJob(state, clone);
     writeFileSync(join(worktree, 'work.txt'), 'work\n');
     point(worktree);
     const out = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', join(root, `saved-${id}`)], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
     assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(root, `saved-${id}`))], [1, false, true, false], `${what}: ${out.stdout}${out.stderr}`);
-    assert.match(JSON.parse(out.stdout).reason, what === 'core.worktree' ? /core\.worktree/ : /its \.git is no folder/, what);
+    assert.match(JSON.parse(out.stdout).reason, reason, what);
   }
 });
 
@@ -187,7 +190,9 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin';
   const env = { PATH: `${bin}${delimiter}${SYSTEM}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config, CLAUDE_CODE_OAUTH_TOKEN: 'token' };
   const plain = (...args) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
-  const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  // --repo names a subfolder of the clone, as a watch entry's path may.
+  mkdirSync(join(clone, 'sub'));
+  const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', join(clone, 'sub'), '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);
   const { job: id, worktree } = JSON.parse(started.stdout);
   let status;

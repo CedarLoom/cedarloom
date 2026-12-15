@@ -7,7 +7,7 @@
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -272,6 +272,16 @@ function foreignGit(worktree: string) {
   let folder = false;
   try { folder = lstatSync(join(worktree, '.git')).isDirectory(); } catch { /* none: git would find a repository above it */ }
   if (!folder) return 'its .git is no folder: a link, a file or its absence points git elsewhere';
+  // The salvage's git add writes loose objects: a link in the object folder would send them elsewhere. The alternates file itself, which
+  // names the shared clone's objects, stays.
+  const objects = join(worktree, '.git', 'objects');
+  const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
+  let entries: string[] = [];
+  try { entries = readdirSync(objects); } catch { /* checked below */ }
+  if ([objects, ...entries.map((name) => join(objects, name)), join(objects, 'info', 'alternates')].some(link)) return 'its .git/objects holds a link, which would send git\'s writes elsewhere';
+  let real = '';
+  try { real = realpathSync(objects); } catch { /* none: refused below */ }
+  if (dirname(real) !== join(top, '.git')) return 'its .git/objects is not its own folder';
   if (git(worktree, 'rev-parse', '--show-toplevel') !== top || git(worktree, 'rev-parse', '--absolute-git-dir') !== join(top, '.git')) return 'its git config moves its work tree or git folder elsewhere (core.worktree)';
   return null;
 }
@@ -294,7 +304,8 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
   try {
     if (clone) {
       const head = git(repo, 'rev-parse', '--verify', `refs/remotes/origin/${from}^{commit}`);
-      git(repo, 'clone', '--quiet', '--shared', '--no-checkout', repo, worktree);
+      // From the clone's top: git clone takes no subfolder of a checkout, which --repo may name.
+      git(repo, 'clone', '--quiet', '--shared', '--no-checkout', git(repo, 'rev-parse', '--show-toplevel'), worktree);
       git(worktree, 'remote', 'set-url', 'origin', git(repo, 'remote', 'get-url', 'origin'));
       git(worktree, 'update-ref', `refs/remotes/origin/${from}`, head);
       git(worktree, 'checkout', '--quiet', '--detach', head);
@@ -557,6 +568,9 @@ function regenerate(argv: string[]) {
   return { job, worktree, branch };
 }
 
+// The suffix of an old run's brief or result file while a continue launches (continueJob).
+const ASIDE = '.before-continue';
+
 // The line a continued run's brief ends with.
 const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
 // A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
@@ -596,6 +610,8 @@ function continueJob(id: string, argv: string[]) {
   mkdirSync(dir, { mode: 0o700 });
   // A clone of its own moves as a folder, a linked worktree through git.
   const move = (from: string, to: string) => (clone ? renameSync(from, to) : void git(old.repo, 'worktree', 'move', from, to));
+  // The old run's brief and result files moved aside for the launch.
+  const aside: string[] = [];
   try {
     move(old.worktree, worktree);
   } catch (e) {
@@ -603,20 +619,27 @@ function continueJob(id: string, argv: string[]) {
     throw e;
   }
   try {
-    // Only inside a .cedarloom folder: a link there must not send the removal elsewhere. writeBrief refuses any other .cedarloom.
-    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's.
+    // Only inside a .cedarloom folder: a link there must not send the move elsewhere. writeBrief refuses any other .cedarloom.
+    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's: the old
+    // brief and result move aside, back when the launch fails, and go once it ran. A rename moves a link itself, never its target.
     let folder = false;
     try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
-    if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
+    if (folder) {
+      for (const file of [BRIEF, RESULT]) {
+        try { renameSync(join(worktree, file), join(worktree, `${file}${ASIDE}`)); aside.push(file); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+      }
+    }
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     launch(job, dir, worktree, old.repo, old.branch, worker, plugins, boxed);
   } catch (e) {
+    for (const file of aside) renameSync(join(worktree, `${file}${ASIDE}`), join(worktree, file));
     // A move back that fails throws here and leaves the new folder, with the worktree, in place.
     move(worktree, old.worktree);
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
+  for (const file of aside) rmSync(join(worktree, `${file}${ASIDE}`), { force: true });
   // The new run is out and its id must reach the caller: a folder that stays is reported, not thrown.
   let left: string | undefined;
   try { rmSync(join(jobsDir(), id), { recursive: true, force: true }); } catch (e) { left = (e as Error).message; }

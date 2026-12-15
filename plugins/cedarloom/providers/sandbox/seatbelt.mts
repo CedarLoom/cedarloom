@@ -32,8 +32,10 @@ import type { Command, SandboxJob, SandboxProvider } from './contract.mts';
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 const { dirname, join, normalize } = posix;
 
-// What every worker reads: the system's programs, libraries and settings. /bin/sh picks the shell it runs from /private/var/select.
-const SYSTEM_READ_ROOTS = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt', '/private/etc', '/private/var/db', '/private/var/select'];
+// What every worker reads: the system's programs, libraries and settings, and Homebrew's and MacPorts' prefixes, whose tools load
+// libraries from them beside their PATH folders; no other folder under /opt, where a checkout can live. /bin/sh picks the shell it
+// runs from /private/var/select.
+const SYSTEM_READ_ROOTS = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/opt/local', '/private/etc', '/private/var/db', '/private/var/select'];
 // The one unix socket a worker connects to: the DNS resolver's. Any other could be an agent's (gpg, ssh, a password manager).
 const RESOLVER = '/private/var/run/mDNSResponder';
 // Container engines' sockets, machines and configs: a way into one would be a way out.
