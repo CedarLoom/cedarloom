@@ -204,6 +204,12 @@ const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase(
 // A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
+// jobs.json's records (all), and those of them that name a session provider (jobs). A record without one names nothing to check, stop
+// or clean it with: it is left out, and the poll drops it from the file with a log line (cycle).
+const readJobs = () => {
+  const all = readJson<Job[]>(JOBS, []);
+  return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
+};
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
 // here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is.
 function pruneCaps(jobs: Job[]) {
@@ -3197,7 +3203,9 @@ export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
   const on = onOf(cfg.caps);
-  const jobs = readJson<Job[]>(JOBS, []);
+  const { all, jobs } = readJobs();
+  for (const j of all.filter((j) => !jobs.includes(j))) log(`${j.repo}${j.pr === undefined ? '' : `#${j.pr}`} worker ${j.job}: dropped from jobs.json, it names no session provider to check, stop or clean it with`, 'warn');
+  if (jobs.length < all.length) writeJson(JOBS, jobs);
   const caps = readCaps();
   uncapped(memory, jobs, caps);
   const dropped = new Set<Job>();
@@ -3698,7 +3706,7 @@ function cleanPlan(): CleanRow[] {
   const date = (time: number) => new Date(time).toISOString().slice(0, 10);
   let open: string[] | undefined;
   try { open = lsofPaths(); } catch { open = undefined; }
-  const jobs = readJson<Job[]>(JOBS, []);
+  const { jobs } = readJobs();
   const rows: CleanRow[] = [];
   for (const job of jobs.filter((j) => !j.continued)) {
     const row = (bytes: number | null, verdict: CleanRow['verdict'], reason: string) => rows.push({ job: job.job, repo: job.repo, pr: job.pr ?? null, age: Math.floor((now - Date.parse(job.started)) / day), bytes, verdict, reason });
@@ -3763,7 +3771,7 @@ function cleanNow() {
 export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null) {
   log('cleanup started');
   const open = openPaths('dependency folders');
-  const jobs = readJson<Job[]>(JOBS, []);
+  const { jobs } = readJobs();
   const repos = new Map(watched.map(([repo, path]) => [repo.toLowerCase(), [repo, path] as const]));
   for (const job of jobs) if (!repos.has(job.repo.toLowerCase())) repos.set(job.repo.toLowerCase(), [job.repo, undefined]);
   const clones: string[] = [];
@@ -3878,7 +3886,7 @@ function alive(): string {
   const plain = join(DIR, '..', 'session', 'plain');
   const runs = (j: Job) => { try { return workerRuns(readJob<{ pid: number; started: string }>(plain, j.job)); } catch { return false; } };
   try {
-    const n = readJson<Job[]>(JOBS, []).filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && (j.sessionProvider !== 'plain' || runs(j))).length;
+    const n = readJobs().jobs.filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && (j.sessionProvider !== 'plain' || runs(j))).length;
     return `${n} worker${n === 1 ? '' : 's'} alive`;
   } catch (e) { return `workers alive not read: ${message(e)}`; }
 }
@@ -3977,11 +3985,22 @@ async function run(level: LogLevel) {
   writeNotes();
   // At level error with the end lines, so a log at every level but off marks where each run starts.
   log('started', 'error');
+  // When the last poll ended, for `status`: once its cycle ends, before the cleanup, which can take long, or once it failed. The record
+  // names this process and its supervisor, as its start wrote them.
+  let pollDone = false;
+  const pollEnded = () => {
+    pollDone = true;
+    self.polled = new Date().toISOString();
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
+    writeNotes();
+  };
   for (;;) {
+    pollDone = false;
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes } = cycle(memory);
       self.scopes = scopes;
+      pollEnded();
       probe.watch(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
@@ -3999,10 +4018,7 @@ async function run(level: LogLevel) {
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
-    // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
-    self.polled = new Date().toISOString();
-    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
-    writeNotes();
+    if (!pollDone) pollEnded();
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
@@ -4151,7 +4167,7 @@ function stop() {
   const { watcher, service } = endWatcher(true);
   // A provider that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
-  const jobs = readJson<Job[]>(JOBS, []);
+  const { jobs } = readJobs();
   const stopOne = (job: Job) => {
     try {
       const out = provider(job.sessionProvider, 'stop', job.job) as { stopped?: boolean };
@@ -4238,7 +4254,7 @@ function metricsOn(): Metric[] {
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf), its active
 // time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
 function list() {
-  const jobs = readJson<Job[]>(JOBS, []);
+  const { jobs } = readJobs();
   const now = Date.now();
   const caps = readCaps((line) => console.error(line));
   const on = metricsOn();
@@ -4259,7 +4275,7 @@ function capCommand(target: string, value: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
-  const jobs = readJson<Job[]>(JOBS, []);
+  const { jobs } = readJobs();
   const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
   const job = mine.findLast((j) => !j.handled) ?? mine.at(-1);
   if (!job) throw new Error(`${target}: no job of the watcher works on it`);
