@@ -33,7 +33,7 @@ import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, hookSettings, type Facts } from '../core/config.mts';
+import { buildFor, configFacts, hookSettings, type Facts, type Reviewer as ConfigReviewer } from '../core/config.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
@@ -51,7 +51,7 @@ import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps,
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, REVERT_DAYS, reverts, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
-import { benchLines, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
+import { benchLines, diffReviewers, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
 import { judges as judgesOf } from '../monitor/score.mts';
 import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBrief, RUNS, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
@@ -103,7 +103,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; regenerate: { commands: string[]; gate: string } | null; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; regenerate: { commands: string[]; gate: string } | null; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -2560,7 +2560,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
-  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>> }>();
+  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>>; extra: Partial<Record<WorkerAgent, WorkerAgent[]>> }>();
   // A suite's configurations on one agent, Claude's on a waiting model.
   const onAgent = (suite: Suite, a: WorkerAgent): Suite => {
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
@@ -2579,13 +2579,22 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
       if (!entry) skip(`the suite ${name} names no one watched repository in its tasks (repo, else a title owner/repo#n)`);
       else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
-      else suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs });
+      else {
+        const repoCfg = loader(['--repo', entry[0]]);
+        const extra = Object.fromEntries(WORKERS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
+          const { reviewer, judge } = diffReviewers(repoCfg.models, a);
+          const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x): x is WorkerAgent => x !== a && (WORKERS as string[]).includes(x)))] : [];
+          return [a, others];
+        }));
+        suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs, extra });
+      }
     }
   }
-  const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs })) } : null;
+  const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
   const judges = features.judge ? judgesOf() : [];
   const benchAgents = WORKERS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
-  const agents = [...new Set([...benchAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
+  const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
+  const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
   if (!agents.length) return;
   const measured = measure(DIR, agents);
   let samples: ReturnType<typeof parseUsageSamples> = null;
@@ -2595,9 +2604,10 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const workers = Math.min(HARD_MAX, typeof max === 'number' ? max : measured.machine?.cores ?? HARD_MAX);
   const now = Date.now();
   const left = (agent: WorkerAgent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
-  const benchLeft = benchAgents.map((a) => ({ agent: a, left: left(a) }));
-  const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: left(j.agent as WorkerAgent) }));
-  const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites } : null, judgeLeft);
+  const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<WorkerAgent, ReturnType<typeof left>>>;
+  const benchLeft = benchAgents.map((a) => ({ agent: a, left: leftByAgent[a] ?? null }));
+  const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: leftByAgent[j.agent as WorkerAgent] ?? null }));
+  const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites, room: leftByAgent } : null, judgeLeft);
   const chosen = (next?.kind === 'bench' ? benchLeft : judgeLeft).find((j) => j.agent === next?.agent)?.left;
   if (!next || !chosen) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');
   const ran = next.kind === 'bench' ? suites.get(next.suite) : undefined;
@@ -2616,7 +2626,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const out = openSync(LEFTOVER_LOG, 'w');
   let pid: number | undefined;
   try {
-    const child = spawn(process.execPath, [LEFTOVER_RUN, String(chosen.resetsAt), ...args], { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    const child = spawn(process.execPath, [LEFTOVER_RUN, String(next.until), ...args], { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
     child.on('error', (e) => log(`${at}: ${message(e)}`, 'warn'));
     child.unref();
     pid = child.pid;
@@ -2626,7 +2636,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The window and a bench run's suite count as used at the start, so a run that fails does not start again on each poll.
   state = begun(state, next, chosen.resetsAt, now);
   save({ kind: next.kind, suite: next.kind === 'bench' ? next.suite : null, model: next.kind === 'bench' ? next.model : null, pid, started });
-  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite} on ${next.agent}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen.resetsAt).toISOString()}`);
+  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite} on ${next.agent}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(next.until).toISOString()}`);
 }
 
 // Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
