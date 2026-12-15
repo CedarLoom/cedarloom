@@ -142,7 +142,9 @@ const checkOf = (c: Context): Check => {
   }
   const done = c.status === 'COMPLETED';
   const run = c.checkSuite?.workflowRun;
-  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '' };
+  // databaseId may be null: the run's id then comes from its details URL, so ownChecks still asks which repository's head it ran on.
+  const link = githubLinks.parseWebUrl(c.detailsUrl ?? '');
+  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '' };
 };
 const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
