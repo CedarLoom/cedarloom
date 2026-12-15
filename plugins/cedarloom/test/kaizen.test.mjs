@@ -67,9 +67,30 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     heldByReason: { blocked: 1, 'starts after': 1 },
     medianHours: { claimToPr: 1.5, prToOwner: 4, ownerToMerge: 18, claimToMerge: 14 },
     ownerTouchesPerMerge: 1,
+    conflictsPerMerge: 0.5,
+    ciRunsPerMerge: 0,
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+test('kaizen: per merge conflicts and ci runs: the conflict jobs and the red and green CI rounds of the merged tasks, per merged task; --repo narrows them to a repository', () => {
+  const ci = (result) => ({ start: '2026-11-01T10:00:00.000Z', end: '2026-11-01T10:10:00.000Z', result });
+  const other = (e) => ({ ...e, repo: 'acme/other' });
+  const out = (args) => measures([
+    // acme/widget: two conflicts and three CI rounds on #1, none and one round on #2. acme/other: no conflict and one round on #3.
+    claimed(1, '2026-11-01T09:00:00.000Z'),
+    ended(1, 'c1', 'conflict', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []),
+    ended(1, 'c2', 'conflict', '2026-11-01T09:40:00.000Z', '2026-11-01T09:50:00.000Z', null, []),
+    { ...merged(1, 10, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('red'), ci('red'), ci('green')] },
+    claimed(2, '2026-11-01T09:00:00.000Z'),
+    { ...merged(2, 11, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('green')] },
+    other(claimed(3, '2026-11-01T09:00:00.000Z')),
+    other({ ...merged(3, 12, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0), ci: [ci('green')] }),
+  ], [], args);
+  assert.deepEqual([out([]).conflictsPerMerge, out([]).ciRunsPerMerge], [0.67, 1.67]);
+  assert.deepEqual([out(['--repo', 'acme/widget']).conflictsPerMerge, out(['--repo', 'acme/widget']).ciRunsPerMerge], [1, 2]);
+  assert.deepEqual([out(['--repo', 'acme/other']).conflictsPerMerge, out(['--repo', 'acme/other']).ciRunsPerMerge], [0, 1]);
 });
 
 test('kaizen: held starts of a rotated log part count; of the parts moved before the window, only the newest is read', () => {
@@ -105,6 +126,8 @@ test('kaizen: an empty window prints zeros, no null', () => {
     heldByReason: {},
     medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
     ownerTouchesPerMerge: 0,
+    conflictsPerMerge: 0,
+    ciRunsPerMerge: 0,
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });

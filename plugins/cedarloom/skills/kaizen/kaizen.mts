@@ -32,6 +32,8 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   for (const r of jobs.flatMap((j) => j.tokens ?? [])) byAgent[r.agent] = (byAgent[r.agent] ?? 0) + total([r])!;
   const spent = Object.values(byAgent).reduce((s, n) => s + n, 0);
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
+  // A count of the merged tasks per merged task, to two digits.
+  const eachMerge = (count: (t: Task) => number) => (merged.length ? round(merged.reduce((s, t) => s + count(t), 0) / merged.length, 2) : 0);
   const firstTries = merged.filter(firstTry);
   const held = log.filter((h) => inWindow(h.at));
   const heldByReason: Record<string, number> = {};
@@ -55,7 +57,9 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
       ownerToMerge: round(median(owned.map((t) => hours(t.phases.owner[0]!.start, t.end!))), 2),
       claimToMerge: round(median(merged.map((t) => hours(claim(t), t.end!))), 2),
     },
-    ownerTouchesPerMerge: merged.length ? round(merged.reduce((s, t) => s + t.phases.owner.length + t.counts.questions, 0) / merged.length, 2) : 0,
+    ownerTouchesPerMerge: eachMerge((t) => t.phases.owner.length + t.counts.questions),
+    conflictsPerMerge: eachMerge((t) => t.counts.conflicts),
+    ciRunsPerMerge: eachMerge((t) => t.counts.ciRed + t.counts.ciGreen),
     runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     window: { since: from, until },
   };
