@@ -136,7 +136,7 @@ function main() {
 
   const shown = (v: Value) => (isGrade(v) ? [`${v}: ${agents.map((h) => described(row(h, v, grades))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
-    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each agent; a run goes to the agent with the most room, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
+    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));
     role('build', models.build);
     models.review.forEach((r, i) => {

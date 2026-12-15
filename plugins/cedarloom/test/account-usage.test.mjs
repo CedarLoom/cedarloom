@@ -84,34 +84,32 @@ test('account usage: a candidate whose model window is at its line on every acco
   assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2))), []);
 });
 
-test('account usage: a graded start goes to the agent with the most signed-in room in its tighter window', () => {
-  const at = (p5, p7) => ({ five: { pct: p5, resetsAt: null }, seven: { pct: p7, resetsAt: null } });
-  const signedIn = (agent, windows, models = {}) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, ...windows, models }] });
+test('account usage: routed: urgency, a grade goes first to the room that resets soonest, summed over the accounts a start can reach', () => {
+  // An account of agent with its 5-hour and 7-day used percent and hours to its 7-day reset; models: its model windows.
+  const acct = (agent, id, { active = true, p5 = 0, p7 = 0, hours = 24, models = {} } = {}) => ({ agent, id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: NOW + 4 * H }, seven: { pct: p7, resetsAt: NOW + hours * H }, models });
+  const reading = (agent, ...accounts) => ({ agent, reader: 'test', state: 'read', accounts });
   const CLAUDE = { agent: 'claude', model: 'opus' }, CODEX = { agent: 'codex', model: 'gpt-5.5' }, AGY = { agent: 'antigravity', model: 'gemini-pro' };
-  // Claude's room is 50 (its 7-day window); account 2 has more but is not signed in. Antigravity has only its model group's windows.
-  const claude = signedIn('claude', at(30, 50));
-  claude.accounts.push(account(2));
-  const usage = (codex5, agy = at(10, 15), first = claude) => ({ state: 'on', agents: [first, signedIn('codex', at(codex5, 20)), signedIn('antigravity', {}, { 'gemini-pro': agy })] });
-  const order = (u, { graded = true, critical = false, started = {} } = {}, candidates = [CLAUDE, CODEX]) => routed(candidates, { graded, critical, usage: u, started }).map((c) => c.agent);
-  // Codex's tighter window is its 5-hour one: room 51 goes first, room 50 ties with Claude's and keeps the list order, room 49 goes second.
-  assert.deepEqual(order(usage(49)), ['codex', 'claude']);
-  assert.deepEqual(order(usage(50)), ['claude', 'codex']);
-  assert.deepEqual(order(usage(51)), ['claude', 'codex']);
-  // A start on Codex this poll takes 10 points off its 60: a tie with Claude's 50, which keeps the list order.
-  assert.deepEqual(order(usage(40)), ['codex', 'claude']);
-  assert.deepEqual(order(usage(40), { started: { codex: 1 } }), ['claude', 'codex']);
-  // Antigravity's model group leaves 85, most room first; three starts on it this poll leave 55.
-  assert.deepEqual(order(usage(40), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
-  assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'antigravity', 'claude']);
-  // A first agent with 5 points left goes last, after 14 and 12.
-  assert.deepEqual(order(usage(88, at(86, 10), signedIn('claude', at(95, 50))), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
-  // Unknown room keeps its place, and the agents of known room fill the other places by room.
-  assert.deepEqual(order(usage(0, at(10, 15), { agent: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
-  assert.deepEqual(order({ state: 'on', agents: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
-  assert.deepEqual(order({ state: 'off', why: 'test' }), ['claude', 'codex']);
-  // A strict list keeps its order, and critical work keeps the first agent alone.
-  assert.deepEqual(order(usage(0), { graded: false }), ['claude', 'codex']);
-  assert.deepEqual(order(usage(0), { critical: true }), ['claude']);
+  const order = (agents, { graded = true, critical = false, started = {} } = {}, candidates = [CLAUDE, CODEX, AGY]) => routed(candidates, { graded, critical, usage: { state: 'on', agents }, started, now: NOW }).map((c) => c.agent);
+  // Claude 60 % left for 144 hours (0.42 a hour), Codex 40 % for 12 (3.33); Antigravity's model group 30 % for 48 (0.63) but its
+  // 5-hour window used up, so it goes last.
+  const claude = reading('claude', acct('claude', 'a', { p7: 40, hours: 144 }));
+  const codex = reading('codex', acct('codex', 'c', { p7: 60, hours: 12 }));
+  const agy = reading('antigravity', acct('antigravity', 'g', { models: { 'gemini-pro': { five: { pct: 100, resetsAt: NOW + H }, seven: { pct: 70, resetsAt: NOW + 48 * H } } } }));
+  assert.deepEqual(order([claude, codex, agy]), ['codex', 'claude', 'antigravity']);
+  // With room in its 5-hour window, Antigravity's 0.63 goes before Claude's 0.42.
+  const agyFree = reading('antigravity', acct('antigravity', 'g', { models: { 'gemini-pro': { five: { pct: 10, resetsAt: NOW + H }, seven: { pct: 70, resetsAt: NOW + 48 * H } } } }));
+  assert.deepEqual(order([claude, codex, agyFree]), ['codex', 'antigravity', 'claude']);
+  // A second Claude account, not signed in, 50 % left for 10 hours, adds 5 a hour: Claude goes first.
+  assert.deepEqual(order([reading('claude', acct('claude', 'a', { p7: 40, hours: 144 }), acct('claude', 'b', { active: false, p7: 50, hours: 10 })), codex, agy]), ['claude', 'codex', 'antigravity']);
+  // The tighter window counts: Claude's 7-day window 94 % used for 24 hours (0.25) beside an Opus window 20 % used stays after Codex.
+  assert.deepEqual(order([reading('claude', acct('claude', 'a', { p7: 94, models: { opus: { five: null, seven: { pct: 20, resetsAt: NOW + 24 * H } } } })), codex, agy]), ['codex', 'claude', 'antigravity']);
+  // One start on Codex this poll halves its 3.33, still first; nine leave 0.33, after Claude's 0.42.
+  assert.deepEqual(order([claude, codex, agy], { started: { codex: 1 } }), ['codex', 'claude', 'antigravity']);
+  assert.deepEqual(order([claude, codex, agy], { started: { codex: 9 } }), ['claude', 'codex', 'antigravity']);
+  // An agent without a reading keeps its place; a strict list keeps its order; critical work keeps the first alone.
+  assert.deepEqual(order([codex, agy]), ['claude', 'codex', 'antigravity']);
+  assert.deepEqual(order([claude, codex, agy], { graded: false }), ['claude', 'codex', 'antigravity']);
+  assert.deepEqual(order([claude, codex, agy], { critical: true }), ['claude']);
 });
 
 test('account usage: Codex at 95 % of its 5-hour window adds no room, and an agent without a reading starts by the other terms', () => {
