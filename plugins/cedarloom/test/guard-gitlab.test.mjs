@@ -119,7 +119,10 @@ test('guard gitlab: bundled, escaped, suffixed, squeezed and query-string forms 
 
 test('guard gitlab: shell-filled HTTPie queries, published drafts, project lists, schedule variables and unread renames are refused', () => {
   refuses(/refused a GraphQL query from a file or stdin/, ['http POST https://gitlab.com/api/graphql \'query:="query { project(fullPath: \\"g/p\\") { \'"$FIELD"\' } }"\'', 'curl -G --url-query query@q.graphql https://gitlab.com/api/graphql']);
-  refuses(UNREAD, ['glab mr note draft publish 12 --yes', 'glab api -X POST projects/1/merge_requests/2/draft_notes/bulk_publish']);
+  refuses(UNREAD, ['glab mr note draft publish 12 --yes', 'glab api -X POST projects/1/merge_requests/2/draft_notes/bulk_publish', 'glab mr create -yft Example']);
+  refuses(/refused a GraphQL query from a file or stdin/, ['curl -X POST "https://gitlab.com/api/graphql?query=$(cat q.txt)"', 'curl -X POST --url-query "query=$(cat q.txt)" https://gitlab.com/api/graphql']);
+  refuses(TOKEN, ['glab api users/1/starred_projects', 'glab api "projects?simple=true&simple=false"', 'glab api graphql -f query=\'query { project(fullPath: "g/p") { pipelineSchedules { nodes { variables @include(if: true) { nodes { value } } } } } }\'']);
+  refuses(ADMIN, ['glab api graphql -f query=\'mutation { runnerBulkPause(input: {ids: ["gid://gitlab/Ci::Runner/1"], paused: true}) { errors } }\'']);
   refuses(TOKEN, ['glab api projects', 'glab api groups/1/projects', 'glab ci stats -p 123 --with-variables', 'glab api graphql -f query=\'query { project(fullPath: "g/p") { pipelineSchedules { nodes { variables { nodes { key value } } } } } }\'', 'glab api graphql -f query=\'query { project(fullPath: "g/p") { pipeline(iid: "5") { manualVariables { nodes { value } } } } }\'']);
   refuses(LABEL, ['glab label edit --label-id 5 --new-name "$NAME"', 'glab api -X PUT projects/1/labels/5 --input l.json']);
   refuses(REMOVAL, ['curl -X POST https://gitlab.com/api/graphql --json \'{"variables":{"input":{"statusWidget":{"status":"x"}}},"query":"mutation($input: WorkItemUpdateInput!) { workItemUpdate(input: $input) { errors } }"}\'']);

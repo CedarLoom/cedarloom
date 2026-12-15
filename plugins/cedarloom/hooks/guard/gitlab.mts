@@ -8,7 +8,7 @@ import { optionValues, ownerLabel, positionals, token, type ApiRequest } from '.
 const MUTATION = /\bmutation\b/;
 const MERGE_MUTATIONS = /\b(mergeRequestAccept|mergeRequestBypassSecurityPolicy|mergeRequestUpdateApprovalRule|mergeTrainsDeleteCar|approvalProjectRule(Update|Delete)|branchRuleApprovalProjectRuleCreate|DismissPolicyViolations)\b/;
 const RELEASE_MUTATIONS = /\b(release(Create|Update|Delete)|releaseAssetLink\w*|tagCreate|tagDelete|pipelineCreate|mergeRequestPipelineCreate|pipelineSchedule\w*|pipelineTriggerCreate|jobPlay)\b/;
-const ADMIN_MUTATIONS = /\b(projectSettingsUpdate|projectCiCdSettingsUpdate|namespaceCiCdSettingsUpdate|projectMemberBulkUpdate|groupMemberBulkUpdate|projectSetLocked|projectTransfer|groupTransfer|groupUpdate|projectBlobsRemove|projectTextReplace|projectSecret\w*|groupSecret\w*|branchRule\w*|runner(Create|Update|Delete|AssignToProject|UnassignFromProject)|bulkRunnerDelete|ciJobTokenScope\w*|environment(Delete|Stop))\b/;
+const ADMIN_MUTATIONS = /\b(projectSettingsUpdate|projectCiCdSettingsUpdate|namespaceCiCdSettingsUpdate|projectMemberBulkUpdate|groupMemberBulkUpdate|projectSetLocked|projectTransfer|groupTransfer|groupUpdate|projectBlobsRemove|projectTextReplace|projectSecret\w*|groupSecret\w*|branchRule\w*|runner(Create|Update|Delete|BulkPause|AssignToProject|UnassignFromProject)|bulkRunnerDelete|ciJobTokenScope\w*|environment(Delete|Stop))\b/;
 const TOKEN_MUTATIONS = /\b(personalAccessToken\w*|pipelineTrigger(Update|Delete)|runnersRegistrationTokenReset|clusterAgentToken\w*|\w*ResetToken|dastSiteToken\w*)\b/;
 const REMOVAL_MUTATIONS = /\b(workItemDelete|issueMove|workItemBulkMove|workItemConvert|promoteToEpic)\b/;
 // A work item status, which closes it in the Canceled category (Won't do, Duplicate), as /status does: the mutation and the widget,
@@ -18,7 +18,8 @@ const STATUS_WIDGET = /\bstatusWidget\b/;
 // GraphQL fields that print CI variables or a token, in a query or a mutation's selection; and a pipeline schedule's variables.
 const SECRET_FIELDS = /\b(ciVariables|inheritedCiVariables|manualVariables|pipelineTriggers|ephemeralAuthenticationToken|runnersToken|registrationToken)\b/;
 const SCHEDULES = /\bpipelineSchedules?\b/;
-const VARIABLES = /\bvariables\s*(\([^)]*\)\s*)?\{/;
+// The field variables, but not a JSON body's "variables" member.
+const VARIABLES = /(?<!")\bvariables\b(?!"\s*:)/;
 const BODY_MUTATIONS = /\b(updateIssue|workItemUpdate)\b/;
 const BODY_FIELDS = /\b(description|descriptionWidget)\b/;
 // Labels set by id, which the guard cannot resolve to a name, or moved with a board list or a rename; and labels: by name in any
@@ -138,7 +139,8 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
         if (found) return found;
       }
     }
-    return unread ? UNREAD : null;
+    // A query string the shell fills in (the shell reader marks a word holding query=) is unread too.
+    return unread || endpoint.includes(FILLED) ? UNREAD : null;
   }
   const values = [...fields, ...query.map(([k, v]) => `${k}=${v}`)].map((f) => {
     const eq = f.indexOf('=');
@@ -160,8 +162,9 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
     const files = find('secure_files');
     const schedules = find('pipeline_schedules');
     const variables = parts.some((p, k) => k >= from && p === 'variables' && (k === 2 || parts[k - 2] === 'pipelines' || parts[k - 1] === 'ci'));
-    const list = ['projects', 'forks'].includes(parts.at(-1) ?? '') || (parts.at(-1) === 'shared' && parts.at(-2) === 'projects');
-    const simple = values.some((f) => f.key === 'simple' && /^(true|t|1|yes|y|on)$/i.test(f.value));
+    const list = ['projects', 'forks', 'starred_projects', 'contributed_projects'].includes(parts.at(-1) ?? '') || (parts.at(-1) === 'shared' && parts.at(-2) === 'projects');
+    // Rack keeps the last value of a repeated key.
+    const simple = /^(true|t|1|yes|y|on)$/i.test(values.filter((f) => f.key === 'simple').at(-1)?.value ?? '');
     return variables || (owner && parts[2] === 'triggers') || (schedules >= 0 && parts.length > schedules + 1) || (files >= 0 && parts.at(-1) === 'download') || itself || (list && !simple) ? GL_TOKEN : null;
   }
   const issue = find('issues');
@@ -280,8 +283,9 @@ function textsCategory(sub: string, leaf: string, rest: string[], allow: boolean
   const note = sub === 'note' && !NOTE_READS.includes(leaf);
   const messages = note ? optionValues(rest, 'm', 'message', BOOLS) : [];
   if (note && !messages.length) return GL_UNREAD;
-  const fill = new RegExp(`^(--fill|-[${BOOLS}]*f[${BOOLS}]*)(=(true|t|1))?$`, 'i');
-  if (['create', 'update'].includes(sub) && !descriptions.length && rest.some((a) => fill.test(a))) return GL_UNREAD;
+  // --fill, or -f among bundled switches, the letters after it being more switches or an option and its value (-yft x).
+  const fill = (a: string) => /^--fill(=(true|t|1))?$/i.test(a) || (new RegExp(`^-[${BOOLS}]*f`).test(a) && !/=(false|f|0)$/i.test(a));
+  if (['create', 'update'].includes(sub) && !descriptions.length && rest.some(fill)) return GL_UNREAD;
   for (const text of [...descriptions, ...messages]) {
     const found = textCategory(text, allow, true);
     if (found) return found;

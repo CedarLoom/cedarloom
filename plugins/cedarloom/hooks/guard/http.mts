@@ -90,9 +90,9 @@ function curl(args: string[]): Request[] {
     // --url-query adds name=content to the query string, content encoded unless + comes first; one from a file (name@file) is unread.
     else if (name === 'url-query') {
       const at = value.indexOf('=');
-      if (expanded || /^\+?[^=]*@/.test(value)) set.unreadQuery = true;
+      if (expanded || value.includes(FILLED) || /^\+?[^=]*@/.test(value)) set.unreadQuery = true;
       else if (value.startsWith('+')) set.query.push(value.slice(1));
-      else set.query.push(at < 0 ? encodeURIComponent(value) : `${value.slice(0, at)}=${encodeURIComponent(value.slice(at + 1))}`);
+      else set.query.push(at < 0 ? encodeURIComponent(value) : at === 0 ? encodeURIComponent(value.slice(1)) : `${value.slice(0, at)}=${encodeURIComponent(value.slice(at + 1))}`);
     }
     else if (CURL_FILE_DATA.has(name)) set.data.push({ text: value, unread: expanded || value.startsWith('@') });
     else if (CURL_RAW_DATA.has(name)) set.data.push({ text: value, unread: expanded });
@@ -279,7 +279,8 @@ export function httpCategory(program: string, args: string[], command: string, a
     for (const api of APIS) {
       const endpoint = api.endpoint(at.host, at.path, at.query);
       if (endpoint === null) continue;
-      const unread = request.input || (request.raw.length > 0 && request.query === null);
+      // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
+      const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, command, allow);
       if (found) return found;
       break;
