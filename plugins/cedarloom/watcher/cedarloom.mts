@@ -476,9 +476,19 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   if (checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
   let failed = '';
   try { repository.mergePullRequest(repo, n, head); } catch (e) { failed = message(e); }
-  const after = repository.pullRequest<{ state: string; autoMergeRequest: unknown }>(repo, n, 'state,autoMergeRequest');
+  // The merge command may turn auto-merge on in place of a merge, which would merge later without the gate.
+  let after: { state: string; autoMergeRequest: unknown };
+  try {
+    after = repository.pullRequest<{ state: string; autoMergeRequest: unknown }>(repo, n, 'state,autoMergeRequest');
+    if (after.autoMergeRequest) repository.disableAutoMerge(repo, n);
+  } catch (e) {
+    // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
+    try { repository.disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
+    const line = `not confirmed merged (${message(e)}); auto-merge may be on: check it; labelled ${NEEDS_OWNER}`;
+    ownerLabel(repo, n, line);
+    return line;
+  }
   if (after.autoMergeRequest) {
-    repository.disableAutoMerge(repo, n);
     const line = `not merged: the merge command turned on auto-merge, turned off again; labelled ${NEEDS_OWNER}`;
     ownerLabel(repo, n, line);
     return line;
