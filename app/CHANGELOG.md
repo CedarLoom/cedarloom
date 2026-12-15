@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.10.0](https://github.com/CedarLoom/app/compare/v0.9.0...v0.10.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* read agent from the cedarloom CLI in place of host ([#358](https://github.com/CedarLoom/app/issues/358))
+* retire the standalone site, whose docs live on the CedarLoom site ([#355](https://github.com/CedarLoom/app/issues/355))
+
+### Features
+
+* Changes shows the changes of a watched clone outside a Git repository ([#362](https://github.com/CedarLoom/app/issues/362)) ([95afccc](https://github.com/CedarLoom/app/commit/95afccc2ac8678b1655a65d754f7748a2c501718))
+* read agent from the cedarloom CLI in place of host ([#358](https://github.com/CedarLoom/app/issues/358)) ([0a238a8](https://github.com/CedarLoom/app/commit/0a238a80f3e157c16bfef764d3bfa7a2c20a069e))
+* **ui:** a Choices made for you view, Home rows for the last day's and a banner while ownerAsk is bypass ([#361](https://github.com/CedarLoom/app/issues/361)) ([8f440e9](https://github.com/CedarLoom/app/commit/8f440e96657810f75530777d530b55bd749e4fc7))
+* **ui:** a Features tab on Settings switches CedarLoom features on and off ([#352](https://github.com/CedarLoom/app/issues/352)) ([b96f8a3](https://github.com/CedarLoom/app/commit/b96f8a3ce6a53c55473c3e9ebceb8bf2ffa489a4))
+* **ui:** every setting of cedarloom's config schema is editable in Settings ([#359](https://github.com/CedarLoom/app/issues/359)) ([645e9c8](https://github.com/CedarLoom/app/commit/645e9c82af99348a1d1c6d5b1a99e4cbbef0ec1b))
+
+
+### Bug fixes
+
+* **use-cases:** report cut-off bench runs, name backup causes, and add mutation-gap tests ([#365](https://github.com/CedarLoom/app/issues/365)) ([b6ac66a](https://github.com/CedarLoom/app/commit/b6ac66a010a27dd6da62809e027a9ae71e935353))
+
+
+### Documentation
+
+* **agents:** keep AGENTS.md to the rules, area detail in docs/agents ([#384](https://github.com/CedarLoom/app/issues/384)) ([1f4d19a](https://github.com/CedarLoom/app/commit/1f4d19aa221481c5451d3088a1012f8bc72930ed))
+* **agents:** keep AGENTS.md under 800 words and move detail to docs/agents ([#385](https://github.com/CedarLoom/app/issues/385)) ([bd386f1](https://github.com/CedarLoom/app/commit/bd386f1f0ee5d04ac49ccc2dc76d3fad2bb40f24))
+
+
+### Chores
+
+* retire the standalone site, whose docs live on the CedarLoom site ([#355](https://github.com/CedarLoom/app/issues/355)) ([d7485a6](https://github.com/CedarLoom/app/commit/d7485a6ce62ce439b20bb1667a2be71dbb40d886))
+
 ## [0.9.0](https://github.com/CedarLoom/app/compare/v0.8.0...v0.9.0) (2026-12-14)
 
 
