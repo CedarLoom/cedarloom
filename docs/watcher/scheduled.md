@@ -109,6 +109,17 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 - A failed ping is logged as `heartbeat not sent` and the poll goes on. The log never names the URL.
 - Example with [healthchecks.io](https://healthchecks.io/), whose free plan monitors 20 checks: add a check with a period of 3 minutes, the watcher's poll interval, and a grace time of your choice, such as 15 minutes for a few missed polls. Set its ping URL, `https://hc-ping.com/<uuid>`, as `notify.heartbeat`, and pick how the service alerts you. The URL is the secret: anyone who has it can ping the check.
 
+## Owner steps
+
+The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop and `notify.ntfy`) when it takes an owner step:
+
+- **needs-owner**: it labels a pull request or issue `needs-owner`, an owner issue of a failed workflow or a security alert too.
+- **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths) or it weakens tests.
+- **red default branch**: it opens or updates the owner issue of a red default branch.
+- **step failed**: its step on a pull request fails with an error.
+
+A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days.
+
 ## Limits
 
 - A leftover run's workers do not count toward the worker cap, so build workers can start beside it until one waits. Its 5-hour use and a model's own weekly window are not checked: a bench run that reaches a limit stops there.

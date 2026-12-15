@@ -160,7 +160,7 @@ const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.
 const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-owner (Owned), by key(repo, n). The cedarloom command's overview reads both.
-const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json');
+const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields with
 // updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -366,8 +366,31 @@ const counted = (repo: string, n: number, body: string, once = false) => {
     throw e;
   }
 };
+// The owner steps that notify: a needs-owner label, a green pull request held for the owner's merge, a red default branch's owner
+// issue, and a failed step on a pull request.
+type OwnerStep = 'needs-owner' | 'owner merge' | 'red default branch' | 'step failed';
+// The notices of this poll, which sendNotices sends after it.
+const pending: string[] = [];
+// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
+// time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
+// read or written queues nothing, and is logged.
+export function ownerStep(step: OwnerStep, repo: string, n: number) {
+  const id = `${step} ${key(repo, n)}`;
+  let all: Record<string, string>;
+  try { all = readJson<Record<string, string>>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  if (all[id] !== undefined) return;
+  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
+  all[id] = new Date().toISOString();
+  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} https://github.com/${repo}/issues/${n}`);
+}
+// Sends the queued notices through the notify providers.
+export async function sendNotices(userFile: string | undefined) {
+  for (const text of pending.splice(0)) await notify(text, userFile, log);
+}
 // The REST call creates the label when the repository has none of that name.
-const label = (repo: string, n: number) => tracker.addLabel(repo, n, NEEDS_OWNER);
+const label = (repo: string, n: number, step: OwnerStep = 'needs-owner') => { tracker.addLabel(repo, n, NEEDS_OWNER); ownerStep(step, repo, n); };
 // Why the watcher labelled a pull request needs-owner: the line it logged for it and, for a worker it stopped past its usage cap, that
 // cap's metric, else null.
 type Owned = { reason: string; cap: Metric | null };
@@ -380,8 +403,8 @@ const owned = (change: (all: Record<string, Owned>) => void) => {
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
 // A pull request goes to the owner: needs-owner, then its reason in owner.json.
-const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null) => {
-  label(repo, n);
+const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-owner') => {
+  label(repo, n, step);
   owned((all) => { all[key(repo, n)] = { reason, cap }; });
 };
 const unlabel = (repo: string, n: number) => tracker.removeLabel(repo, n, NEEDS_OWNER);
@@ -896,18 +919,22 @@ const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repository.branchHead(job.
 // the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
 // closed stays closed, but reopen (a failed fix job, or true for that issue's number) reopens it: closing it asked for the fix again.
 // Returns its number.
-function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen: boolean | ((n: number) => boolean) = false, known?: number): number {
+function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-owner'): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
   const found = known !== undefined && state !== null ? { number: known, state }
     : tracker.list<{ number: number; title: string; state: string }>(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }, 'number,title,state').find((i) => i.title === title);
   const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
   if (found && again) tracker.reopen(repo, found.number);
-  if (found && (found.state === 'OPEN' || again)) tracker.edit(repo, found.number, { title, addLabels: [NEEDS_OWNER], body: agentPost(body) });
+  if (found && (found.state === 'OPEN' || again)) {
+    tracker.edit(repo, found.number, { title, addLabels: [NEEDS_OWNER], body: agentPost(body) });
+    ownerStep(step, repo, found.number);
+  }
   if (found) return found.number;
   const url = tracker.create(repo, title, [NEEDS_OWNER], agentPost(body));
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
   if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
+  ownerStep(step, repo, n);
   return n;
 }
 
@@ -988,7 +1015,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
   }
   const issue = (state: RedState) => {
     const text = redText(repo, oid, state);
-    if (mark.issue === undefined || mark.body !== text.body) { mark.issue = ownerIssue(repo, text, (n) => closedGreen(repo, n), mark.issue); mark.body = text.body; }
+    if (mark.issue === undefined || mark.body !== text.body) { mark.issue = ownerIssue(repo, text, (n) => closedGreen(repo, n), mark.issue, 'red default branch'); mark.body = text.body; }
     return mark.issue;
   };
   if (paused) {
@@ -1086,7 +1113,7 @@ function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pi
     } catch (e) { note(memory, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
   }
   const told = { ...end, ...(cause ? { rerun: { cause, reran } } : {}) };
-  const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end: told } : { pr: job.pr }) }), false, job.issue);
+  const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end: told } : { pr: job.pr }) }), false, job.issue, 'red default branch');
   const rerun = cause ? `, asked for a rerun, ${reran.length ? `reran ${reran.join(', ')}` : 'not all rerun'}` : '';
   return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}${rerun}, owner issue #${issue}`;
 }
@@ -1675,7 +1702,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return signed.get(branch) === true;
   };
   // A label set frees the pull request's open slot for this poll's starts (scoped); a failed call keeps it.
-  const ownerTakes = (pr: Pr, reason: string) => { ownerLabel(repo, pr.number, reason); pr.labels = [...pr.labels, { name: NEEDS_OWNER }]; };
+  const ownerTakes = (pr: Pr, reason: string, step: OwnerStep = 'needs-owner') => { ownerLabel(repo, pr.number, reason, null, step); pr.labels = [...pr.labels, { name: NEEDS_OWNER }]; };
   // The clone's worktrees and the working folders of this machine's processes, read once a cl:session pull request needs them.
   let worktrees: Worktree[] | undefined;
   let folders: string[] | undefined;
@@ -1864,7 +1891,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
           if (hold.owner !== null) {
             line = `not merged, labelled ${NEEDS_OWNER}: ${hold.owner}`;
-            ownerTakes(pr, line);
+            ownerTakes(pr, line, 'owner merge');
           } else {
             // Set first: a merge can land and the read after it fail.
             merged = true;
@@ -1898,6 +1925,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // The change probe keeps reading the pull request.
       poll.handled.push(pr.url);
       note(poll, at, message(e), 'error');
+      ownerStep('step failed', repo, pr.number);
     }
     if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
@@ -3989,6 +4017,7 @@ async function run(level: LogLevel) {
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
+      await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
