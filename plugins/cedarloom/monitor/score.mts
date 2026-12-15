@@ -8,7 +8,7 @@
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -219,14 +219,21 @@ export const runChild: Judge = (c, text) => {
   }
 };
 
-// The transcript of a Claude Code session id in Claude Code's projects folders (claudeProjects), or undefined.
+// The transcript of a Claude Code session id in Claude Code's projects folders (claudeProjects), or undefined. A job's folder is the
+// worker's: one it made unreadable is skipped, and in any folder a link, or a FIFO that would hang the read, is no transcript.
 export function transcriptOf(env: Env, id: string): string | undefined {
   if (!SESSION.test(id)) return undefined;
-  for (const projects of claudeProjects(env)) {
+  const [config, ...jobs] = claudeProjects(env);
+  for (const projects of [config, ...jobs]) {
     let folders: string[];
-    try { folders = readdirSync(projects); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
+    try { folders = readdirSync(projects); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT' || projects !== config) continue; throw e; }
     for (const folder of folders) {
-      try { return readFileSync(join(projects, folder, `${id}.jsonl`), 'utf8'); } catch (e) { if (!['ENOENT', 'ENOTDIR'].includes(String((e as NodeJS.ErrnoException).code))) throw e; }
+      let fd: number;
+      try { fd = openSync(join(projects, folder, `${id}.jsonl`), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+        if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(String((e as NodeJS.ErrnoException).code)) || projects !== config) continue;
+        throw e;
+      }
+      try { if (fstatSync(fd).isFile()) return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
     }
   }
   return undefined;

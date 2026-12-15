@@ -308,6 +308,8 @@ test('sandbox: seatbelt contains a worker on macOS in a clone of its own: no key
   const clone = clonedRepo(root);
   const git = join(clone, '.git');
   gitAt(clone)('repack', '-adq');
+  // The clone has a local branch checked out that origin lacks: git clone would name it origin/wip in the job's clone, and origin/HEAD with it.
+  gitAt(clone)('checkout', '-q', '-b', 'wip');
   // A seatbelt start with a CLI that writes its result: the provider makes the job's clone and runs the CLI inside.
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -334,6 +336,8 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   assert.deepEqual([status.status, status.sandbox, status.result?.summary], ['done', 'seatbelt', 'ran inside']);
   assert.ok(statSync(join(worktree, '.git')).isDirectory());
   assert.equal(readFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), 'utf8').trim(), join(git, 'objects'));
+  // The job's clone has the clone's remote-tracking refs and origin/HEAD, not its local branches.
+  assert.deepEqual([gitAt(worktree)('for-each-ref', '--format=%(refname)', 'refs/remotes/').toString().trim().split('\n'), gitAt(worktree)('symbolic-ref', 'refs/remotes/origin/HEAD').toString().trim()], [['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], 'refs/remotes/origin/main']);
   assert.equal(gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
   const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, commonDir: git, plugin: PLUGIN, plugins: [], read: [], configHome: config, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com' } };
 

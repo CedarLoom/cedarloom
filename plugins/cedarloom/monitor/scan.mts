@@ -2,7 +2,7 @@
 // Claude Code, Codex and Antigravity per agent, repository, project, session and day.
 // Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--agent claude|codex|antigravity] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
-import { createReadStream, readdirSync, statSync } from 'node:fs';
+import { closeSync, constants, createReadStream, type Dirent, fstatSync, openSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -65,10 +65,19 @@ class Refused extends Error {}
 
 // The lines of a file, read in chunks. node:readline would also split a line at a U+2028 or U+2029 inside a JSON string.
 // A last line without its newline is still being written and is left out; a file removed or unreadable since the folder was listed ends early.
+// A worker writes its own transcripts: a link or anything but a regular file, such as a FIFO that would hang the read, gives no lines.
 async function* lines(file: string) {
   let rest = '';
+  let fd: number;
   try {
-    for await (const chunk of createReadStream(file, { encoding: 'utf8' })) {
+    fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (error) {
+    if (!(error as NodeJS.ErrnoException).code) throw error;
+    return;
+  }
+  if (!fstatSync(fd).isFile()) return closeSync(fd);
+  try {
+    for await (const chunk of createReadStream('', { fd, encoding: 'utf8' })) {
       const parts = (chunk as string).split('\n');
       parts[0] = rest + parts[0];
       rest = parts.pop() ?? '';
@@ -77,6 +86,13 @@ async function* lines(file: string) {
   } catch (error) {
     if (!(error as NodeJS.ErrnoException).code) throw error;
   }
+}
+
+// The files below dir, as paths relative to it, through real folders only: a link a worker planted is never followed.
+function files(dir: string, base = ''): string[] {
+  let found: Dirent[];
+  try { found = readdirSync(join(dir, base), { withFileTypes: true }); } catch { return []; }
+  return found.flatMap((d) => (d.isDirectory() ? files(dir, join(base, d.name)) : d.isFile() ? [join(base, d.name)] : []));
 }
 
 // A folder's entries in name order; none when it does not exist.
@@ -234,13 +250,15 @@ async function scan(args: string[], scores: boolean) {
   const tempPrefix = temp === undefined || folderOf(temp) === '-' ? '-' : `${folderOf(temp)}-`;
   // Every session counts, its working folder unchecked: no --worktree, and no other --agent.
   const any = values.worktree === undefined && wanted('claude');
-  for (const [claude, folder] of scanned('claude') ? claudeProjects().flatMap((root) => entries(root, false).map((f) => [root, f] as const)) : []) {
+  // A job's folder the worker made unreadable, or a link or file in it, is skipped: one job never stops the scan of the others.
+  const [config, ...jobs] = claudeProjects();
+  const listed = (root: string) => { try { return readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort(); } catch { return []; } };
+  const folders = scanned('claude') ? [...entries(config, false).map((f) => [config, f] as const), ...jobs.flatMap((root) => listed(root).map((f) => [root, f] as const))] : [];
+  for (const [claude, folder] of folders) {
     // A session below --temp has a folder named as the temporary folder or a longer name starting with it.
     const tempFolder = temp !== undefined && (folder === folderOf(temp) || folder.startsWith(tempPrefix));
     if (!tempFolder && (!wanted('claude') || (values.worktree !== undefined && folder !== folderOf(values.worktree)))) continue;
-    let found: string[];
-    try { found = readdirSync(join(claude, folder), { encoding: 'utf8', recursive: true }).sort(); } catch { continue; }
-    for (const entry of found) {
+    for (const entry of files(join(claude, folder)).sort()) {
       const file = join(claude, folder, entry);
       if (!entry.endsWith('.jsonl') || !recent(file)) continue;
       const stem = entry.split(sep)[0]!.replace(/\.jsonl$/, '');

@@ -326,6 +326,17 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
       // git clone names the clone's local branches origin/*: the clone's own remote-tracking refs take their place.
       git(worktree, 'fetch', '--quiet', '--prune', '--no-tags', top, '+refs/remotes/origin/*:refs/remotes/origin/*');
       git(worktree, 'update-ref', `refs/remotes/origin/${from}`, head);
+      // git clone pointed origin/HEAD at the clone's checked-out branch, whose ref the prune can drop: the clone's own origin/HEAD
+      // where the job has its ref, else the base, which salvage needs.
+      let originHead = `refs/remotes/origin/${from}`;
+      try {
+        const own = git(repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
+        if (own.startsWith('refs/remotes/origin/')) {
+          git(worktree, 'rev-parse', '--verify', '--quiet', `${own}^{commit}`);
+          originHead = own;
+        }
+      } catch { /* no origin/HEAD in the clone, or none the job has: the base */ }
+      git(worktree, 'symbolic-ref', 'refs/remotes/origin/HEAD', originHead);
       git(worktree, 'checkout', '--quiet', '--detach', head);
     }
     if (merge !== undefined) mergeInto(worktree, merge);

@@ -16,7 +16,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from './git.mts';
+import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { refusal } from './registry.mts';
@@ -867,13 +867,15 @@ export const USAGE_REPO = /^(?!\.\.?\/)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
 // The repository a folder belongs to, for the usage scan: owner/repo from the last two parts of the path of its origin's URL on any
 // host, else (no origin, or one that is a local path or a file: URL) local/<the folder name of its main work tree>, so its worktrees
 // count as one; in lower case, as GitHub ignores the case of a name; null when the URL's path has fewer than two parts or the name
-// other characters, undefined when the folder is no git work tree (or git is missing or fails there).
+// other characters, undefined when the folder is no git work tree (or git is missing or fails there). A sandboxed worker writes its
+// folder's git config, so git runs there without hooks or a config that runs a command (hookFreeGit).
 export function usageRepo(folder: string): string | null | undefined {
-  const git = gitProgram();
-  if (!git || !existsSync(folder)) return undefined;
+  const bin = gitProgram();
+  if (!bin || !existsSync(folder)) return undefined;
+  const git = hookFreeGit(folder, bin, 10_000);
   let name = '';
   try {
-    const url = runGit(git, folder, ['remote', 'get-url', 'origin']);
+    const url = git('remote', 'get-url', 'origin').trim();
     // The path after the host of a URL with a scheme other than file:, or after the colon of the scp form [user@]host:path.
     const path = /^(?!file:)[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*\/(.*)$/i.exec(url)?.[1] ?? (/^[a-z][a-z0-9+.-]*:\/\/|^file:|^[a-z]:[\\/]/i.test(url) ? undefined : /^(?:[^@/:\s]+@)?[^@/:\s]+:(.*)$/.exec(url)?.[1]);
     if (path !== undefined) {
@@ -886,7 +888,7 @@ export function usageRepo(folder: string): string | null | undefined {
   }
   if (!name) {
     try {
-      const common = runGit(git, folder, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+      const common = git('rev-parse', '--path-format=absolute', '--git-common-dir').trim();
       name = `local/${basename(common) === '.git' ? basename(dirname(common)) : basename(common).replace(/\.git$/, '')}`;
     } catch {
       return undefined;

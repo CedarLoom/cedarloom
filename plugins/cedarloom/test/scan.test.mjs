@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { initRepo } from './git-repo.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +33,7 @@ const monitor = (on) => {
   return home;
 };
 const ON = monitor(true);
-const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), ...env }, encoding: 'utf8' });
+const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), ...env }, encoding: 'utf8', timeout: 60_000 });
 const scan = (...args) => {
   const r = spawn(ON, args);
   assert.equal(r.status, 0, r.stderr);
@@ -168,10 +168,23 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
 
 test('scan reads sandboxed job sessions', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-sandbox-'));
-  const claude = join(root, 'state', 'cedarloom', 'session', 'plain', 'job-1', 'home', '.claude');
-  const folder = join(claude, 'projects', '-w-job-1');
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ type: 'assistant', cwd: '/w/job-1', timestamp: '2026-12-02T08:00:00.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } })}\n`);
+  const home = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home');
+  const session = (folder, id) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${id}.jsonl`), `${JSON.stringify({ type: 'assistant', cwd: '/w/job-1', timestamp: '2026-12-02T08:00:00.000Z', message: { id: `m-${id}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } })}\n`);
+  };
+  const claude = join(home('job-1'), '.claude');
+  session(join(claude, 'projects', '-w-job-1'), 's1');
+  // What other workers made of their homes counts nothing and stops nothing: a projects file, a FIFO session and links out of the job.
+  mkdirSync(join(home('job-2'), '.claude'), { recursive: true });
+  writeFileSync(join(home('job-2'), '.claude', 'projects'), '');
+  mkdirSync(join(home('job-3'), '.claude', 'projects', '-w-job-1'), { recursive: true });
+  assert.equal(spawnSync('mkfifo', [join(home('job-3'), '.claude', 'projects', '-w-job-1', 's3.jsonl')]).status, 0);
+  session(join(root, 'outside', 'projects', '-w-job-1'), 's4');
+  mkdirSync(home('job-4'), { recursive: true });
+  symlinkSync(join(root, 'outside'), join(home('job-4'), '.claude'));
+  mkdirSync(join(home('job-5'), '.claude', 'projects'), { recursive: true });
+  symlinkSync(join(root, 'outside', 'projects', '-w-job-1'), join(home('job-5'), '.claude', 'projects', '-w-job-1'));
   // The second run has the job's config folder as CLAUDE_CONFIG_DIR, as inside the sandbox: reached twice, it counts once.
   for (const config of [join(root, 'none'), claude]) {
     const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: config, XDG_STATE_HOME: join(root, 'state') });
