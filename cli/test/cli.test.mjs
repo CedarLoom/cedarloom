@@ -254,13 +254,13 @@ test('cli: setup basic path writes the missing user-config keys, the watch entry
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
-const created = existsSync(${JSON.stringify(log)}) ? readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(Boolean).map((l) => JSON.parse(l).at(-1)) : [];
+const created = existsSync(${JSON.stringify(log)}) ? readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(Boolean).map((l) => JSON.parse(l)[2]) : [];
 if (args[0] === 'label' && args[1] === 'list') console.log(JSON.stringify(['cl:plan', ...created].map((name) => ({ name }))));
 else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
 else { console.error('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   const run = (...args) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
-  const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).at(-1)) : []);
+  const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)[2]) : []);
 
   // Only the agents --agents selects: Antigravity alone gets no watch entry and no Claude Code steps.
   const selected = run('--agents', 'agy');
@@ -307,7 +307,7 @@ const { appendFileSync, readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
 const names = () => readFileSync(${JSON.stringify(existing)}, 'utf8').split('\\n').filter(Boolean);
 if (args[0] === 'label' && args[1] === 'list') console.log(JSON.stringify(names().map((name) => ({ name }))));
-else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stringify(existing)}, '\\n' + args.at(-1));
+else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stringify(existing)}, '\\n' + args[2]);
 else { console.error('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   // The watch entry is in the user config, so the labels are the whole plan.

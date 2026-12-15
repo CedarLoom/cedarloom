@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { branchRules, commitsVerified, disableAutoMerge, gh, ghAsync, ghRan, isFork, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, pullRequest, pullRequestSearch, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
+import { addIssueLabel, branchRules, commitsVerified, createIssue, disableAutoMerge, isFork, issueView, labelNames, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, pullRequest, pullRequestSearch, readyRead, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
 import { gate, run, started } from './process.mts';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -873,7 +873,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
   }
 
-  const missing = run(process.execPath, [script('labels.mjs'), 'missing'], { input: gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name') });
+  const missing = run(process.execPath, [script('labels.mjs'), 'missing'], { input: labelNames(repo) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   const labels = missing.stdout.split('\n').filter(Boolean);
 
@@ -1119,17 +1119,13 @@ function cap(task: string, value: string) {
   wake();
 }
 
-// The issue and its repository as the start checks of ready read them, with the cedarloom.json of the default branch.
-const READY_READ = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { nameWithOwner isArchived isFork viewerPermission object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } issue(number: $n) { state labels(first: 100) { nodes { name } } } } }';
-type ReadyRead = Listed & { object: { text?: string | null; isTruncated?: boolean } | null; issue: { state: string; labels: { nodes: { name: string }[] } } };
 // Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
 // to remove an issue that the GitHub guard keeps from every session, it never adds.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
-  const [owner = '', name = ''] = repo.split('/');
-  const r = (JSON.parse(gh('api', 'graphql', '-f', `query=${READY_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: ReadyRead } }).data.repository;
+  const r = readyRead(repo, n);
   if (r.object && (typeof r.object.text !== 'string' || r.object.isTruncated)) throw new Error(`${r.nameWithOwner}: cedarloom.json not read: no text file, or one GitHub cuts`);
   const cfg = await repoConfigOf(r.nameWithOwner, r.object?.text ?? null);
   const labels = r.issue.labels.nodes.map((l) => l.name.toLowerCase());
@@ -1144,7 +1140,7 @@ async function ready(issue: string) {
     same(label, 'cl:removal-ok') && 'readyIssues.label is cl:removal-ok, the owner\'s consent to remove an issue, which only the owner adds',
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
-  gh('issue', 'edit', n, '-R', r.nameWithOwner, '--add-label', label);
+  addIssueLabel(r.nameWithOwner, n, label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
   wake();
@@ -1164,7 +1160,7 @@ function issueNew(repo: string, file: string) {
     const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'text.mts'), 'ready', join(folder, 'body.md')]);
     if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
-  const out = ghRan(['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { input: JSON.stringify({ title, body }) });
+  const out = createIssue(repo, title, body);
   if (out.status !== 0 || !/^\d+$/.test(out.stdout.trim())) throw new Error(`gh api repos/${repo}/issues: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   console.log(`${repo}#${out.stdout.trim()}`);
 }
@@ -2383,7 +2379,7 @@ async function issueOf(target: string): Promise<[string, number, Issue]> {
   const repo = m[1], n = Number(m[2]);
   const listed = issues.get(target);
   if (listed) return [repo, n, listed];
-  const read = JSON.parse(await ghAsync('issue', 'view', String(n), '-R', repo, '--json', 'title,state,labels')) as { title: string; state: string; labels: { name: string }[] };
+  const read = await issueView(repo, n);
   return [repo, n, { title: read.title, state: read.state, labels: read.labels.map((l) => l.name.toLowerCase()) }];
 }
 
@@ -2469,8 +2465,8 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether GitHub still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder, and the repository provider it runs gh and merges through.
-const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/providers/repository/'];
+// The watcher's own code: its folder, and the repository and issue providers it runs gh and merges through.
+const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/providers/repository/', 'plugins/cedarloom/providers/issues/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for GitHub's merge state: at most this many reads again, each after a pause.

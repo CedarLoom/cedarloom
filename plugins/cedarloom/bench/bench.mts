@@ -15,7 +15,7 @@
 //        node bench.mts list [--json]
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
-import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -26,6 +26,7 @@ import { parseArgs, promisify } from 'node:util';
 import { accountHash } from '../monitor/account.mts';
 import { agent, runs, WORKERS, workerOf, type Worker, type WorkerAgent } from '../providers/agent/contract.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
+import { github, runner } from '../providers/repository/github.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
@@ -852,16 +853,25 @@ function taskOf(ref: string, issue: Issue): Task {
 function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<number, Issue> } {
   const [owner = '', name = ''] = repo.split('/');
   const found = new Map<number, Issue>();
+  // gh's stderr of the last call, which names why a call that ended with 0 printed no repository.
+  let said = '';
+  const reader = github(runner({ maxBuffer: 2 ** 30, stderrOf: (text) => { said = text; } }));
   let full = repo;
   for (let i = 0; i < numbers.length; i += 50) {
     const part = numbers.slice(i, i + 50);
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${ISSUE_FIELDS} }`).join(' ')} } }`;
     // gh exits 1 when an alias fails and still prints the rest: that issue is left out.
-    const out = spawnSync(program('gh'), ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`], { encoding: 'utf8', maxBuffer: 2 ** 30, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', failed = 'exit status 0';
+    said = '';
+    try { out = reader.graphql(query, { owner, name }); } catch (e) {
+      const error = e as Error & { stdout?: string; status?: number | null };
+      out = error.stdout ?? '';
+      failed = typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '';
+    }
     let data: unknown = null;
-    try { data = (JSON.parse(out.stdout) as Doc)['data']; } catch { /* no JSON: the error below */ }
+    try { data = (JSON.parse(out) as Doc)['data']; } catch { /* no JSON: the error below */ }
     const repository = isObject(data) ? data['repository'] : null;
-    if (!isObject(repository)) throw new Error(`gh api graphql: ${repo}: ${escaped((out.stderr ?? '').split('\n')[0] || out.error?.message || `exit status ${out.status}`)}`);
+    if (!isObject(repository)) throw new Error(`gh api graphql: ${repo}: ${escaped(said.split('\n')[0] || failed)}`);
     full = String(repository['nameWithOwner']);
     for (const n of part) if (isObject(repository[`i${n}`])) found.set(n, repository[`i${n}`] as Issue);
   }

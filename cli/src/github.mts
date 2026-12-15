@@ -1,5 +1,4 @@
-// The cedarloom command's GitHub calls, through gh: the repository reads and writes by what they do, and the gh runner the issue
-// calls of cedarloom.mts use.
+// The cedarloom command's GitHub calls, through gh: the repository and issue reads and writes, by what they do.
 import type { SpawnSyncOptions } from 'node:child_process';
 import { gate, run, started } from './process.mts';
 
@@ -9,15 +8,15 @@ const ghOut = (args: string[], out: ReturnType<typeof run>) => {
   return out.stdout;
 };
 // gh run to its end, its status, stdout and stderr.
-export const ghRan = (args: string[], options: SpawnSyncOptions = {}) => run('gh', args, { ...GH_LIMITS, ...options });
+const ghRan = (args: string[], options: SpawnSyncOptions = {}) => run('gh', args, { ...GH_LIMITS, ...options });
 // gh's stdout; a failed call throws with gh's first error line.
-export const gh = (...args: string[]) => ghOut(args, ghRan(args));
+const gh = (...args: string[]) => ghOut(args, ghRan(args));
 // gh calls of this process run at most 8 at once: GitHub allows 100 concurrent requests across REST and GraphQL
 // (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), and a running watcher shares them.
 const ghGate = gate(8);
 const ghStarted = (args: string[]) => ghGate(() => started('gh', args, GH_LIMITS));
 // gh, without waiting for the call, so several run at once.
-export const ghAsync = async (...args: string[]) => ghOut(args, await ghStarted(args));
+const ghAsync = async (...args: string[]) => ghOut(args, await ghStarted(args));
 const lines = <T,>(out: string) => out.split('\n').filter(Boolean).map((l) => JSON.parse(l) as T);
 
 // Whether repo is a fork.
@@ -60,3 +59,19 @@ export const disableAutoMerge = (repo: string, n: number) => ghAsync('pr', 'merg
 // A GraphQL query with the gh login's open pull requests and those merged since from, as the searches $open and $merged; gh exits 1
 // when an alias fails and still prints the rest.
 export const pullRequestSearch = (query: string, from: string) => ghRan(['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`]);
+
+// The JSON of repo's label names, as gh label list prints it.
+export const labelNames = (repo: string) => gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name');
+// The issue and its repository as the start checks of ready read them, with the cedarloom.json of the default branch.
+const READY_READ = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { nameWithOwner isArchived isFork viewerPermission object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } issue(number: $n) { state labels(first: 100) { nodes { name } } } } }';
+type ReadyRead = Listed & { object: { text?: string | null; isTruncated?: boolean } | null; issue: { state: string; labels: { nodes: { name: string }[] } } };
+export const readyRead = (repo: string, n: string) => {
+  const [owner = '', name = ''] = repo.split('/');
+  return (JSON.parse(gh('api', 'graphql', '-f', `query=${READY_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: ReadyRead } }).data.repository;
+};
+// Adds label to issue n.
+export const addIssueLabel = (repo: string, n: string, label: string) => gh('issue', 'edit', n, '-R', repo, '--add-label', label);
+// Files an issue: gh's status, the new issue's number on stdout and its stderr.
+export const createIssue = (repo: string, title: string, body: string) => ghRan(['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { input: JSON.stringify({ title, body }) });
+// The title, state and labels of issue n.
+export const issueView = async (repo: string, n: number) => JSON.parse(await ghAsync('issue', 'view', String(n), '-R', repo, '--json', 'title,state,labels')) as { title: string; state: string; labels: { name: string }[] };
