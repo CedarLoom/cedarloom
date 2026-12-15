@@ -19,7 +19,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
-import { HOSTED, names, refusal, type Hosted } from './registry.mts';
+import { HOSTED, names, refusal, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
@@ -218,6 +218,8 @@ type Resolved = {
   dispatchWorkflows: string[];
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
+  // The capabilities whose provider is experimental, untested against a live account.
+  experimental: Hosted[];
   alerts: boolean;
   daysKept: number;
   pluginAgent: string;
@@ -1320,6 +1322,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
   // Its two fields alone: a comment key goes.
   const regenerate = repoFile?.settings['regenerate'] as Partial<NonNullable<Resolved['regenerate']>> | undefined;
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
+  const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
     files,
     sources,
@@ -1336,7 +1339,8 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     sensitivePaths,
     trustedAuthors,
     dispatchWorkflows,
-    providers: Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>,
+    providers,
+    experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
@@ -1574,7 +1578,7 @@ function main() {
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
-  console.log(`providers: repository ${result.providers.repository}, issues ${result.providers.issues}`);
+  console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
