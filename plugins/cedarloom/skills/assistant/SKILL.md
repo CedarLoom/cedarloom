@@ -1,6 +1,6 @@
 ---
 name: assistant
-description: "Answers you from any session: where the watcher and its workers stand, the issues you ask it to file, and work started on an issue only on your word. Load it in an Orca bot chat, T3 Code, Claude Code Remote Control or a terminal."
+description: "Reports where the watcher and its workers stand, files the issues the user asks for, and starts work on an issue only on the user's word. Use when the user asks from any session: an Orca bot chat, T3 Code, Claude Code Remote Control or a terminal."
 disable-model-invocation: true
 argument-hint: "[<request>]"
 metadata:

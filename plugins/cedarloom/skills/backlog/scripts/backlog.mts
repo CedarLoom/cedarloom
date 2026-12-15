@@ -18,6 +18,7 @@ import { githubIssues } from '../../../providers/issues/github.mts';
 import { FROM_BACKLOG } from '../../../watcher/watch.mts';
 import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../../audit/scripts/token-budget.mts';
+import { help } from '../../../core/help.mts';
 
 type Gh = (args: string[], input?: string) => string;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
@@ -531,7 +532,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   throw new BadInput(usage);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = run(process.argv.slice(2), process.cwd(), console.log);
   } catch (e) {

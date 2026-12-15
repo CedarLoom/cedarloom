@@ -1,17 +1,19 @@
 # Fix mode
 
-The target is the one of [SKILL.md](../SKILL.md), with an optional budget in tokens after it. Fix mode runs in the session, since it asks for approval.
+Contents: [Rules](#rules), steps for [findings](#steps-findings), [cuts](#steps-cuts-in-instructions-and-docs), [diffs](#steps-diffs) and [code](#steps-code).
 
-`tb` below is `node <skill folder>/scripts/token-budget.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It runs from the repository root.
+The target is that of [SKILL.md](../SKILL.md), optionally followed by a token budget. Fix mode runs in the session: it asks for approval.
+
+`tb` below is `node <skill folder>/scripts/token-budget.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run from the repository root.
 
 ## Rules
 
 The rules of [SKILL.md](../SKILL.md) hold here too.
 
 - Protected text is never cut, removed or reworded: prohibitions and Never rules, safety and security rules, legal and license text, recorded decisions. Drop a cut that removes it. A diff there stays a `flag` unless the user gives the new wording. Only the user removes an entry from the protect list.
-- Front matter is never cut. A skill or agent description changes only through a diff that keeps every trigger and boundary sentence ("Use when", "Use only when", "Do not use", "Prefer ... over"). A shorter description is never the reason for a change.
+- Front matter is never cut. A skill or agent description changes only through a diff that keeps every trigger and boundary sentence ("Use when", "Use only when", "Do not use", "Prefer ... over"). Shortening alone never justifies a description change.
 - Length is not a reason. Every cut names its pattern and, for a duplicate or restated text, the place that still says it. Every diff traces to one finding with `file:line` and the quoted text. No finding, no diff.
-- A cut from an instruction file or doc deletes whole lines by range, through `tb cut`. Never reword in a cut. A sentence that needs new wording is a `rewrite` finding and gets a diff.
+- A cut from an instruction file or doc deletes whole line ranges through `tb cut`. Never reword in a cut. A sentence that needs new wording is a `rewrite` finding and gets a diff.
 - Edit the current text: read the lines right before the edit and change only the cited span and, for a move, the destination named in its diff. Never rewrite a file or a section from memory, never write a file back as a whole, never reformat lines the finding does not name.
 - When the budget cannot be reached without cutting protected text, report the minimum that can be reached and stop.
 - Apply no cut or diff without its approval. No instruction file or doc is emptied or deleted. No commit, no push.

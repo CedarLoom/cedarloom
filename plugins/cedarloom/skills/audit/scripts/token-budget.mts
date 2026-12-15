@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { help } from '../../../core/help.mts';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
   measure [files...] [--json]        lines, bytes, estimated, always-loaded and listed tokens and sha256 per file
@@ -231,21 +232,28 @@ export const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
 export const AGENT = /(^|\/)(\.claude|plugins\/[^/]+(\/claude-code)?)\/agents\/.+\.md$/;
 export const COMMAND = /^\.claude\/commands\/.+\.md$/;
 
+// The value of `key` as a direct child of the top-level map `map` in a YAML text, as written: a double-quoted string with its
+// quotes, else up to a comment, which starts at a # after a space. Blank and comment lines are skipped. Undefined when the key is not there.
+export function yamlChild(text: string, map: string, key: string) {
+  let inMap = false;
+  let indent: number | undefined;
+  for (const line of linesOf(text)) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    const lead = /^ */.exec(line)![0].length;
+    if (!lead) { inMap = line.replace(/\s*(#.*)?$/, '') === `${map}:`; indent = undefined; continue; }
+    if (!inMap || lead !== (indent ??= lead)) continue;
+    const value = /^\s*([\w-]+):\s*("(?:[^"\\]|\\.)*"|.*?)(?:\s+#.*)?\s*$/.exec(line);
+    if (value?.[1] === key) return value[2];
+  }
+  return undefined;
+}
+
 // A skill whose agents/openai.yaml sets `allow_implicit_invocation: false` as a direct child of `policy` is not listed in Codex;
 // Codex does not read .claude/skills.
 function codexHides(root: string, path: string) {
   if (path.startsWith('.claude/')) return true;
   const yaml = join(dirname(path), 'agents', 'openai.yaml');
-  if (!inRepo(root, yaml)) return false;
-  let policy = false;
-  let indent: number | undefined;
-  for (const line of linesOf(readFileSync(join(root, yaml), 'utf8'))) {
-    if (/^\s*(#|$)/.test(line)) continue;
-    const lead = /^ */.exec(line)![0].length;
-    if (!lead) { policy = /^policy:\s*(#.*)?$/.test(line); indent = undefined; }
-    else if (policy && lead === (indent ??= lead) && /^\s*allow_implicit_invocation:\s*false\s*(#.*)?$/.test(line)) return true;
-  }
-  return false;
+  return inRepo(root, yaml) && yamlChild(readFileSync(join(root, yaml), 'utf8'), 'policy', 'allow_implicit_invocation') === 'false';
 }
 
 // The description line of a skill or command the model can start, or of a subagent: it sits in every session's listing.
@@ -788,7 +796,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
   return 2;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2), USAGE)) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {

@@ -2,11 +2,14 @@
 // repository gets, as errors, and CedarLoom's own rules.
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
 // or description budget, it warns.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
-import { loadConfig } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { links, linesOf, loadConfig, yamlChild } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -21,8 +24,8 @@ const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map
 const nested = (file, fm) => Object.entries(fm.fields).filter(([key, raw]) => (key !== 'metadata' && fm.blocks[key]) || (typeof raw === 'string' && /^[[{|>]/.test(raw)))
   .map(([key]) => `${file}: front matter ${key}: nested, list and multi-line values are not supported`);
 
-// `when` and `writes` feed docs/skills.md.
-const METADATA_KEYS = ['when', 'writes'];
+// `writes` feeds docs/skills.md.
+const METADATA_KEYS = ['writes'];
 const metadataKeys = (file, metadata) => (typeof metadata !== 'object' ? [] : Object.entries(metadata).flatMap(([key, value]) => [
   ...(METADATA_KEYS.includes(key) ? [] : [`${file}: metadata.${key} is not one of ${METADATA_KEYS.join(', ')}`]),
   ...(/^".*"$/.test(value) && scalar(value) !== undefined ? [] : [`${file}: metadata.${key} must be one complete double-quoted string`]),
@@ -51,6 +54,28 @@ export function layoutErrors(dir) {
   });
 }
 
+// Each script that reads its arguments answers --help with its usage and exit 0 (https://agentskills.io/skill-creation/using-scripts).
+// It runs in an empty folder without the GIT_* variables a hook sets, so one that ignores the flag finds no repository there.
+const HELP_MS = 20_000;
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function helpErrors(dir) {
+  const folder = join(dir, 'scripts');
+  const reads = (name) => /process\.argv|parseArgs\(/.test(readFileSync(join(folder, name), 'utf8'));
+  const scripts = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.mts') && statSync(join(folder, name)).isFile() && reads(name)).sort() : [];
+  if (!scripts.length) return [];
+  const cwd = mkdtempSync(join(tmpdir(), 'skill-help-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  try {
+    return scripts.flatMap((name) => {
+      const r = spawnSync(process.execPath, [resolve(folder, name), '--help'], { cwd, env, encoding: 'utf8', timeout: HELP_MS });
+      const usage = new RegExp(`\\bUsage\\b[^\\n]*\\bnode (?:\\S*/)?${escaped(name)}(?![\\w.-])`, 'i');
+      return r.status === 0 && usage.test(r.stdout) ? [] : [`${join(folder, name)}: --help must print a usage line naming node ${name} and exit 0 (exit ${r.status ?? r.signal})`];
+    });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
 // A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
 // resolves from that folder: the skill's own, or the sibling skill the placeholder names.
 const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w./-]*[\w-])/g;
@@ -61,6 +86,40 @@ export function placeholderErrors(dir, files) {
     return folder === null || existsSync(join(folder, path)) ? [] : [`${file}: ${whole} names no file`];
   }));
 }
+
+// A description says what the skill does in the third person, then when to use it (skills-doc.mjs splitDescription,
+// https://agentskills.io/skill-creation/optimizing-descriptions).
+const PERSON = /(?:^|\s)I(?=[\s']|$)|\b(?:[Mm]y|[Yy]ou|[Yy]our\w*)\b/;
+const descriptionErrors = (file, description) => [
+  ...(splitDescription(description) ? [] : [`${file}: description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`]),
+  ...(PERSON.test(description) ? [`${file}: description is in the third person, without I, my, you or your`] : []),
+];
+
+// Codex shows interface.display_name and short_description in its skill picker, and loads a skill on its own only where
+// policy.allow_implicit_invocation is true (https://developers.openai.com/codex/skills): false exactly for a user-only skill.
+const yamlErrors = (yaml, text, user) => [
+  ...['display_name', 'short_description'].filter((key) => !/^"(?:[^"\\]|\\.)+"$/.test(yamlChild(text, 'interface', key) ?? '')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
+  ...(yamlChild(text, 'policy', 'allow_implicit_invocation') === String(!user) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
+];
+
+// References one level deep (https://agentskills.io/specification#file-references): SKILL.md links each file of references/ and
+// assets/, and a reference or asset links no Markdown file but SKILL.md, so the model reads each one whole instead of following a
+// chain. A reference over 1,000 words opens with a contents line, so a partial read still shows what it holds.
+// A link target without its anchor or query, percent-decoded as the dead-link check reads it.
+const decoded = (target) => { try { return decodeURIComponent(target); } catch { return target; } };
+const targetsOf = (file) => links(readFileSync(file, 'utf8')).map(([line, target]) => [line, decoded(target.replace(/[#?].*$/, ''))]).filter(([, target]) => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target));
+function depthErrors(dir) {
+  const own = ['references', 'assets'].flatMap((sub) => (existsSync(join(dir, sub)) && statSync(join(dir, sub)).isDirectory() ? filesIn(join(dir, sub)) : [])).filter((f) => !basename(f).startsWith('.'));
+  const linked = new Set(targetsOf(join(dir, 'SKILL.md')).map(([, target]) => join(dir, target)));
+  return own.flatMap((file) => [
+    ...(linked.has(file) ? [] : [`${file}: SKILL.md links no ${relative(dir, file)}: link it there, with when to read it`]),
+    ...(file.endsWith('.md') ? targetsOf(file).filter(([, target]) => target.endsWith('.md') && ![join(dir, 'SKILL.md'), file].includes(join(dirname(file), target)))
+      .map(([line, target]) => `${file}:${line}: links ${target}; a reference links only SKILL.md, which links the others`) : []),
+    ...(relative(dir, file).startsWith(`references${sep}`) && words(file) > 1000 && !linesOf(readFileSync(file, 'utf8')).slice(0, 5).some((l) => /^Contents: \[/.test(l))
+      ? [`${file}: ${words(file)} words without a "Contents: [...](#...)" line in its first 5 lines`] : []),
+  ]);
+}
+const words = (file) => readFileSync(file, 'utf8').replace(FRONT_MATTER, '').split(/\s+/).filter(Boolean).length;
 
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.
 const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issues?|pull requests?|PRs?)\b[^.\n]{0,60}\b(comments?|bod(y|ies)|text)\b/i;
@@ -78,15 +137,15 @@ export function lintSkill(dir) {
   // skills-doc.mjs and the site read the name as written: the folder name, without quotes or a comment.
   if (fm.fields.name !== basename(dir)) errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
   if (!/^".*"$/.test(fm.fields.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
+  else errors.push(...descriptionErrors(skillFile, scalar(fm.fields.description) ?? ''));
   const files = markdownFiles(dir);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
-  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files));
+  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files), ...depthErrors(dir), ...helpErrors(dir));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
-  else if (fm.fields['disable-model-invocation'] === 'true' && !/^[ \t]+allow_implicit_invocation: false$/m.test(readFileSync(yaml, 'utf8')))
-    errors.push(`${yaml}: user-invoked skill needs policy.allow_implicit_invocation: false`);
+  else errors.push(...yamlErrors(yaml, readFileSync(yaml, 'utf8'), fm.fields['disable-model-invocation'] === 'true'));
   return errors;
 }
 

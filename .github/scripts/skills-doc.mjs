@@ -5,29 +5,36 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from '../../plugins/cedarloom/lint.mts';
+import { flag, frontMatter, scalar } from '../../plugins/cedarloom/lint.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const START = '<!-- generated:skills -->';
 const END = '<!-- /generated:skills -->';
 
 const row = (cells) => `| ${cells.join(' | ')} |`;
-const unquote = (v) => (v ?? '').replace(/^"(.*)"$/, '$1');
+// A value as YAML reads it, the way the skill lint reads it.
+const yamlText = (v) => (typeof v === 'string' && scalar(v)) || '';
 
-// One skill's row fields; the "when" comes from `metadata.when`, else from the description after its first sentence.
+// A description is what the skill does, then its trigger: the sentence that starts with "Use when", "Use before" or "Use for"
+// after a period, and all text after it. The model's listing, the / menu and docs/skills.md show both.
+const TRIGGER = /\.\s+(?=Use (?:when|before|for)\b)/;
+/** @param {string} description */
+export function splitDescription(description) {
+  const at = TRIGGER.exec(description);
+  return at ? { purpose: description.slice(0, at.index + 1), when: description.slice(at.index + at[0].length) } : undefined;
+}
+
+// One skill's row fields.
 /** @param {string} text @param {string} plugin */
 export function skillEntry(text, plugin) {
   const fm = frontMatter(text);
   const name = typeof fm?.name === 'string' ? fm.name : undefined;
   const metadata = fm?.metadata ?? {};
-  const writes = unquote(metadata.writes);
+  const writes = yamlText(metadata.writes);
   if (!name || !fm.description || !writes) throw new Error(`${name ?? 'a skill'}: front matter needs name, description and metadata.writes`);
-  // The first sentence ends at the first period followed by white space or the end.
-  const description = unquote(fm.description), end = /\.(?:\s+|$)/.exec(description);
-  if (!end) throw new Error(`${name}: the description needs a sentence that ends with a period`);
-  const purpose = description.slice(0, end.index + 1), rest = description.slice(end.index + end[0].length);
-  const when = unquote(metadata.when) || rest;
-  if (!when) throw new Error(`${name}: needs metadata.when or a second sentence in the description`);
+  const parts = splitDescription(yamlText(fm.description));
+  if (!parts) throw new Error(`${name}: the description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`);
+  const { purpose, when } = parts;
   const user = flag(fm, 'disable-model-invocation') === true;
   const agents = ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`, OpenCode \`@${plugin}-${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.

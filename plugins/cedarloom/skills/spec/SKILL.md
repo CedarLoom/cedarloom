@@ -1,9 +1,8 @@
 ---
 name: spec
-description: "Settles one task with the user and writes its spec: goal, scope, risk, steps and acceptance."
+description: "Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. Use when a task's goal, scope or risk is open."
 argument-hint: "<task, or the path of a spec to revise>"
 metadata:
-  when: "On request, for work whose goal, scope or risk is open; headless as the prompt line of the spec command with the task."
   writes: "One spec file outside the repository; without terminal questions, the open questions in one issue in the tracker the project names. Nothing in the repository."
 ---
 

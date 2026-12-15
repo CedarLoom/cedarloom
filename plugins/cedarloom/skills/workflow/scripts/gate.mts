@@ -23,6 +23,7 @@ import { gitProgram, hookFreeGit, program } from '../../../core/git.mts';
 import { gitEnv, plainFile, preGateOf, Refused, resolveConfig } from '../../../core/config.mts';
 import { RISKS, type Risk } from '../../../core/flow.mts';
 import { TEST_FILE } from '../../../core/test-files.mts';
+import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>';
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.
@@ -183,11 +184,13 @@ function main(): number {
   }
 }
 
-try {
-  process.exitCode = main();
-} catch (error) {
-  const code = (error as { code?: unknown }).code;
-  if (!(error instanceof Refused) && code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;
-  console.error((error as Error).message);
-  process.exitCode = 2;
+if (!help(import.meta.url, process.argv.slice(2))) {
+  try {
+    process.exitCode = main();
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (!(error instanceof Refused) && code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;
+    console.error((error as Error).message);
+    process.exitCode = 2;
+  }
 }

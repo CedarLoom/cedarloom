@@ -1,11 +1,10 @@
 ---
 name: maintain
-description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger."
+description: "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. Use when asked, on a clean working tree; a run nobody can answer audits only."
 disable-model-invocation: true
 disallowed-tools: "Edit Write NotebookEdit"
 argument-hint: "[full | incremental <categories, paths> | targeted <problem> | recurring | resume] [audit-only] [conservative | balanced | extensive] [once | <n> passes | converge]"
 metadata:
-  when: "On request, on a clean working tree. A run nobody can answer audits only."
   writes: "Nothing until you approve the findings (Edit and Write are off), apart from the project's local knowledge base (verdicts, coverage ledger, baseline) and the `.cedarloom/knowledge/` line in `.git/info/exclude` that keeps it local; then the commits of each approved change under `workflow`."
 ---
 

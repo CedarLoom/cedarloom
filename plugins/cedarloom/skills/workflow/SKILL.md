@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: "Picks the flow for a task by its risk class: the default flow for routine and elevated changes, the critical flow for critical ones, and research, docs passes and batches. Use before the first edit in a repository, before issue or pull request work, and before research with two or more items."
+description: "Picks a task's flow by risk class, also for research, docs passes and batches. Use before the first edit, issue or pull request work, or research of several items."
 user-invocable: false
 metadata:
   writes: "The risk line `Risk: <class> (<reason>)` before the first edit; commits and a pull request in the project's convention."

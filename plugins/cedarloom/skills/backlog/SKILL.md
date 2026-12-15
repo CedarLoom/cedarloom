@@ -1,10 +1,9 @@
 ---
 name: backlog
-description: "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve; an autonomous or recurring run files its proposals as one plan issue and applies nothing."
+description: "Cleans up a GitHub issue backlog on evidence: verifies issues against code and releases, maps duplicates and dependencies, refines issues and applies only approved changes. Use when asked in the repository's clone: before a release plan, after a stretch of development, or as recurring upkeep."
 disable-model-invocation: true
 argument-hint: "[scope] [quick | standard | deep | exhaustive] [minimal | balanced | collaborative | strict] [audit-only | plan-and-apply | autonomous | recurring] [resume]"
 metadata:
-  when: "On request, in a clone of the repository whose issues it reviews: before a release plan, after a stretch of development, or as recurring upkeep."
   writes: "A local ledger in `.cedarloom/backlog/`, kept out of git by its line in `.git/info/exclude`. On GitHub only the plan actions you approve in the session: comments, issue edits, labels, milestones, blocked-by relationships, closes and reopens. An autonomous or recurring run writes only its proposals, as one plan issue labelled `cl:from-backlog` and `needs-owner`, or added to the open one. Never deletes an issue or a comment, never changes code."
 ---
 

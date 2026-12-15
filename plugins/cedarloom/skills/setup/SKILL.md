@@ -1,10 +1,9 @@
 ---
 name: setup
-description: "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode: runs `cedarloom setup` for CedarLoom's user config and labels, then offers AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
+description: "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode: runs `cedarloom setup` for the user config and labels, then offers AGENTS.md, an issue template, a dev container and release config. Use when asked to set up, onboard, update or audit a project's agent setup."
 disable-model-invocation: true
 argument-hint: "[agents-md | devcontainer | release]"
 metadata:
-  when: "On request, in the repository root: without an argument, `cedarloom setup` and every section, one plan and one yes; a section name (`agents-md`, `devcontainer`, `release`) to rerun that section."
   writes: "Each item only after you approve it. Through `cedarloom setup`, which needs the plugin installed in Claude Code, Codex or Antigravity too (OpenCode alone is not enough), the keys the user config lacks and the CedarLoom labels the repository lacks. `AGENTS.md` and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`; with Claude Code, `.claude/skills/verify/SKILL.md`; footgun docs under `docs/agents/`; `sensitivePaths` in `cedarloom.json`; `.github/ISSUE_TEMPLATE/work.md`; the dev container configuration; the release workflow and release-please config."
 ---
 
@@ -48,7 +47,7 @@ For Antigravity, follow [its rules](references/devcontainer.md#antigravity). For
 
 ## 3. AGENTS.md and CLAUDE.md
 
-Follow [agents-md.md](references/agents-md.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app.
+Follow [agents-md.md](references/agents-md.md), with the project lines of [assets/project.md](assets/project.md) and the issue template [assets/work.md](assets/work.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app.
 
 Releases: where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), offer [release.md](references/release.md).
 

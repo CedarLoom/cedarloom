@@ -23,33 +23,28 @@ test('every plugin skill has its row', () => {
   const page = readFileSync(join(root, 'docs/skills.md'), 'utf8');
   for (const s of sources()) assert.match(page, new RegExp(`^\\| \\[${s.name}\\]`, 'm'));
 });
-test('the when column comes from the field, else from the description after its first sentence', () => {
+test('the when column is the description after its first sentence', () => {
   const agent = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'metadata:', '  writes: "c"']));
   assert.deepEqual([agent.purpose, agent.when, agent.writes], ['Does a.', 'Use when b.', 'c']);
   assert.match(agent.start, /^the agent/);
   const agentOnly = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'user-invocable: false', 'metadata:', '  writes: "c"']), 'cedarloom');
   assert.equal(agentOnly.start, 'the agent');
-  const user = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cedarloom');
-  assert.equal(user.when, 'On request.');
+  const user = skillEntry(skill(['name: u', 'description: "Does u. Use when asked."', 'disable-model-invocation: true', 'metadata:', '  writes: "x"']), 'cedarloom');
+  assert.equal(user.when, 'Use when asked.');
   assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
 });
-test('the first sentence ends where the earlier /^(.*?\\.)(?:\\s+(.*))?$/ ended it', () => {
-  const FIRST = /^(.*?\.)(?:\s+(.*))?$/;
-  for (const d of ['Does a. Use when b.', 'Does a.b. Use when c.', 'Does a.  Use when b.', 'v1.2 does a. When b.', 'Does a. When b. And c.']) {
-    const [, purpose, rest] = FIRST.exec(d);
-    const e = skillEntry(skill(['name: a', `description: "${d}"`, 'metadata:', '  writes: "c"']));
-    assert.deepEqual([e.purpose, e.when], [purpose, rest], d);
-  }
-  // No second sentence: the earlier match had no rest, and without metadata.when the skill fails.
-  for (const d of ['Does a.', 'Does a. ']) {
-    assert.ok(!FIRST.exec(d)[2], d);
-    assert.throws(() => skillEntry(skill(['name: a', `description: "${d}"`, 'metadata:', '  writes: "c"'])), /when/, d);
-  }
-  assert.throws(() => skillEntry(skill(['name: a', 'description: "No period"', 'metadata:', '  writes: "c"'])), /a sentence that ends with a period/);
+test('the when column starts at the "Use" sentence after what the skill does', () => {
+  const entry = (d) => skillEntry(skill(['name: a', `description: "${d}"`, 'metadata:', '  writes: "c"']));
+  for (const [d, purpose, when] of [
+    ['Checks tools, e.g. linters. Use when asked.', 'Checks tools, e.g. linters.', 'Use when asked.'],
+    ['Does a. Handles b. Use before c.', 'Does a. Handles b.', 'Use before c.'],
+    ['Does a.  Use for b. Not c.', 'Does a.', 'Use for b. Not c.'],
+    ['Does \\"a\\".\\u0020Use when b.', 'Does "a".', 'Use when b.'],
+  ]) assert.deepEqual([entry(d).purpose, entry(d).when], [purpose, when], d);
+  for (const d of ['Does a.', 'Use when asked. Does a.', 'Does a; Use for b.', 'No period']) assert.throws(() => entry(d), /Use when/, d);
 });
-test('a skill without writes or when fails', () => {
+test('a skill without writes fails', () => {
   assert.throws(() => skillEntry(skill(['name: a', 'description: "Does a. Use when b."'])), /writes/);
-  assert.throws(() => skillEntry(skill(['name: a', 'description: "Does a."', 'metadata:', '  writes: "c"'])), /when/);
 });
 // Also started through a symlinked folder (the macOS temporary folder is one): the check must still run.
 test('--check fails on a page that differs from its sources', () => {
