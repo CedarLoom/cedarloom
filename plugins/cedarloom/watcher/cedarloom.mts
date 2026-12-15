@@ -225,10 +225,10 @@ const ownRepository = () => hosted(userNames()).repository;
 const dates = new Map<string, string>();
 const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
   ?? keep(dates, `${repo.toLowerCase()} ${sha}`, repositoryOf(repo).commitDate(repo, sha));
-// A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 // Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
 // (core/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
 const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
+// A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 // jobs.json's records (all), and those of them that name a session provider (jobs). A record without one names nothing to check, stop
@@ -3750,7 +3750,7 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   writeJson(JOBS, jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
-  pruneCaps(jobs);
+  try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll), machine: host.machine };
 }

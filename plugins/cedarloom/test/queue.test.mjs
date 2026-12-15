@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -77,7 +77,11 @@ test('queue: queue edit under lock: an add while the watcher removes a closed en
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     added = new Promise((done) => child.on('exit', (code) => done({ code, out })));
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+    // The command waits for the lock once its staging file is there (this side's own went when it took the lock).
+    for (let i = 0; !readdirSync(dir).some((f) => f.startsWith('queue.json.lock.') && f.endsWith('.tmp')); i += 1) {
+      assert.ok(i < 400, 'the command never reached the lock');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
     writeFileSync(file, JSON.stringify(list.filter((e) => e !== 'o/r#1')));
   });
   assert.deepEqual(await added, { code: 0, out: `${JSON.stringify({ queue: ['o/r#2', 'o/r#3'] })}\n` });

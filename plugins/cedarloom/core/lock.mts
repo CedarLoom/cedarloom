@@ -16,11 +16,12 @@ const readLock = (lock: string): string | null => {
 export function withLock<T>(lock: string, fn: () => T, wait = 0): T {
   const started = startTime(process.pid);
   if (!started) throw new Error(`${lock}: cannot read this process's start time`);
-  // shortcut: a kill during acquisition can leave one small staging file; clean these up if they accumulate.
+  // shortcut: a kill while it waits for the lock can leave one small staging file; clean these up if they accumulate.
   const staged = `${lock}.${randomUUID()}.tmp`;
   writeFileSync(staged, `${process.pid}\n${started}\n${randomUUID()}\n`, { flag: 'wx', mode: 0o600 });
   try {
-    return held(lock, staged, Date.now() + wait, fn);
+    // The staging file goes once the lock holds its record, so a holder killed in fn leaves only the lock, which the next one reaps.
+    return held(lock, staged, Date.now() + wait, () => { rmSync(staged, { force: true }); return fn(); });
   } finally {
     rmSync(staged, { force: true });
   }
