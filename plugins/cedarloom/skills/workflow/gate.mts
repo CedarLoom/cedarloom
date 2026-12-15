@@ -1,5 +1,7 @@
-// Usage: node gate.mts [--changed <base>] -- <gate command>
-// Run at the repository's checkout root. Runs each preGate command of the project config (cedarloom.json) in order on the files changed
+// Usage: node gate.mts --risk routine|elevated|critical [--changed <base>] -- <gate command>
+// Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, deleted, uncommitted
+// and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a --risk below it exits 1,
+// naming those files, before any command runs. Then runs each preGate command of the project config (cedarloom.json) in order on the files changed
 // since the merge base with <base> (HEAD without --changed), uncommitted and untracked ones too, deleted ones not, that its files
 // pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a command no changed file matches is
 // skipped. A failed pre-gate command prints its output and ends the call with its exit code, before the gate. Then runs the gate
@@ -12,9 +14,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../core/git.mts';
-import { gitEnv, plainFile, preGateOf, Refused } from '../../core/config.mts';
+import { gitEnv, plainFile, preGateOf, Refused, resolveConfig } from '../../core/config.mts';
+import { RISKS, type Risk } from '../../core/flow.mts';
 
-const USAGE = 'usage: node gate.mts [--changed <base>] -- <gate command>';
+const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] -- <gate command>';
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.
 const FAILING = /\b(?:errors?|fail(?:s|ed|ing|ures?)?|not ok)\b|\u2716/i;
 const PASSED = /^\s*(?:\u2714|ok \d|PASS\b)/;
@@ -36,9 +39,10 @@ function found(name: string): string {
   return file;
 }
 
-// The files changed since the merge base with base that pathspecs match, as arguments: a name that starts with - gets ./ so no
+// The files changed since the merge base with base that pathspecs match, deleted ones and both paths of a rename too where deleted
+// says so, as arguments: a name that starts with - gets ./ so no
 // command reads it as an option.
-function changedFiles(git: string, base: string, pathspecs: string[]): string[] {
+function changedFiles(git: string, base: string, pathspecs: string[], deleted = false): string[] {
   const names = (args: string[]) => {
     try {
       return execFileSync(git, ['-c', 'core.fsmonitor=false', ...args, '--', ...pathspecs], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }).split('\0').filter(Boolean);
@@ -46,7 +50,7 @@ function changedFiles(git: string, base: string, pathspecs: string[]): string[] 
       throw new Refused(`git ${args.join(' ')} failed: ${shown(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim())}`);
     }
   };
-  const files = [...names(['diff', '--name-only', '-z', '--diff-filter=d', '--merge-base', base]), ...names(['ls-files', '-z', '--others', '--exclude-standard'])];
+  const files = [...names(['diff', '--name-only', '-z', ...(deleted ? ['--no-renames'] : ['--diff-filter=d']), '--merge-base', base]), ...names(['ls-files', '-z', '--others', '--exclude-standard'])];
   return files.map((f) => (f.startsWith('-') ? `./${f}` : f));
 }
 
@@ -59,12 +63,21 @@ const text = (file: string) => { try { return plainFile(file); } catch { return 
 const lines = (text: string) => text.trimEnd().split('\n').map(shown);
 
 function main(): number {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { changed: { type: 'string', default: 'HEAD' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { changed: { type: 'string', default: 'HEAD' }, risk: { type: 'string' } } });
   const base = values.changed;
+  const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
-  if (!positionals.length || base.startsWith('-') || !process.argv.includes('--')) throw new Refused(USAGE);
+  if (!positionals.length || base.startsWith('-') || !process.argv.includes('--') || !RISKS.includes(risk)) throw new Refused(USAGE);
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
+  if (risk !== 'critical') {
+    const sensitive = resolveConfig({ project: '.' }).sensitivePaths.map((p) => p.replace(/\/$/, ''));
+    const floor = changedFiles(git, base, [], true).map((f) => f.replace(/^\.\//, '')).filter((f) => sensitive.some((p) => f === p || f.startsWith(`${p}/`)));
+    if (floor.length) {
+      console.log(`gate: risk ${risk} is below the floor critical: the branch changes sensitivePaths ${floor.map(shown).join(', ')}; run the critical flow`);
+      return 1;
+    }
+  }
   // shortcut: all of a command's files go in one call; split them once a change passes the system's argument length limit.
   for (const { run, files } of preGateOf('.')) {
     const [name = '', ...args] = run;

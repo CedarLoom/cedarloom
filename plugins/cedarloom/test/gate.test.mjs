@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
 const script = fileURLToPath(new URL('../skills/workflow/gate.mts', import.meta.url));
-const gate = (repo, args) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });
+const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8' });
 
 test('gate exit code: a gate that fails behind its output exits with its code and prints only its failing lines and the log', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
@@ -41,4 +41,31 @@ test('pre-gate changed files: each preGate command runs before the gate on the c
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'mts.json'), 'utf8')), ['b.mts', './-c.mts']);
   assert.equal(existsSync(join(repo, 'py.json')), false);
   assert.match(stdout, /\bb\.mts\b/);
+});
+
+test('gate risk floor: a change under a sensitive path makes the floor critical, so --risk routine exits 1 naming it before any command runs', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['deploy'], preGate: [{ run: ['node', '-e', "require('fs').writeFileSync('ran', '')"], files: ['*'] }] }));
+  mkdirSync(join(repo, 'deploy'));
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
+  writeFileSync(join(repo, 'deployment.md'), 'x\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'feature');
+  // A file beside the sensitive folder, not under it, sets no floor.
+  writeFileSync(join(repo, 'deployment.md'), 'y\n');
+  assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).status, 0);
+  rmSync(join(repo, 'ran'));
+  // A deleted file under it does.
+  rmSync(join(repo, 'deploy', 'prod.yml'));
+  for (const risk of ['routine', 'elevated']) {
+    const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], risk);
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, new RegExp(`risk ${risk} is below the floor critical: the branch changes sensitivePaths deploy/prod\\.yml`));
+    assert.equal(existsSync(join(repo, 'ran')), false);
+  }
+  assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], 'critical').status, 0);
+  // No risk class is a usage error.
+  assert.equal(spawnSync(process.execPath, [script, '--', 'node', '-e', ''], { cwd: repo }).status, 2);
 });
