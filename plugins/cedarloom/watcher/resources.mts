@@ -130,14 +130,14 @@ const compressedOf = (vmStat: string) => {
 };
 
 // The resources now: one ps read, the working folders, the machine's readings and, while a Podman VM or a container monitor runs, the
-// jobs' containers.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'>, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+// jobs' containers. self defaults to the reading process and the one that started it; the watcher's own reading passes none.
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
   const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
   const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
-  const components = attribute(rows, { ...c, jobs, self: [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
+  const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
   const r = read();
   const vmStat = r.platform === 'darwin' ? r.vmStat() : '';
   const m = machineOf({ ...r, vmStat: () => vmStat });
@@ -152,12 +152,13 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
 // One line of the 24-hour history in resources.jsonl: when, the machine's used memory and pressure, and each component's memory and CPU.
 export type Reading = { at: string; machine: { usedBytes: number; pressure: string | null }; components: Record<string, { rssBytes: number; cpuPercent: number }> };
 const HISTORY_MS = 24 * 3_600_000, HISTORY_BYTES = 2 ** 20;
-export const readingOf = (r: Resources): Reading => ({ at: r.at, machine: { usedBytes: r.machine.usedBytes, pressure: r.machine.pressure }, components: Object.fromEntries(r.components.map((c) => [c.id, { rssBytes: c.rssBytes, cpuPercent: c.cpuPercent }])) });
+const readingOf = (r: Resources): Reading => ({ at: r.at, machine: { usedBytes: r.machine.usedBytes, pressure: r.machine.pressure }, components: Object.fromEntries(r.components.map((c) => [c.id, { rssBytes: c.rssBytes, cpuPercent: c.cpuPercent }])) });
 
 const historyLines = (file: string) => {
   try { return readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
 };
-const atOf = (line: string) => Date.parse((JSON.parse(line) as Reading).at);
+// NaN for a line that is not a reading (cut off by a crash, edited), so the filters drop it and the next write repairs the file.
+const atOf = (line: string) => { try { return Date.parse((JSON.parse(line) as Reading).at); } catch { return NaN; } };
 
 // Appends reading to file, without the lines older than 24 hours before its time, then without the oldest until the file holds less
 // than 1 MiB. Written to a file beside it and renamed, so a reader never sees half a line.

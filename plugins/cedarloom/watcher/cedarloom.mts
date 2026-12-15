@@ -4128,7 +4128,6 @@ async function run(level: LogLevel) {
       self.scopes = scopes;
       self.machine = machine;
       pollEnded();
-      keepPoll(RESOURCES, resources, (line) => log(line, 'warn'));
       probe.watch(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
@@ -4148,6 +4147,7 @@ async function run(level: LogLevel) {
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
     if (!pollDone) pollEnded();
+    keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
@@ -4326,10 +4326,10 @@ function stop() {
 }
 
 // What CedarLoom uses on this machine now (resources.mts): the jobs of jobs.json the watcher has not handled, and its own processes.
-function resources(): Resources {
+function resources(self?: number[]): Resources {
   const w = readJson<Watcher | null>(WATCHER, null);
   const jobs = readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
-  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: fileURLToPath(new URL('..', import.meta.url)) });
+  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: fileURLToPath(new URL('..', import.meta.url)), self });
 }
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its

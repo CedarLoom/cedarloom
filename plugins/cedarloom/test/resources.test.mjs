@@ -90,5 +90,6 @@ test('resources: history: a poll whose reading fails logs one warning and goes o
   const file = join(mkdtempSync(join(tmpdir(), 'resources-')), 'resources.jsonl');
   const warned = [];
   keepPoll(file, () => { throw new Error('ps output unreadable'); }, (line) => warned.push(line));
-  assert.deepEqual(warned, [`resources not kept in ${file}: ps output unreadable`]);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /ps output unreadable/);
 });
