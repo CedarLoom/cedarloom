@@ -1,0 +1,298 @@
+// The guard's judge of GitHub (guard.mts): of gh calls, and of requests to GitHub's REST and GraphQL API, from gh api or an HTTP
+// client (http.mts). It also owns the two gh calls that pass on a check: the allowed dispatch and a removal the owner consented to.
+import { execFileSync } from 'node:child_process';
+import { readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, resolve } from 'node:path';
+import { gitProgram, program as onPath } from '../../core/git.mts';
+import { ADMIN, BODY, CONSENT, FILLED, LABEL, MERGE, PLAN_ACCEPTED, RELEASE, REMOVAL, TOKEN, UNCAPPED, UNREAD } from './categories.mts';
+
+// The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
+// or fragment before its arguments hides it. Each test scans the text once.
+const MUTATION = /\bmutation\b/;
+// closeIssue's not planned and duplicate reasons, and deleteIssue (not deleteIssueComment).
+const CLOSE_MUTATION = /\bcloseIssue\b/;
+const CLOSE_REASONS = /\b(NOT_PLANNED|DUPLICATE|duplicateIssueId)\b/;
+const DELETE_MUTATION = /\bdeleteIssue\b/;
+const BODY_MUTATION = /\bupdateIssue\b/;
+const BODY_FIELD = /\bbody\b/;
+const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
+const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
+export type Mutations = { mutation: boolean; merge: boolean; admin: boolean; removal: boolean; body: boolean };
+export const mutations = (text: string): Mutations => ({
+  mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text),
+  removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
+});
+// The settings directly below repos/<owner>/<repo>/ that a write changes.
+const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
+const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
+// gh api options that take a value as the next word.
+const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
+
+// The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
+// without the first positional word. Without values only the -R/--repo value is skipped. With values every --name without = and
+// every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as a bool takes
+// a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and
+// without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a word holding < or >.
+function positionals(args: string[], values: boolean) {
+  const words: string[] = [];
+  const help = new Set<string>();
+  let options = true;
+  let before = '';
+  let first = -1;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (a === '--') options = false;
+    if (options && (a === '-h' || a === '--help') && !/^[-@]|[$`{*?[<>]/.test(before)) help.add(a);
+    if (options && a.startsWith('--help=')) help.add('--help=');
+    before = a;
+    if (values ? /^(-[^-=]|--[^=]+)$/.test(a) : a === '-R' || a === '--repo') before = args[++i] ?? '';
+    else if (a && !a.startsWith('-')) {
+      if (first < 0) first = i;
+      words.push(a);
+    }
+  }
+  return { words, help: help.has('--help=') ? new Set<string>() : help, rest: args.filter((_, k) => k !== first) };
+}
+
+// One request to GitHub's API: its method in upper case ('' for the client's default), its endpoint (a path, or a URL whose host
+// is GitHub's), the key=value words of the fields it sends, whether it sends a body the guard cannot read as fields (input), whether
+// its GraphQL query is unreadable, and the text its GraphQL query is read from (own), judged beside the whole tool command.
+export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string };
+
+// The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
+// query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.
+function ghRequest(args: string[]): ApiRequest {
+  let method = '';
+  let body = false;
+  let unread = false;
+  let input = false;
+  let endpoint = '';
+  const fields: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    // -i, the one switch of gh api with a short name, may stand bundled before another short option.
+    const a = (args[i] ?? '').replace(/^-i+(?=[A-Za-z])/, '-');
+    const m = /^(?:-X|--method)(?:=?(.+))?$/.exec(a);
+    const field = /^(-f|-F|--field|--raw-field|--input)(?:=?(.+))?$/.exec(a);
+    if (m) method = (m[1] ?? args[++i] ?? '').toUpperCase();
+    else if (field) {
+      body = true;
+      const value = field[2] ?? args[++i] ?? '';
+      if (field[1] === '--input') input = true;
+      else fields.push(value);
+      // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
+      if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
+    } else if (API_VALUES.has(a)) i++;
+    else if (!a.startsWith('-') && !endpoint) endpoint = a;
+  }
+  return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' ') };
+}
+
+// The category of a request to GitHub's API, or null. graphql is judged on whole, the mutations of the whole tool command, so a
+// query in a here-document counts too, and on the request's own text. An unread query is refused unless the command shows a merge or
+// admin mutation. Unless allow (allowRemovals) holds, a removal mutation and a write of an issue's state_reason other than completed
+// or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
+// them from input.
+export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, whole: Mutations, allow: boolean) {
+  // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
+  const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
+  if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
+  if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
+  if (parts.join('/') === 'graphql') {
+    const own = mutations(text);
+    const mutation = whole.mutation || own.mutation;
+    if (mutation && (whole.merge || own.merge)) return MERGE;
+    if (mutation && (whole.admin || own.admin)) return ADMIN;
+    if (!allow && mutation && (whole.removal || own.removal)) return REMOVAL;
+    if (!allow && mutation && (whole.body || own.body)) return BODY;
+    return unread ? UNREAD : null;
+  }
+  if (method === 'GET' || method === 'HEAD') return null;
+  // repos/<owner>/<repo>/issues[/<n>[/labels]]: a field's key and value, the value in lower case as GitHub matches label names.
+  if (parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
+    const sent = fields.map((f) => { const at = f.indexOf('='); return at < 0 ? { key: f, value: '' } : { key: f.slice(0, at), value: f.slice(at + 1) }; });
+    const issue = parts.length === 5 && /^\d+$/.test(parts[4] ?? '');
+    if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
+    if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
+    // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
+    // filed already accepted is not run (plan.mts acceptPlan).
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value), allow))) return LABEL;
+  }
+  if (parts[0] === 'user') return ADMIN;
+  if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
+  if (parts[0] !== 'repos') return null;
+  const [first, second, third] = parts.slice(3);
+  if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
+  if ((first === 'releases' && second !== 'generate-notes') || first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) return RELEASE;
+  const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
+  return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
+}
+
+// The endpoint of a request to a host and path, where the host serves GitHub's API, else null: api. and uploads. of github.com and of
+// gh's host (GH_HOST, as api.<name>.ghe.com for GitHub Enterprise Cloud with data residency), and gh's host itself below /api/, where
+// GitHub Enterprise Server serves it.
+export function githubEndpoint(host: string, path: string) {
+  const gh = (process.env['GH_HOST'] || 'github.com').toLowerCase();
+  if (['github.com', gh].some((name) => host === `api.${name}` || host === `uploads.${name}`)) return path;
+  return host === gh && /^\/api\//i.test(path) ? path : null;
+}
+
+// Whether a gh auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
+const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
+
+// The values a gh call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v.
+function optionValues(args: string[], short: string, long: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (a === '--') break;
+    if (a === `--${long}` || (short && a === `-${short}`)) out.push(args[++i] ?? '');
+    else if (a.startsWith(`--${long}=`)) out.push(a.slice(long.length + 3));
+    else if (short && a.startsWith(`-${short}`) && !a.startsWith('--')) out.push(a.slice(2).replace(/^=/, ''));
+  }
+  return out;
+}
+// Whether label values (each a comma-separated list) name an owner's label: PLAN_ACCEPTED, UNCAPPED, or CONSENT unless allow
+// (allowRemovals) holds.
+const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || name.trim() === UNCAPPED || (!allow && name.trim() === CONSENT)));
+// Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
+const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
+
+// The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (allowRemovals) holds, also a close with
+// a reason other than completed or as a duplicate, a delete and a body edit.
+function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
+  if (addsOwnerLabel(sub, rest, allow)) return LABEL;
+  if (allow) return null;
+  if (sub === 'close' && (optionValues(rest, 'r', 'reason').some((r) => r.toLowerCase().replace(/[_-]/g, ' ') !== 'completed') || optionValues(rest, '', 'duplicate-of').length)) return REMOVAL;
+  if (sub === 'delete') return REMOVAL;
+  if (sub === 'edit' && (optionValues(rest, 'b', 'body').length || optionValues(rest, 'F', 'body-file').length)) return BODY;
+  return null;
+}
+
+// The category of one reading of a gh call, or null.
+function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: Mutations, allow: boolean) {
+  const [group, sub, third] = words;
+  // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
+  if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
+  if (group === 'api') return apiCategory(ghRequest(rest), whole, allow);
+  if (group === 'issue') return issueCategory(sub, rest, allow);
+  if (group === 'pr' && sub === 'merge') return MERGE;
+  if (group === 'pr' && addsOwnerLabel(sub, rest, allow)) return LABEL;
+  if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
+  if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
+  if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;
+  if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
+  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
+  return null;
+}
+
+// The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
+// -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
+export function ghCategory(args: string[], whole: Mutations, allow: boolean) {
+  return judge(positionals(args, false), whole, allow) ?? judge(positionals(args, true), whole, allow);
+}
+
+// The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
+// shell changes no word of it and gh runs it in the hook's folder.
+const DISPATCH = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
+// Variables that point gh or git at another repository than the hook's folder.
+const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
+
+// Whether the tool call is gh workflow run of a workflow file on the allowed list with --ref on a pushed branch of origin other than
+// its default branch (origin/HEAD), in this folder's repository and no other. folders: the folders the hook input names (the session's,
+// OpenCode's workdir). Any error in the check refuses.
+export function dispatchAllowed(command: string, folders: unknown[], allowed: string[], runGit: (git: string, folder: string, args: string[]) => string) {
+  try {
+    const [, file = '', ref = ''] = DISPATCH.exec(command.trim()) ?? [];
+    if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => process.env[name] !== undefined)) return false;
+    if (!folders.every((folder) => folder === undefined || (typeof folder === 'string' && realpathSync(resolve(folder)) === realpathSync('.')))) return false;
+    const program = gitProgram();
+    if (!program) return false;
+    const git = (...args: string[]) => runGit(program, '.', args);
+    // gh picks another remote, or the repository gh repo set-default named, over origin.
+    if (git('remote') !== 'origin') return false;
+    try {
+      if (git('config', '--get-regexp', '^remote\\..*\\.gh-resolved$').split('\n').some((line) => line.split(' ').slice(1).join(' ') !== 'base')) return false;
+    } catch (error) {
+      // Exit 1: no such setting.
+      if ((error as { status?: number }).status !== 1) return false;
+    }
+    // origin/HEAD names a branch of origin that still exists: a stale one, left by a rename and a prune, would hide the default.
+    const target = git('symbolic-ref', 'refs/remotes/origin/HEAD');
+    const head = target.replace(/^refs\/remotes\/origin\//, '');
+    if (head === target || !head || ref.toLowerCase() === head.toLowerCase()) return false;
+    git('show-ref', '--verify', '--quiet', target);
+    git('show-ref', '--verify', '--quiet', `refs/remotes/origin/${ref}`);
+    // GitHub may read a name that is also a tag as the tag.
+    return git('for-each-ref', '--format=%(refname)', `refs/tags/${ref}`) === '';
+  } catch {
+    return false;
+  }
+}
+
+// The removal form that may pass on the owner's consent, as a whole tool command: gh issue close or edit with no character a shell
+// expands, so gh gets the words the guard reads.
+// No comma either: PowerShell, whose commands the guard reads by sh rules, splits a word at one into several arguments.
+const PLAIN = /^gh +issue +(close|edit) +[A-Za-z0-9 ._/:=+"'-]+$/;
+const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+// An issue number as gh reads one, so two spellings never name one issue.
+const NUMBER = /^[1-9]\d*$/;
+// The options of each plain form, each taking a value.
+const PLAIN_OPTIONS: Record<string, Record<string, string>> = {
+  close: { '-R': 'repo', '--repo': 'repo', '-r': 'reason', '--reason': 'reason', '--duplicate-of': 'duplicate', '-c': 'comment', '--comment': 'comment' },
+  edit: { '-R': 'repo', '--repo': 'repo', '-F': 'file', '--body-file': 'file', '-t': 'title', '--title': 'title' },
+};
+// A text's Done when items without their list marker, its whitespace runs as one space.
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+// Whether the owner consented to the removal command makes: the command is one plain gh issue close or edit of one issue with -R, and
+// gh shows that issue with the label CONSENT; a close as a duplicate whose canonical issue (--duplicate-of, of the same repository)
+// holds each Done when item of the issue, else its whole body, else its title; or an edit by --body-file of an absolute path whose body
+// has at least as many Done when items as the issue's. gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
+// cannot read or a file that does not exist, shows no consent.
+export async function consented(command: string, calls: string[][], gh: (args: string[]) => string) {
+  try {
+    return await consentShown(command, calls, gh);
+  } catch {
+    return false;
+  }
+}
+async function consentShown(command: string, calls: string[][], gh: (args: string[]) => string) {
+  const [, form = ''] = PLAIN.exec(command.trim()) ?? [];
+  const unique = [...new Set(calls.map((c) => JSON.stringify(c)))];
+  if (!form || unique.length !== 1) return false;
+  const words: string[] = JSON.parse(unique[0]!).slice(3);
+  const given: Record<string, string> = {};
+  const numbers: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const [flag = '', inline] = (words[i] ?? '').startsWith('--') ? (words[i] ?? '').split(/=(.*)/s) : [words[i] ?? ''];
+    const name = PLAIN_OPTIONS[form]?.[flag];
+    // An option given twice shows no consent: which value gh takes is not this reading's to guess.
+    if (name && given[name] === undefined) given[name] = inline ?? words[++i] ?? '';
+    else if (NUMBER.test(flag) && inline === undefined) numbers.push(flag);
+    else return false;
+  }
+  const [n] = numbers;
+  if (numbers.length !== 1 || !n || !REPO.test(given['repo'] ?? '')) return false;
+  const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
+  const issue = view(n);
+  if (issue.labels.some((l) => l.name.toLowerCase() === CONSENT)) return true;
+  const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
+  const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
+  if (form === 'close') {
+    const canonical = given['duplicate'];
+    if (!canonical || !NUMBER.test(canonical) || canonical === n || !['duplicate', undefined].includes(given['reason']?.toLowerCase())) return false;
+    const target = flat(view(canonical).body);
+    const needed = items(issue.body);
+    // Without Done when items the whole body is the requirement, and the title where the body is blank.
+    return (needed.length ? needed : [flat(issue.body) || flat(issue.title)]).every((item) => item !== '' && target.includes(item));
+  }
+  const file = given['file'] ?? '';
+  return isAbsolute(file) && items(readFileSync(file, 'utf8')).length >= items(issue.body).length;
+}
+
+// gh's output for args, run as the session's gh would be; a failure or a missing gh throws.
+export function runGh(args: string[]) {
+  const gh = onPath('gh');
+  if (!gh) throw new Error('gh is in no absolute folder of PATH');
+  return execFileSync(gh, args, { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+}

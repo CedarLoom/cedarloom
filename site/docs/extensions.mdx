@@ -50,7 +50,7 @@ Each call of extension code is one child process:
 - It gets a scrubbed environment, with no GitHub, agent or provider token.
 - It ends at its timeout, and output past the cap ends it too.
 - Its standard output must be JSON that passes the entry's schema; anything else is a failed call, and nothing of it reaches a view or a check.
-- It has no CedarLoom call that merges, releases, changes the GitHub guard or edits `cedarloom.json`.
+- It has no CedarLoom call that merges, releases, changes the guard or edits `cedarloom.json`.
 - A check only adds a hold, a finding or context at its flow point. It never skips, approves or merges.
 
 These limits are not a sandbox. The process runs as you, with your files and your network. They keep CedarLoom's secrets and decisions out of its reach; your approval of its code is what you trust it on.

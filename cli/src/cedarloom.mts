@@ -1185,7 +1185,7 @@ function cap(task: string, value: string) {
 // Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
-// to remove an issue that the GitHub guard keeps from every session, it never adds.
+// to remove an issue that the guard keeps from every session, it never adds.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
   const r = readyRead(repo, n);
@@ -1211,7 +1211,7 @@ async function ready(issue: string) {
 
 // Files one issue in repo from file: its first line, without a heading's #, the title, the lines after it the body. The body must pass
 // the plugin's ready check of an issue (text.mts ready), else the command prints the failures and files nothing. The issue gets no
-// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the GitHub guard keeps from every session.
+// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the guard keeps from every session.
 function issueNew(repo: string, file: string) {
   const [first = '', ...rest] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n');
   const title = first.replace(/^#+\s/, '').trim();
@@ -3094,7 +3094,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
 }
 
-// The forbidden call doctor plants in the GitHub guard's input.
+// The forbidden call doctor plants in the guard's input.
 const PLANTED = 'gh pr merge 1 --squash';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
 // The hooks agent runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
@@ -3159,7 +3159,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
       const steps = Array.isArray(doc['injectSteps']) ? doc['injectSteps'] : [];
       context += [hook['additionalContext'], ...steps.map((s) => (isObject(s) && isObject(s['systemMessage']) ? s['systemMessage']['systemMessage'] : undefined))].filter((t) => typeof t === 'string').join('\n');
     }
-    if (guard && !refused) problems.push(`the GitHub guard let the planted \`${PLANTED}\` through`);
+    if (guard && !refused) problems.push(`the guard let the planted \`${PLANTED}\` through`);
     let wanted: string | undefined;
     try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
     if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');

@@ -57,7 +57,7 @@
     "typescript/consistent-return": "off",
     // Off: the watcher strips terminal control characters from log lines on purpose.
     "no-control-regex": "off",
-    // Off: the GitHub guard's wrapper loop advances its index; the rule misreads the constant name it compares.
+    // Off: the guard's wrapper loop advances its index; the rule misreads the constant name it compares.
     "no-unmodified-loop-condition": "off",
     // Off: the scan calls the saved process.emitWarning with .call(process).
     "typescript/unbound-method": "off",

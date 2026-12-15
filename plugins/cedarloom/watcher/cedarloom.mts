@@ -3246,7 +3246,7 @@ const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: L
 type Labeled = { labels: { nodes: { name: string }[] }; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string }; actor: { login: string } | null } | null)[] } } | null;
 // The label UNCAPPED on a task of an open job lifts its usage caps, as `cap <task> unlimited` does, when its last addition came from a
 // login with write access (writers) while no job of the task ran, and the label was not changed after it: a worker acts as the owner's
-// login, and the GitHub guard refuses it the label only on the gh calls it reads. It applies once, with the later of that addition's
+// login, and the guard refuses it the label only on the gh calls it reads. It applies once, with the later of that addition's
 // time and now as the cap's at: a later `cap` wins over it, and adding the label again lifts that. A label from anyone else changes nothing and is logged once. While an
 // unlimited cap at or after the addition is in force, on a pull request whose last worker the watcher stopped past its cap, it removes
 // needs-owner where that stop alone set it (capStopped), as capCommand does. Adds to caps.

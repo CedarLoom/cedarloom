@@ -1,0 +1,261 @@
+// The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
+// host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
+// body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
+import { FILLED } from './categories.mts';
+import { apiCategory, githubEndpoint, type Mutations } from './github.mts';
+
+// The API judges: a provider's endpoint for a URL's host and path, null where the host is not its API's, and its category of a
+// request there.
+const APIS = [{ endpoint: githubEndpoint, category: apiCategory }];
+
+// A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
+// part stays unread, its GraphQL query where the body names one, and the body's raw texts.
+type Request = { method: string; url: string; fields: string[]; input: boolean; query: string | null; raw: string[] };
+// A body value: its text, and whether the client reads it from a file or stdin or encodes it (unread).
+type Value = { text: string; unread: boolean };
+
+// A field value as text: a list's items joined with commas, as gh's label lists are, an item {name} by its name.
+const fieldText = (value: unknown): string =>
+  typeof value === 'string' ? value
+    : Array.isArray(value) ? value.map((item) => (typeof item?.name === 'string' ? item.name : fieldText(item))).join(',')
+    : JSON.stringify(value);
+
+// The fields of a body sent as is: one JSON object's members, or a JSON list as labels, which GitHub's labels endpoints take.
+// Several values (curl joins them with &), an unread one or any other text leave the body unread.
+function body(values: Value[]): Pick<Request, 'fields' | 'input' | 'query' | 'raw'> {
+  const raw = values.map((v) => v.text);
+  const unread = { fields: [], input: values.length > 0, query: null, raw };
+  const [only] = values;
+  if (values.length !== 1 || !only || only.unread || only.text.includes(FILLED)) return unread;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(only.text);
+  } catch {
+    return unread;
+  }
+  if (Array.isArray(parsed)) return { fields: [`labels=${fieldText(parsed)}`], input: false, query: null, raw };
+  if (!parsed || typeof parsed !== 'object') return unread;
+  const members = Object.entries(parsed);
+  const query = members.find(([key]) => key === 'query')?.[1];
+  return { fields: members.map(([key, value]) => `${key}=${fieldText(value)}`), input: false, query: typeof query === 'string' ? query : null, raw };
+}
+
+// A long option as the client resolves it: its exact name, else the one known name it abbreviates, else as written.
+const resolveLong = (name: string, known: Iterable<string>) => {
+  const all = [...known];
+  if (all.includes(name)) return name;
+  const matches = all.filter((k) => k.startsWith(name));
+  return matches.length === 1 ? matches[0]! : name;
+};
+
+// curl's options that take a value (curl --help all, 8.7.1): short letters and long names. One left out reads its value as a URL,
+// which refuses at most a call whose value names an API endpoint; a flag listed here would hide the URL after it.
+const CURL_SHORT = new Set('AbcCdDeEFHKmoPQrtTuUwxXyYz');
+const CURL_LONG = new Set(['abstract-unix-socket', 'alt-svc', 'aws-sigv4', 'cacert', 'capath', 'cert', 'cert-type', 'ciphers', 'config', 'connect-timeout', 'connect-to', 'continue-at', 'cookie', 'cookie-jar', 'create-file-mode', 'crlfile', 'curves', 'data', 'data-ascii', 'data-binary', 'data-raw', 'data-urlencode', 'delegation', 'dns-interface', 'dns-ipv4-addr', 'dns-ipv6-addr', 'dns-servers', 'doh-url', 'dump-header', 'egd-file', 'engine', 'etag-compare', 'etag-save', 'expect100-timeout', 'form', 'form-string', 'ftp-account', 'ftp-alternative-to-user', 'ftp-method', 'ftp-port', 'ftp-ssl-ccc-mode', 'happy-eyeballs-timeout-ms', 'haproxy-clientip', 'header', 'hostpubmd5', 'hostpubsha256', 'hsts', 'interface', 'ipfs-gateway', 'json', 'keepalive-time', 'key', 'key-type', 'krb', 'libcurl', 'limit-rate', 'local-port', 'login-options', 'mail-auth', 'mail-from', 'mail-rcpt', 'max-filesize', 'max-redirs', 'max-time', 'netrc-file', 'noproxy', 'oauth2-bearer', 'output', 'output-dir', 'parallel-max', 'pass', 'pinnedpubkey', 'preproxy', 'proto', 'proto-default', 'proto-redir', 'proxy', 'proxy-cacert', 'proxy-capath', 'proxy-cert', 'proxy-cert-type', 'proxy-ciphers', 'proxy-crlfile', 'proxy-header', 'proxy-key', 'proxy-key-type', 'proxy-pass', 'proxy-pinnedpubkey', 'proxy-service-name', 'proxy-tls13-ciphers', 'proxy-tlsauthtype', 'proxy-tlspassword', 'proxy-tlsuser', 'proxy-user', 'proxy1.0', 'pubkey', 'quote', 'random-file', 'range', 'rate', 'referer', 'request', 'request-target', 'resolve', 'retry', 'retry-delay', 'retry-max-time', 'sasl-authzid', 'service-name', 'socks4', 'socks4a', 'socks5', 'socks5-gssapi-service', 'socks5-hostname', 'speed-limit', 'speed-time', 'stderr', 'telnet-option', 'tftp-blksize', 'time-cond', 'tls-max', 'tls13-ciphers', 'tlsauthtype', 'tlspassword', 'tlsuser', 'trace', 'trace-ascii', 'trace-config', 'unix-socket', 'upload-file', 'url', 'url-query', 'user', 'user-agent', 'variable', 'write-out']);
+// curl's flags the judge reads, beside the long names above.
+const CURL_FLAGS = ['get', 'head', 'next'];
+const CURL_SHORT_LONG: Record<string, string> = { X: 'request', d: 'data', F: 'form', T: 'upload-file', G: 'get', I: 'head', ':': 'next' };
+// The data options: the ones that read @file (and @- for stdin), the ones that send their value as is, and the encoded ones.
+const CURL_FILE_DATA = new Set(['data', 'data-ascii', 'data-binary', 'json']);
+const CURL_RAW_DATA = new Set(['data-raw']);
+const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
+
+// The requests of a curl call (its words after curl): options apply to the URLs up to -: (--next), which starts a new set. The method
+// is -X's, else PUT with -T, HEAD with -I, GET with -G, POST with a data option, else GET. With -G the data goes into the query. A URL
+// is also sent with the path --request-target names, and one ending in / with each -T file's name after it. --expand-<option> sets
+// <option> from variables (--variable): its value counts as written, a body from it as unread.
+const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], target: '', head: false, get: false });
+function curl(args: string[]): Request[] {
+  const out: Request[] = [];
+  let set = NEW_SET();
+  const finish = () => {
+    const { method, urls, data, files, target, head, get } = set;
+    const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
+    const sent = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
+    for (const url of urls) {
+      const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
+      const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
+      for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: each, ...sent });
+    }
+    set = NEW_SET();
+  };
+  const take = (name: string, value: string, expanded = false) => {
+    if (name === 'request') set.method = value.toUpperCase();
+    else if (name === 'url') set.urls.push(value);
+    else if (name === 'request-target') set.target = value;
+    else if (name === 'upload-file') set.files.push(value);
+    else if (CURL_FILE_DATA.has(name)) set.data.push({ text: value, unread: expanded || value.startsWith('@') });
+    else if (CURL_RAW_DATA.has(name)) set.data.push({ text: value, unread: expanded });
+    else if (CURL_UNREAD_DATA.has(name)) set.data.push({ text: value, unread: true });
+  };
+  const flag = (name: string) => {
+    if (name === 'next') finish();
+    else if (name === 'head') set.head = true;
+    else if (name === 'get') set.get = true;
+  };
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (options && a === '--') options = false;
+    else if (options && a.startsWith('--')) {
+      // curl 8.16 and later take --name=value too.
+      const eq = a.indexOf('=');
+      const written = (eq < 0 ? a : a.slice(0, eq)).slice(2);
+      const expanded = written.startsWith('expand-');
+      const name = resolveLong(expanded ? written.slice(7) : written, [...CURL_LONG, ...CURL_FLAGS]);
+      if (CURL_LONG.has(name) || expanded) take(name, eq < 0 ? (args[++i] ?? '') : a.slice(eq + 1), expanded);
+      else flag(name);
+    } else if (options && a.startsWith('-') && a.length > 1) {
+      // Short flags bundle; a letter that takes a value takes the rest of the word, else the next word.
+      for (let k = 1; k < a.length; k++) {
+        const letter = a[k]!;
+        const name = CURL_SHORT_LONG[letter] ?? letter;
+        if (CURL_SHORT.has(letter)) {
+          take(name, k + 1 < a.length ? a.slice(k + 1) : (args[++i] ?? ''));
+          break;
+        }
+        flag(name);
+      }
+    } else set.urls.push(a);
+  }
+  finish();
+  return out;
+}
+
+// wget's options that take a value; wget takes --name=value and --name value, and an abbreviation of a long name.
+const WGET_SHORT = new Set('oaeiBtOTwQPlARDIXU');
+const WGET_LONG = new Set(['output-file', 'append-output', 'execute', 'input-file', 'base', 'config', 'bind-address', 'bind-dns-address', 'dns-servers', 'tries', 'output-document', 'backups', 'wait', 'waitretry', 'timeout', 'dns-timeout', 'connect-timeout', 'read-timeout', 'limit-rate', 'quota', 'directory-prefix', 'cut-dirs', 'default-page', 'http-user', 'http-password', 'user', 'password', 'header', 'max-redirect', 'proxy-user', 'proxy-password', 'referer', 'save-cookies', 'load-cookies', 'post-data', 'post-file', 'method', 'body-data', 'body-file', 'user-agent', 'secure-protocol', 'certificate', 'certificate-type', 'private-key', 'private-key-type', 'ca-certificate', 'ca-directory', 'crl-file', 'pinnedpubkey', 'random-file', 'egd-file', 'ciphers', 'hsts-file', 'ftp-user', 'ftp-password', 'level', 'accept', 'reject', 'accept-regex', 'reject-regex', 'regex-type', 'domains', 'exclude-domains', 'follow-tags', 'ignore-tags', 'include-directories', 'exclude-directories', 'local-encoding', 'remote-encoding', 'restrict-file-names', 'prefer-family', 'report-speed', 'progress', 'use-askpass', 'compression', 'start-pos', 'retry-on-http-error', 'warc-file', 'warc-header', 'warc-max-size', 'warc-dedup', 'warc-tempdir']);
+
+// The requests of a wget call: each URL with --method's method, else POST with --post-data or --post-file, else GET.
+function wget(args: string[]): Request[] {
+  let method = '';
+  const urls: string[] = [];
+  const data: Value[] = [];
+  const take = (name: string, value: string) => {
+    if (name === 'method') method = value.toUpperCase();
+    else if (name === 'post-data' || name === 'body-data') data.push({ text: value, unread: false });
+    else if (name === 'post-file' || name === 'body-file') data.push({ text: value, unread: true });
+    // -e runs a wgetrc command, whose names (method, post_data) drop or keep their _ and -.
+    else if (name === 'execute') {
+      const at = value.indexOf('=');
+      const command = value.slice(0, at < 0 ? value.length : at).trim().toLowerCase().replace(/[_-]/g, '');
+      const named = { method: 'method', postdata: 'post-data', postfile: 'post-file', bodydata: 'body-data', bodyfile: 'body-file' }[command];
+      if (named && at >= 0) take(named, value.slice(at + 1).trim());
+    }
+  };
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (options && a === '--') options = false;
+    else if (options && a.startsWith('--')) {
+      const eq = a.indexOf('=');
+      const name = resolveLong((eq < 0 ? a : a.slice(0, eq)).slice(2), WGET_LONG);
+      if (eq >= 0) take(name, a.slice(eq + 1));
+      else if (WGET_LONG.has(name)) take(name, args[++i] ?? '');
+    } else if (options && a.startsWith('-') && a.length > 1) {
+      for (let k = 1; k < a.length; k++) {
+        if (!WGET_SHORT.has(a[k]!)) continue;
+        const value = k + 1 < a.length ? a.slice(k + 1) : (args[++i] ?? '');
+        if (a[k] === 'e') take('execute', value);
+        break;
+      }
+    } else urls.push(a);
+  }
+  const verb = method || (data.length ? 'POST' : 'GET');
+  return urls.map((url) => ({ method: verb, url, ...body(data) }));
+}
+
+// HTTPie's options that take a value; it takes --name=value too.
+const HTTPIE_SHORT = new Set('aAopPs');
+const HTTPIE_LONG = new Set(['auth', 'auth-type', 'output', 'print', 'history-print', 'style', 'session', 'session-read-only', 'verify', 'cert', 'cert-key', 'cert-key-pass', 'timeout', 'max-redirects', 'max-headers', 'proxy', 'pretty', 'format-options', 'response-charset', 'response-mime', 'raw', 'boundary', 'ssl', 'ciphers', 'default-scheme']);
+// HTTPie's request item separators, longest first where two start at one place.
+const SEPARATORS = [':=@', '=@', ':=', '==', '=', '@', ':', ';'];
+
+// The request of an HTTPie call: http [METHOD] URL [ITEM...]. A first word of letters alone before another is the method. Data
+// items (key=value, key:=json, files) or --raw make the default method POST, and so does stdin, which feeds the body where no item
+// does and --ignore-stdin is not given.
+function httpie(args: string[]): Request[] {
+  const words: string[] = [];
+  const raw: Value[] = [];
+  let ignoreStdin = false;
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (options && a === '--') options = false;
+    else if (options && a.startsWith('--')) {
+      const eq = a.indexOf('=');
+      const name = (eq < 0 ? a : a.slice(0, eq)).slice(2);
+      const value = eq >= 0 ? a.slice(eq + 1) : HTTPIE_LONG.has(name) ? (args[++i] ?? '') : undefined;
+      if (name === 'raw' && value !== undefined) raw.push({ text: value, unread: false });
+      if (name === 'ignore-stdin') ignoreStdin = true;
+    } else if (options && a.startsWith('-') && a.length > 1) {
+      for (let k = 1; k < a.length; k++) {
+        if (a[k] === 'I') ignoreStdin = true;
+        if (HTTPIE_SHORT.has(a[k]!)) { if (k + 1 === a.length) i++; break; }
+      }
+    } else words.push(a);
+  }
+  const named = words.length > 1 && /^[A-Za-z]+$/.test(words[0] ?? '');
+  const [url, ...items] = named ? words.slice(1) : words;
+  if (url === undefined) return [];
+  const fields: string[] = [];
+  let data = raw.length > 0;
+  let input = false;
+  for (const item of items) {
+    const at = Math.min(...[':', '=', '@', ';'].map((c) => item.indexOf(c)).filter((n) => n >= 0));
+    const separator = SEPARATORS.find((s) => item.startsWith(s, at));
+    if (!Number.isFinite(at) || !separator || [':', ';', '=='].includes(separator)) continue;
+    data = true;
+    const key = item.slice(0, at);
+    const value = item.slice(at + separator.length);
+    if (separator === '=') fields.push(`${key}=${value}`);
+    else if (separator === ':=') {
+      try {
+        fields.push(`${key}=${fieldText(JSON.parse(value))}`);
+      } catch {
+        input = true;
+      }
+    } else input = true;
+  }
+  const stdin = !data && !ignoreStdin;
+  const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
+  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query: null, raw: items };
+  return [{ method, url, ...sent }];
+}
+
+// The clients by program name.
+export const CLIENTS: Record<string, (args: string[]) => Request[]> = { curl, wget, http: httpie, https: httpie };
+
+// A URL's host in lower case without a trailing dot, and its path with dot segments resolved and percent escapes decoded, as the
+// server reads them; a URL without a scheme reads as http, as the clients take it. null for a URL that does not parse.
+function target(url: string): { host: string; path: string } | null {
+  try {
+    const parsed = new URL(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(url) ? url : `http://${url}`);
+    let path = parsed.pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      // A malformed escape stays as written.
+    }
+    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path };
+  } catch {
+    return null;
+  }
+}
+
+// The category of an HTTP client call (its program and words after it), or null: the first refused request's. whole: the mutations of
+// the whole tool command; allow: allowRemovals.
+export function httpCategory(program: string, args: string[], whole: Mutations, allow: boolean) {
+  for (const request of CLIENTS[program]?.(args) ?? []) {
+    const at = target(request.url);
+    if (!at) continue;
+    for (const api of APIS) {
+      const endpoint = api.endpoint(at.host, at.path);
+      if (endpoint === null) continue;
+      const unread = request.input || (request.raw.length > 0 && request.query === null);
+      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, whole, allow);
+      if (found) return found;
+    }
+  }
+  return null;
+}

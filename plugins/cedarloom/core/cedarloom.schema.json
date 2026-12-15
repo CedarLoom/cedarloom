@@ -204,7 +204,7 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the GitHub guard, which refuses the gh calls that are the owner's: merges outside the merge path, releases, admin settings and the gh token."
+          "description": "true keeps the guard, which refuses the gh calls that are the owner's: merges outside the merge path, releases, admin settings and the gh token."
         },
         "away": {
           "type": "boolean",

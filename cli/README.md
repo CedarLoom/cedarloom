@@ -115,7 +115,7 @@ Asks the running watcher for its [daily cleanup](https://github.com/CedarLoom/ce
 Adds the ready label (`readyIssues.label` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `needs-owner`, `readyIssues` is on, the watcher polls the repository and your gh login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
 
 - A failed check prints its reason and exits 1 with no label added.
-- It never adds `cl:removal-ok`, the owner's consent the [GitHub guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
+- It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
 ### `cedarloom issue new <owner/repo> <file>`
 
@@ -168,7 +168,7 @@ In a terminal only: lists the `merge` steps of `todo` without `needs-owner`, num
 - Each merges with `gh pr merge --squash --match-head-commit <listed head>`; where gh turns auto-merge on in place of a merge, it turns it off again and stops.
 - While GitHub still computes a merge state (`UNKNOWN`), it reads it again up to 5 times, 3 seconds apart.
 - Without a terminal on stdin and stdout it refuses before it reads anything, so a plain script cannot answer for you; a wrapper that gives it a terminal (`script`) can.
-- The [GitHub guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#github-guard) refuses it in an agent session, plain or through a runner such as `npx`, but not through such a wrapper: that guard's limits.
+- The [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#guard) refuses it in an agent session, plain or through a runner such as `npx`, but not through such a wrapper: that guard's limits.
 
 ### `cedarloom queue [--json]`
 
@@ -251,7 +251,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
 - For the hooks, an agent fails where `config compare` finds the plugin or its hooks off or untrusted there (its `enabled` and `hooks` rows).
 - Doctor then runs each hook the agent starts at a session's startup and before its shell tool once, those of one event at once and the startup's first, from the agent's hook file, with planted input, a temporary state folder and a temporary `CLAUDE_PLUGIN_DATA`.
 - A hook fails that does not start, exits non-zero, prints output that is no JSON object or writes a `cedarloom: ` warning line to stderr; so does a hook file with no hook.
-- While the feature `guard` is on, the GitHub guard must refuse the planted `gh pr merge 1 --squash`; while `rules` is on, the startup must add the working rules.
+- While the feature `guard` is on, the guard must refuse the planted `gh pr merge 1 --squash`; while `rules` is on, the startup must add the working rules.
 - Then it adds one `note` line of advice per finding about the skills and plugins of Claude Code and Codex, the subagents of Claude Code and the MCP servers of the current folder's `.mcp.json`, in user scope and in the current folder, each with its evidence:
   - `loaded twice: <skill>` (an enabled plugin's skill and a skill folder of the same name for one agent);
   - `stale plugin record: <plugin>@<marketplace>` (its marketplace no longer lists it, or the marketplace or its folder is gone);

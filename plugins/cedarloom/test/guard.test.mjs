@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { brokenConfig } from './broken-config.mjs';
 import { initRepo } from './git-repo.mjs';
 
-const HOOK = fileURLToPath(new URL('../hooks/github-guard/github-guard.mts', import.meta.url));
+const HOOK = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url));
 
 // The hook's answer to one hook input: the deny reason, or null when it lets the call through.
 const decide = (input) => {
@@ -18,15 +18,15 @@ const decide = (input) => {
 };
 const guard = (command, tool = 'Bash') => decide(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } }));
 
-test('github guard: each category refuses its command and names it', () => {
+test('guard: each category refuses its command and names it', () => {
   assert.match(guard('gh pr merge 12 --squash'), /refused a merge outside the merge path: `gh pr merge 12 --squash`/);
-  assert.match(guard('gh release create v1.2.0'), /^CedarLoom GitHub guard refused a release: `gh release create v1\.2\.0`/);
+  assert.match(guard('gh release create v1.2.0'), /^CedarLoom guard refused a release: `gh release create v1\.2\.0`/);
   assert.match(guard('gh api -X PUT repos/o/r/branches/main/protection'), /refused a GitHub admin operation/);
   assert.match(guard('gh auth token', 'PowerShell'), /refused a command that prints or changes the gh token/);
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
-test('github guard: refuses the git calls that print stored credentials and lets other git through', () => {
+test('guard: refuses the git calls that print stored credentials and lets other git through', () => {
   for (const command of [
     "printf 'protocol=https\\nhost=github.com\\n' | git credential fill",
     'git credential fill <<EOF\nprotocol=https\nhost=github.com\nEOF',
@@ -42,7 +42,7 @@ test('github guard: refuses the git calls that print stored credentials and lets
   for (const command of ['git status', 'git commit -m fill', 'git credential approve', 'git log --grep credential --grep fill']) assert.equal(guard(command), null, command);
 });
 
-test('github guard: lets every call through while the user config turns the feature guard off', () => {
+test('guard: lets every call through while the user config turns the feature guard off', () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { guard: false } }));
@@ -52,34 +52,34 @@ test('github guard: lets every call through while the user config turns the feat
   assert.equal(r.stdout, '');
 });
 
-test('github guard: a config that cannot be resolved fails closed and warns, even with the feature guard off', () => {
+test('guard: a config that cannot be resolved fails closed and warns, even with the feature guard off', () => {
   const { env } = brokenConfig({ guard: false });
   const run = (command) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, /^cedarloom: the GitHub guard hook could not load its config: .*git could not read origin's URL/);
+    assert.match(r.stderr, /^cedarloom: the guard hook could not load its config: .*git could not read origin's URL/);
     return JSON.parse(r.stdout);
   };
   const merge = run('gh pr merge 12 --squash');
-  assert.match(merge.systemMessage, /GitHub guard hook could not load its config/);
-  assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*GitHub guard hook could not load its config/);
+  assert.match(merge.systemMessage, /guard hook could not load its config/);
+  assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*guard hook could not load its config/);
   assert.match(run('gh workflow run x.yml --ref feat/x').hookSpecificOutput.permissionDecisionReason, /refused a release/);
   assert.deepEqual(run('ls'), { systemMessage: merge.systemMessage });
 });
 
-test('github guard: gh api is judged by method and endpoint', () => {
+test('guard: gh api is judged by method and endpoint', () => {
   assert.match(guard('gh api repos/o/r/pulls/12/merge -X PUT'), /refused a merge/);
   assert.match(guard('gh api repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches -f ref=main'), /refused a release/);
   assert.match(guard('gh api --method=PATCH /repos/o/r -f visibility=public'), /refused a GitHub admin operation/);
   assert.match(guard("gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"), /refused a merge/);
 });
 
-test('github guard: account key and account writes are refused, their reads pass', () => {
+test('guard: account key and account writes are refused, their reads pass', () => {
   for (const command of ['gh ssh-key add k.pub', 'gh ssh-key delete 1 --yes', 'gh gpg-key add k.asc', 'gh gpg-key delete ABC --yes', 'gh api -X POST user/keys -f key=x', 'gh api user/gpg_keys -f armored_public_key=x', 'gh api -X PATCH /user -f name=x', 'gh api --method DELETE https://api.github.com/user/keys/1', 'gh api -XPOST https://ghe.example/api/v3/user/ssh_signing_keys -f key=x']) assert.match(guard(command), /refused a GitHub admin operation/, command);
   for (const command of ['gh api user', 'gh api user/keys', 'gh ssh-key list', 'gh gpg-key list']) assert.equal(guard(command), null, command);
 });
 
-test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, and a query gh reads from a file or stdin, are refused', () => {
+test('guard: a GraphQL mutation behind a comma, a comment or a fragment, and a query gh reads from a file or stdin, are refused', () => {
   for (const command of [
     "gh api graphql -f query='mutation { mergePullRequest, (input: {pullRequestId: \"x\"}) { clientMutationId } }'",
     "gh api graphql -f query='mutation { mergePullRequest # c\n(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
@@ -125,7 +125,7 @@ test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, 
   ]) assert.equal(guard(command), null, command);
 });
 
-test('github guard: a git alias that runs a refused call, set with -c or stored with git config, is refused; other aliases pass', () => {
+test('guard: a git alias that runs a refused call, set with -c or stored with git config, is refused; other aliases pass', () => {
   for (const command of [
     "git -c alias.x='credential fill' x",
     "git -c 'alias.X=!gh pr merge 12' x",
@@ -143,7 +143,7 @@ test('github guard: a git alias that runs a refused call, set with -c or stored 
   for (const command of ["git -c alias.st=status st", "git config --global alias.co checkout", "git -c alias.x=x x"]) assert.equal(guard(command), null, command);
 });
 
-test('github guard: a call behind a wrapper, an inner shell or a pipe is refused', () => {
+test('guard: a call behind a wrapper, an inner shell or a pipe is refused', () => {
   assert.match(guard("cd /w && sh -c 'gh pr merge 12'"), /refused a merge/);
   assert.match(guard('GH_PAGER= env -u X /usr/local/bin/gh secret set TOKEN'), /refused a GitHub admin operation/);
   assert.match(guard('echo 12 | xargs -n 1 gh pr merge', 'Monitor'), /refused a merge/);
@@ -163,7 +163,7 @@ test('github guard: a call behind a wrapper, an inner shell or a pipe is refused
   assert.match(guard("gh release create v1 --notes-file - <<'EOF'\nIt's the first release\nEOF"), /refused a release/);
 });
 
-test('github guard: ordinary gh calls pass', () => {
+test('guard: ordinary gh calls pass', () => {
   for (const command of [
     'gh pr view 12 --json title',
     'gh api repos/o/r/pulls/12',
@@ -176,7 +176,7 @@ test('github guard: ordinary gh calls pass', () => {
   ]) assert.equal(guard(command), null, command);
 });
 
-test('github guard: a help call passes, a help word gh does not read as help is refused', () => {
+test('guard: a help call passes, a help word gh does not read as help is refused', () => {
   for (const command of ['gh auth login --help', 'gh pr merge 12 -h', 'gh api -X PUT repos/o/r/pulls/12/merge --help']) assert.equal(guard(command), null, command);
   for (const command of [
     'gh pr merge 12 --body "-h"',
@@ -190,7 +190,7 @@ test('github guard: a help call passes, a help word gh does not read as help is 
   ]) assert.ok(guard(command), command);
 });
 
-test('github guard: an option value or a redirection before the subcommand hides no refused call', () => {
+test('guard: an option value or a redirection before the subcommand hides no refused call', () => {
   for (const command of [
     'gh auth -h example.org token',
     'gh -h example.org auth token',
@@ -200,7 +200,7 @@ test('github guard: an option value or a redirection before the subcommand hides
   ]) assert.ok(guard(command), command);
 });
 
-test('github guard: a redirection in any shell form hides no refused call', () => {
+test('guard: a redirection in any shell form hides no refused call', () => {
   for (const command of [
     'gh 2>&1 pr merge 12',
     '2>&1 gh pr merge 12',
@@ -228,7 +228,7 @@ test('github guard: a redirection in any shell form hides no refused call', () =
   assert.equal(guard('gh pr view 12 >out.json 2>&1'), null);
 });
 
-test('github guard: a here-document body that feeds a program reading data passes', () => {
+test('guard: a here-document body that feeds a program reading data passes', () => {
   for (const command of [
     "cat > notes.md <<'EOF'\nThe owner runs:\ngh pr merge 12\nEOF",
     "python3 - <<'EOF'\ntext = '''\n- `gh repo edit` is the owner's\n'''\nEOF",
@@ -244,7 +244,7 @@ test('github guard: a here-document body that feeds a program reading data passe
   ]) assert.equal(guard(command), null, command);
 });
 
-test('github guard: a here-document body a shell may run is read as commands', () => {
+test('guard: a here-document body a shell may run is read as commands', () => {
   for (const command of [
     'sh <<EOF\ngh pr merge 12\nEOF',
     "bash -s <<'EOF'\ngh pr merge 12\nEOF",
@@ -276,7 +276,7 @@ test('github guard: a here-document body a shell may run is read as commands', (
   ]) assert.match(guard(command) ?? '', /refused a merge/, command);
 });
 
-test('github guard: a here-document body on a line with a command that may run it is read as commands', () => {
+test('guard: a here-document body on a line with a command that may run it is read as commands', () => {
   for (const command of [
     "cat > /tmp/run.sh <<'EOF'\ngh pr merge 12\nEOF\nbash /tmp/run.sh",
     "cat > x <<'EOF'\ngh pr merge 12\nEOF\ntrap 'sh x' EXIT",
@@ -298,7 +298,7 @@ test('github guard: a here-document body on a line with a command that may run i
   ]) assert.match(guard(command) ?? '', /refused a merge/, command);
 });
 
-test('github guard: a row after a here-document body or a delimiter shells read apart is read as a command', () => {
+test('guard: a row after a here-document body or a delimiter shells read apart is read as a command', () => {
   for (const command of [
     "cat <<'EOF'\nx\nEOF\ngh pr merge 12",
     "cat <<-'EOF'\nx\n\tEOF\ngh pr merge 12",
@@ -310,11 +310,11 @@ test('github guard: a row after a here-document body or a delimiter shells read 
   assert.match(guard("gh api graphql -F query=@- <<'EOF'\nmutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }\nEOF"), /refused a merge/);
 });
 
-test('github guard: gh release new is refused like gh release create', () => {
+test('guard: gh release new is refused like gh release create', () => {
   assert.match(guard('gh release new v1'), /refused a release/);
 });
 
-test('github guard: a command it cannot read within its budget is refused, not let through by an exhausted hook', () => {
+test('guard: a command it cannot read within its budget is refused, not let through by an exhausted hook', () => {
   for (const command of ['gh pr merge 12\ncat <<EOF\n' + '`x`'.repeat(3500) + '\nEOF', '\n' + '"$(\n'.repeat(16000) + 'gh pr merge 12']) {
     const input = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
     const r = spawnSync(process.execPath, ['--max-old-space-size=384', HOOK], { input, encoding: 'utf8' });
@@ -323,7 +323,7 @@ test('github guard: a command it cannot read within its budget is refused, not l
   }
 });
 
-test('github guard: it fails closed on input it cannot read', () => {
+test('guard: it fails closed on input it cannot read', () => {
   assert.match(decide('not json'), /could not check this command/);
 });
 
@@ -348,13 +348,13 @@ function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapsho
   return { dir, git, run };
 }
 
-test('github guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', () => {
+test('guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', () => {
   const { dir, run } = dispatchRepo();
   for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(run(command), null, command);
   assert.equal(run('gh workflow run snapshots.yml --ref feat/x', { workdir: dir }), null);
 });
 
-test('github guard: every other workflow dispatch stays refused', () => {
+test('guard: every other workflow dispatch stays refused', () => {
   const { run } = dispatchRepo();
   for (const command of [
     'gh workflow run other.yml --ref feat/x',
@@ -423,7 +423,7 @@ function removalGuard(issues = {}, machine = {}) {
 const REMOVED = /refused a removal of an issue without the owner's consent/;
 const done = (...items) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
 
-test('github guard: a removal refused without consent, in each form', () => {
+test('guard: a removal refused without consent, in each form', () => {
   const guard = removalGuard({ 5: { body: done('a') } });
   for (const command of [
     'gh issue close 5 --reason "not planned"',
@@ -455,7 +455,7 @@ test('github guard: a removal refused without consent, in each form', () => {
   ]) assert.equal(guard(command), null, command);
 });
 
-test('github guard: a removal passes with consent: the owner\'s label on the issue, or allowRemovals in the user config', () => {
+test('guard: a removal passes with consent: the owner\'s label on the issue, or allowRemovals in the user config', () => {
   const guard = removalGuard({ 5: { labels: ['bug', 'CL:Removal-OK'] }, 6: { labels: ['bug'] } });
   for (const command of ['gh issue close 5 -R o/r --reason "not planned"', 'gh issue close 5 --repo=o/r -r duplicate -c "The owner rejected it."']) assert.equal(guard(command), null, command);
   for (const command of [
@@ -496,7 +496,7 @@ test('github guard: a removal passes with consent: the owner\'s label on the iss
   assert.match(removalGuard({}, { allowRemovals: true, maxWorkers: 'many' })('gh issue close 6 --reason "not planned"') ?? '', REMOVED);
 });
 
-test('github guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', () => {
+test('guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', () => {
   const guard = removalGuard({
     5: { body: done('The guard refuses x. Check: `true`', 'Docs name it. Check: `true`') },
     6: { body: '**Done when:**\n* The guard refuses x.\n  Check: `true`\n1. Docs name it. Check: `true`\n' },
@@ -518,7 +518,7 @@ test('github guard: a duplicate close needs moved requirements: the canonical is
   ]) assert.match(guard(command) ?? '', REMOVED, command);
 });
 
-test('github guard: a body edit keeps Done when items or needs the owner\'s label', () => {
+test('guard: a body edit keeps Done when items or needs the owner\'s label', () => {
   const dir = mkdtempSync(join(tmpdir(), 'guard-body-'));
   writeFileSync(join(dir, 'two.md'), done('a sharper a. Check: `true`', 'b. Check: `true`'));
   writeFileSync(join(dir, 'one.md'), done('a. Check: `true`'));
@@ -527,7 +527,7 @@ test('github guard: a body edit keeps Done when items or needs the owner\'s labe
   for (const command of [`gh issue edit 5 -R o/r --body-file ${dir}/one.md`, `gh issue edit 5 -R o/r --body-file ${dir}/none.md`]) assert.match(guard(command) ?? '', /refused an issue body edit that may drop Done when items/, command);
 });
 
-test('github guard: an unreadable body edit refused, naming the readable form', () => {
+test('guard: an unreadable body edit refused, naming the readable form', () => {
   const guard = removalGuard({ 5: { body: done('a', 'b') } });
   for (const command of [
     'gh issue edit 5 --body x',
@@ -543,7 +543,7 @@ test('github guard: an unreadable body edit refused, naming the readable form', 
   for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues --input issue.json --jq .html_url']) assert.equal(guard(command), null, command);
 });
 
-test('github guard: guard refuses cedarloom merge, however it is run, and lets the other cedarloom commands pass', () => {
+test('guard: refuses cedarloom merge, however it is run, and lets the other cedarloom commands pass', () => {
   for (const command of [
     'cedarloom merge',
     '/abs/bin/cedarloom merge',
@@ -563,4 +563,89 @@ test('github guard: guard refuses cedarloom merge, however it is run, and lets t
     '/usr/local/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs merge',
   ]) assert.notEqual(guard(command), null, command);
   for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(guard(command), null, command);
+});
+
+test('guard: curl, wget and HTTPie requests to GitHub\'s API are judged as gh api calls are', () => {
+  const merge = 'api.github.com/repos/o/r/pulls/1/merge';
+  for (const command of [
+    `curl -X POST https://${merge}`,
+    `curl -XPUT https://${merge}`,
+    `curl -sSX PUT https://${merge}`,
+    `curl --request PUT -H 'Accept: application/json' https://${merge}`,
+    `curl -X PUT ${merge}`,
+    `curl -X PUT HTTPS://API.GITHUB.COM./repos/o/r/pulls/1/merge`,
+    `curl -X PUT https://x:y@api.github.com:443/repos/o/r/pulls/1/merge`,
+    `curl -d '{"merge_method":"squash"}' https://${merge}`,
+    `curl -X PUT https://api.github.com/repos/o/r/pulls/1/x/../merge`,
+    `curl -X PUT https://api.github.com/repos/o/r/pulls/1/%6Derge`,
+    `curl https://example.com -: -X PUT https://${merge}`,
+    `/usr/bin/curl -X PUT https://${merge}`,
+    `curl --request=PUT https://${merge}`,
+    `curl -X PUT --url https://${merge}`,
+    `curl -X PUT https://api.github.com/repos/o/r/pulls/{1,2}/merge`,
+    `curl -X PUT https://example.com/ https://${merge}`,
+    `curl -X PUT --request-target /repos/o/r/pulls/1/merge https://api.github.com/`,
+    `curl -T merge https://api.github.com/repos/o/r/pulls/1/`,
+    `curl --variable m=PUT --expand-request '{{m}}' https://${merge}`,
+    `wget --meth=PUT https://${merge}`,
+    `http https://${merge} < body.json`,
+    `wget --method=PUT https://${merge}`,
+    `wget --method PUT -O- https://${merge}`,
+    `wget -e method=PUT https://${merge}`,
+    `wget --post-data '{}' https://${merge}`,
+    `http PUT https://${merge}`,
+    `https put ${merge} merge_method=squash`,
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+  assert.match(guard('curl -X POST https://uploads.github.com/repos/o/r/releases/1/assets?name=a.zip -T a.zip'), /refused a release/);
+  assert.match(guard("curl -X PATCH https://api.github.com/repos/o/r -d '{\"visibility\":\"public\"}'"), /refused a GitHub admin operation/);
+  for (const command of [
+    `curl https://${merge}`,
+    `curl -X PUT https://example.com/repos/o/r/pulls/1/merge`,
+    `curl -G -d state=open https://api.github.com/repos/o/r/pulls`,
+    `curl -X GET https://${merge} https://api.github.com/repos/o/r`,
+    `curl -o out.json https://api.github.com/repos/o/r`,
+    `wget -qO- https://${merge}`,
+    `http GET https://${merge}`,
+    `http --ignore-stdin https://api.github.com/repos/o/r`,
+    "curl -d '{\"query\":\"query { viewer { login } }\"}' https://api.github.com/graphql",
+  ]) assert.equal(guard(command), null, command);
+});
+
+test('guard: an HTTP client\'s GraphQL mutation, unread query, removal and owner label are refused', () => {
+  const graphql = 'https://api.github.com/graphql';
+  for (const command of [
+    `curl -d '{"query":"mutation { mergePullRequest(input: {pullRequestId: \\"x\\"}) { clientMutationId } }"}' ${graphql}`,
+    `curl --json '{"query":"mutation { mergePull\\u0052equest(input: {}) { clientMutationId } }"}' ${graphql}`,
+    `http POST ${graphql} query='mutation { mergePullRequest(input: {}) { clientMutationId } }'`,
+    `http --raw '{"query":"\\u006dutation { mergePullRequest(input: {}) { clientMutationId } }"}' POST ${graphql}`,
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+  for (const command of [`curl -d @q.json ${graphql}`, `curl --data-binary @- ${graphql} < q.json`, `curl -d "{\\"query\\":\\"$(cat q.graphql)\\"}" ${graphql}`, `wget --post-file q.json ${graphql}`]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
+  const issue = 'https://api.github.com/repos/o/r/issues/1';
+  for (const command of [
+    `curl -X PATCH -d '{"state":"closed","state_reason":"not_planned"}' ${issue}`,
+    `curl -X PATCH -d '{"state_r\\u0065ason":"not_planned"}' ${issue}`,
+    `http PATCH ${issue} state_reason=not_planned`,
+    `wget --method=PATCH --body-data '{"state_reason":"duplicate"}' ${issue}`,
+  ]) assert.match(guard(command) ?? '', /refused a removal/, command);
+  for (const command of [`curl -X PATCH -d @body.json ${issue}`, `curl -X PATCH -d '{"body":"x"}' ${issue}`]) assert.match(guard(command) ?? '', /refused an issue body edit/, command);
+  for (const command of [
+    `curl -d '{"labels":["cl:plan-accepted"]}' ${issue}/labels`,
+    `curl -d '["cl:uncapped"]' ${issue}/labels`,
+    `curl -d '{"labels":[{"name":"CL:Removal-OK"}]}' ${issue}/labels`,
+    `http POST ${issue}/labels labels:='["cl:plan-accepted"]'`,
+    `http POST ${issue}/labels labels[]=cl:plan-accepted`,
+    `curl --json '{"labels":["cl:plan-accepted"]}' ${issue}/labels`,
+  ]) assert.match(guard(command) ?? '', /refused a change that sets an owner's label/, command);
+  assert.equal(guard(`curl -X PATCH -d '{"state":"closed","state_reason":"completed"}' ${issue}`), null);
+});
+
+test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Cloud, are judged too', () => {
+  const run = (command, host) => {
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, GH_HOST: host }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
+  };
+  assert.match(run('curl -X PUT https://ghe.example/api/v3/repos/o/r/pulls/1/merge', 'ghe.example') ?? '', /refused a merge/);
+  assert.match(run('curl -X PUT https://api.acme.ghe.com/repos/o/r/pulls/1/merge', 'acme.ghe.com') ?? '', /refused a merge/);
+  assert.equal(run('curl -X PUT https://ghe.example/repos/o/r/pulls/1/merge', 'ghe.example'), null);
 });
