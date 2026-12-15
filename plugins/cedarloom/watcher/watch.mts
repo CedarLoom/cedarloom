@@ -1,7 +1,8 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkStates, FAILED, type Check } from './merge.mjs';
+import { checkStates, FAILED } from './merge.mjs';
+import type { Check, OpenPullRequest, OwnedRepository } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
 import { trusts } from './precheck.mjs';
@@ -102,28 +103,8 @@ const CAP_STOP = `${OUT_OF_TIME} (${CAPPED} `;
 // The reason of the follow-up that goes on once the owner set the usage cap again after its last worker stopped past it (`cedarloom cap`).
 const RAISED = 'the owner set its usage cap again after its worker stopped past it';
 
-export type Pr = {
-  number: number;
-  url: string;
-  title: string;
-  headRefName: string;
-  headRefOid: string;
-  baseRefName: string;
-  isDraft: boolean;
-  isCrossRepository: boolean;
-  labels: { name: string }[];
-  mergeable: string;
-  mergeStateStatus: string;
-  statusCheckRollup: Check[] | null;
-  createdAt: string;
-  updatedAt: string;
-  // GitHub's review state: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or empty when no review is required.
-  reviewDecision: string;
-  // gh names a GitHub App author app/<slug>; null for a deleted account.
-  author: { login: string } | null;
-  files?: { path: string }[];
-  changedFiles?: number;
-};
+// An open pull request (the repository provider's), with its files and their count where a read gave them.
+export type Pr = OpenPullRequest & { files?: { path: string }[]; changedFiles?: number };
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
 // url: its page on GitHub.
 export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string };
@@ -403,11 +384,10 @@ export function outsider(pr: Pr, mergers: string[]): string | null {
   return `its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner`;
 }
 
-// The repositories of owner that the watcher watches, from its GraphQL listing: owned by owner, neither archived nor a fork, the
-// watcher's login can push to (ADMIN, MAINTAIN or WRITE).
-export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+// The repositories of owner that the watcher watches, from the repository provider's listing: owned by owner, neither archived nor a
+// fork, the watcher's login can push to (ADMIN, MAINTAIN or WRITE).
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-export function watchable(owner: string, listed: Listed[]): string[] {
+export function watchable(owner: string, listed: OwnedRepository[]): string[] {
   return listed.filter((r) => REPO_NAME.test(r.nameWithOwner) && r.nameWithOwner.split('/')[0]?.toLowerCase() === owner.toLowerCase() && !r.isArchived && !r.isFork
     && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '')).map((r) => r.nameWithOwner);
 }
