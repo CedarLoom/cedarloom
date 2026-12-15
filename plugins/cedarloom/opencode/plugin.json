@@ -66,7 +66,7 @@
     },
     {
       "name": "away",
-      "description": "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks up to 5 queued owner questions. Use when the user leaves the terminal, and with off on return, in each project's clone.",
+      "description": "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks up to 5 queued owner questions. Use when the user leaves the terminal, and with off on return, which runs in each project's clone.",
       "autoinvoke": false
     },
     {
@@ -91,7 +91,7 @@
     },
     {
       "name": "scout",
-      "description": "Reports upstream changes in a repository's tools and dependencies. Use when asked to scout releases, weekly or before planning work.",
+      "description": "Reports upstream changes in a repository's tools and dependencies. Use when asked to scout releases, weekly, or before planning.",
       "autoinvoke": true
     },
     {
@@ -101,7 +101,7 @@
     },
     {
       "name": "spec",
-      "description": "Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. Use when its goal, scope or risk is open.",
+      "description": "Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. Use when a task's goal, scope or risk is open.",
       "autoinvoke": true
     },
     {

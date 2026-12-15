@@ -1,6 +1,6 @@
 ---
 name: away
-description: "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks up to 5 queued owner questions. Use when the user leaves the terminal, and with off on return, in each project's clone."
+description: "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks up to 5 queued owner questions. Use when the user leaves the terminal, and with off on return, which runs in each project's clone."
 disable-model-invocation: true
 argument-hint: "[30|30m|2h|until HH:MM|off]"
 metadata:
