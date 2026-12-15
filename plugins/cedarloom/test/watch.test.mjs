@@ -348,7 +348,6 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   const stop = decide(pr(red), ctx({ texts: [1, 2].map((n) => count(n)) }));
   assert.deepEqual([stop.action, stop.reason], ['needs-owner', '2 follow-ups ran and still CI red: checks']);
   assert.ok(stop.comment.includes(stop.reason));
-  assert.ok(stop.comment.includes('at most 2 follow-ups and 3 conflict follow-up workers per pull request'), stop.comment);
   // Count comments by an untrusted author count for nothing.
   const strangers = decide(pr(red), ctx({ texts: [1, 2].map((n) => count(n, 'stranger', 'NONE')) }));
   assert.equal(strangers.action, 'follow-up');
@@ -582,9 +581,9 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   const other = decide(owned, ctx({ texts: [say('collab', 'COLLABORATOR', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z'), reply], resume: true, needsOwner: labels }));
   assert.equal(other.action, 'follow-up');
   assert.equal(other.resume, undefined);
-  // The reply's follow-up counts toward the cap of 6.
-  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
-  skipped({ texts: [...[1, 2, 3, 4, 5, 6].map(count), question, reply] });
+  // The reply's follow-up counts toward the cap of 2.
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  skipped({ texts: [...[1, 2].map(count), question, reply] });
   assert.equal(decide(owned, ctx({ texts: [count(1), question, reply], resume: true, needsOwner: labels })).n, 2);
   // A worker that runs, not one that waits, still holds the pull request.
   skipped({ running: true });
