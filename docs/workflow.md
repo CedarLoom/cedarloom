@@ -106,11 +106,11 @@ Example: a UI change of many steps splits into parts, one of which changes a per
 
 A critical change replaces steps 2 to 4 of the default flow with four steps, then runs step 5. Its text: [critical.md](../plugins/cedarloom/skills/workflow/critical.md).
 
-1. **Spec**: the session settles goal, scope and risks ([Settle](#settle)) and writes a spec outside the repository. The spec holds the steps, every place the change must reach, and an acceptance table.
+1. **Acceptance table**: a ready issue's Done when is the acceptance table. Without a ready issue, or with an unclear request, the session settles goal, scope and risks ([Settle](#settle)) and writes a spec outside the repository. The spec holds the steps, every place the change must reach, and an acceptance table.
    - Each row of the table names the requirement, the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed.
    - A spec the task brings, from the `spec` skill, a bot or the user, counts when it has that table.
-2. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
-3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the spec's acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the agents that have one ([Agents](plugins/index.md#agents)), and skips them where the [review loop](review-loop.md#reviewers) says.
+2. **Build** against the table, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
+3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the agents that have one ([Agents](plugins/index.md#agents)), and skips them where the [review loop](review-loop.md#reviewers) says.
 4. **Rounds**: a Blocking or Important finding starts a round, unless the reviewer tagged it Pre-existing (on code the change neither made nor exposed, [Review loop](review-loop.md#left-after-the-last-round)), with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run (`FLOW.gates` in the plugin's `core/flow.mts`). Findings left after round 2 go to the owner, and the pull request stays open.
 
 Models: each reviewer on the session's agent runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins/index.md#model-map)).
@@ -121,7 +121,7 @@ Fails when: a finding survives round 2 (it goes to the owner, and the pull reque
 
 ## Settle
 
-An interview that settles a task before work starts: for a critical change, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/settle.md).
+An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/settle.md).
 
 It settles four points:
 
