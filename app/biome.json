@@ -9,7 +9,7 @@
     "includes": [
       "**",
       "!pnpm-lock.yaml",
-      "!.github/pnpm/package-lock.json",
+      "!tools/pnpm/package-lock.json",
       "!CHANGELOG.md",
       "!.release-please-manifest.json"
     ]

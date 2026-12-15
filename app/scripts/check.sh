@@ -27,19 +27,9 @@ forbidden_characters() {
   if [ "$rc" -ne 1 ]; then echo "check: git grep failed ($rc)" >&2; return 1; fi
 }
 
-# The publish workflow takes pnpm from packageManager, CI from .github/pnpm: one version.
+# The publish workflow takes pnpm from packageManager, CI from tools/pnpm: one version.
 pnpm_version() {
-  node -e "const want = 'pnpm@' + require('./.github/pnpm/package.json').dependencies.pnpm; if (require('./package.json').packageManager !== want) { console.error('check: packageManager in package.json must be ' + want); process.exit(1); }"
-}
-
-# The dev container copies the uv image of the version CI installs from tools/uv-requirements.txt.
-uv_version() {
-  want=$(sed -n 's/^uv==\([^ ]*\).*/\1/p' tools/uv-requirements.txt)
-  if [ -z "$want" ]; then echo "check: no uv version in tools/uv-requirements.txt" >&2; return 1; fi
-  if ! grep -Fq "COPY --from=ghcr.io/astral-sh/uv:$want@sha256:" .devcontainer/Dockerfile; then
-    echo "check: .devcontainer/Dockerfile must copy ghcr.io/astral-sh/uv:$want (tools/uv-requirements.txt) by its digest" >&2
-    return 1
-  fi
+  node -e "const want = 'pnpm@' + require('./tools/pnpm/package.json').dependencies.pnpm; if (require('./package.json').packageManager !== want) { console.error('check: packageManager in package.json must be ' + want); process.exit(1); }"
 }
 
 # Each compiled catalog and its generated types match en.po and de.po; the compile refuses a message id without a text,
@@ -70,7 +60,6 @@ openapi_fresh() {
 
 step characters forbidden_characters
 step pnpm-version pnpm_version
-step uv-version uv_version
 step messages messages_fresh
 step openapi openapi_fresh
 step typecheck pnpm run typecheck

@@ -3,7 +3,7 @@ name: ${COMPOSE_NAME}
 services:
   app:
     build:
-      # The repository, narrowed by .dockerignore to the pnpm installer lock.
+      # The repository, narrowed by .dockerignore to the pnpm installer lock and uv pin.
       context: ..
       dockerfile: .devcontainer/Dockerfile
     # rootless podman: map the host user to the container user node (uid 1000) so the bind mount is writable

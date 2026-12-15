@@ -17,15 +17,19 @@ updates:
       all:
         patterns:
           - "*"
-  # The base image of the dev container; the uv image beside it follows tools/uv-requirements.txt by hand.
+  # The base images of the dev container (Node.js and the Python builder stage for uv).
   - package-ecosystem: docker
     directory: /.devcontainer
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
+    groups:
+      all:
+        patterns:
+          - "*"
   # The pnpm that CI and the dev container install; only pnpm, as the entry for / updates the root catalog.
   - package-ecosystem: npm
-    directory: /.github/pnpm
+    directory: /tools/pnpm
     allow: [{ dependency-name: pnpm }]
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }

@@ -6,8 +6,8 @@ runs:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 26
-    # pnpm at the version and integrity of .github/pnpm/package-lock.json; its install script puts the native binary in place.
-    - run: npm ci --prefix .github/pnpm --no-audit --no-fund && echo "$GITHUB_WORKSPACE/.github/pnpm/node_modules/.bin" >> "$GITHUB_PATH"
+    # pnpm at the version and integrity of tools/pnpm/package-lock.json; its install script puts the native binary in place.
+    - run: npm ci --prefix tools/pnpm --no-audit --no-fund && echo "$GITHUB_WORKSPACE/tools/pnpm/node_modules/.bin" >> "$GITHUB_PATH"
       shell: bash
     - run: pnpm install --frozen-lockfile --ignore-scripts
       shell: bash
