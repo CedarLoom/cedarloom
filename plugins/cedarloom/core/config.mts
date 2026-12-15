@@ -913,12 +913,11 @@ function regenerateErrors(value: unknown, ignored: string[]): string[] {
   if (value === undefined) return [];
   const bad = unknownKeys(value, 'regenerate', ['commands', 'gate'], ignored);
   if (bad.length || !isObject(value)) return bad;
-  const line = regenerateLine;
   const rule = `a command line of 1 to ${REGENERATE_LENGTH} characters, not only spaces, without a control character`;
   const { commands, gate } = value;
   return [
-    ...(Array.isArray(commands) && commands.length >= 1 && commands.length <= 10 && commands.every(line) ? [] : [`regenerate.commands: must be a list of 1 to 10 items, each ${rule}`]),
-    ...(line(gate) ? [] : [`regenerate.gate: must be ${rule}`]),
+    ...(Array.isArray(commands) && commands.length >= 1 && commands.length <= 10 && commands.every(regenerateLine) ? [] : [`regenerate.commands: must be a list of 1 to 10 items, each ${rule}`]),
+    ...(regenerateLine(gate) ? [] : [`regenerate.gate: must be ${rule}`]),
   ];
 }
 
@@ -1282,6 +1281,8 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
   const bypass = user['ownerAsk'] === 'bypass';
   const askSource: [string, Layer][] = bypass ? [['ownerAsk', 'user']] : repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
   const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
+  // Its two fields alone: a comment key goes.
+  const regenerate = repoFile?.settings['regenerate'] as Partial<NonNullable<Resolved['regenerate']>> | undefined;
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,
@@ -1322,7 +1323,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
-    regenerate: (repoFile?.settings['regenerate'] as Resolved['regenerate'] | undefined) ?? null,
+    regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
     bench,

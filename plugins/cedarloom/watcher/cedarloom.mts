@@ -14,7 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime, type RegenerateSpec } from '../providers/session/plain.mts';
+import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
@@ -818,7 +818,7 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
 const REGENERATING = ['plain', 'terminal'];
 // The files whose change on the pull request could make the dev container, its Compose services or its image run something on this host
 // or see more of it: no regenerate job runs where the head changes one.
-const SANDBOX = /(^|\/)(\.devcontainer(\/|\.json$)|\.env(\.[^/]*)?$|[^/]*compose[^/]*\.ya?ml$|Dockerfile[^/]*$|Containerfile[^/]*$)/;
+const SANDBOX = /(^|\/)(\.devcontainer(\/|\.json$|$)|\.env(\.[^/]*)?$|[^/]*compose[^/]*\.ya?ml$|Dockerfile[^/]*$|Containerfile[^/]*$)/i;
 // A regenerate job past this many active minutes is stopped; each of its steps stops after 30 (regenerate.mts).
 const REGENERATE_MINUTES = 60;
 
@@ -837,16 +837,17 @@ function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decisio
   const head = tip(pr.headRefName), base = tip(pr.baseRefName);
   if (head !== pr.headRefOid) return null;
   if (poll.jobs.some((j) => j.regenerate?.base === base && j.head === head && j.pr === pr.number && j.repo.toLowerCase() === repo.toLowerCase())) return null;
-  const holds = (path: string) => { try { git('cat-file', '-e', `${base}:${path}`); return true; } catch { return false; } };
-  if (!holds('.devcontainer/devcontainer.json') && !holds('.devcontainer.json')) return null;
+  // The config the dev container CLI reads first.
+  const config = DEV_CONFIGS.find((path) => { try { git('cat-file', '-e', `${base}:${path}`); return true; } catch { return false; } });
+  if (config === undefined) return null;
   const fork = git('merge-base', head, base).trim();
-  if (git('diff', '--name-only', '-z', fork, head).split('\0').some((path) => SANDBOX.test(path))) return null;
+  if (git('diff', '--no-renames', '--name-only', '-z', fork, head).split('\0').some((path) => SANDBOX.test(path))) return null;
   const conflicts = mergeConflicts(git, head, base);
   if (!generatedOnly(conflicts)) return null;
   const files = conflicts.map((c) => c.file);
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${repo.replace('/', '-')}-${pr.headRefName.replaceAll('/', '-')}.regenerate.json`);
-  writeFileSync(file, JSON.stringify({ files, ...cfg.regenerate, base: pr.baseRefName, engine: cfg.containerEngine } satisfies RegenerateSpec), { mode: 0o600 });
+  writeFileSync(file, JSON.stringify({ files, ...cfg.regenerate, base: pr.baseRefName, head, config, engine: cfg.containerEngine } satisfies RegenerateSpec), { mode: 0o600 });
   try {
     const started = provider('plain', 'regenerate', '--repo', clone, '--branch', pr.headRefName, '--merge', base, '--spec-file', file, ...(cfg.worktreesBesideClone ? ['--worktrees-beside-clone'] : [])) as { job: string; worktree?: unknown };
     const record: Job = { job: started.job, sessionProvider: 'plain', repo, pr: pr.number, branch: pr.headRefName, head, started: new Date().toISOString(), version: VERSION, regenerate: { base, files, count: countLine(f, [], { regenerated: files }) }, ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
@@ -3266,7 +3267,7 @@ export function cycle(memory: Memory) {
       // to the next poll's worker (startRegenerate). No task event, label or usage read: it runs no agent.
       if (job.regenerate && job.pr !== undefined) {
         if (s === undefined) throw unread;
-        if (s.status === 'running' && !job.outOfTime && timesOf(job, now).active > REGENERATE_MINUTES * 60_000) {
+        if (s.status === 'running' && !job.outOfTime && timesOf(job, now).active > REGENERATE_MINUTES) {
           provider(job.sessionProvider, 'stop', job.job);
           job.outOfTime = true;
           writeJson(JOBS, jobs);

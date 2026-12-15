@@ -2,7 +2,7 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -418,21 +418,24 @@ function start(argv: string[]) {
 }
 
 // The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
-// them and the gate (the project config's regenerate), the base's branch name, and the container engine for --docker-path, null for
-// the dev container CLI's default.
-export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; engine: string | null };
+// them and the gate (the project config's regenerate), the base's branch name, the head the watcher checked, the dev container config
+// the base holds, and the container engine for --docker-path, null for the dev container CLI's default.
+export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; head: string; config: string; engine: string | null };
+export const DEV_CONFIGS = ['.devcontainer/devcontainer.json', '.devcontainer.json'];
 const PATH = /^(?!-)[^\0\n]{1,4096}$/;
-export const REGENERATE = fileURLToPath(new URL('regenerate.mts', import.meta.url));
+const REGENERATE = fileURLToPath(new URL('regenerate.mts', import.meta.url));
 
 // The spec in text, checked: anything else throws.
 export function regenerateSpec(text: string): RegenerateSpec {
   const v = JSON.parse(text) as Record<string, unknown>;
   const lines = (a: unknown, max: number, ok: (x: unknown) => boolean) => Array.isArray(a) && a.length >= 1 && a.length <= max && a.every(ok);
-  if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).some((k) => !['files', 'commands', 'gate', 'base', 'engine'].includes(k))) throw new Error('usage: the spec must be { files, commands, gate, base, engine }');
+  if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).some((k) => !['files', 'commands', 'gate', 'base', 'head', 'config', 'engine'].includes(k))) throw new Error('usage: the spec must be { files, commands, gate, base, head, config, engine }');
   if (!lines(v['files'], 1000, (x) => typeof x === 'string' && PATH.test(x))) throw new Error('usage: the spec\'s files must be 1 to 1000 paths');
   if (!lines(v['commands'], 10, regenerateLine)) throw new Error('usage: the spec\'s commands must be 1 to 10 command lines');
   if (!(regenerateLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
   if (typeof v['base'] !== 'string' || !v['base']) throw new Error('usage: the spec\'s base must be a branch name');
+  if (typeof v['head'] !== 'string' || !COMMIT.test(v['head'])) throw new Error('usage: the spec\'s head must be a full commit id');
+  if (!DEV_CONFIGS.includes(v['config'] as string)) throw new Error(`usage: the spec's config must be one of ${DEV_CONFIGS.join(', ')}`);
   if (!(v['engine'] === null || (typeof v['engine'] === 'string' && /^[A-Za-z0-9_./-]{1,4096}$/.test(v['engine']) && !v['engine'].startsWith('-')))) throw new Error('usage: the spec\'s engine must be a program or null');
   return v as RegenerateSpec;
 }
@@ -448,6 +451,9 @@ function regenerate(argv: string[]) {
   const spec = regenerateSpec(readFileSync(specFile, 'utf8'));
   for (const name of [branch, spec.base]) git(repo, 'check-ref-format', '--branch', name);
   const { job, worktree } = prepareJob({ repo, from: branch, merge, beside, root: jobsDir(), excluded: [] }, (job, dir, worktree) => {
+    // The job runs at the head the watcher checked, or not at all.
+    const head = git(worktree, 'rev-parse', 'HEAD');
+    if (head !== spec.head) throw new Error(`${branch} moved to ${head} since the watcher checked ${spec.head}`);
     writeFileSync(join(dir, 'spec.json'), `${JSON.stringify(spec, null, 2)}\n`, { flag: 'wx' });
     const log = openSync(join(dir, 'regenerate.log'), 'a');
     mkdirSync(tempOf(job), { mode: 0o700 });
