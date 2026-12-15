@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,8 +43,6 @@ const clone = join(root, 'a');
 mkdirSync(clone);
 initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
 const HEAD = 'c'.repeat(40), RED = 'b'.repeat(40);
-const agent = (body, at) => ({ author: 'me', association: 'OWNER', body: `${body}\n\n<!-- cedarloom: agent -->`, at });
-const capStop = agent('The CedarLoom worker on this pull request ran out of time (its usage cap of 1000 tokens) and was stopped, so it waits for you.', '2026-12-09T00:00:02Z');
 // gh: o/a's default branch is red at RED while the file red exists, else green; its open pull requests are in the file prs, #5's
 // comments and label events in comments-5 and events-5.
 const bin = join(root, 'bin');
