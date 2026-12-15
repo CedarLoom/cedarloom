@@ -47,7 +47,7 @@ $ node providers/session/orca.mts continue 4d73a13f-5b1e-418f-b66e-b22c403bc2da 
 {"job":"9b0c41e2-7d3a-4f61-a2c8-51e0d6f3b7a4","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login"}
 ```
 
-`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with an unfinished git operation, uncommitted changes, untracked files or commits no `origin` branch holds (exit 1); with `--salvage <folder>` it saves such work first and removes the worktree with `--force` ([Salvage](../watcher/scheduled.md#salvage)), and `--dry-run` removes nothing, as the plain provider's do. It exits 2 for a worktree whose index holds a submodule, whose own git config `git status` would use. Otherwise it removes the worktree and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
+`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with an unfinished git operation, uncommitted changes, untracked files or commits no `origin` branch holds (exit 1); with `--salvage <folder>` it saves such work first ([Salvage](../watcher/scheduled.md#salvage)), and `--dry-run` removes nothing, as the plain provider's do. It exits 2 for a worktree whose index holds a submodule, whose own git config `git status` would use. Otherwise it removes the worktree with `--force` and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
 
 ```sh
 $ node providers/session/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
@@ -63,7 +63,7 @@ $ node providers/session/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 | `nudge` | `status`'s reads, then `orca terminal send --terminal=<the worker's terminal> --text=<nudge> --enter --wait-submit=20` |
 | `stop` | `orca terminal close --terminal=<the worker's terminal>` |
 | `continue` | `orca agent launch` in the job's worktree, as for `start` |
-| `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --delete-branch`, with `--force` after a salvage |
+| `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --force --delete-branch`: forced, as the refusals read the worktree through the git folder `start` recorded, and git's own clean check would read its `.git` file |
 
 The worker is found by its terminal's pane key, which survives an Orca restart, so another agent you open in the same worktree is not taken for it. The job's state is in `$XDG_STATE_HOME/cedarloom/session/orca/<job>/` (`~/.local/state` when `XDG_STATE_HOME` is unset): `job.json` and `brief.md`, the job's copy of its brief, which `continue` runs again. The provider creates no Orca automation: CedarLoom asks `status` itself.
 
