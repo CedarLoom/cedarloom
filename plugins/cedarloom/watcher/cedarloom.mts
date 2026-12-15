@@ -2585,7 +2585,8 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
       else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
       else {
-        const repoCfg = loader(['--repo', entry[0]]);
+        let repoCfg: Config;
+        try { repoCfg = loader(['--repo', entry[0]]); } catch (e) { skip(message(e)); continue; }
         const extra = Object.fromEntries(WORKERS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
           const { reviewer, judge } = diffReviewers(repoCfg.models, a);
           const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x): x is WorkerAgent => x !== a && (WORKERS as string[]).includes(x)))] : [];
