@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { attribute, parseCwds, parseProcesses, readResources } from '../watcher/resources.mts';
+import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, readResources } from '../watcher/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -67,4 +70,25 @@ test('resources: status JSON carries the machine, the total as the sum of the co
 
 test('resources: a working folder lsof escapes outside ASCII reads as the folder', () => {
   assert.deepEqual(parseCwds('p42\nfcwd\nn/Users/j\\xc3\\xbcrgen/w\np43\nfcwd\nn/tmp\n'), new Map([[42, '/Users/jürgen/w'], [43, '/tmp']]));
+});
+
+test('resources: history: each kept reading drops the lines older than 24 hours before its time, and the file stays under 1 MiB', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'resources-')), 'resources.jsonl');
+  const reading = (at, pressure = 'normal') => ({ at, machine: { usedBytes: 8 * 2 ** 30, pressure }, components: { workers: { rssBytes: 1, cpuPercent: 2 }, watcher: { rssBytes: 3, cpuPercent: 0.5 } } });
+  keepReading(file, reading('2026-12-14T09:00:00.000Z'));
+  keepReading(file, reading('2026-12-14T11:00:00.000Z'));
+  keepReading(file, reading('2026-12-15T10:00:00.000Z'));
+  const ats = () => readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line).at);
+  assert.deepEqual(ats(), ['2026-12-14T11:00:00.000Z', '2026-12-15T10:00:00.000Z']);
+  // 300 readings of 4 KiB within the day would be 1.2 MiB: the oldest go first.
+  for (let m = 0; m < 300; m++) keepReading(file, reading(new Date(Date.parse('2026-12-16T00:00:00.000Z') + m * 60_000).toISOString(), 'x'.repeat(4096)));
+  assert.ok(statSync(file).size < 2 ** 20, String(statSync(file).size));
+  assert.equal(ats().at(-1), '2026-12-16T04:59:00.000Z');
+});
+
+test('resources: history: a poll whose reading fails logs one warning and goes on', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'resources-')), 'resources.jsonl');
+  const warned = [];
+  keepPoll(file, () => { throw new Error('ps output unreadable'); }, (line) => warned.push(line));
+  assert.deepEqual(warned, [`resources not kept in ${file}: ps output unreadable`]);
 });

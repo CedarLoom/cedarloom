@@ -1,6 +1,6 @@
 // What CedarLoom uses on this machine (docs/watcher/index.md#resources): one process-table read, each process counted once in the most
 // specific component that claims it, with the machine's memory and load around it.
-import { readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { machineOf, PRESSURE, psRows, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
@@ -148,3 +148,33 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
     components,
   };
 }
+
+// One line of the 24-hour history in resources.jsonl: when, the machine's used memory and pressure, and each component's memory and CPU.
+export type Reading = { at: string; machine: { usedBytes: number; pressure: string | null }; components: Record<string, { rssBytes: number; cpuPercent: number }> };
+const HISTORY_MS = 24 * 3_600_000, HISTORY_BYTES = 2 ** 20;
+export const readingOf = (r: Resources): Reading => ({ at: r.at, machine: { usedBytes: r.machine.usedBytes, pressure: r.machine.pressure }, components: Object.fromEntries(r.components.map((c) => [c.id, { rssBytes: c.rssBytes, cpuPercent: c.cpuPercent }])) });
+
+const historyLines = (file: string) => {
+  try { return readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+};
+const atOf = (line: string) => Date.parse((JSON.parse(line) as Reading).at);
+
+// Appends reading to file, without the lines older than 24 hours before its time, then without the oldest until the file holds less
+// than 1 MiB. Written to a file beside it and renamed, so a reader never sees half a line.
+export function keepReading(file: string, reading: Reading) {
+  const from = Date.parse(reading.at) - HISTORY_MS;
+  const lines = [...historyLines(file).filter((line) => atOf(line) >= from), JSON.stringify(reading)];
+  let bytes = lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
+  while (bytes >= HISTORY_BYTES && lines.length) bytes -= Buffer.byteLength(lines.shift() ?? '') + 1;
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, lines.map((line) => `${line}\n`).join(''));
+  renameSync(tmp, file);
+}
+
+// A poll's reading kept in file: one that fails to read or write costs the poll nothing but one warning.
+export function keepPoll(file: string, read: () => Resources, warn: (line: string) => void) {
+  try { keepReading(file, readingOf(read())); } catch (e) { warn(`resources not kept in ${file}: ${(e as Error).message}`); }
+}
+
+// The readings of file at or after since (an ISO time), oldest first.
+export const pastReadings = (file: string, since: string): Reading[] => historyLines(file).filter((line) => atOf(line) >= Date.parse(since)).map((line) => JSON.parse(line) as Reading);
