@@ -11,19 +11,21 @@ type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: strin
 export const ghProgram = () => executable('gh');
 // A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
+// default the caller's, either without GH_FORCE_TTY. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
 // gets gh's stderr of each call that ran, one gh ended with 0 too; a failed call throws with gh's status, stdout and stderr.
+// The child's environment without GH_FORCE_TTY, under which gh indents and colors what --jq prints, which parsed reads one line at a time.
+const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined });
 export const runner = ({ program: file, env, stderr = 'pipe', stderrOf, ...limits }: RunOptions = {}): Run => (args, input) => {
   const gh = file ?? ghProgram();
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
   if (stderrOf) {
-    const out = spawnSync(gh, args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+    const out = spawnSync(gh, args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
     stderrOf(out.stderr ?? '');
     if (out.error || out.status !== 0) throw Object.assign(out.error ?? new Error(`gh exited ${out.status ?? out.signal}`), { status: out.status, signal: out.signal, stdout: out.stdout ?? '', stderr: out.stderr ?? '' });
     return out.stdout;
   }
   const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
-  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
 };
 
 // gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
@@ -182,6 +184,8 @@ const PR_VIEW = 'number,state,author,body,headRefName,headRefOid,baseRefName,isD
 // gh fills {owner} and {repo} from the current folder's repository.
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
+// A REST review or review comment as a Post, its time from at.
+const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments.
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 
@@ -321,9 +325,9 @@ export const github = (run: Run): RepositoryProvider => {
 
     requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
     reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
-    requestReviewers: (repo, n, fields) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...fields.flatMap((f) => ['-f', f])); },
-    reviews: (repo, n, jq, cached) => texts(repo, n, 'reviews', jq, cached),
-    reviewComments: (repo, n, jq, cached) => texts(repo, n, 'comments', jq, cached),
+    requestReviewers: (repo, n, { users, teams }) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`])); },
+    reviews: (repo, n, cached) => texts(repo, n, 'reviews', `.[] | ${POST('.submitted_at')} + {state}`, cached),
+    reviewComments: (repo, n, cached) => texts(repo, n, 'comments', `.[] | ${POST('.created_at')}`, cached),
     unresolvedThreads: (repo, n) => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));

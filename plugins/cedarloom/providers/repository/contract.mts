@@ -5,6 +5,7 @@
 // the caller; one that takes jq shapes GitHub's answer with that gh filter, one JSON value per line. Each operation throws the
 // runner's error, with gh's stderr, on a failed call.
 import type { ProviderStatus } from '../../core/registry.mts';
+import type { Post } from '../issues/contract.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
 // stdout and stderr. GitHub's is gh.
@@ -142,13 +143,14 @@ export type RepositoryProvider = RepositoryLinks & {
   pullRequestChecks(n: string, repo?: string): Check[];
 
   // The reviewers a pull request has requested, the logins whose approval or change request of head stands, and a review request
-  // with gh api fields (reviewers[]=<login>, team_reviewers[]=<slug>).
+  // of users by login and teams by slug.
   requestedReviewers(repo: string, n: number): { users: string[]; teams: string[] };
   reviewersAt(repo: string, n: number, head: string): string[];
-  requestReviewers(repo: string, n: number, fields: string[]): void;
-  // Its reviews and review comments through jq; cached: by a conditional request, which a 304 answer, uncounted by GitHub, serves.
-  reviews<T>(repo: string, n: number, jq: string, cached: boolean): T[];
-  reviewComments<T>(repo: string, n: number, jq: string, cached: boolean): T[];
+  requestReviewers(repo: string, n: number, who: { users: string[]; teams: string[] }): void;
+  // Its reviews, each with its state (APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED, PENDING) and at when it was submitted, and its
+  // review comments; cached: by a conditional request, which a 304 answer, uncounted by GitHub, serves.
+  reviews(repo: string, n: number, cached: boolean): (Post & { state: string })[];
+  reviewComments(repo: string, n: number, cached: boolean): Post[];
   // Its unresolved review threads, each by its opening comment; a reply in a comment's thread, returning the reply's link; and a
   // thread's resolve. repo null: the current folder's repository.
   unresolvedThreads<T>(repo: string | null, n: number | string): T[];

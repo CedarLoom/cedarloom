@@ -132,7 +132,7 @@ export type Decision =
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors login (review bots go there); else null.
 function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed' | null {
   if (!t.author) return null;
-  if (trusts({ trustedAuthors: [] }, writes)({ author_association: t.association, user: { login: t.author } })) return 'person';
+  if (trusts({ trustedAuthors: [] }, writes)(t)) return 'person';
   return trustedAuthors.includes(t.author) ? 'listed' : null;
 }
 

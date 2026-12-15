@@ -82,7 +82,7 @@ case "$*" in
   "issue view 9 -R o/r --json comments"*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${commentFile}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
-  "issue view 4 -R o/r --json state"|"issue view 5 -R o/r --json state"|"issue view 6 -R o/r --json state") echo '{"state":"OPEN"}' ;;
+  "issue view "[456]" -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Main red at bbbbbbb","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

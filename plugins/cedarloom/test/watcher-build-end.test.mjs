@@ -25,7 +25,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'b'.repeat(40)}","statusCheckRollup":null,"history":{"nodes":[]}}}}}}' ;;
   *graphql*) echo '{"data":{"repository":{"p12":{"headRefOid":"${'a'.repeat(40)}","files":{"nodes":[{"path":"docs/watcher.md"},{"path":"src/a.ts"}]}}}}}' ;;
   *--head*) cat '${branchPrs}' ;;
-  *'api repos/o/r/issues/'1[1-4]) echo '{"author_association":"OWNER","user":{"login":"o"}}' ;;
+  *'api repos/o/r/issues/'1[1-4]' --jq'*) echo '{"author":"o","association":"OWNER","body":"","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/r/issues/11"}' ;;
   *compare/${'c'.repeat(40)}...main*) echo ahead ;;
   *compare/*) echo diverged ;;
   *) echo "[]" ;;
