@@ -120,6 +120,26 @@ const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   }
 };
 const groupAlive = (pid: number) => signalGroup(pid, 0);
+// Whether a live process other than this one is in process group pgid; a zombie counts as gone. Linux: /proc, which a container
+// image without ps has. Elsewhere: ps.
+const othersInGroup = (pgid: number) => {
+  if (process.platform === 'linux') {
+    return readdirSync('/proc').some((pid) => {
+      if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return false;
+      let fields: string[] | undefined;
+      try { fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' '); } catch { return false; /* ended since the listing */ }
+      return fields?.[2] === String(pgid) && fields[0] !== 'Z' && fields[0] !== 'X';
+    });
+  }
+  // ps runs in this group too: its own line is left out.
+  const ps = spawnSync(program('ps'), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  if (ps.error) throw ps.error;
+  if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
+  return ps.stdout.split('\n').some((line) => {
+    const [pid, group, state] = line.trim().split(/\s+/);
+    return Number(pid) !== process.pid && Number(pid) !== ps.pid && group === String(pgid) && !state?.startsWith('Z');
+  });
+};
 
 // The job record in root/<job>/job.json.
 export const readJob = <T,>(root: string, id: string): T => {
@@ -621,6 +641,11 @@ function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: N
 
 // The time a process the sandboxed CLI left behind may still write its stderr after the CLI ended.
 const STDERR_GRACE_MS = 2_000;
+// The time processes the CLI left in the job's group get after its end with the result file (endLingering): 60 seconds, or
+// CEDARLOOM_LINGER_MS when it is a positive number of milliseconds, which the tests set to stay fast.
+const LINGER_MS = Number(process.env['CEDARLOOM_LINGER_MS']) > 0 ? Number(process.env['CEDARLOOM_LINGER_MS']) : 60_000;
+// The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
+const GRACE = 'grace';
 // The variables a sandboxed job's run gets, which its sandbox picks from (srt.mts srtEnv), and none that changes how Node.js
 // starts, as NODE_OPTIONS does.
 const RUN_ENV = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|GH_HOST|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
@@ -713,14 +738,43 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     return r;
   };
   const settings = ['--settings', join(dirname(output), 'settings.json')];
-  const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
-  await new Promise((done) => setImmediate(done));
-  if (worker.agent !== 'claude' || signalled || first.signal !== null || existsSync(join(job.worktree, RESULT))) return;
-  const text = readFileSync(output, 'utf8');
-  const last = runsOf(text).at(-1);
-  // The watcher may have switched the Claude account since the first run.
-  if (last?.session && !agent('claude').limitOf(text, Date.now())) await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
+  const turn = () => new Promise((done) => setImmediate(done));
+  const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
+  await turn();
+  if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
+    const text = readFileSync(output, 'utf8');
+    const last = runsOf(text).at(-1);
+    // The watcher may have switched the Claude account since the first run.
+    if (last?.session && !agent('claude').limitOf(text, Date.now())) {
+      await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
+      await turn();
+    }
+  }
+  if (!signalled && existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden);
+}
+
+// A process the CLI left in the job's process group, such as an MCP or dev server, would keep the group alive after the worker's
+// result: LINGER_MS after the CLI's end, SIGTERM to the group, and SIGKILL 10 seconds later to what remains, this process with it,
+// as stop does. A group that empties earlier ends the wait. It first writes GRACE in the job folder (dir), so status reads the result
+// while this process only waits. Each signal, and a group it cannot read, adds a line to worker.log.
+async function endLingering(dir: string, hidden: string[]) {
+  const pgid = process.pid;
+  const log = (text: string) => console.error(scrubbed(`${new Date().toISOString()} processes left after the result: ${text}`, hidden));
+  writeFileSync(join(dir, GRACE), '');
+  const wait = async (ms: number) => {
+    for (const until = Date.now() + ms; othersInGroup(pgid) && Date.now() < until;) await new Promise((done) => setTimeout(done, 500));
+    return othersInGroup(pgid);
+  };
+  const signal = (name: NodeJS.Signals) => {
+    log(`${name} to the group`);
+    signalGroup(pgid, name);
+  };
+  try {
+    if (!(await wait(LINGER_MS))) return;
+    signal('SIGTERM');
+    if (await wait(10_000)) signal('SIGKILL');
+  } catch (e) { log(`group not read, left running: ${(e as Error).message}`); }
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
@@ -926,7 +980,8 @@ function status(id: string) {
 }
 
 function statusOf(id: string, job: Job) {
-  if (running(job)) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
+  // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
+  if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
   let result: Result | null;
