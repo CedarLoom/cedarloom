@@ -1,13 +1,14 @@
 // The usage report's data: runs the usage scan and the mishap list as JSON and prints them with the watcher's tasks and held starts
 // as one JSON document.
 // Usage: node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--hash-projects] | --help
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from '../providers/session/plain.mts';
+import { runner } from '../providers/repository/github.mts';
+import { githubIssues } from '../providers/issues/github.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, readLog } from '../watcher/log.mts';
@@ -70,13 +71,13 @@ function spentOf(rows: Tokens[]): Spent[] {
   return [...sums.values()];
 }
 
-// The ready label's time from the issue's label events, read with gh; the label is the repository's readyIssues.label of this
+// The ready label's time from the issue's label events, read through the issue provider; the label is the repository's readyIssues.label of this
 // machine, resolved once per repository.
 const labels = new Map<string, string>();
 const readyAt: ReadyAt = (repo, issue, merged, ms) => {
   const label = labels.get(repo) ?? labels.set(repo, resolveConfig({ project: null, repo, skipProject: true }).readyIssues.label.toLowerCase()).get(repo)!;
-  const out = execFileSync(program('gh'), ['api', '--paginate', `repos/${repo}/issues/${issue}/events`, '--jq', '.[] | select(.event == "labeled") | [(.label.name // ""), .created_at] | @tsv'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
-  return out.split('\n').map((l) => l.split('\t')).filter(([name, at]) => name?.toLowerCase() === label && at && Date.parse(at) <= Date.parse(merged)).map(([, at]) => at!).sort().at(-1) ?? null;
+  const events = githubIssues(runner({ timeout: ms })).events<{ label: string; at: string }>(repo, issue, '.[] | select(.event == "labeled") | {label: (.label.name // ""), at: .created_at}', false);
+  return events.filter((e) => e.label.toLowerCase() === label && e.at && Date.parse(e.at) <= Date.parse(merged)).map((e) => e.at).sort().at(-1) ?? null;
 };
 // The first line of gh's error output, else of the error.
 const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as { stderr: unknown }).stderr).trim() : '').split('\n')[0] || (e instanceof Error ? e.message.split('\n')[0] : String(e));

@@ -2,8 +2,9 @@
 // plan it leaves. Each run applies nothing and leaves one plan issue (plan.mts) for the owner, who accepts its items: the maintain run
 // leaves its findings in its result, which the watcher files (PLANS); the backlog run files its proposals itself.
 import type { WorkerAgent } from '../providers/agent/contract.mts';
+import type { Run as Runner } from '../providers/repository/github.mts';
 import { PUBLIC } from './alerts.mts';
-import { checkItem, filePlan, publicProblem, type Gh, type Item } from './plan.mts';
+import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
 import { FROM_BACKLOG, FROM_MAINTAIN, PLAN_TITLE } from './watch.mts';
 
 // Each run's skill and its arguments.
@@ -160,7 +161,7 @@ export const PLANS: Partial<Record<Run, string>> = { maintain: FROM_MAINTAIN };
 
 // Files the first MAX_DRAFTS drafts of a done run's result as one plan issue of its PLANS label in repo, or adds them to its open plan
 // (filePlan). A draft that fails checkItem, names a local path or mentions a login (publicProblem) is not filed: dropped gives why.
-export function fileRunPlan({ repo, run, drafts, gh, now }: { repo: string; run: Run; drafts: unknown[]; gh: Gh; now: Date }) {
+export function fileRunPlan({ repo, run, drafts, gh, now }: { repo: string; run: Run; drafts: unknown[]; gh: Runner; now: Date }) {
   const source = PLANS[run];
   if (!source) throw new Error(`the ${run} run files its own plan`);
   const list: Item[] = [], dropped: string[] = [];

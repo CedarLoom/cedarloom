@@ -3,10 +3,10 @@
 // Usage: gh label list -R <owner/repo> --limit 1000 --json name | node labels.mjs missing
 //        node labels.mjs create <owner/repo> <label>...
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
-import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { programOf } from '../backlog/backlog.mts';
+import { ghProgram, runner } from '../../providers/repository/github.mts';
+import { githubIssues } from '../../providers/issues/github.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 const LABELS = [
@@ -34,19 +34,17 @@ export function missing(existing) {
   return labelSet().filter((label) => !names.has(key(label.name)));
 }
 
-// Creates each named label of the set; `gh` runs one gh command and throws when it fails. Returns the commands that failed.
-export function create(repo, names, gh) {
+// Creates each named label of the set through the issue provider `tracker`. Returns the gh commands that would create the ones that failed.
+export function create(repo, names, tracker) {
   const set = labelSet();
   const unknown = names.filter((name) => !set.some((label) => label.name === name));
   if (unknown.length) throw new Error(`not a CedarLoom label: ${unknown.join(', ')}`);
   const failed = [];
   for (const { name, description } of set.filter((label) => names.includes(label.name))) {
-    // After --, gh reads a name that starts with - as the name, not a flag.
-    const args = ['label', 'create', '-R', repo, '--description', description, '--', name];
     try {
-      gh(args);
+      tracker.createLabel(repo, { name, description });
     } catch {
-      failed.push(`gh ${args.map((a) => (/^[\w:./-]+$/.test(a) ? a : JSON.stringify(a))).join(' ')}`);
+      failed.push(`gh ${['label', 'create', name, '-R', repo, '--description', description].map((a) => (/^[\w:./-]+$/.test(a) ? a : JSON.stringify(a))).join(' ')}`);
     }
   }
   return failed;
@@ -59,10 +57,9 @@ function run(argv) {
     return 0;
   }
   if (command === 'create' && rest.length > 1) {
-    const program = programOf('gh');
+    const program = ghProgram();
     if (!program) throw new Error('gh is not in an absolute folder of PATH');
-    const gh = (args) => execFileSync(program, args, { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
-    const failed = create(rest[0], rest.slice(1), gh);
+    const failed = create(rest[0], rest.slice(1), githubIssues(runner({ program, stderr: 'inherit', timeout: 60_000 })));
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;
   }

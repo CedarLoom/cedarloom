@@ -11,9 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { stateFolder } from '../../core/state.mts';
 import { byAgent } from '../../watcher/thread.mjs';
-import { checkItem, filePlan, ghCli, items, plans, publicProblem, type Gh, type Item } from '../../watcher/plan.mts';
+import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../../watcher/plan.mts';
 import { childEnv } from '../../watcher/policy.mjs';
-import { github, runner, type Run } from '../../providers/repository/github.mts';
+import { github, runner, standalone, type Run } from '../../providers/repository/github.mts';
+import { githubIssues } from '../../providers/issues/github.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
 import { FROM_IMPROVE, type Text } from '../../watcher/watch.mts';
 import { resolveConfig } from '../../core/config.mts';
@@ -49,7 +50,6 @@ const onSurface = (path: unknown): path is string => typeof path === 'string' &&
 const slugOf = (cause: string) => cause.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const titleOf = (cause: string, surface: string) => `improve: ${slugOf(cause)} in ${surface}`;
 const part = (text: string) => (text.length > PART ? `${text.slice(0, PART)}...` : text);
-const lines = <T,>(text: string) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
 
 // The owner's replies to the reviewer's texts on one pull request, each as feedback on the review agent. Agents post as self, so a
 // reviewer text is self's agent text with findings (the review kind of the workflow's text.mts); a reply is self's text that is no
@@ -70,7 +70,7 @@ function texts(run: Run, repo: string, n: number): Text[] {
   const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body: (.body // ""), at: ${at}}`;
   const repository = github(run);
   return [
-    ...lines<Text>(run(['api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', fields('.created_at')])).map((t) => ({ ...t, kind: 'comment' as const })),
+    ...githubIssues(run).comments<Text>(repo, n, fields('.created_at'), false).map((t) => ({ ...t, kind: 'comment' as const })),
     ...repository.reviews<Text>(repo, n, fields('.submitted_at'), false).map((t) => ({ ...t, kind: 'review' as const })),
     ...repository.reviewComments<Text>(repo, n, fields('.created_at'), false).map((t) => ({ ...t, kind: 'review comment' as const })),
   ];
@@ -151,7 +151,7 @@ export function rank(found: Failure[], causes: Cause[]): Ranked[] {
 }
 
 // The CedarLoom plans labelled FROM_IMPROVE by the titles of their items: an open plan, else the newest (gh lists the newest first).
-function issues(gh: Gh): Map<string, Issue> {
+function issues(gh: Run): Map<string, Issue> {
   const out = new Map<string, Issue>();
   for (const p of plans(REPO, FROM_IMPROVE, gh)) {
     const state = p.state.toLowerCase() === 'open' ? 'open' : 'closed';
@@ -188,7 +188,7 @@ export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; 
 
 // The causes of improvements.jsonl ranked in [from, until): the newest row of each, by score, each with the plan issue that holds it
 // or null, and the plans counted by state. A line a crash cut off is left out.
-function report(from: string, until: string, gh: () => Gh) {
+function report(from: string, until: string, gh: () => Run) {
   let text = '';
   try { text = readFileSync(join(stateFolder(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const newest = new Map<string, Ranked & { at: string }>();
@@ -212,7 +212,7 @@ function main(args: string[]) {
   const [command, ...rest] = args;
   if (command === 'report') {
     const { values } = parseArgs({ args: rest, options: { since: { type: 'string' } } });
-    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghCli), null, 2));
+    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), standalone), null, 2));
   }
   if (!resolveConfig({ project: null }).features.kaizen) throw new Error('features.kaizen is off; turn it on in the user config: cedarloom config set features.kaizen true');
   if (command === 'read') {
@@ -239,7 +239,7 @@ function main(args: string[]) {
     const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
     const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
     const { items, unfit } = planItems(ranked, hidden);
-    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: FROM_IMPROVE, list: items, gh: ghCli(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
+    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: FROM_IMPROVE, list: items, gh: standalone(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
     console.log(JSON.stringify({ ...filed, unfit }, null, 2));
   } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | file <ranked file> <failures file> | report [--since <time>]');
 }

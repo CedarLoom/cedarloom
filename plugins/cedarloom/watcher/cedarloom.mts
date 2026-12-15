@@ -19,7 +19,8 @@ import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
-import { budget, calls, conditional, github, onRateLimit, parsed } from '../providers/repository/github.mts';
+import { budget, calls, github, onRateLimit, parsed } from '../providers/repository/github.mts';
+import { githubIssues } from '../providers/issues/github.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { provider as registered } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
@@ -194,9 +195,8 @@ const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: watcherEnv(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
 onRateLimit((line) => log(line, 'warn'));
 const repository = github(budget);
-// The issue calls, which the issue provider takes over, through the same budget.
-const gh = (...args: string[]) => budget(args);
-const lines = <T,>(...args: string[]) => parsed<T>(gh(...args));
+// The issue provider, over the same budget.
+const tracker = githubIssues(budget);
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
@@ -346,7 +346,7 @@ const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.jso
 // The loader's JSON.
 const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 
-const comment = (repo: string, n: number, body: string) => budget(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
+const comment = (repo: string, n: number, body: string) => tracker.commentPullRequest(repo, n, agentPost(body));
 // A count comment; one whose reasons take one more follow-up past the safety stop at bypass (moreOf) is a default taken. once: no
 // later poll posts it again, so a failed post still records the default, without a link.
 const counted = (repo: string, n: number, body: string, once = false) => {
@@ -359,7 +359,7 @@ const counted = (repo: string, n: number, body: string, once = false) => {
   }
 };
 // The REST call creates the label when the repository has none of that name.
-const label = (repo: string, n: number) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${NEEDS_OWNER}`);
+const label = (repo: string, n: number) => tracker.addLabel(repo, n, NEEDS_OWNER);
 // Why the watcher labelled a pull request needs-owner: the line it logged for it and, for a worker it stopped past its usage cap, that
 // cap's metric, else null.
 type Owned = { reason: string; cap: Metric | null };
@@ -376,22 +376,22 @@ const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null 
   label(repo, n);
   owned((all) => { all[key(repo, n)] = { reason, cap }; });
 };
-const unlabel = (repo: string, n: number) => gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${NEEDS_OWNER}`);
+const unlabel = (repo: string, n: number) => tracker.removeLabel(repo, n, NEEDS_OWNER);
 // The watcher lifts needs-owner: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
 // watcher, whose next label of that pull request replaces the reason.
 const ownerLift = (repo: string, n: number) => {
   unlabel(repo, n);
   owned((all) => { delete all[key(repo, n)]; });
 };
-const addLabel = (repo: string, n: number, name: string) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`);
+const addLabel = (repo: string, n: number, name: string) => tracker.addLabel(repo, n, name);
 // Removes label name from issue n; one it does not have is no error.
 function dropLabel(repo: string, n: number, name: string) {
-  try { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); } catch (e) {
+  try { tracker.removeLabel(repo, n, name); } catch (e) {
     if (!/HTTP 404/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
   }
 }
 // The label events of issue or pull request n, oldest first.
-const labelEvents = (repo: string, n: number) => conditional<{ event: string; label: string; at: string }>(budget, `repos/${repo}/issues/${n}/events`, '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
+const labelEvents = (repo: string, n: number) => tracker.events<{ event: string; label: string; at: string }>(repo, n, '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}', true);
 // The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n.
 function labelTimes(repo: string, n: number) {
   const events = labelEvents(repo, n);
@@ -402,7 +402,7 @@ function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
   const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body, at: ${at}, url: .html_url${at === '.submitted_at' ? ', state' : ''}}`;
   return [
-    ...conditional<Text>(budget, `repos/${repo}/issues/${n}/comments`, fields('.created_at')).map(of('comment')),
+    ...tracker.comments<Text>(repo, n, fields('.created_at'), true).map(of('comment')),
     ...repository.reviews<Text>(repo, n, fields('.submitted_at'), true).map(of('review')),
     ...repository.reviewComments<Text>(repo, n, fields('.created_at'), true).map(of('review comment')),
   ];
@@ -841,7 +841,7 @@ function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
 
 // The state of issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
 function issueState(repo: string, n: number): string | null {
-  try { return (JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', 'state')) as { state: string }).state; } catch (e) {
+  try { return tracker.view<{ state: string }>(repo, n, 'state').state; } catch (e) {
     if (/Could not resolve to an issue/.test(String((e as { stderr?: string }).stderr ?? ''))) return null;
     throw e;
   }
@@ -857,12 +857,12 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
   const found = known !== undefined && state !== null ? { number: known, state }
-    : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
+    : tracker.list<{ number: number; title: string; state: string }>(repo, { state: 'all', search: `in:title "${title}" author:@me`, limit: 100 }, 'number,title,state').find((i) => i.title === title);
   const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
-  if (found && again) gh('issue', 'reopen', String(found.number), '-R', repo);
-  if (found && (found.state === 'OPEN' || again)) budget(['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  if (found && again) tracker.reopen(repo, found.number);
+  if (found && (found.state === 'OPEN' || again)) tracker.edit(repo, found.number, { title, addLabels: [NEEDS_OWNER], body: agentPost(body) });
   if (found) return found.number;
-  const url = budget(['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
+  const url = tracker.create(repo, title, [NEEDS_OWNER], agentPost(body));
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
   if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
   return n;
@@ -899,14 +899,14 @@ const GREEN_AGAIN = 'The default branch is green again at';
 // Once the default branch is green at oid, the watcher's own open owner issues of red commits (redText) close, naming oid. The owner
 // shares the watcher's login, so only the agent line of the body marks the watcher's: an owner's issue of that title stays open.
 function closeRed(repo: string, at: string, oid: string) {
-  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--search', `in:title "${MAIN_RED}" author:@me`, '--json', 'number,title,body', '--limit', '100')) as { number: number; title: string; body: string }[];
-  const mine = issues.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && byAgent(i.body));
-  for (const i of mine) gh('issue', 'close', String(i.number), '-R', repo, '--comment', agentPost(`${GREEN_AGAIN} https://github.com/${repo}/commit/${oid}`));
+  const listed = tracker.list<{ number: number; title: string; body: string }>(repo, { state: 'open', search: `in:title "${MAIN_RED}" author:@me`, limit: 100 }, 'number,title,body');
+  const mine = listed.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && byAgent(i.body));
+  for (const i of mine) tracker.close(repo, i.number, { comment: agentPost(`${GREEN_AGAIN} https://github.com/${repo}/commit/${oid}`) });
   if (mine.length) log(`${at}: green at ${oid.slice(0, 7)}, owner issues closed: ${mine.map((i) => `#${i.number}`).join(', ')}`);
 }
 // Whether the watcher closed issue n as green (closeRed), its last comment: the same commit red again reopens it, as no owner closed it.
 const closedGreen = (repo: string, n: number) => {
-  const last = gh('issue', 'view', String(n), '-R', repo, '--json', 'comments', '--jq', '.comments[-1].body // ""');
+  const last = tracker.lastComment(repo, n);
   return byAgent(last) && last.startsWith(GREEN_AGAIN);
 };
 
@@ -1086,12 +1086,12 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
   const active = new Set(repository.activeWorkflows(repo));
   for (const id of newest.keys()) if (!active.has(id)) newest.delete(id);
   if (!newest.size) return;
-  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${WORKFLOW_FAILED}" author:@me`, '--json', 'number,title,state,body', '--limit', '100')) as { number: number; title: string; state: string; body: string }[];
+  const listed = tracker.list<{ number: number; title: string; state: string; body: string }>(repo, { state: 'all', search: `in:title "${WORKFLOW_FAILED}" author:@me`, limit: 100 }, 'number,title,state,body');
   for (const run of newest.values()) {
     const at = `${repo} ${run.path}`;
-    const found = issues.find((i) => i.title === `${WORKFLOW_FAILED}: ${run.path}`);
+    const found = listed.find((i) => i.title === `${WORKFLOW_FAILED}: ${run.path}`);
     if (run.conclusion === 'success' && found?.state === 'OPEN') {
-      gh('issue', 'close', String(found.number), '-R', repo, '--comment', agentPost(`The newest ${run.event} run passed: ${run.html_url}`));
+      tracker.close(repo, found.number, { comment: agentPost(`The newest ${run.event} run passed: ${run.html_url}`) });
       note(poll, at, `passed, owner issue #${found.number} closed`);
     } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.html_url)) {
       note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(withLogs(repo, failedRuns(repo, [run])))), true, found?.number)}`);
@@ -1159,7 +1159,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   // reopen, so only an issue whose own state is closed counts.
   let closings: Map<number, string> | undefined;
   const closedAt = (n: number) => {
-    closings ??= new Map((JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'closed', '--search', 'in:title "Security alert" author:@me', '--json', 'number,state,closedAt', '--limit', '1000')) as { number: number; state: string; closedAt: string }[]).filter((i) => i.state === 'CLOSED').map((i) => [i.number, i.closedAt]));
+    closings ??= new Map(tracker.list<{ number: number; state: string; closedAt: string }>(repo, { state: 'closed', search: 'in:title "Security alert" author:@me', limit: 1000 }, 'number,state,closedAt').filter((i) => i.state === 'CLOSED').map((i) => [i.number, i.closedAt]));
     return closings.get(n) ?? null;
   };
   let issuesLeft = ISSUES_PER_POLL;
@@ -1170,8 +1170,8 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
     issuesLeft--;
     try {
-      gh('issue', 'reopen', String(issue), '-R', repo);
-      budget(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], agentPost(reopenText(repo, alert.key)));
+      tracker.reopen(repo, issue);
+      tracker.comment(repo, issue, agentPost(reopenText(repo, alert.key)));
       note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
     } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
   }
@@ -1573,10 +1573,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const clone = () => (dir ??= cloneOf(repo, path));
   // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
   if (!poll.labelled.has(repo.toLowerCase())) {
-    for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
+    for (const [name, description] of LABELS) tracker.createLabel(repo, { name, description, color: 'ededed' }, true);
     // The label of an accepted plan item that is no ready spec, and UNCAPPED, without --force, so an owner's color and description stay.
     for (const [name, description] of [[PLAN, 'CedarLoom may read and plan the issue and ask on it; it does not start work.'], [UNCAPPED, 'Lifts the usage caps of this task when a writer adds it']] as const) {
-      try { gh('label', 'create', name, '-R', repo, '--color', 'ededed', '--description', description); } catch (e) {
+      try { tracker.createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
         if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
       }
     }
@@ -1972,12 +1972,12 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   // Without --force, so an owner's color and description stay.
   const labelKey = `${repo.toLowerCase()} ${ready.toLowerCase()}`;
   if (labelled && !poll.readyLabelled.has(labelKey)) {
-    for (const [name, description] of [[ready, 'Ready for a CedarLoom worker'], ...PRIORITIES]) try { gh('label', 'create', name, '-R', repo, '--color', 'ededed', '--description', description); } catch (e) {
+    for (const [name, description] of [[ready, 'Ready for a CedarLoom worker'], ...PRIORITIES]) try { tracker.createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
       if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
     }
     poll.readyLabelled.add(labelKey);
   }
-  const listed = labelled ? JSON.parse(gh('issue', 'list', '-R', repo, '--label', ready, '--state', 'open', '--limit', '100', '--json', 'number,title,labels,createdAt,updatedAt,body')) as Omit<Queued, 'queued'>[] : [];
+  const listed = labelled ? tracker.list<Omit<Queued, 'queued'>>(repo, { state: 'open', label: ready, limit: 100 }, 'number,title,labels,createdAt,updatedAt,body') : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   // An issue a build worker of jobs.json holds is not read again, also one whose claim was not labelled.
   const taken = new Set(poll.jobs.filter((j) => j.ready !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase()).map((j) => j.issue));
@@ -2021,7 +2021,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     const at = `${key(repo, n)} ${ready.toLowerCase()}`;
     const known = poll.labelers.get(at);
     if (known?.updatedAt === updatedAt) return known.login;
-    const login = lines<{ label: string; actor: string | null }>('api', `repos/${repo}/issues/${n}/timeline`, '--paginate', '--jq', '.[] | select(.event == "labeled") | {label: .label.name, actor: .actor.login}')
+    const login = tracker.timeline<{ label: string; actor: string | null }>(repo, n, '.[] | select(.event == "labeled") | {label: .label.name, actor: .actor.login}')
       .filter((e) => e.label.toLowerCase() === ready.toLowerCase()).at(-1)?.actor ?? null;
     poll.labelers.set(at, { updatedAt, login });
     return login;
@@ -2111,14 +2111,14 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
         return hold(`not picked: it waits for room under ${limit ?? 'the worker cap'}`);
       }
       // Read again as it starts: its text, author and state now, not those of the listing.
-      const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`)) as Item & { number: number; title: string; state: string; labels: { name: string }[]; repository_url: string; pull_request?: unknown };
+      const item = tracker.read<Item & { number: number; title: string; state: string; labels: { name: string }[]; repository_url: string; pull_request?: unknown }>(repo, n);
       // A transferred issue redirects to its new repository, whose trust this read does not decide.
       if (item.pull_request !== undefined || item.number !== n || item.state !== 'open' || !item.repository_url.toLowerCase().endsWith(`/repos/${repo.toLowerCase()}`)) return hold(`not started: it is no longer an open issue of ${repo}`, null);
       // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [SESSION, NEEDS_OWNER].find((l) => has.includes(l));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
-      const comments = lines<Item>('api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', '.[]');
+      const comments = tracker.comments<Item>(repo, n, '.[]', false);
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
@@ -2164,12 +2164,12 @@ function readyComments(repo: string, issues: { number: number; body: string; que
     if (mine[number] === hash) continue;
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
-      const item = JSON.parse(gh('api', `repos/${repo}/issues/${number}`)) as Item;
+      const item = tracker.read<Item>(repo, number);
       if (!trusted(item)) {
         note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
         continue;
       }
-      budget(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
+      tracker.comment(repo, number, agentPost(text));
       mine[number] = hash;
     } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`, 'warn'); }
   }
@@ -2300,10 +2300,10 @@ function pollAnalyze(repo: string, clone: () => string, base: string, cfg: Confi
 }
 
 // Whether an issue or pull request of repo other than self's run plans changed after t (ms), by GitHub's updated time (issueChange).
-const issueChanged = (repo: string, t: number, self: string) => issueChange(JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${new Date(t).toISOString()}&per_page=${CHANGE_PAGE}`, '--jq', '[.[] | {title, user: {login: .user.login}, labels: [.labels[].name]}]')) as { title: string; user: { login: string | null }; labels: string[] }[], self);
+const issueChanged = (repo: string, t: number, self: string) => issueChange(tracker.updatedSince(repo, new Date(t).toISOString(), CHANGE_PAGE), self);
 
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
-const openIssues = (repo: string) => JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,title,body')) as OpenIssue[];
+const openIssues = (repo: string) => tracker.list<OpenIssue>(repo, { state: 'open', limit: 1000 }, 'number,title,body');
 const mishapCauses = () => (JSON.parse(exec(process.execPath, [MISHAP, 'list', '--json'])) as { schema_version: number; causes: Cause[] });
 
 // The analysis's brief (analyzeBrief): mishap.mts list --json and the cause files in the mishap folder, without the causes skipped()
@@ -2341,7 +2341,7 @@ function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
     const { causes } = mishapCauses();
     const { file, dropped } = toFile(s.result.drafts ?? [], { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(job.repo)), private: privateNames(cfg, memory) });
     const lines = file.map((d) => {
-      try { return `${d.slug} filed as ${budget(['issue', 'create', '-R', job.repo, '--title', d.title, '--label', PLAN, '--body-file', '-'], agentPost(draftBody(d))).trim()}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
+      try { return `${d.slug} filed as ${tracker.create(job.repo, d.title, [PLAN], agentPost(draftBody(d)))}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
     });
     const out = [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)];
     return out.length ? out.join('; ') : `no draft${s.result.summary ? `: ${s.result.summary.slice(0, 300)}` : ''}`;
@@ -2495,7 +2495,7 @@ const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(ow
 function unfinished(repo: string, n: number): boolean {
   const [owner = '', name = ''] = repo.split('/');
   try {
-    const { issue } = (JSON.parse(gh('api', 'graphql', '-f', `query=${LINKED}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: { issue: { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } } | null } } }).data.repository;
+    const { issue } = (JSON.parse(repository.graphql(LINKED, { owner, name, n })) as { data: { repository: { issue: { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } } | null } } }).data.repository;
     return issue !== null && issue.state === 'OPEN' && !issue.labels.nodes.some((l) => l.name.toLowerCase() === NEEDS_OWNER) && !issue.closedByPullRequestsReferences.nodes.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
   } catch (e) {
     if (/Could not resolve to an issue/i.test(String((e as { stderr?: string }).stderr ?? ''))) return false;
@@ -2521,13 +2521,13 @@ function toOwner(repo: string, n: number, why: string | null, ready: string, que
   if (!unfinished(repo, n)) return;
   const quoted = detail ? `\n\n${detail.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}` : '';
   if (bypass && why !== null) {
-    const posts = lines<{ author: string | null; body: string | null; at: string }>('api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body, at: .created_at}');
+    const posts = tracker.comments<{ author: string | null; body: string | null; at: string }>(repo, n, '.[] | {author: .user.login, body, at: .created_at}', false);
     const said = posts.some((p) => p.author?.toLowerCase() === bypass.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(BYPASS) && Date.parse(p.at) >= Date.parse(bypass.since));
-    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'bypass', reason: why }, () => budget(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${NEEDS_OWNER}\`.${quoted}`)));
+    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'bypass', reason: why }, () => tracker.comment(repo, n, agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${NEEDS_OWNER}\`.${quoted}`)));
     return;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
-  if (why !== null) budget(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${why}, so it waits for you. To retry, remove \`${NEEDS_OWNER}\`${retry}.${quoted}`));
+  if (why !== null) tracker.comment(repo, n, agentPost(`${why}, so it waits for you. To retry, remove \`${NEEDS_OWNER}\`${retry}.${quoted}`));
   label(repo, n);
 }
 
@@ -2550,7 +2550,7 @@ function closeDone(job: Job, sha: string): string | null {
   if (job.issue === undefined || job.ready === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
-  const item = JSON.parse(gh('api', `repos/${job.repo}/issues/${job.issue}`)) as Item;
+  const item = tracker.read<Item>(job.repo, job.issue);
   if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers((login) => repository.permission(job.repo, login)))(item)) return null;
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
@@ -2561,7 +2561,7 @@ function closeDone(job: Job, sha: string): string | null {
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
   defaulted({ repo: job.repo, n, kind: 'close', ask: 'bypass', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, () => {
-    budget(['issue', 'close', String(n), '-R', job.repo, '--reason', 'completed', '--comment', agentPost(`${BYPASS} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`)]);
+    tracker.close(job.repo, n, { reason: 'completed', comment: agentPost(`${BYPASS} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
     return item.html_url;
   });
   return `closed as completed at ${sha.slice(0, 7)} by ownerAsk bypass`;
@@ -2597,12 +2597,12 @@ function askOf(repo: string): OwnerAsk {
 // (self) retry comment already: the second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
 function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
   if (job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
-  const posts = lines<{ author: string | null; body: string | null }>('api', `repos/${job.repo}/issues/${job.issue}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body}');
+  const posts = tracker.comments<{ author: string | null; body: string | null }>(job.repo, job.issue, '.[] | {author: .user.login, body}', false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
   dropLabel(job.repo, job.issue, SESSION);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => budget(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker on the first build candidate that can run a worker, once it has room, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${NEEDS_OWNER}\`.`)));
+  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => tracker.comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${NEEDS_OWNER}\`.`)));
   return true;
 }
 
@@ -2881,7 +2881,7 @@ function lastWrite(worktree: string, dirs: string[]): number | null {
 // A queued issue: its state, text, labels and the pull requests that close it.
 const QUEUED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-const openBlockers = (repo: string, n: number) => conditional<{ number: number; repo: string }>(budget, `repos/${repo}/issues/${n}/dependencies/blocked_by`, '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
+const openBlockers = (repo: string, n: number) => tracker.blockers<{ number: number; repo: string }>(repo, n, '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}', true)
   .map((b) => `${b.repo}#${b.number}`);
 
 // The state of pull request ref (owner/repo#number), read on every ready read: a merge need not change the issue that waits for it. A
@@ -2913,7 +2913,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     const k = ref.toLowerCase();
     if (!read.has(k)) {
       type Found = { state: string; title: string; createdAt: string; updatedAt: string; body: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } } | null;
-      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${QUEUED}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: { issue: Found } | null } }).data.repository?.issue;
+      const found = (JSON.parse(repository.graphql(QUEUED, { owner, name, n: Number(n) })) as { data: { repository: { issue: Found } | null } }).data.repository?.issue;
       if (!found) throw new Error(`${ref} is no issue`);
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedByPullRequestsReferences.nodes.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
@@ -3101,7 +3101,7 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       // gh exits 1 on an answer with errors, such as an issue gone, whose data still holds the others.
       type Answer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
       let data: Answer['data'];
-      try { data = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as Answer).data; } catch (e) {
+      try { data = (JSON.parse(repository.graphql(query)) as Answer).data; } catch (e) {
         // Only an answer that still holds data counts; any other failure keeps gh's own error.
         try { data = (JSON.parse(String((e as { stdout?: unknown }).stdout ?? '')) as Answer).data; } catch { throw e; }
         if (!data) throw e;
