@@ -1658,7 +1658,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   }
   const { base, defaultHead, pushOnly, history, codeowners, cfg } = read;
   poll.committed.set(repo.toLowerCase(), cfg.priority);
-  poll.unguarded.set(repo.toLowerCase(), unguarded(cfg.providers));
+  // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
+  if (configRead) poll.unguarded.set(repo.toLowerCase(), unguarded(cfg.providers));
   if (cfg.limits) scoped.limits = cfg.limits;
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
@@ -3172,8 +3173,10 @@ function continueLimited(poll: Poll) {
       if (role.build.candidates.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.agent))].join(', ')}`);
       // A provider the guard does not cover runs no worker, a continued one neither; the job waits until it is guarded. A repository
       // whose config this poll did not read gets its providers from the user and local config, the only layers that set them.
-      const known = poll.unguarded.get(job.repo.toLowerCase());
-      const open = known !== undefined ? known : unguarded(loader(['--repo', job.repo]).providers);
+      let open = poll.unguarded.get(job.repo.toLowerCase());
+      if (open === undefined) {
+        try { open = unguarded(loader(['--repo', job.repo]).providers); } catch (e) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: its providers were not read: ${message(e)}`, 'warn'); continue; }
+      }
       if (open !== null) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${open}`); continue; }
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: a conflict follow-up runs in ${job.repo}`); continue; }
