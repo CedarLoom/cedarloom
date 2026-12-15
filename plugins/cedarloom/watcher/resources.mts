@@ -1,6 +1,6 @@
 // What CedarLoom uses on this machine (docs/watcher/index.md#resources): one process-table read, each process counted once in the most
 // specific component that claims it, with the machine's memory and load around it.
-import { readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { machineOf, PRESSURE, psRows, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
@@ -130,14 +130,14 @@ const compressedOf = (vmStat: string) => {
 };
 
 // The resources now: one ps read, the working folders, the machine's readings and, while a Podman VM or a container monitor runs, the
-// jobs' containers.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'>, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+// jobs' containers. self defaults to the reading process and the one that started it; the watcher's own reading passes none.
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
   const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
   const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
-  const components = attribute(rows, { ...c, jobs, self: [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
+  const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
   const r = read();
   const vmStat = r.platform === 'darwin' ? r.vmStat() : '';
   const m = machineOf({ ...r, vmStat: () => vmStat });
@@ -148,3 +148,34 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
     components,
   };
 }
+
+// One line of the 24-hour history in resources.jsonl: when, the machine's used memory and pressure, and each component's memory and CPU.
+export type Reading = { at: string; machine: { usedBytes: number; pressure: string | null }; components: Record<string, { rssBytes: number; cpuPercent: number }> };
+const HISTORY_MS = 24 * 3_600_000, HISTORY_BYTES = 2 ** 20;
+const readingOf = (r: Resources): Reading => ({ at: r.at, machine: { usedBytes: r.machine.usedBytes, pressure: r.machine.pressure }, components: Object.fromEntries(r.components.map((c) => [c.id, { rssBytes: c.rssBytes, cpuPercent: c.cpuPercent }])) });
+
+const historyLines = (file: string) => {
+  try { return readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+};
+// NaN for a line that is not a reading (cut off by a crash, edited), so the filters drop it and the next write repairs the file.
+const atOf = (line: string) => { try { return Date.parse((JSON.parse(line) as Reading).at); } catch { return NaN; } };
+
+// Appends reading to file, without the lines older than 24 hours before its time, then without the oldest until the file holds less
+// than 1 MiB. Written to a file beside it and renamed, so a reader never sees half a line.
+export function keepReading(file: string, reading: Reading) {
+  const from = Date.parse(reading.at) - HISTORY_MS;
+  const lines = [...historyLines(file).filter((line) => atOf(line) >= from), JSON.stringify(reading)];
+  let bytes = lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
+  while (bytes >= HISTORY_BYTES && lines.length) bytes -= Buffer.byteLength(lines.shift() ?? '') + 1;
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, lines.map((line) => `${line}\n`).join(''));
+  renameSync(tmp, file);
+}
+
+// A poll's reading kept in file: one that fails to read or write costs the poll nothing but one warning.
+export function keepPoll(file: string, read: () => Resources, warn: (line: string) => void) {
+  try { keepReading(file, readingOf(read())); } catch (e) { warn(`resources not kept in ${file}: ${(e as Error).message}`); }
+}
+
+// The readings of file at or after since (an ISO time), oldest first.
+export const pastReadings = (file: string, since: string): Reading[] => historyLines(file).filter((line) => atOf(line) >= Date.parse(since)).map((line) => JSON.parse(line) as Reading);
