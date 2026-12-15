@@ -107,6 +107,12 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.deepEqual(provider('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
+  // The none sandbox runs the CLI itself, with the same arguments.
+  const none = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('none'), '--permission-mode', 'auto', '--sandbox', 'none').out;
+  assert.equal((await finished(none.job)).status, 'done');
+  assert.equal(log(none.job), `-p --output-format json --permission-mode auto --settings ${join(root, 'state', 'cedarloom', 'session', 'plain', none.job, 'settings.json')} ${PROMPT}\nrepo-${none.job.slice(0, 8)}\n`);
+  assert.equal(provider('cleanup', none.job).out.removed, true);
+
   // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
   const refusedAgent = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits'], { env, encoding: 'utf8' });
   assert.equal(refusedAgent.status, 2);

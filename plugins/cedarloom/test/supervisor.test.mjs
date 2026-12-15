@@ -96,7 +96,8 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
     for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\nexit ${(name === 'launchctl') === (kind === 'launchd') ? 0 : 1}\n`, { mode: 0o755 });
     writeFileSync(join(bin, 'loginctl'), `#!/bin/sh\necho "loginctl $*" >> '${calls}'\necho yes\n`, { mode: 0o755 });
     mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-    writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
+    // An attended mode: start warns of nothing.
+    writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ workerPermissionMode: 'acceptEdits', watch: { logLevel: 'error' } }));
     const path = `${bin}:/usr/bin:/bin`;
     const env = { HOME: root, PATH: path, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
     const run = (command) => {

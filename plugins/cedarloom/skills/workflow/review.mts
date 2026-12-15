@@ -4,7 +4,8 @@
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
-// error, a brief it cannot read, a refused config or a failed diff. The reviewers run in the call's process group: stopping the group
+// error, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
+// pickReviewer). The reviewers run in the call's process group: stopping the group
 // stops them.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../core/git.mts';
 import { AGENTS, type Agent } from '../../providers/agent/contract.mts';
-import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, type Reviewer } from '../../core/config.mts';
+import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../core/config.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]';
 
@@ -33,6 +34,7 @@ function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pic
       continue;
     }
     const c = pickReviewer(r, agent, grades);
+    if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
     if (c?.run && c.agent !== agent) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
     else agents.push(c ? described(c) : `review agent ${defaultModel(agent)}`);
   }

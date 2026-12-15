@@ -2,24 +2,26 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
-// (run <output file> <cli> <worker>: the job's own process, which start launches)
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--sandbox none|seatbelt] [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--sandbox none|seatbelt] [--brief-file <path>]
+// (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import { stateFolder } from '../../core/state.mts';
 import { repoOf } from '../../watcher/policy.mjs';
-import { PLUGIN_ID, regenerateLine } from '../../core/config.mts';
+import { configHome, PLUGIN_ID, regenerateLine } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
+import { sandbox, type SandboxJob, type SandboxProvider } from '../sandbox/contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 
-// A worker's job names its agent; a regenerate job runs regenerate.mts and no agent (script).
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string } & ({ agent: WorkerAgent } | { script: true });
+// A worker's job names its agent and the sandbox it runs in; a regenerate job runs regenerate.mts and no agent (script).
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string } & ({ agent: WorkerAgent; sandbox: string } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -221,8 +223,8 @@ export type Started = { job: string; dir: string; worktree: string; repo: string
 
 // A provider's start: checks the arguments, refuses a Codex worker that could run hooks unreviewed, and prepares the job (prepareJob)
 // with launch, which starts the worker and writes job.json.
-// options: the provider's own string options.
-export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
+// options: the provider's own string options. refuse: the provider's own refusals of the worker and options, before any git work.
+export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = [], refuse: (worker: Worker, values: Record<string, string | undefined>) => void = () => {}) {
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
   const { 'worktrees-beside-clone': beside, ...rest } = parsed;
@@ -234,6 +236,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   mergeArg(merge);
   const worker = workerOf(values);
   refuseHooksOff(worker);
+  refuse(worker, values);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
@@ -325,6 +328,35 @@ function refuseHooksOff(worker: Worker) {
   try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
+// This plugin's folder, which a sandboxed worker's CLI loads with --plugin-dir.
+const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
+
+// The user-scope install folder of the Claude Code plugin id, from Claude Code's list of installed plugins on the host; none refuses.
+function pluginFolder(id: string, box: string) {
+  const list = join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
+  let folder: string | null = null;
+  try {
+    const installs = (JSON.parse(readFileSync(list, 'utf8')) as { plugins?: Record<string, { scope?: unknown; installPath?: unknown }[]> }).plugins?.[id];
+    const path = Array.isArray(installs) ? installs.find((i) => i?.scope === 'user')?.installPath : undefined;
+    if (typeof path === 'string' && isAbsolute(path) && statSync(path).isDirectory()) folder = realpathSync(path);
+  } catch { /* no list, or no such install: refused below */ }
+  if (!folder) throw refusal(`refused start: ${box}: workers.plugins names ${id}, which has no user-scope install folder in ${list}`);
+  return folder;
+}
+
+// The sandbox a start or continue names, and the install folder of each of the worker's other plugins, refused before any worktree is
+// made or moved: a sandbox runs Claude Code workers only (Codex and Antigravity start a sandbox of their own, which Seatbelt cannot
+// nest), each plugin needs its install folder, and the sandbox must start here. The none sandbox refuses nothing.
+function sandboxOf(worker: Worker, name: string | undefined, plugins: string[]): { box: SandboxProvider; dirs: string[] } {
+  const box = sandbox(name ?? 'none');
+  if (box.name === 'none') return { box, dirs: [] };
+  if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
+  const dirs = plugins.map((id) => pluginFolder(id, box.name));
+  const why = box.check();
+  if (why) throw refusal(`refused start: ${box.name}: ${why}`);
+  return { box, dirs };
+}
+
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
 function refuseOldClaude(cli: string, worker: Worker, dir: string) {
@@ -354,14 +386,22 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // session (the one nudge) when it ended its turn without the result file, since a headless session ends with its turn: with RESUME
 // after a turn that ended with a running subagent, else with NUDGE. The CLI writes to this process's stdout and stderr; each end of
 // the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end by a signal, one at the
-// agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code).
-async function run(output: string, cli: string, json: string) {
+// agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code). Each run of the CLI goes through the
+// sandbox's wrap for the sandbox job (boxJob); a wrap that throws starts nothing.
+async function run(output: string, cli: string, json: string, name: string, boxJob: string) {
   const worker = JSON.parse(json) as Worker;
+  const box = sandbox(name), job = JSON.parse(boxJob) as SandboxJob;
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   let signalled = false;
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
+  const spawned = (argv: string[]) => {
+    try {
+      const c = box.wrap({ file: cli, args: argv, env: process.env }, job);
+      return spawnSync(c.file, c.args, { stdio: 'inherit', env: c.env, windowsHide: true });
+    } catch (e) { return { error: e as Error, signal: null, status: null }; }
+  };
   const once = (argv: string[]) => {
-    const r = spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+    const r = spawned(argv);
     console.error(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`);
     return r;
   };
@@ -377,16 +417,20 @@ async function run(output: string, cli: string, json: string) {
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
-// with workerSettings in the job's settings.json, and writes job.json.
-function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[]) {
+// with workerSettings in the job's settings.json, inside box (sandboxOf), and writes job.json. A sandbox that cannot wrap the CLI for
+// this job refuses the start.
+function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs }: ReturnType<typeof sandboxOf>) {
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
+  // The shared git folder from the repository, never from the worktree's .git pointer.
+  const boxJob: SandboxJob = { dir, worktree, commonDir: git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env) };
+  try { box.wrap({ file: cli, args: [], env: process.env }, boxJob); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a');
   // The CLI's JSON output, with the run's token usage.
   const output = openSync(join(dir, 'output.jsonl'), 'a');
-  mkdirSync(tempOf(job), { mode: 0o700 });
-  const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
+  mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
+  const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker), box.name, JSON.stringify(boxJob)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});
   closeSync(log);
@@ -396,7 +440,7 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch, agent: worker.agent } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch, agent: worker.agent, sandbox: box.name } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;
@@ -404,6 +448,7 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 }
 
 function start(argv: string[]) {
+  let boxed: ReturnType<typeof sandboxOf> | undefined;
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
     refuseOldClaude(program(agent(worker.agent).program), worker, dir);
@@ -411,8 +456,8 @@ function start(argv: string[]) {
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
-    launch(job, dir, worktree, repo, branch, worker, plugins);
-  }, ['plugins']);
+    launch(job, dir, worktree, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>);
+  }, ['plugins', 'sandbox'], (worker, values) => { boxed = sandboxOf(worker, values['sandbox'], pluginsOf(values['plugins'])); });
 }
 
 // The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
@@ -488,12 +533,13 @@ function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if ('script' in old) throw new Error('a regenerate job runs no agent to continue');
   if (running(old)) throw new Error('the worker is running; stop it first');
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'sandbox', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
-  // Before anything moves or goes, so a refused continue leaves the old job as it was.
+  // Before anything moves or goes, so a refused continue leaves the old job as it was. The sandbox is the one given, not the old job's.
   refuseHooksOff(worker);
+  const boxed = sandboxOf(worker, values['sandbox'], plugins);
   refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
@@ -518,7 +564,7 @@ function continueJob(id: string, argv: string[]) {
     if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
-    launch(job, dir, worktree, old.repo, old.branch, worker, plugins);
+    launch(job, dir, worktree, old.repo, old.branch, worker, plugins, boxed);
   } catch (e) {
     // A move back that fails throws here and leaves the new folder, with the worktree, in place.
     git(old.repo, 'worktree', 'move', worktree, old.worktree);
@@ -531,8 +577,14 @@ function continueJob(id: string, argv: string[]) {
   return { job, worktree, branch: old.branch, containers, ...(left === undefined ? {} : { left }) };
 }
 
+// A worker job's status names its sandbox.
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
+  const out = statusOf(id, job);
+  return 'script' in job ? out : { ...out, sandbox: job.sandbox };
+}
+
+function statusOf(id: string, job: Job) {
   if (running(job)) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
@@ -769,7 +821,7 @@ function cleanup(id: string, mode: Mode) {
 function main() {
   const [command, ...rest] = process.argv.slice(2);
   // Its stdout is the agent's output file: nothing of its own goes there.
-  if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
+  if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '', rest[3] ?? '', rest[4] ?? '');
   try {
     const out = command === 'start' ? start(rest)
       : command === 'regenerate' ? regenerate(rest)
