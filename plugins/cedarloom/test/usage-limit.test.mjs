@@ -157,7 +157,7 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   assert.equal(done.status, 'done');
   assert.equal(done.result.summary, 'continued');
   assert.equal(readFileSync(join(next.worktree, 'wip.txt'), 'utf8'), 'wip\n');
-  assert.equal(existsSync(first.worktree), false);
+  assert.equal(next.worktree, first.worktree);
   // The old job is gone: only the new one reaches the worktree.
   assert.equal(provider('status', first.job).status, 2);
 });

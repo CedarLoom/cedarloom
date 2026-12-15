@@ -278,24 +278,51 @@ export function cleanUnlisted(root: string, listed: Set<string>, now: number, da
   return { removed, kept };
 }
 
-// The containers of found that the daily cleanup removes; the others become kept lines. Each one's job folder is its label folder up
-// to its first job id, else the label folder. In plain, the plain provider's job folder root, a job folder that no live job holds
-// (gone, or its worker no longer runs: runs(id)) loses its containers, running ones too, as a job that ended while the watcher was down
-// never ran its own cleanup. Elsewhere only a stopped container goes, once its job folder is gone and it was created and last stopped
-// more than a day before now: a job folder that still exists belongs to a job whose own cleanup removes its containers.
-export function staleContainers(found: Containers, now: number, plain: string, runs: (id: string) => boolean): Containers {
+// The jobs of the job folders under roots (each a provider's job folder root), by the worktree each job.json names: jobOf gives the
+// job whose worktree holds a folder, by its path or its real path; unread lists the job folders whose job.json was not read.
+export type JobsAt = { jobOf: (folder: string) => { root: string; id: string } | undefined; unread: string[] };
+export function jobsAt(roots: string[]): JobsAt {
+  const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+  const held: { worktree: string; root: string; id: string }[] = [], unread: string[] = [];
+  for (const root of roots) {
+    let ids: string[];
+    try { ids = readdirSync(root).filter((name) => ID.test(name)); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
+    for (const id of ids) {
+      try {
+        const { worktree } = JSON.parse(readFileSync(join(root, id, 'job.json'), 'utf8')) as { worktree?: unknown };
+        if (typeof worktree === 'string' && isAbsolute(worktree)) for (const path of new Set([resolve(worktree), real(worktree)])) held.push({ worktree: path, root, id });
+      } catch { unread.push(join(root, id)); }
+    }
+  }
+  return {
+    jobOf: (folder) => {
+      const paths = [resolve(folder), real(folder)];
+      return held.find((h) => paths.some((path) => path === h.worktree || path.startsWith(h.worktree + sep)));
+    },
+    unread,
+  };
+}
+
+// The containers of found that the daily cleanup removes; the others become kept lines. One in the worktree of a plain job (plain,
+// the plain provider's job folder root; jobs.jobOf) goes when its worker no longer runs (runs(id)), running ones too, as a job that
+// ended while the watcher was down never ran its own cleanup; so does one in a plain slot (plain/slots) that no job holds, unless a
+// job.json there was not read. One in the worktree of another provider's job stays: that job's own cleanup removes it. Elsewhere only a
+// stopped container goes, once its label folder is gone and it was created and last stopped more than a day before now.
+export function staleContainers(found: Containers, now: number, plain: string, jobs: JobsAt, runs: (id: string) => boolean): Containers {
   // A label names the folder as the worker saw it: through a link, or by its real path.
-  const roots = [resolve(plain)];
-  try { roots.push(realpathSync(plain)); } catch { /* none: no plain job folder exists */ }
+  const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+  const slots = [...new Set([resolve(plain, 'slots'), join(real(plain), 'slots')])];
   const why = (c: Containers['containers'][number]) => {
-    const parts = c.folder.split(sep), job = parts.findIndex((part) => ID.test(part));
-    const folder = job < 0 ? c.folder : parts.slice(0, job + 1).join(sep);
-    if (job > 0 && roots.includes(parts.slice(0, job).join(sep))) {
-      if (!existsSync(folder)) return '';
-      try { return runs(parts[job] ?? '') ? `its job ${parts[job]} runs` : ''; } catch (e) { return `its job ${parts[job]} not read: ${reason(e)}`; }
+    const job = jobs.jobOf(c.folder);
+    if (job && real(job.root) === real(plain)) {
+      try { return runs(job.id) ? `its job ${job.id} runs` : ''; } catch (e) { return `its job ${job.id} not read: ${reason(e)}`; }
+    }
+    if (job) return `its job ${job.id} holds its folder`;
+    if (!job && [resolve(c.folder), real(c.folder)].some((path) => slots.some((root) => path.startsWith(root + sep)))) {
+      return jobs.unread.length ? `its slot's job is unknown: ${jobs.unread.join(', ')} not read` : '';
     }
     if (c.running) return 'runs';
-    if (existsSync(folder)) return `its folder ${folder} still exists`;
+    if (existsSync(c.folder)) return `its folder ${c.folder} still exists`;
     if (Number.isNaN(c.ended)) return 'stopped at an unknown time';
     return now - c.ended > DAY ? '' : 'stopped less than a day ago';
   };

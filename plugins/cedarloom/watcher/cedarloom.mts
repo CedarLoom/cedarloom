@@ -38,7 +38,7 @@ import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker, type Pull } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
@@ -3146,7 +3146,7 @@ function limitEnd(job: Job, limit: Limit, jobs: Job[]) {
 }
 
 // Each job that waits after its usage limit continues as a new run on the next candidate with room, by the role it started on
-// (admitted, which leaves out the agents at their limit): its provider's continue moves the worktree and branch, uncommitted edits
+// (admitted, which leaves out the agents at their limit): its provider's continue hands the worktree and branch, uncommitted edits
 // included, to the new run, whose brief adds the continue note. The new run takes the job's place in jobs.json with its own id and
 // agent, its start kept (prOf links a pull request the first run opened), its waits ended and its time limit counted from now (begun), with no count
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
@@ -3890,9 +3890,9 @@ function cleanNow() {
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a finished worker
 // it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
 // this machine holds stays, listed in the log, until a built-in provider salvages it daysKept days after its pull request merged or
-// closed (salvageDue), and so do stopped containers outside the job folders and low disk. Containers a worker
-// started in a plain job folder that no live job holds go, running ones stopped first, and stopped ones in another job folder that is
-// gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
+// closed (salvageDue), and so do stopped containers outside the providers' state folders and low disk. Containers a worker
+// started in the worktree of a plain job that no longer runs, or in a plain slot no job holds, go, running ones stopped first, and
+// other stopped ones whose folder is gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
 // images and package cache volumes of the repositories it no longer covers. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_PROVIDERS that no jobs.json record lists goes through the provider's cleanup daysKept days after its last change. While
@@ -3975,14 +3975,17 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       for (const k of kept) log(`cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
-  // The containers a worker started in a plain job folder that no live job holds, or in another job folder that is gone, which no
-  // job's cleanup reaches, and the images built for them; then the shared images and volumes of the repositories this cleanup does not
-  // cover, named from each clone it covers as devcontainer.mts names them from a worker's worktree. A clone that exists but cannot be
+  // The containers a worker started in the worktree of a plain job that no longer runs, in a plain slot no job holds, or in another
+  // folder that is gone, which no job's cleanup reaches (staleContainers), and the images built for them; then the shared images and
+  // volumes of the repositories this cleanup does not cover, named from each clone it covers as devcontainer.mts names them from a
+  // worker's worktree. A clone that exists but cannot be
   // named stops this step, so no image or volume of a watched repository goes for it; one not cloned yet has none.
   try {
     const plain = join(DIR, '..', 'session', 'plain');
     const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
-    const lines = removals(removeContainers(staleContainers(jobContainers(PROVIDERS.map((name) => join(DIR, '..', 'session', name))), Date.now(), plain, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
+    const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
+    const jobs = jobsAt(roots);
+    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => jobs.jobOf(folder)?.id), Date.now(), plain, jobs, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {

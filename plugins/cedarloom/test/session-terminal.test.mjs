@@ -70,7 +70,7 @@ async function withFakeClaude(body) {
     await body({ root, repo, state, provider, until });
   } finally {
     const jobs = join(state, 'cedarloom', 'session', 'terminal');
-    for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
+    for (const job of existsSync(jobs) ? readdirSync(jobs).filter((name) => name !== 'slots') : []) {
       const { pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'));
       // A job without a recorded worker has no process group to end: kill(-0) would end the test runner's own.
       if (pid) try { process.kill(-pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
