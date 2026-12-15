@@ -200,8 +200,8 @@ const routeTree = root.addChildren([
   createRoute({
     getParentRoute: () => root,
     path: '/health',
-    validateSearch: (search: Record<string, unknown>): { tab?: 'logs' | undefined } => ({
-      tab: search['tab'] === 'logs' ? 'logs' : undefined,
+    validateSearch: (search: Record<string, unknown>): { tab?: 'resources' | 'logs' | undefined } => ({
+      tab: search['tab'] === 'resources' || search['tab'] === 'logs' ? search['tab'] : undefined,
     }),
   }).lazy(() =>
     import('./health-tabs.tsx').then(({ HealthTabs }) => {

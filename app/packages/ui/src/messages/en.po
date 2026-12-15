@@ -17,7 +17,7 @@ msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading
 
 #. js-lingui-explicit-id
 msgid "ui.health.tab"
-msgstr "{tab, select, overview {Overview} logs {Logs} other {{tab}}}"
+msgstr "{tab, select, overview {Overview} resources {Resources} logs {Logs} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.filter"
@@ -117,7 +117,7 @@ msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigrav
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -1082,3 +1082,75 @@ msgstr "Run score"
 #. js-lingui-explicit-id
 msgid "ui.score.cancel"
 msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.tile"
+msgstr "{tile, select, cedarloom_memory {CedarLoom memory} cedarloom_cpu {CedarLoom CPU} machine_memory {Machine memory} other {Machine load}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.gib"
+msgstr "{amount} GiB"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.memory"
+msgstr "{ram} of RAM, {used} of used memory"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.cores"
+msgstr "{used} of {cores, plural, one {# core} other {# cores}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.of"
+msgstr "{used} of {total}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.pressure"
+msgstr "{pressure, select, normal {normal pressure} warn {raised pressure} other {critical pressure}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.compressed"
+msgstr "{amount} compressed"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.on"
+msgstr "on {cores, plural, one {# core} other {# cores}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.section"
+msgstr "{section, select, bar {Where the machine's memory goes} components {By component} other {Workers started by the watcher}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.part"
+msgstr "{part, select, sandbox {Sandbox runtime} workers {Workers} cedarloom {App, watcher and other CedarLoom} others {Other apps} other {Free}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.bar"
+msgstr "Machine memory of {total}: {parts}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.component"
+msgstr "{id, select, sandbox {Sandbox runtime} workers {Workers} app {App server} watcher {Watcher} other {Other CedarLoom}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.watcher"
+msgstr "supervisor {supervisor}, run {run}, its children {children}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.vm"
+msgstr "VM of {amount}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.shared"
+msgstr "shared with other containers"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.jobs"
+msgstr "{count, plural, one {# job} other {# jobs}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.total"
+msgstr "Total"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.idle"
+msgstr "The watcher runs no workers now."

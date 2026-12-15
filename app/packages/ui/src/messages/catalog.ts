@@ -177,6 +177,24 @@ export const MESSAGE_IDS = [
   'ui.queue.order',
   'ui.queue.unreached',
   'ui.reading',
+  'ui.resources.bar',
+  'ui.resources.component',
+  'ui.resources.compressed',
+  'ui.resources.cores',
+  'ui.resources.gib',
+  'ui.resources.idle',
+  'ui.resources.jobs',
+  'ui.resources.memory',
+  'ui.resources.of',
+  'ui.resources.on',
+  'ui.resources.part',
+  'ui.resources.pressure',
+  'ui.resources.section',
+  'ui.resources.shared',
+  'ui.resources.tile',
+  'ui.resources.total',
+  'ui.resources.vm',
+  'ui.resources.watcher',
   'ui.score.cancel',
   'ui.score.confirm',
   'ui.score.empty',
@@ -454,6 +472,24 @@ export interface MessagePlaceholders {
   'ui.queue.order': never;
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
+  'ui.resources.bar': 'parts' | 'total';
+  'ui.resources.component': 'id';
+  'ui.resources.compressed': 'amount';
+  'ui.resources.cores': 'cores' | 'used';
+  'ui.resources.gib': 'amount';
+  'ui.resources.idle': never;
+  'ui.resources.jobs': 'count';
+  'ui.resources.memory': 'ram' | 'used';
+  'ui.resources.of': 'total' | 'used';
+  'ui.resources.on': 'cores';
+  'ui.resources.part': 'part';
+  'ui.resources.pressure': 'pressure';
+  'ui.resources.section': 'section';
+  'ui.resources.shared': never;
+  'ui.resources.tile': 'tile';
+  'ui.resources.total': never;
+  'ui.resources.vm': 'amount';
+  'ui.resources.watcher': 'children' | 'run' | 'supervisor';
   'ui.score.cancel': never;
   'ui.score.confirm': never;
   'ui.score.empty': 'task';

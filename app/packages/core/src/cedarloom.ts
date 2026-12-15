@@ -323,6 +323,61 @@ export const WatcherRuns = z.object({
 });
 export type WatcherRuns = z.infer<typeof WatcherRuns>;
 
+// What processes use: resident memory in bytes, CPU in percent of one core, and how many processes.
+const ResourceUse = {
+  rssBytes: z.number().nonnegative(),
+  cpuPercent: z.number().nonnegative(),
+  processes: z.int().nonnegative(),
+};
+/**
+ * What CedarLoom uses on the machine, from `cedarloom resources --json`: the machine's memory and load, CedarLoom's total,
+ * and each component with its parts: per worker its job, per watcher its supervisor, run and their children.
+ */
+export const Resources = z.object({
+  at: z.iso.datetime(),
+  machine: z.object({
+    totalBytes: z.number().positive(),
+    usedBytes: z.number().nonnegative(),
+    compressedBytes: z.number().nonnegative().nullable(),
+    pressure: z.enum(['normal', 'warn', 'critical']).nullable(),
+    load: z.number().nonnegative(),
+    cores: z.int().positive(),
+  }),
+  total: z.object(ResourceUse),
+  components: z.array(
+    z.discriminatedUnion('id', [
+      z.object({
+        id: z.literal('workers'),
+        ...ResourceUse,
+        children: z.array(
+          z.object({
+            job: z.string(),
+            repo: z.string(),
+            number: z.int().positive().nullable(),
+            agent: z.string().nullable(),
+            model: z.string().nullable(),
+            started: z.iso.datetime(),
+            ...ResourceUse,
+          }),
+        ),
+      }),
+      z.object({
+        id: z.literal('watcher'),
+        ...ResourceUse,
+        children: z.array(z.object({ id: z.enum(['supervisor', 'run', 'children']), ...ResourceUse })),
+      }),
+      z.object({ id: z.enum(['app', 'other']), ...ResourceUse }),
+      z.object({
+        id: z.literal('sandbox'),
+        ...ResourceUse,
+        vmBytes: z.number().nonnegative().nullable(),
+        shared: z.boolean().nullable(),
+      }),
+    ]),
+  ),
+});
+export type Resources = z.infer<typeof Resources>;
+
 /** An issue as owner/repo#number; it starts with no dash, so no command takes it for a flag. */
 export const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
 

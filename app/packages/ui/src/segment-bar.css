@@ -1,5 +1,5 @@
-/* The segmented bar of task hours by cause: segments scaled to their share of the total. */
-.flow-bar {
+/* A segmented bar: segments side by side, scaled to their share of the whole, and the color key of its legend. */
+.segment-bar {
   display: flex;
   height: 1rem;
   overflow: hidden;
@@ -8,12 +8,12 @@
   background: var(--cl-raised);
 }
 
-.flow-bar > span {
+.segment-bar > span {
   height: 100%;
   min-width: 2px;
 }
 
-.flow-key {
+.segment-key {
   flex: none;
   width: 10px;
   height: 10px;

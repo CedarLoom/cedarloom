@@ -65,6 +65,7 @@ export {
   RepoName,
   Report,
   ReportData,
+  Resources,
   RubricScores,
   ScoreEstimate,
   ScoreTask,

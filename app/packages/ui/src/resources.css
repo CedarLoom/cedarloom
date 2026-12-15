@@ -1,0 +1,6 @@
+/* A component's share of CedarLoom's memory: a grey bar that ranks it; the percent beside it says it in words. */
+.resources-share {
+  height: 0.5rem;
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-control-line);
+}

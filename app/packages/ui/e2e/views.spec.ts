@@ -1086,6 +1086,49 @@ test('Home shows the newest four warning and error lines of the log and links to
   await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
 });
 
+// What CedarLoom uses on the machine: the sandbox, three workers and the watcher, as cedarloom resources --json prints it.
+const resources = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
+) as unknown;
+
+test('the resources tab gives the CedarLoom total, where the machine memory goes, each component and each worker', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-15T19:45:00.000Z') });
+  await changesWith(page, { ...dashboards, 'GET /api/resources': () => [200, resources] }, '/health');
+  await page.getByRole('tab', { name: 'Resources' }).click();
+  await expect(page).toHaveURL(new URL('/health?tab=resources', url).href);
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('CedarLoom memory11.4 GiB32% of RAM, 50% of used memory');
+  await expect(panel).toContainText('CedarLoom CPU0.5 of 18 cores');
+  await expect(panel).toContainText('Machine memory22.8 GiB of 36 GiBnormal pressure, 6.2 GiB compressed');
+  await expect(panel).toContainText('Machine load9.7on 18 cores');
+  await expect(panel.getByRole('img', { name: /^Machine memory of 36 GiB: / })).toHaveAttribute(
+    'aria-label',
+    'Machine memory of 36 GiB: Sandbox runtime 9.3 GiB, Workers 1.6 GiB, App, watcher and other CedarLoom 0.5 GiB, Other apps 11.4 GiB, Free 13.2 GiB',
+  );
+  const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(table(0).locator('tbody tr')).toHaveText([
+    /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
+    /^Workers281\.6 GiB14%21%3 jobs$/,
+    /^App server00 GiB0%0%/,
+    /^Other CedarLoom00 GiB0%0%/,
+    /^Watcher60\.5 GiB5%4%supervisor 0 GiB, run 0\.1 GiB, its children 0\.4 GiB$/,
+    /^Total3711\.4 GiB.*48%/,
+  ]);
+  await expect(table(1).locator('tbody tr')).toHaveText([
+    /^acme\/app#14claude · opus36 .*0\.3 GiB1%$/,
+    /^acme\/site#7codex · gpt-6\.2-sol13 .*0\.5 GiB1%$/,
+    /^acme\/app#20claude · opus6 .*0\.8 GiB19%$/,
+    /^Total–none–none1\.6 GiB21%$/,
+  ]);
+  await expect(table(1).getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/14',
+  );
+  await inBothSchemes(page, 'health-resources');
+});
+
 test('a failed read asks again on Try again, says what it reads while it is slow and shows the data', async ({
   page,
 }) => {

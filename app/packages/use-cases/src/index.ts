@@ -22,6 +22,7 @@ export {
   ownerSteps,
   queueMove,
   report,
+  resources,
   rubricScores,
   scoreEstimate,
   scoreTask,

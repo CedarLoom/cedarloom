@@ -6,14 +6,18 @@ import { Health } from './health.tsx';
 import { Logs } from './logs.tsx';
 import { text } from './message.ts';
 import type { ScopeSearch } from './repo-filter.ts';
+import { ResourcesView } from './resources.tsx';
 import { useUsage } from './usage-lines.tsx';
 
-const TABS = ['overview', 'logs'] as const;
+const TABS = ['overview', 'resources', 'logs'] as const;
 
-/** A tab of Health as its address names it, `?tab=logs`; the overview has none. */
-export type HealthTab = 'logs' | undefined;
+/** A tab of Health as its address names it, `?tab=resources` or `?tab=logs`; the overview has none. */
+export type HealthTab = 'resources' | 'logs' | undefined;
 
-/** Health's tabs, the one of `tab` open: the overview of the watcher and its checks, and the watcher's log lines. */
+/**
+ * Health's tabs, the one of `tab` open: the overview of the watcher and its checks, what CedarLoom uses on the machine,
+ * and the watcher's log lines.
+ */
 export const HealthTabs = ({ client, tab }: { client: Api; tab: HealthTab }): ReactNode => {
   const navigate = useNavigate({ from: '/health' });
   // The server keeps the usage readings it is asked for, so the chart's day has no gap while Logs is open.
@@ -26,7 +30,7 @@ export const HealthTabs = ({ client, tab }: { client: Api; tab: HealthTab }): Re
         void navigate({
           search: (prev: ScopeSearch & { tab?: HealthTab }) => ({
             ...prev,
-            tab: value === 'logs' ? 'logs' : undefined,
+            tab: value === 'resources' || value === 'logs' ? value : undefined,
           }),
         })
       }
@@ -40,6 +44,9 @@ export const HealthTabs = ({ client, tab }: { client: Api; tab: HealthTab }): Re
       </Tabs.List>
       <Tabs.Panel value="overview">
         <Health client={client} />
+      </Tabs.Panel>
+      <Tabs.Panel value="resources">
+        <ResourcesView client={client} />
       </Tabs.Panel>
       <Tabs.Panel value="logs">
         <Logs client={client} />

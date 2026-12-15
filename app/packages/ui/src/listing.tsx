@@ -112,7 +112,13 @@ type Column =
   | 'limit'
   | 'risk'
   | 'choice'
-  | 'link';
+  | 'link'
+  | 'component'
+  | 'processes'
+  | 'memory'
+  | 'cedarloom_share'
+  | 'cpu'
+  | 'running';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (

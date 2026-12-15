@@ -33,6 +33,7 @@ const answers = {
   'mishaps --json': () => recorded('mishaps.json'),
   'usage --json': () => recorded('usage.json'),
   'status --json': () => recorded('status.json'),
+  'resources --json': () => recorded('resources.json'),
   // choices --json --since <window>: the recorded defaults, whatever the window.
   'choices --json': () => recorded('choices.json'),
   'queue move': () => `1. ${args[2]}\n`,

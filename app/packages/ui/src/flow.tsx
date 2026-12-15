@@ -1,4 +1,4 @@
-import './flow.css';
+import './segment-bar.css';
 import { JOB_KINDS, type JobKind, type MeasureWindow, TIME_CAUSES, type TimeCause, WAIT_CAUSES } from '@cedarloom/core';
 import { Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -70,12 +70,12 @@ const WaitsBar = ({ totals }: { totals: FlowWaits['totals'] }): ReactNode => {
       <Group gap="md" component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
         {TIME_CAUSES.map((cause) => (
           <Group key={cause} gap={6} component="li" wrap="nowrap">
-            <span className="flow-key" style={{ background: CAUSES[cause] }} aria-hidden />
+            <span className="segment-key" style={{ background: CAUSES[cause] }} aria-hidden />
             <Text size="sm">{text('ui.flow.cause', { cause })}</Text>
           </Group>
         ))}
       </Group>
-      <div className="flow-bar" role="img" aria-label={summary}>
+      <div className="segment-bar" role="img" aria-label={summary}>
         {total > 0 &&
           TIME_CAUSES.map((cause) => {
             const hours = totals[cause];

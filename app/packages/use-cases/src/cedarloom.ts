@@ -46,6 +46,7 @@ import {
   RepoName,
   ReportData,
   type Report,
+  Resources,
   RubricScores,
   SchemaNode,
   ScoreEstimate,
@@ -654,6 +655,10 @@ export const usageReport = (exec: Exec): Promise<Opened<UsageReport>> =>
 /** Whether the watcher runs, since when, and its runs of the last 7 days, from `cedarloom status --json`. */
 export const watcherRuns = (exec: Exec): Promise<Opened<WatcherRuns>> =>
   whole(exec, 'cedarloom', ['status', '--json'], WatcherRuns);
+
+/** What CedarLoom uses on the machine, in total and by component, from `cedarloom resources --json`. */
+export const resources = (exec: Exec): Promise<Opened<Resources>> =>
+  whole(exec, 'cedarloom', ['resources', '--json'], Resources);
 
 // The largest position cedarloom queue move takes; it moves an entry past the end to the end.
 const BOTTOM = '999999';

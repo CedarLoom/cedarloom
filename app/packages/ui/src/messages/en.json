@@ -376,6 +376,12 @@
           "risk": ["Risk"],
           "choice": ["Choice"],
           "link": ["Comment"],
+          "component": ["Component"],
+          "processes": ["Processes"],
+          "memory": ["Memory"],
+          "cedarloom_share": ["Share of CedarLoom"],
+          "cpu": ["CPU"],
+          "running": ["Running for"],
           "other": [["column"]]
         }
       ]
@@ -674,7 +680,9 @@
         }
       ]
     ],
-    "ui.health.tab": [["tab", "select", { "overview": ["Overview"], "logs": ["Logs"], "other": [["tab"]] }]],
+    "ui.health.tab": [
+      ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
+    ],
     "ui.home.before": [["count"], " the week before"],
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
@@ -960,6 +968,75 @@
         }
       ]
     ],
+    "ui.resources.bar": ["Machine memory of ", ["total"], ": ", ["parts"]],
+    "ui.resources.component": [
+      [
+        "id",
+        "select",
+        {
+          "sandbox": ["Sandbox runtime"],
+          "workers": ["Workers"],
+          "app": ["App server"],
+          "watcher": ["Watcher"],
+          "other": ["Other CedarLoom"]
+        }
+      ]
+    ],
+    "ui.resources.compressed": [["amount"], " compressed"],
+    "ui.resources.cores": [["used"], " of ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
+    "ui.resources.gib": [["amount"], " GiB"],
+    "ui.resources.idle": ["The watcher runs no workers now."],
+    "ui.resources.jobs": [["count", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }]],
+    "ui.resources.memory": [["ram"], " of RAM, ", ["used"], " of used memory"],
+    "ui.resources.of": [["used"], " of ", ["total"]],
+    "ui.resources.on": ["on ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
+    "ui.resources.part": [
+      [
+        "part",
+        "select",
+        {
+          "sandbox": ["Sandbox runtime"],
+          "workers": ["Workers"],
+          "cedarloom": ["App, watcher and other CedarLoom"],
+          "others": ["Other apps"],
+          "other": ["Free"]
+        }
+      ]
+    ],
+    "ui.resources.pressure": [
+      [
+        "pressure",
+        "select",
+        { "normal": ["normal pressure"], "warn": ["raised pressure"], "other": ["critical pressure"] }
+      ]
+    ],
+    "ui.resources.section": [
+      [
+        "section",
+        "select",
+        {
+          "bar": ["Where the machine's memory goes"],
+          "components": ["By component"],
+          "other": ["Workers started by the watcher"]
+        }
+      ]
+    ],
+    "ui.resources.shared": ["shared with other containers"],
+    "ui.resources.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "cedarloom_memory": ["CedarLoom memory"],
+          "cedarloom_cpu": ["CedarLoom CPU"],
+          "machine_memory": ["Machine memory"],
+          "other": ["Machine load"]
+        }
+      ]
+    ],
+    "ui.resources.total": ["Total"],
+    "ui.resources.vm": ["VM of ", ["amount"]],
+    "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
     "ui.score.cancel": ["Cancel"],
     "ui.score.confirm": ["Run score"],
     "ui.score.empty": ["Nothing to grade for ", ["task"], ": no due job needs scoring."],

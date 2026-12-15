@@ -386,6 +386,12 @@
           "risk": ["Risiko"],
           "choice": ["Entscheidung"],
           "link": ["Kommentar"],
+          "component": ["Komponente"],
+          "processes": ["Prozesse"],
+          "memory": ["Speicher"],
+          "cedarloom_share": ["Anteil an CedarLoom"],
+          "cpu": ["CPU"],
+          "running": ["Läuft seit"],
           "other": [["column"]]
         }
       ]
@@ -701,7 +707,13 @@
         }
       ]
     ],
-    "ui.health.tab": [["tab", "select", { "overview": ["Übersicht"], "logs": ["Logs"], "other": [["tab"]] }]],
+    "ui.health.tab": [
+      [
+        "tab",
+        "select",
+        { "overview": ["Übersicht"], "resources": ["Ressourcen"], "logs": ["Logs"], "other": [["tab"]] }
+      ]
+    ],
     "ui.home.before": [["count"], " in der Woche davor"],
     "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
@@ -1010,6 +1022,79 @@
         }
       ]
     ],
+    "ui.resources.bar": ["Speicher des Rechners von ", ["total"], ": ", ["parts"]],
+    "ui.resources.component": [
+      [
+        "id",
+        "select",
+        {
+          "sandbox": ["Sandbox-Laufzeit"],
+          "workers": ["Worker"],
+          "app": ["App-Server"],
+          "watcher": ["Watcher"],
+          "other": ["Übriges CedarLoom"]
+        }
+      ]
+    ],
+    "ui.resources.compressed": [["amount"], " komprimiert"],
+    "ui.resources.cores": [
+      ["used"],
+      " von ",
+      ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]
+    ],
+    "ui.resources.gib": [["amount"], " GiB"],
+    "ui.resources.idle": ["Der Watcher führt gerade keine Worker aus."],
+    "ui.resources.jobs": [["count", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }]],
+    "ui.resources.memory": [["ram"], " des RAM, ", ["used"], " des belegten Speichers"],
+    "ui.resources.of": [["used"], " von ", ["total"]],
+    "ui.resources.on": ["auf ", ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]],
+    "ui.resources.part": [
+      [
+        "part",
+        "select",
+        {
+          "sandbox": ["Sandbox-Laufzeit"],
+          "workers": ["Worker"],
+          "cedarloom": ["App, Watcher und übriges CedarLoom"],
+          "others": ["Andere Apps"],
+          "other": ["Frei"]
+        }
+      ]
+    ],
+    "ui.resources.pressure": [
+      [
+        "pressure",
+        "select",
+        { "normal": ["normaler Druck"], "warn": ["erhöhter Druck"], "other": ["kritischer Druck"] }
+      ]
+    ],
+    "ui.resources.section": [
+      [
+        "section",
+        "select",
+        {
+          "bar": ["Wohin der Speicher des Rechners geht"],
+          "components": ["Nach Komponente"],
+          "other": ["Vom Watcher gestartete Worker"]
+        }
+      ]
+    ],
+    "ui.resources.shared": ["mit anderen Containern geteilt"],
+    "ui.resources.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "cedarloom_memory": ["CedarLoom-Speicher"],
+          "cedarloom_cpu": ["CedarLoom-CPU"],
+          "machine_memory": ["Speicher des Rechners"],
+          "other": ["Last des Rechners"]
+        }
+      ]
+    ],
+    "ui.resources.total": ["Summe"],
+    "ui.resources.vm": ["VM mit ", ["amount"]],
+    "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
     "ui.score.cancel": ["Abbrechen"],
     "ui.score.confirm": ["Bewertung starten"],
     "ui.score.empty": ["Nichts zu bewerten für ", ["task"], ": kein fälliger Job steht zur Bewertung an."],
