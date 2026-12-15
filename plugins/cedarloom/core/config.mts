@@ -1017,7 +1017,7 @@ export function organizationRules(env: Env = process.env): { file: string; text:
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
   let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
-  // Section 9 counts too, as the hook adds it wherever Claude Code's settings select no output style.
+  // Write for the reader counts too, as the hook adds it wherever Claude Code's settings select no output style.
   try { room -= readFileSync(RULES).length + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
   const size = Buffer.byteLength(text);
   if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
