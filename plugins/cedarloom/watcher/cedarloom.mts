@@ -47,7 +47,7 @@ import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps,
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
-import { ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
+import { benchLines, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
 import { judges as judgesOf } from '../monitor/score.mts';
 import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBrief, RUNS, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
@@ -486,8 +486,9 @@ export function merge(repo: string, n: number, head: string, base: string): stri
 }
 
 // The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
-// gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work and a retry keep the first candidate
-// alone, so they wait for that agent's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
+// gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work keeps the first candidate and those
+// the bench shows within CRITICAL_MARGIN of it, the first going first, and a retry the first alone, so without another such candidate
+// they wait for that agent's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
 // branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
 // run (pollLeftover). judge keeps the candidates of every agent, as a judge runs as no worker.
@@ -496,6 +497,21 @@ function admitted(poll: Poll, role: Role) {
   if (!room.fits) poll.hostWaits.add(room.line);
   return room;
 }
+// How far below the first build candidate's bench solve rate another candidate's may lie, at the low end of the 95% interval of their
+// paired difference, for critical work to start on it.
+const CRITICAL_MARGIN = 0.05;
+// The candidates critical work may start on, of usable: the first, and each other one bench.jsonl shows within CRITICAL_MARGIN of
+// it (withinMargin); the first alone where the file cannot be read or judged.
+function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
+  if (usable.length < 2) return usable;
+  try {
+    const runs = benchLines(process.env);
+    return usable.filter((c, i) => i === 0 || withinMargin(runs, c, usable[0]!, CRITICAL_MARGIN));
+  } catch (e) {
+    log(`bench.jsonl not read or judged, critical work keeps the first build candidate alone: ${message(e)}`, 'warn');
+    return usable.slice(0, 1);
+  }
+}
 function hostRoom(poll: Poll, role: Role) {
   const { build, claude = false, fix = false, critical = false, retry = false, judge = false } = role;
   const alone = critical || retry;
@@ -503,12 +519,14 @@ function hostRoom(poll: Poll, role: Role) {
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
   // An agent that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
-  // Critical work and a retry keep the first candidate that can run alone (routed), also once its agent refused a worker: they wait rather than moving on.
+  // Critical work keeps the first candidate that can run, also once its agent refused a worker, and another only where the bench shows
+  // it at most CRITICAL_MARGIN below the first (withinMargin); a retry, also of critical work, keeps the first alone: without another they wait
+  // rather than moving on.
   const usable = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
-  const candidates = (alone ? usable.slice(0, 1) : usable).filter((c) => !poll.refused.has(c.agent));
+  const candidates = (retry ? usable.slice(0, 1) : critical ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `the first build candidate's agent, ${usable[0].agent}, refused a worker since the watcher started, until it restarts` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.agent))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
@@ -521,7 +539,7 @@ function hostRoom(poll: Poll, role: Role) {
   const now = Date.now();
   const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
   const quiet = (h: WorkerAgent) => poll.noResult?.get(h)?.until ?? 0;
-  const order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone, usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
+  const order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
   if (!order.length) {
     const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.join(', ')}`, candidate: null, room: null, role };
@@ -2055,17 +2073,18 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     poll.retried.set(at, { updatedAt: i.updatedAt, retry });
     return retry;
   };
-  // A critical issue and a retried one start on the build role's first candidate alone, at no size's model. While that has no room
-  // they wait alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+  // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
+  // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
   // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
-  const alone = (i: (typeof issues)[number]) => (criticalIssue(i.body) ? 'critical work' : retried(i) ? 'a retry' : null);
+  const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : criticalIssue(i.body) ? 'critical work' : null);
   const options = { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom };
-  // Its role cuts the candidates to the first, as critical work's does.
-  const firstRoom = issues.some((i) => free(i) && alone(i)) ? hostRoom(poll, { build, retry: true }) : null;
-  const held = firstRoom && !firstRoom.fits ? pick(candidates, { ...options, room: Infinity }).picked.filter((n) => { const i = issues.find((i) => i.number === n); return i !== undefined && alone(i) !== null; }) : [];
+  const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build, critical: true }) : null;
+  const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
+  const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
+  const held = criticalRoom?.fits === false || retryRoom?.fits === false ? pick(candidates, { ...options, room: Infinity }).picked.filter((n) => { const i = issues.find((i) => i.number === n); return i !== undefined && waitsAlone(i); }) : [];
   for (const i of issues.filter((i) => held.includes(i.number))) {
     poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-    waits(i, tier(i), `${alone(i)} waits for the first build candidate: ${firstRoom?.line}`);
+    waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
   const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
   const trusted = trusts({ trustedAuthors }, writes);
@@ -2086,12 +2105,13 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     if (!issue || !candidate) continue;
     // Checked as its turn comes: the starts before it in the order took their slots.
     queue(poll, startOf(issue, tier(candidate)), (hold) => {
-      // It starts on its size's build candidates, where models.build names some, and critical work and a retry (the watcher's retry
-      // comment) on the first candidate alone, so a retry runs on another model than the one that failed only where that is the first.
-      // A size none of whose candidates can run waits alone: it holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+      // It starts on its size's build candidates, where models.build names some, critical work on the first candidate or one within the
+      // bench margin, and a retry (the watcher's retry comment), also of critical work, on the first alone, so a retry runs on another model than the one that
+      // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
+      // (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
       const risky = criticalIssue(issue.body);
-      const retry = !risky && retried(issue);
+      const retry = retried(issue);
       const own = risky || retry ? build : buildFor(build, sized);
       if (own !== build && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
@@ -2100,7 +2120,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
       // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
       const first = risky || retry;
-      const now = (first ? hostRoom : admitted)(poll, { build: own, ...(risky ? { critical: true } : retry ? { retry: true } : {}) });
+      const now = (first ? hostRoom : admitted)(poll, { build: own, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.

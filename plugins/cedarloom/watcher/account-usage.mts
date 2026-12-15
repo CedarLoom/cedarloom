@@ -107,13 +107,14 @@ export function urgencyOf(usage: Usage, c: Candidate, now: number): number | nul
   return per.length ? per.reduce((sum, x) => sum + x, 0) : null;
 }
 
-// The order a start tries its candidates in. Critical work takes the first candidate alone, and a strict list keeps its order. A
-// grade's candidates (graded) go by urgency (urgencyOf), most first, divided by one plus the starts of this poll on their agent
-// (started), ties in their order, so the room that resets soonest is used first. A candidate of unknown urgency keeps its place.
+// The order a start tries its candidates in. Critical work takes the first candidate first, then the others the watcher kept for it
+// (those the bench shows within its margin) in the order below, and a strict list keeps its order. A grade's candidates (graded) go
+// by urgency (urgencyOf), most first, divided by one plus the starts of this poll on their agent (started), ties in their order, so the
+// room that resets soonest is used first. A candidate of unknown urgency keeps its place.
 // shortcut: a start lowers its agent's rank for its own poll only, so a later poll whose reading does not show the start's use yet can
 // send the next start to the same agent; charge each running worker its measured burn once every agent has one.
 export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started, now }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>>; now: number }): C[] {
-  if (critical) return candidates.slice(0, 1);
+  if (critical) return [...candidates.slice(0, 1), ...routed(candidates.slice(1), { graded, critical: false, usage, started, now })];
   if (!graded) return candidates;
   const room = new Map(candidates.map((c) => { const u = urgencyOf(usage, c, now); return [c, u === null ? null : u / (1 + (started[c.agent] ?? 0))]; }));
   const known = candidates.filter((c) => room.get(c) !== null).sort((x, y) => (room.get(y) as number) - (room.get(x) as number));
@@ -121,7 +122,7 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
 }
 
 // The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) after a run stopped at
-// its limit. Critical work keeps its first candidate alone (routed), so it waits for that agent's reset.
+// its limit. Critical work without a candidate within the bench margin keeps its first alone, so it waits for that agent's reset.
 export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<WorkerAgent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
 
 // When agent has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
