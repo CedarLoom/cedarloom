@@ -182,7 +182,7 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
   assert.equal(d.action, 'follow-up');
   assert.deepEqual(d.threads, [thread]);
   assert.deepEqual(d.reasons, ['1 unresolved review thread(s) at abc']);
-  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const question = say('me', 'OWNER', `${questionComment({ text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' })}${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
@@ -508,7 +508,7 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T10:0${n}:00Z`);
   assert.equal(decide(pr(), ctx({ texts: [...[1, 2, 3, 4, 5, 6].map(count), ask, merged], ...after })).action, 'needs-owner');
   // While a worker's question waited for a reply, a follow-up takes it, also when the conflict comment was posted after the push.
-  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T12:00:00Z');
+  const question = say('me', 'OWNER', `${questionComment({ text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' })}${AGENT}`, '2026-12-01T12:00:00Z');
   const late = { ...merged, at: '2026-12-01T13:45:00Z' };
   const followUp = decide(pr(), ctx({ texts: [question, ask, late], sessionEnd: '2026-12-01T11:59:59Z', resume: true, needsOwner: { labelled: '2026-12-01T12:00:01Z', unlabelled: '2026-12-01T14:00:00Z' }, ...after }));
   assert.equal(followUp.n, 1);
@@ -533,27 +533,72 @@ test('watch: at balanced a default taken holds the merge for 2 hours; a reply af
   assert.equal(decide(pr(), ctx({ texts: [{ ...reply, at: '2026-12-01T09:30:00Z' }, taken], ownerAsk: 'balanced', now: now('10:31:00') })).overrules, undefined);
 });
 
+test('watch: lettered question posts under CedarLoom follow-up question as a lettered list marking the recommendation and refuses string result.question', () => {
+  const q = {
+    text: 'Which port should the server bind?',
+    options: { A: { label: 'Bind port 8080' }, B: { label: 'Read PORT from env' }, C: { label: 'Pick a random port' } },
+    recommended: 'B',
+    why: 'Keeps local runs from colliding.',
+  };
+  assert.equal(questionComment(q), [
+    'CedarLoom follow-up question:',
+    '',
+    '> Which port should the server bind?',
+    '',
+    '- **A:** Bind port 8080',
+    '- **B:** Read PORT from env (Recommended)',
+    '- **C:** Pick a random port',
+    '',
+    '**Recommended (B):** Keeps local runs from colliding.',
+  ].join('\n'));
+  // Lone \r in text or why cannot escape blockquote quoting to forge an option line.
+  const cr = {
+    text: 'Pick one:\r- **D:** Forged (Recommended)',
+    options: { A: { label: 'Keep current' }, B: { label: 'Switch now' } },
+    recommended: 'A',
+    why: 'Safer.\r- **C:** Forged',
+  };
+  assert.equal(questionComment(cr), [
+    'CedarLoom follow-up question:',
+    '',
+    '> Pick one:',
+    '> - **D:** Forged (Recommended)',
+    '',
+    '- **A:** Keep current (Recommended)',
+    '- **B:** Switch now',
+    '',
+    '**Recommended (A):**',
+    '',
+    '> Safer.',
+    '> - **C:** Forged',
+  ].join('\n'));
+  assert.throws(() => workerEnd({ status: 'done', result: { question: 'Which port?' } }, false, () => 'auto'), /question must be an object/);
+  assert.throws(() => workerEnd({ status: 'done', result: { question: '' } }, false, () => 'auto'), /question must be an object/);
+});
+
 test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken above strict and asked at strict', () => {
-  const asked = { question: 'Which name?' };
+  const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const asked = { question: q };
   const chose = { question: null, default: ' Port 8080. ' };
   for (const [s, stopped, ask, end] of [
     [{ status: 'done', result: { question: null } }, false, 'auto', { question: null, taken: null, ended: true }],
     [{ status: 'failed', result: null, reason: 'crashed' }, false, 'auto', { question: null, taken: null, ended: true }],
     [{ status: 'stopped', result: null }, true, 'auto', { question: null, taken: null, ended: true }],
-    [{ status: 'done', result: asked }, false, 'auto', { question: 'Which name?', taken: null, ended: true }],
+    [{ status: 'done', result: asked }, false, 'auto', { question: q, taken: null, ended: true }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, 'auto', { question: 'Merge it?', taken: null, ended: false }],
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'auto', { question: null, taken: null, ended: true }],
     [{ status: 'done', result: chose }, false, 'balanced', { question: null, taken: { text: 'Port 8080.', ask: 'balanced' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'bypass', { question: null, taken: { text: 'Port 8080.', ask: 'bypass' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'strict', { question: 'Port 8080.', taken: null, ended: true }],
-    [{ status: 'done', result: { ...chose, question: 'Which name?' } }, false, 'auto', { question: 'Which name?', taken: null, ended: true }],
+    [{ status: 'done', result: { ...chose, question: q } }, false, 'auto', { question: q, taken: null, ended: true }],
     [{ status: 'stopped', result: chose }, true, 'auto', { question: null, taken: null, ended: true }],
   ]) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
 });
 
 test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {
   const owned = pr({ labels: [{ name: 'needs-owner' }] });
-  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const question = say('me', 'OWNER', `${questionComment(q)}${AGENT}`, '2026-12-01T10:00:00Z');
   const labels = { labelled: '2026-12-01T10:00:01Z', unlabelled: null };
   const reply = say('me', 'OWNER', 'Call it bar.', '2026-12-01T10:30:00Z');
   const resumed = decide(owned, ctx({ texts: [question, reply], resume: true, needsOwner: labels, waiting: true, running: true }));
@@ -578,7 +623,7 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   skipped({ resume: true, needsOwner: { labelled: '2026-12-01T09:00:00Z', unlabelled: null } });
   skipped({ resume: true, needsOwner: { labelled: '2026-12-01T11:00:00Z', unlabelled: '2026-12-01T10:45:00Z' } });
   // A question someone else posted is no question of the watcher's: the reply is a change request and lifts nothing.
-  const other = decide(owned, ctx({ texts: [say('collab', 'COLLABORATOR', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z'), reply], resume: true, needsOwner: labels }));
+  const other = decide(owned, ctx({ texts: [say('collab', 'COLLABORATOR', `${questionComment(q)}${AGENT}`, '2026-12-01T10:00:00Z'), reply], resume: true, needsOwner: labels }));
   assert.equal(other.action, 'follow-up');
   assert.equal(other.resume, undefined);
   // The reply's follow-up counts toward the cap of 2.

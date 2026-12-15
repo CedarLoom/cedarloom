@@ -1,5 +1,6 @@
 // The text kinds of text.mts: per kind its fields with their limits, and the function that fills its template.
 // Order in every kind: the summary (result, decision or request) first, then what changed and why, the evidence, open points, reference detail.
+import { ID, LABEL_WORDS, OPTION_LIMITS } from '../../../core/question.mts';
 
 export type Field = {
   about: string;
@@ -32,8 +33,6 @@ const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${
 
 const SUMMARY = (about: string): Field => ({ about, words: 70 });
 const OPEN: Field = { about: 'open points, risks and the defaults taken, one per item', optional: true, items: [1, 20], words: 50 };
-// An issue or pull request number, a commit id, or a task, dispatch or message id.
-const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
 // The line that marks a comment an agent posted under the owner's login (the watcher reads it).
 const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
@@ -173,9 +172,9 @@ export const KINDS: Record<string, Kind> = {
       detail: { about: 'facts the answer needs beyond the state, one per item; they follow it', optional: true, items: [1, 6], words: 30 },
       options: {
         about: 'the options, the recommended one first',
-        items: [2, 4],
+        items: [...OPTION_LIMITS],
         keys: {
-          label: { about: 'the option in one to five words, no ID', words: 5 },
+          label: { about: 'the option in one to five words, no ID', words: LABEL_WORDS },
           effect: { about: 'what happens', words: 25 },
           tradeoff: { about: 'what it costs or rules out', words: 20 },
         },

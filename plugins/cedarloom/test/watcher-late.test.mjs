@@ -178,7 +178,7 @@ test('watcher: the pull request decides the outcome of a build or fix worker wha
 });
 
 test('watcher: a worker that asked a question without a pull request ends with the question outcome, one with a pull request leaves it to the pull request', () => {
-  const asked = { question: 'Which command prints the data?', reason: null };
+  const asked = { question: { text: 'Which command prints the data?', options: { A: { label: 'Run export' }, B: { label: 'Run dump' } }, recommended: 'A', why: 'Documented in README.' }, reason: null };
   assert.equal(outcomeOf({ issue: 3 }, { status: 'done', result: asked }), 'question');
   assert.equal(outcomeOf({ alerts: ['dependabot-1'] }, { status: 'failed', result: { ...asked, reason: 'unclear' } }), 'question');
   assert.equal(outcomeOf({ pr: 7 }, { status: 'done', result: asked }), null);

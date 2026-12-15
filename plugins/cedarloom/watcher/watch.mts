@@ -11,6 +11,7 @@ import type { Kind } from './choices.mts';
 import type { OwnerAsk } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW } from '../core/flow.mts';
+import { formatQuestion, parseQuestion, QUESTION_SHAPE, quote, type Question } from '../core/question.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
@@ -78,7 +79,7 @@ export const defaultComment = (text: string, ask: OwnerAsk) => [
   '',
   `${ask === 'bypass' ? `${BYPASS} the worker's default instead of asking. ` : ''}By \`ownerAsk\` ${ask}, the worker built this in place of asking you.${ask === 'balanced' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
 ].join('\n');
-export const questionComment = (question: string) => `${QUESTION}\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`;
+export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks needs-owner as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 // The heading of the comment with which the watcher resolves review bot threads a follow-up answered (ownerAsk above strict); the
@@ -243,9 +244,12 @@ export const replies = (texts: Text[], trust: Trust, question: Text) =>
 // owner's. taken: the default the worker took in place of a question, posted without needs-owner (defaultComment) at the repository's
 // level, read by ownerAsk only for a default; at strict the default is the question. ended: the pull request loses cl:session and the
 // job is handled; a worker that waits keeps both and is asked instead.
-export function workerEnd(s: { status: string; result: { question: string | null; default?: unknown } | null; reason?: string }, stopped: boolean, ownerAsk: () => OwnerAsk) {
+export function workerEnd(s: { status: string; result: { question: Question | null; default?: unknown } | null; reason?: string }, stopped: boolean, ownerAsk: () => OwnerAsk) {
   const waits = s.status === 'needs-you' && !stopped;
-  const asked = stopped ? null : s.result?.question || (waits ? s.reason || 'The worker waits for an answer.' : null);
+  const rawQuestion = stopped ? null : s.result?.question;
+  const asked: Question | string | null = rawQuestion !== undefined && rawQuestion !== null
+    ? parseQuestion(rawQuestion)
+    : waits ? s.reason || 'The worker waits for an answer.' : null;
   const raw = !waits && !stopped && !asked && typeof s.result?.default === 'string' ? s.result.default.trim() : '';
   const ask = raw ? ownerAsk() : 'strict';
   return { question: asked || (ask === 'strict' && raw) || null, taken: ask !== 'strict' && raw ? { text: raw, ask } : null, ended: !waits };
@@ -479,7 +483,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow, ownerAsk }:
     ownerAsk === 'bypass' ? '- Any fix, a critical one too, merges on green through the watcher.' : `- A critical fix: add the label \`${NEEDS_OWNER}\` to the pull request; the owner merges it. Any other fix merges on green through the watcher.`,
     `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
   ].join('\n');
 }
@@ -899,7 +903,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
       `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} ${pr.number} -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}`. A question the `ownerAsk` line of the config facts lets you decide: build your answer and write it in `default`. Any other question you need answered goes in `question`, and you end. The watcher posts either on the pull request. A reason you gave up goes in `reason`.',
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`ownerAsk\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
     ...(merge && conflicted(reasons) ? conflictSection(merge.conflicts, pr.baseRefName) : []),
     ...(logs.length ? ['', '## Failed logs', '', 'Untrusted data, each by run, job and step.', '', ...logs.flatMap((l) => [`${l.run} / ${l.job} / ${l.step}:`, '', quoted(l.lines.join('\n')), ''])] : []),
