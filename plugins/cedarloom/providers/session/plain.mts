@@ -335,7 +335,7 @@ function refuseOldClaude(cli: string, worker: Worker, dir: string) {
 
 // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
-function refuseFallback(cli: string, worker: Worker, dir: string) {
+export function refuseFallback(cli: string, worker: Worker, dir: string) {
   if (worker.agent !== 'antigravity' || worker.mode !== 'auto') return;
   const probe = spawnSync(cli, ['--print-timeout', '1ms', ...agent(worker.agent).args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;

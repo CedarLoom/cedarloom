@@ -380,14 +380,14 @@ The [usage report](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor
 
 ### `cedarloom bench init`
 
-The bench's first step, in a clone: runs the plugin's `bench.mts`, which writes your `default` suite of the clone's repository, 12 tasks `bench suggest --pick 12` picks, in the build role's Claude configuration.
+The bench's first step, in a clone: runs the plugin's `bench.mts`, which writes your `default` suite of the clone's repository, 12 tasks `bench suggest --pick 12` picks, with the build role's candidate of each agent that runs a worker in `workerPermissionMode`.
 
 - It prints each task's checks, the runs `bench run` plans and, while `features.bench` is off, the command that turns it on; it never turns it on.
 - It refuses to replace your `default` suite ([Bench](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench)).
 
 ### `cedarloom bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>]`
 
-Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code worker in a new clone at the task's commit, stopped unsolved at the suite's token cap and graded by the task's checks.
+Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each Claude Code configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code, Codex or Antigravity worker in a new clone at the task's commit, stopped unsolved at the suite's token cap and graded by the task's checks.
 
 - Before the first run it refuses a suite with a task whose checks pass at its start or fail at its merge.
 - It appends each run to `bench.jsonl` and prints a matrix of tasks by configurations, then each cell's pass@k, pass^k, tokens per solved task by agent and account, and wall time ([Bench](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench)).
