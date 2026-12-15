@@ -3,6 +3,7 @@ import {
   type AttentionReads,
   attentionItems,
   ConfigThresholds,
+  RubricScores,
   TaskRecords,
   uptimeOf,
   usageMeters,
@@ -27,6 +28,8 @@ import {
   queueMove,
   report,
   rubricScores,
+  scoreEstimate,
+  scoreTask,
   setupChecks,
   startQueue,
   taskList,
@@ -878,6 +881,46 @@ describe('the kaizen reads', () => {
     ]);
     expect(ranked.ok && ranked.value.counts).toEqual({ open: 1, closed: 1 });
     expect(ran).toEqual(['cedarloom scores --json --since 30d', 'cedarloom improvements --json --since 30d']);
+  });
+});
+
+describe('score tokens and confirmation', () => {
+  it('score tokens: reads judge and kaizen run tokens from cedarloom scores, and accepts scores without tokens', async () => {
+    const { tokens: _tokens, ...legacy } = RubricScores.parse(JSON.parse(recorded('scores.json')));
+    const { exec } = fake({
+      'cedarloom scores --json --since 7d': printed(recorded('scores.json')),
+      'cedarloom scores --json --since 30d': printed(JSON.stringify(legacy)),
+    });
+    const current = await rubricScores(exec, '7d');
+    expect(current.ok && current.value.tokens).toEqual({
+      judge: { input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
+      kaizen: { input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },
+    });
+    const older = await rubricScores(exec, '30d');
+    expect(older.ok && older.value.tokens).toBeUndefined();
+  });
+
+  it('score confirmation: estimates a task with --dry-run --json without grading, and grades only when scored', async () => {
+    const { exec, ran } = fake({
+      'cedarloom score acme/site#7 --dry-run --json': printed(recorded('score-estimate.json')),
+      'cedarloom score acme/site#7': printed('acme-site-7-1: efficiency efficient (1, passed): Clean.\n'),
+    });
+    const estimate = await scoreEstimate(exec, { task: 'acme/site#7' });
+    expect(estimate).toEqual({
+      ok: true,
+      value: {
+        task: 'acme/site#7',
+        jobs: [
+          { job: 'acme-site-7-1', scorers: ['efficiency', 'procedure-compliance'], tokens: 14_200 },
+          { job: 'acme-site-7-2', scorers: ['efficiency'], tokens: 6_800 },
+        ],
+        tokens: 21_000,
+      },
+    });
+    expect(ran).toEqual(['cedarloom score acme/site#7 --dry-run --json']);
+    const graded = await scoreTask(exec, { task: 'acme/site#7' });
+    expect(graded).toEqual({ ok: true, value: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' });
+    expect(ran).toEqual(['cedarloom score acme/site#7 --dry-run --json', 'cedarloom score acme/site#7']);
   });
 });
 

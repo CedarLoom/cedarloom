@@ -32,6 +32,8 @@ import {
   RepoName,
   Report,
   RubricScores,
+  ScoreEstimate,
+  ScoreTask,
   SetupChecks,
   StartQueueResult,
   TaskList,
@@ -71,6 +73,8 @@ import {
   queueMove,
   report,
   rubricScores,
+  scoreEstimate,
+  scoreTask,
   setupChecks,
   startQueue,
   taskList,
@@ -122,6 +126,8 @@ const BODIES = {
   cost: CostReport.meta({ id: 'CostReport' }),
   flow: Flow.meta({ id: 'Flow' }),
   scores: RubricScores.meta({ id: 'RubricScores' }),
+  scoreTask: ScoreTask.meta({ id: 'ScoreTask' }),
+  scoreEstimate: ScoreEstimate.meta({ id: 'ScoreEstimate' }),
   improvements: Improvements.meta({ id: 'Improvements' }),
   mishaps: MishapLog.meta({ id: 'MishapLog' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
@@ -275,9 +281,10 @@ const measureRoutes = (app: FastifyInstance, { exec, now, version }: Machine): v
 };
 
 // GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
-// /api/mishaps: the mishap log by cause.
+// /api/mishaps: the mishap log by cause. GET /api/score/estimate: what grading one task would run and its estimated
+// tokens, without calling the judge. POST /api/score: grades one task's due jobs with the rubric judge.
 const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
-  const { answer } = replies(version);
+  const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/scores', windowRead(BODIES.scores), async ({ query: { since } }, reply) =>
     answer(reply, await rubricScores(exec, since)),
@@ -286,6 +293,13 @@ const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
     answer(reply, await improvements(exec, since)),
   );
   routes.get('/api/mishaps', read(BODIES.mishaps), async (_req, reply) => answer(reply, await mishapLog(exec)));
+  // Only a checked owner/repo#n reaches the command line.
+  const estimate = { schema: { querystring: ScoreTask, response: { 200: BODIES.scoreEstimate, ...ERRORS } } };
+  routes.get('/api/score/estimate', estimate, async ({ query }, reply) =>
+    answer(reply, await scoreEstimate(exec, query)),
+  );
+  const runScore = { schema: { body: BODIES.scoreTask, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTask(exec, body)));
 };
 
 // GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
@@ -342,14 +356,14 @@ const shortcutRoutes = (
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
- * /api/flow, /api/report, /api/scores, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and
+ * /api/flow, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/features/switch: turns a
- * feature on or off in a config scope.
+ * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/score: grades one task's due
+ * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope.
  */
 export const watcherRoutes = (
   app: FastifyInstance,

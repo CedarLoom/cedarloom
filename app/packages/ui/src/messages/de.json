@@ -808,6 +808,7 @@
         "section",
         "select",
         {
+          "tokens": ["Tokens für Tuning und Bewertung"],
           "rates": ["Bestehensquote je Tag nach Bewerter"],
           "failed": ["Nicht bestandene Läufe"],
           "causes": ["Gereihte Ursachen"],
@@ -836,6 +837,8 @@
         "tile",
         "select",
         {
+          "scorer": ["Bewerter-Tokens"],
+          "tune": ["Tuning-Tokens"],
           "proposals": ["Vorschläge"],
           "open": ["Offene Issues"],
           "closed": ["Geschlossene Issues"],
@@ -844,6 +847,20 @@
           "other": [["tile"]]
         }
       ]
+    ],
+    "ui.kaizen.tokens-parts": [
+      ["input"],
+      " Eingabe, ",
+      ["output"],
+      " Ausgabe, ",
+      ["cacheWrite"],
+      " Cache-Schreibvorgänge"
+    ],
+    "ui.kaizen.tokens-unread": [
+      ["parts"],
+      " (",
+      ["unread", "plural", { "one": ["#", " Lauf unlesbar"], "other": ["#", " Läufe unlesbar"] }],
+      ")"
     ],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [
@@ -993,6 +1010,18 @@
         }
       ]
     ],
+    "ui.score.cancel": ["Abbrechen"],
+    "ui.score.confirm": ["Bewertung starten"],
+    "ui.score.empty": ["Nichts zu bewerten für ", ["task"], ": kein fälliger Job steht zur Bewertung an."],
+    "ui.score.estimate": [
+      ["task"],
+      " bewerten? Geschätzte Eingabe-Tokens: ",
+      ["tokens"],
+      " (Ausgabe-Tokens werden nicht mitgezählt)."
+    ],
+    "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " Tokens)"],
+    "ui.score.open": ["Bewerten"],
+    "ui.score.session": ["Sitzung"],
     "ui.settings.all": [
       "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],

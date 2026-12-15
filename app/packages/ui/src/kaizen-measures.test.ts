@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mishapRanking, proposalCounts, scoreTimelines, withNamesOf } from './kaizen-measures.ts';
+import { mishapRanking, proposalCounts, scoreTimelines, scoreTokens, withNamesOf } from './kaizen-measures.ts';
 
 const window = { since: '2026-12-07T14:57:24.364Z', until: '2026-12-10T14:57:24.363Z' };
 
@@ -40,6 +40,25 @@ describe('kaizen scores', () => {
       counts: { open: 1, closed: 3 },
     };
     expect(proposalCounts(improvements)).toEqual({ proposals: 2, open: 1, closed: 3 });
+  });
+});
+
+describe('score tokens', () => {
+  it('sums scorer and tune run tokens with their breakdown and unread counts, or null without tokens', () => {
+    const base = { window, scorers: [], failed: [] };
+    expect(scoreTokens(base)).toBeNull();
+    expect(
+      scoreTokens({
+        ...base,
+        tokens: {
+          judge: { input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
+          kaizen: { input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },
+        },
+      }),
+    ).toEqual({
+      scorer: { total: 55_950, input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
+      tune: { total: 23_400, input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },
+    });
   });
 });
 

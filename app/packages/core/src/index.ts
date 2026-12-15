@@ -66,6 +66,8 @@ export {
   Report,
   ReportData,
   RubricScores,
+  ScoreEstimate,
+  ScoreTask,
   SetupChecks,
   ShownFeature,
   scopeRefusal,

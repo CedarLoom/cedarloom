@@ -7,14 +7,14 @@ import { ChartLine } from './chart-line.tsx';
 import { chartColor } from './chart-color.ts';
 import { ticks } from './chart-ticks.ts';
 import { pageOf } from './github-page.ts';
-import { proposalCounts, scoreTimelines, type Timeline } from './kaizen-measures.ts';
+import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { numberText, percentText, timeText } from './task-format.ts';
+import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { WindowPicker } from './window-picker.tsx';
@@ -128,6 +128,33 @@ const Causes = ({ report }: { report: Improvements }): ReactNode => {
   );
 };
 
+// Breakdown of a bucket's tokens: input, output and cache write, plus any runs whose tokens could not be read.
+const tokenDetail = ({ input, output, cacheWrite, unread }: TokenFigure): string => {
+  const parts = text('ui.kaizen.tokens-parts', {
+    input: tokensText(input),
+    output: tokensText(output),
+    cacheWrite: tokensText(cacheWrite),
+  });
+  return unread === 0 ? parts : text('ui.kaizen.tokens-unread', { parts, unread });
+};
+
+// Scorer (judge) and tune (kaizen) run tokens as their own figure, separate from task tokens.
+const RunTokens = ({ scores }: { scores: Scores }): ReactNode => {
+  const figures = scoreTokens(scores);
+  if (figures === null) return null;
+  return (
+    <Section title={text('ui.kaizen.section', { section: 'tokens' })}>
+      <Tiles
+        tiles={(['scorer', 'tune'] as const).map((tile) => ({
+          name: text('ui.kaizen.tile', { tile }),
+          value: tokensText(figures[tile].total),
+          detail: tokenDetail(figures[tile]),
+        }))}
+      />
+    </Section>
+  );
+};
+
 // For the picked window, the rubric scores and the ranked causes, which name no repository the filter could narrow to.
 const Scores = ({ client }: { client: Api }): ReactNode => {
   const [since, setSince] = useState<MeasureWindow>('7d');
@@ -140,6 +167,7 @@ const Scores = ({ client }: { client: Api }): ReactNode => {
       <Load key={`scores ${since}`} queryKey={['scores', { since }]} request={() => client.GET('/api/scores', query)}>
         {(scores) => (
           <Stack gap="xl">
+            <RunTokens scores={scores} />
             <Section title={text('ui.kaizen.section', { section: 'rates' })}>
               <PassRates scores={scores} />
             </Section>

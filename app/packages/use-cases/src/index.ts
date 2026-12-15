@@ -23,6 +23,8 @@ export {
   queueMove,
   report,
   rubricScores,
+  scoreEstimate,
+  scoreTask,
   settingSet,
   settingsRead,
   setupChecks,

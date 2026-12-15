@@ -13,6 +13,28 @@ export interface Timeline {
   rates: (number | null)[];
 }
 
+/** The tokens of a bucket of runs (scorer or tune) in a window: their sum, breakdown and unread run count. */
+export interface TokenFigure {
+  total: number;
+  input: number;
+  output: number;
+  cacheWrite: number;
+  unread: number;
+}
+
+/** Scorer (judge) and tune (kaizen) run tokens of the window, or null when the command printed none. */
+export const scoreTokens = ({ tokens }: Scores): { scorer: TokenFigure; tune: TokenFigure } | null => {
+  if (tokens === undefined) return null;
+  const figure = ({ input, output, cacheWrite, unread }: NonNullable<Scores['tokens']>['judge']): TokenFigure => ({
+    total: input + output + cacheWrite,
+    input,
+    output,
+    cacheWrite,
+    unread,
+  });
+  return { scorer: figure(tokens.judge), tune: figure(tokens.kaizen) };
+};
+
 // Every UTC day from the one of `since` to the one before `until`, which the window leaves out.
 const daysOf = (since: string, until: string): string[] => {
   const first = Date.parse(since.slice(0, 10));

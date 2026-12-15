@@ -60,6 +60,15 @@ const logs = () => recorded('logs.json');
 // bench add <issue> --suite <name> --scope <scope>, and with --dry-run --json the recorded candidate, whatever the task.
 const benchAdd = () =>
   args.includes('--dry-run') ? recorded('bench-add.json') : `added ${args[2]} to the ${args[4]} suite\n`;
+// score <task>, and with --dry-run --json the recorded estimate for that task.
+const scoreTask = () => {
+  if (!args.includes('--dry-run')) {
+    return `${args[1]}: efficiency efficient (1, passed): Used tools cleanly.\n`;
+  }
+  const estimate = JSON.parse(recorded('score-estimate.json'));
+  estimate.task = args[1];
+  return JSON.stringify(estimate);
+};
 // config set --scope <scope> <key> <value>: written, whatever the key, scope and value; watch.logDays 0 is refused, as
 // cedarloom's loader refuses it.
 const configSet = () => {
@@ -74,6 +83,7 @@ const answer =
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
+  (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);

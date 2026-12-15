@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onPath } from './command-runner.ts';
+import { onPath, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -12,5 +12,14 @@ describe('onPath', () => {
     const runnable = (file: string): boolean => files.has(file);
     expect(onPath('gh', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBe('C:\\tools\\gh.exe');
     expect(onPath('cedarloom', '.;C:\\npm;C:\\tools', 'win32', runnable)).toBeNull();
+  });
+});
+
+describe('timeoutFor', () => {
+  it('gives score runs and report longer timeouts than dry runs and other commands', () => {
+    expect(timeoutFor('cedarloom', ['score', 'acme/site#7'])).toBe(600_000);
+    expect(timeoutFor('cedarloom', ['score', 'acme/site#7', '--dry-run', '--json'])).toBe(120_000);
+    expect(timeoutFor('cedarloom', ['report', '--json', '--since', '7d'])).toBe(300_000);
+    expect(timeoutFor('cedarloom', ['scores', '--json', '--since', '7d'])).toBe(120_000);
   });
 });

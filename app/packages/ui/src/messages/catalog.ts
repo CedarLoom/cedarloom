@@ -146,6 +146,8 @@ export const MESSAGE_IDS = [
   'ui.kaizen.status',
   'ui.kaizen.tab',
   'ui.kaizen.tile',
+  'ui.kaizen.tokens-parts',
+  'ui.kaizen.tokens-unread',
   'ui.kept',
   'ui.kept.failed',
   'ui.loading',
@@ -175,6 +177,13 @@ export const MESSAGE_IDS = [
   'ui.queue.order',
   'ui.queue.unreached',
   'ui.reading',
+  'ui.score.cancel',
+  'ui.score.confirm',
+  'ui.score.empty',
+  'ui.score.estimate',
+  'ui.score.job',
+  'ui.score.open',
+  'ui.score.session',
   'ui.settings.all',
   'ui.settings.ask',
   'ui.settings.ask.label',
@@ -414,6 +423,8 @@ export interface MessagePlaceholders {
   'ui.kaizen.status': 'status';
   'ui.kaizen.tab': 'tab';
   'ui.kaizen.tile': 'tile';
+  'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
+  'ui.kaizen.tokens-unread': 'parts' | 'unread';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
   'ui.loading': never;
@@ -443,6 +454,13 @@ export interface MessagePlaceholders {
   'ui.queue.order': never;
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
+  'ui.score.cancel': never;
+  'ui.score.confirm': never;
+  'ui.score.empty': 'task';
+  'ui.score.estimate': 'task' | 'tokens';
+  'ui.score.job': 'job' | 'scorers' | 'tokens';
+  'ui.score.open': never;
+  'ui.score.session': never;
   'ui.settings.all': never;
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
   'ui.settings.ask.label': never;

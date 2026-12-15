@@ -781,6 +781,7 @@
         "section",
         "select",
         {
+          "tokens": ["Tune and scorer tokens"],
           "rates": ["Pass rate per day by scorer"],
           "failed": ["Failed runs"],
           "causes": ["Ranked causes"],
@@ -809,6 +810,8 @@
         "tile",
         "select",
         {
+          "scorer": ["Scorer tokens"],
+          "tune": ["Tune tokens"],
           "proposals": ["Proposals"],
           "open": ["Open issues"],
           "closed": ["Closed issues"],
@@ -817,6 +820,13 @@
           "other": [["tile"]]
         }
       ]
+    ],
+    "ui.kaizen.tokens-parts": [["input"], " input, ", ["output"], " output, ", ["cacheWrite"], " cache write"],
+    "ui.kaizen.tokens-unread": [
+      ["parts"],
+      " (",
+      ["unread", "plural", { "one": ["#", " run unread"], "other": ["#", " runs unread"] }],
+      ")"
     ],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
@@ -950,6 +960,19 @@
         }
       ]
     ],
+    "ui.score.cancel": ["Cancel"],
+    "ui.score.confirm": ["Run score"],
+    "ui.score.empty": ["Nothing to grade for ", ["task"], ": no due job needs scoring."],
+    "ui.score.estimate": [
+      "Score ",
+      ["task"],
+      "? Estimated input tokens: ",
+      ["tokens"],
+      " (output tokens are not counted)."
+    ],
+    "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " tokens)"],
+    "ui.score.open": ["Score"],
+    "ui.score.session": ["session"],
     "ui.settings.all": [
       "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
     ],

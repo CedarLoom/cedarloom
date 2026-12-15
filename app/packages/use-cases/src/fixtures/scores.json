@@ -3,6 +3,20 @@
     "since": "2026-12-07T14:57:24.364Z",
     "until": "2026-12-14T14:57:24.363Z"
   },
+  "tokens": {
+    "judge": {
+      "input": 48200,
+      "output": 1350,
+      "cacheWrite": 6400,
+      "unread": 1
+    },
+    "kaizen": {
+      "input": 19500,
+      "output": 2100,
+      "cacheWrite": 1800,
+      "unread": 0
+    }
+  },
   "scorers": [
     {
       "scorer": "efficiency",

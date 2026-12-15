@@ -49,6 +49,13 @@ export const stoppedEarly = (error: unknown): boolean =>
   (('signal' in error && typeof error.signal === 'string') ||
     ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
 
+/** How long `execIn` waits before stopping a command: score runs and report need longer than other reads. */
+export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
+  if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run')) return 600_000;
+  if (command === 'cedarloom' && args[0] === 'report') return 300_000;
+  return 120_000;
+};
+
 /**
  * Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again; a command killed
  * by its timeout or over the output limit rejects.
@@ -63,8 +70,7 @@ export const execIn =
         resolve(null);
         return;
       }
-      // cedarloom report reads GitHub for up to 2 minutes after its scan of the window's transcripts.
-      const timeout = command === 'cedarloom' && args[0] === 'report' ? 300_000 : 120_000;
+      const timeout = timeoutFor(command, args);
       execFile(file, args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
         if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);

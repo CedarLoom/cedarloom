@@ -7,6 +7,7 @@ import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
 import { language, text } from './message.ts';
+import { ScoreTask } from './score-task.tsx';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
@@ -208,9 +209,23 @@ const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
 
 type Detail = { task: Task; tasks: readonly Task[]; now: number; back: () => void; client: Api };
 
+// The actions on a task's page: adding an issue to a bench suite, and scoring an issue or pull request.
+const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const target = task.issue ?? task.pr;
+  if (target === null) return null;
+  const ref = `${task.repo}#${String(target)}`;
+  return (
+    <Group align="flex-start">
+      {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
+      <ScoreTask key={ref} client={client} task={ref} />
+    </Group>
+  );
+};
+
 /**
- * A task's outcome and, for a task of an issue, the form that adds it to a bench suite, then tabs of its timeline,
- * scores, artifacts and metadata; its phase times compare with those of `tasks`; `back` returns to the list.
+ * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
+ * then tabs of its timeline, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
+ * returns to the list.
  */
 export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNode => {
   const hours = hoursToMerge(task);
@@ -224,7 +239,7 @@ export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNod
       <StatusBadge kind="outcome" status={statusOf(task)}>
         {statusText(statusOf(task))}
       </StatusBadge>
-      {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
+      <TaskActions task={task} client={client} />
       <Tabs defaultValue="timeline" w="100%">
         <Tabs.List>
           {TABS.map((tab) => (

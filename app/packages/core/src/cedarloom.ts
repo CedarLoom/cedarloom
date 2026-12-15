@@ -802,12 +802,22 @@ export type FeatureSwitched = z.infer<typeof FeatureSwitched>;
 
 const Window = z.object({ since: z.iso.datetime(), until: z.iso.datetime() });
 
+// The tokens of the judge or kaizen runs of a window, and how many runs had no readable tokens.
+const TokenTotals = z.object({
+  input: z.int().nonnegative(),
+  output: z.int().nonnegative(),
+  cacheWrite: z.int().nonnegative(),
+  unread: z.int().nonnegative(),
+});
+
 /**
- * `cedarloom scores --json`: each rubric scorer's graded and passed runs per UTC day with a run, and the failed runs,
- * newest first, each with the judge's reason and its repository, issue and pull request (null for a local session).
+ * `cedarloom scores --json`: each rubric scorer's graded and passed runs per UTC day with a run, the judge and kaizen
+ * run tokens of the window (since cedarloom 0.40.0), and the failed runs, newest first, each with the judge's reason
+ * and its repository, issue and pull request (null for a local session).
  */
 export const RubricScores = z.object({
   window: Window,
+  tokens: z.object({ judge: TokenTotals, kaizen: TokenTotals }).optional(),
   scorers: z.array(
     z.object({
       scorer: z.string(),
@@ -828,6 +838,27 @@ export const RubricScores = z.object({
   ),
 });
 export type RubricScores = z.infer<typeof RubricScores>;
+
+/** Grades one task's due jobs with `cedarloom score <owner/repo#n>`, or estimates its tokens with `--dry-run`. */
+export const ScoreTask = z.strictObject({ task: IssueRef });
+export type ScoreTask = z.infer<typeof ScoreTask>;
+
+/**
+ * `cedarloom score <owner/repo#n> --dry-run --json`: the jobs of the task due for grading, each with its due scorers
+ * and estimated input tokens, and their total estimated tokens; makes no judge call.
+ */
+export const ScoreEstimate = z.object({
+  task: IssueRef,
+  jobs: z.array(
+    z.object({
+      job: z.string().nullable(),
+      scorers: z.array(z.string()),
+      tokens: z.int().nonnegative(),
+    }),
+  ),
+  tokens: z.int().nonnegative(),
+});
+export type ScoreEstimate = z.infer<typeof ScoreEstimate>;
 
 /**
  * `cedarloom improvements --json`: the kaizen skill's causes, ranked by score (runs times severity), each with whether it

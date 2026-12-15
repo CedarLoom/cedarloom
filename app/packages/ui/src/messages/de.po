@@ -1009,7 +1009,7 @@ msgstr "Kennzahlen"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.section"
-msgstr "{section, select, rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} other {{section}}}"
+msgstr "{section, select, tokens {Tokens für Tuning und Bewertung} rates {Bestehensquote je Tag nach Bewerter} failed {Nicht bestandene Läufe} causes {Gereihte Ursachen} mishaps {Ursachen nach Seen-Zeilen} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.chart"
@@ -1017,7 +1017,7 @@ msgstr "Bestehensquote von {scorer} je Tag"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tile"
-msgstr "{tile, select, proposals {Vorschläge} open {Offene Issues} closed {Geschlossene Issues} week {Gesehen in den letzten 7 Tagen} fortnight {Gesehen in den letzten 14 Tagen} other {{tile}}}"
+msgstr "{tile, select, scorer {Bewerter-Tokens} tune {Tuning-Tokens} proposals {Vorschläge} open {Offene Issues} closed {Geschlossene Issues} week {Gesehen in den letzten 7 Tagen} fortnight {Gesehen in den letzten 14 Tagen} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.issue"
@@ -1046,3 +1046,39 @@ msgstr "{status, select, new {Neu} proposed {Vorgeschlagen} accepted {Angenommen
 #. js-lingui-explicit-id
 msgid "ui.kaizen.dated"
 msgstr "{status, select, new {Neu} proposed {Vorgeschlagen} accepted {Angenommen} declined {Abgelehnt} done {Erledigt} other {Andere}} am {date}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tokens-parts"
+msgstr "{input} Eingabe, {output} Ausgabe, {cacheWrite} Cache-Schreibvorgänge"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tokens-unread"
+msgstr "{parts} ({unread, plural, one {# Lauf unlesbar} other {# Läufe unlesbar}})"
+
+#. js-lingui-explicit-id
+msgid "ui.score.open"
+msgstr "Bewerten"
+
+#. js-lingui-explicit-id
+msgid "ui.score.estimate"
+msgstr "{task} bewerten? Geschätzte Eingabe-Tokens: {tokens} (Ausgabe-Tokens werden nicht mitgezählt)."
+
+#. js-lingui-explicit-id
+msgid "ui.score.job"
+msgstr "{job}: {scorers} ({tokens} Tokens)"
+
+#. js-lingui-explicit-id
+msgid "ui.score.session"
+msgstr "Sitzung"
+
+#. js-lingui-explicit-id
+msgid "ui.score.empty"
+msgstr "Nichts zu bewerten für {task}: kein fälliger Job steht zur Bewertung an."
+
+#. js-lingui-explicit-id
+msgid "ui.score.confirm"
+msgstr "Bewertung starten"
+
+#. js-lingui-explicit-id
+msgid "ui.score.cancel"
+msgstr "Abbrechen"

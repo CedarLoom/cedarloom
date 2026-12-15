@@ -1612,6 +1612,62 @@ test('Add to bench takes a new suite once its name is valid', async ({ page }) =
   expect(sent).toEqual({ issue: 'acme/site#7', suite: 'nightly', scope: 'user' });
 });
 
+test('Score action shows the estimated tokens and starts nothing until confirmed', async ({ page }) => {
+  const posted: unknown[] = [];
+  const estimated: string[] = [];
+  const panel = await tasksView(page, {
+    'GET /api/score/estimate': () => [200, recordedRead('score-estimate.json')],
+    'POST /api/score': () => [200, { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' }],
+  });
+  page.on('request', (request) => {
+    const { pathname, search } = new URL(request.url());
+    if (request.method() === 'GET' && pathname === '/api/score/estimate')
+      estimated.push(new URLSearchParams(search).toString());
+    if (request.method() === 'POST' && pathname === '/api/score') posted.push(request.postDataJSON());
+  });
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  const score = panel.getByRole('button', { name: 'Score', exact: true });
+  await score.click();
+  await expect(
+    panel.getByText('Score acme/site#7? Estimated input tokens: 21K (output tokens are not counted).'),
+  ).toBeVisible();
+  await expect(panel.getByText('acme-site-7-1: efficiency, procedure-compliance (14.2K tokens)')).toBeVisible();
+  await expect(panel.getByText('acme-site-7-2: efficiency (6.8K tokens)')).toBeVisible();
+  expect(estimated).toEqual(['task=acme%2Fsite%237']);
+  expect(posted).toEqual([]);
+  await accessible(page);
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(score).toBeFocused();
+  expect(posted).toEqual([]);
+  await score.click();
+  await panel.getByRole('button', { name: 'Run score', exact: true }).click();
+  await expect(panel.getByText('acme-site-7-1: efficiency efficient (1, passed): Clean.')).toBeVisible();
+  expect(estimated).toEqual(['task=acme%2Fsite%237', 'task=acme%2Fsite%237']);
+  expect(posted).toEqual([{ task: 'acme/site#7' }]);
+  await score.click();
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(score).toBeFocused();
+  expect(estimated).toHaveLength(3);
+  expect(posted).toHaveLength(1);
+});
+
+test('Score action disables confirmation when no job is due for scoring', async ({ page }) => {
+  const posted: unknown[] = [];
+  const panel = await tasksView(page, {
+    'GET /api/score/estimate': () => [200, { task: 'acme/site#7', jobs: [], tokens: 0 }],
+    'POST /api/score': () => [200, { output: '' }],
+  });
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/score')
+      posted.push(request.postDataJSON());
+  });
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'Score', exact: true }).click();
+  await expect(panel.getByText('Nothing to grade for acme/site#7: no due job needs scoring.')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Run score', exact: true })).toBeDisabled();
+  expect(posted).toEqual([]);
+});
+
 test('the Bench view says its feature is off, what it does, and turns it on in the picked scope once confirmed', async ({
   page,
 }) => {
@@ -1977,6 +2033,12 @@ test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day
 
 // The pass rates, failed runs and ranked causes of the recorded scores and improvements.
 const expectKaizenScores = async (page: Page, panel: Locator): Promise<void> => {
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Scorer tokens' })).toHaveText(
+    'Scorer tokens56K48.2K input, 1.4K output, 6.4K cache write (1 run unread)',
+  );
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Tune tokens' })).toHaveText(
+    'Tune tokens23.4K19.5K input, 2.1K output, 1.8K cache write',
+  );
   await expectTips(page, panel.getByRole('img', { name: 'Pass rate of efficiency per day' }), [
     '2026-12-07efficiencynone',
     '2026-12-08efficiency75%',

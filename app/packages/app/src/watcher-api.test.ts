@@ -605,6 +605,30 @@ describe('the kaizen routes', () => {
     expect(await send('GET', '/api/scores?since=90d')).toEqual([200, scores]);
     expect(await send('GET', '/api/improvements?since=7d')).toEqual([200, ranked]);
   });
+
+  it('score confirmation: estimates a task without grading, grades only on POST, and refuses a bad task ref', async () => {
+    const dryRun = 'cedarloom score acme/site#7 --dry-run --json';
+    const grade = 'cedarloom score acme/site#7';
+    const estimate = {
+      task: 'acme/site#7',
+      jobs: [{ job: 'acme-site-7-1', scorers: ['efficiency'], tokens: 14_200 }],
+      tokens: 14_200,
+    };
+    const { send, ran } = await served({
+      [dryRun]: JSON.stringify(estimate),
+      [grade]: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n',
+    });
+    expect(await send('GET', '/api/score/estimate?task=--help%2Fx%231')).toEqual(refused('task'));
+    expect(await send('POST', '/api/score', { task: '--help/x#1' })).toEqual(refused('task'));
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/score/estimate?task=acme%2Fsite%237')).toEqual([200, estimate]);
+    expect(ran).toEqual([dryRun]);
+    expect(await send('POST', '/api/score', { task: 'acme/site#7' })).toEqual([
+      200,
+      { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' },
+    ]);
+    expect(ran).toEqual([dryRun, grade]);
+  });
 });
 
 describe('the mishaps route', () => {

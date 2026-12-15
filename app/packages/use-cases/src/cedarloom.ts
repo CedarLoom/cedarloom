@@ -48,6 +48,8 @@ import {
   type Report,
   RubricScores,
   SchemaNode,
+  ScoreEstimate,
+  type ScoreTask,
   type SettingSet,
   type SettingsRead,
   type SettingValues,
@@ -427,9 +429,17 @@ export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
 };
 
-/** Each rubric scorer's graded and passed runs per UTC day of the window and the failed runs, from `cedarloom scores --json`. */
+/** Each rubric scorer's graded and passed runs per UTC day of the window, its run tokens and the failed runs, from `cedarloom scores --json`. */
 export const rubricScores = (exec: Exec, since: MeasureWindow): Promise<Opened<RubricScores>> =>
   whole(exec, 'cedarloom', ['scores', '--json', '--since', since], RubricScores);
+
+/** What `cedarloom score <owner/repo#n>` would grade and its estimated input tokens, without calling the judge. */
+export const scoreEstimate = (exec: Exec, { task }: ScoreTask): Promise<Opened<ScoreEstimate>> =>
+  whole(exec, 'cedarloom', ['score', task, '--dry-run', '--json'], ScoreEstimate);
+
+/** Grades one task's due jobs with `cedarloom score <owner/repo#n>`, which calls the judge and spends usage. */
+export const scoreTask = (exec: Exec, { task }: ScoreTask): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['score', task]);
 
 /** The kaizen skill's ranked causes of the window with their issues and the issues by state, from `cedarloom improvements --json`. */
 export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>

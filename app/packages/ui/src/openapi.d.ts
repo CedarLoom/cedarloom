@@ -1787,6 +1787,118 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/score/estimate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          task: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ScoreEstimate'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/score': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ScoreTaskInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench': {
     parameters: {
       query?: never;
@@ -4295,6 +4407,20 @@ export interface components {
         /** Format: date-time */
         until: string;
       };
+      tokens?: {
+        judge: {
+          input: number;
+          output: number;
+          cacheWrite: number;
+          unread: number;
+        };
+        kaizen: {
+          input: number;
+          output: number;
+          cacheWrite: number;
+          unread: number;
+        };
+      };
       scorers: {
         scorer: string;
         days: {
@@ -4315,6 +4441,18 @@ export interface components {
         issue: number | null;
         pr: number | null;
       }[];
+    };
+    ScoreTaskInput: {
+      task: string;
+    };
+    ScoreEstimateInput: {
+      task: string;
+      jobs: {
+        job: string | null;
+        scorers: string[];
+        tokens: number;
+      }[];
+      tokens: number;
     };
     ImprovementsInput: {
       window: {
@@ -6690,6 +6828,20 @@ export interface components {
         /** Format: date-time */
         until: string;
       };
+      tokens?: {
+        judge: {
+          input: number;
+          output: number;
+          cacheWrite: number;
+          unread: number;
+        };
+        kaizen: {
+          input: number;
+          output: number;
+          cacheWrite: number;
+          unread: number;
+        };
+      };
       scorers: {
         scorer: string;
         days: {
@@ -6710,6 +6862,18 @@ export interface components {
         issue: number | null;
         pr: number | null;
       }[];
+    };
+    ScoreTask: {
+      task: string;
+    };
+    ScoreEstimate: {
+      task: string;
+      jobs: {
+        job: string | null;
+        scorers: string[];
+        tokens: number;
+      }[];
+      tokens: number;
     };
     Improvements: {
       window: {
