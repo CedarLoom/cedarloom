@@ -296,7 +296,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
 
 // CodeRabbit's markers: an inline comment's head and a review body's badge.
 const tagged = (severity) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
-const minorText = say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment');
+const minorText = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment'), url: 'https://github.com/o/r/pull/7#discussion_r9' };
 
 test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, also on a CLEAN pull request, and the watcher resolves none', () => {
   const bots = { trust: { ...trust, trustedAuthors: [] } };
@@ -325,10 +325,17 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
   for (const headDate of ['2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z']) assert.equal(decide(pr(), ctx({ ...off, texts: [minorText], headDate })).action, 'needs-owner', headDate);
   const bypassed = decide(pr(), ctx({ ...off, texts: [minorText], ownerAsk: 'bypass' }));
   assert.deepEqual([bypassed.action, bypassed.took?.kind], ['wait', 'outside threads']);
-  const said = say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: see below.${AGENT}`, '2026-12-01T10:05:00Z');
+  const notice = (body, at = '2026-12-01T10:05:00Z') => say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: ${body}\n\n- ${minorText.url}${AGENT}`, at);
+  const said = notice('see below.');
   // Said: the label follows until GitHub shows it added after the comment; once you remove it, the pull request goes on.
   assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said] })).action, 'needs-owner');
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said], needsOwner: { labelled: '2026-12-01T10:05:01Z', unlabelled: '2026-12-01T12:00:00Z' } })).action, 'merge');
+  const removed = { needsOwner: { labelled: '2026-12-01T10:05:01Z', unlabelled: '2026-12-01T12:00:00Z' } };
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said], ...removed })).action, 'merge');
+  // A text the comment does not link, though older than it, gets its own.
+  const late = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:04:59Z', 'review'), state: 'COMMENTED', url: 'https://github.com/o/r/pull/7#pullrequestreview-2' };
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, late, said], ...removed })).action, 'needs-owner');
+  // One said at bypass sets no label, and none follows once the level is stricter.
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, notice('see below. At `ownerAsk` bypass it gets no `needs-owner`.')] })).action, 'merge');
   assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-owner');
   // fix by risk class: critical for work built as critical, else the build issue's class, else the first body line that starts with
   // Risk, else critical; issue and body are read only where the classes differ.

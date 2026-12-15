@@ -84,8 +84,10 @@ export const defaultComment = (text: string, ask: OwnerAsk) => [
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks needs-owner as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
-// The heading of the comment that leaves a head's review bot texts to the owner where follow-ups do not fix their findings.
+// The heading of the comment that leaves review bot texts, which it links, to the owner where follow-ups do not fix their findings, and
+// the line that marks one posted at bypass, which sets no needs-owner.
 const BOT_TEXTS_LEFT = 'CedarLoom leaves these review bot findings to you at';
+const NO_LABEL = 'At `ownerAsk` bypass it gets no `needs-owner`.';
 // The heading of each comment with which the watcher takes a default at ownerAsk bypass in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
@@ -594,15 +596,17 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
   if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
-  // A review bot's text whose findings no follow-up fixes goes to the owner, once: the texts since the last such comment (else since
-  // the session's end), whichever follow-up went first. Below bypass the label follows until GitHub shows it added after that comment.
-  const notice = lastPost(c.texts, c.self, BOT_TEXTS_LEFT);
-  if (notice && !owner && !bypass && !(Date.parse(c.needsOwner.labelled ?? '') >= Date.parse(notice.at))) return { action: 'needs-owner', reason: `the review bot findings left to the owner have no ${NEEDS_OWNER} yet` };
+  // A review bot's text whose findings no follow-up fixes goes to the owner, once: each such text since the session's end that no such
+  // comment links yet, whichever follow-up went first. Below bypass the label of the last one follows until GitHub shows it added
+  // after that comment, while review bots are listed.
+  const notices = c.texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === c.self.toLowerCase() && byAgent(t.body) && t.body.startsWith(BOT_TEXTS_LEFT));
+  const notice = notices.at(-1);
+  if (notice && !notice.body.includes(NO_LABEL) && c.trust.reviewBots.length && !owner && !bypass && !(Date.parse(c.needsOwner.labelled ?? '') >= Date.parse(notice.at))) return { action: 'needs-owner', reason: `the review bot findings left to the owner have no ${NEEDS_OWNER} yet` };
   const unfixedTexts = c.trust.reviewBots.length && !owner
-    ? requests(c.texts, c.trust, Math.max(notice ? Date.parse(notice.at) : -Infinity, session)).filter((t) => listed(t.author)) : [];
+    ? requests(c.texts, c.trust, session).filter((t) => listed(t.author) && !notices.some((n) => n.body.includes(t.url))) : [];
   if (unfixedTexts.length && !fixing()) {
     const why = `${unfixedTexts.length} review bot text(s) whose findings no follow-up fixes at this pull request's risk class`;
-    const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
+    const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.${bypass ? ` ${NO_LABEL}` : ''}\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
     return bypass ? { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-owner', reason: why, comment };
   }
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);

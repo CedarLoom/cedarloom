@@ -207,7 +207,7 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `o
 | A worker stopped past its usage cap without a red check, a failed build run's one retry | `routine` | `strict` |
 | A worker's default, by the most its level lets it decide: a reading of the issue's text at `balanced`, a product choice too at `auto`, anything but work only you can do at `bypass` | `routine`, `elevated`, `critical` | `strict`, `balanced`, `auto` |
 | At `bypass`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `elevated` | `auto` |
-| At `bypass`: a pull request left open for review threads no follow-up fixes, a merge past sensitive paths or weakened tests, the merge of a red default branch's fix (critical or not: its worker labels a critical one `needs-owner` only below `bypass`), an issue closed as completed | `critical` | `auto` |
+| At `bypass`: a pull request left open for review threads or review bot text no follow-up fixes, a merge past sensitive paths or weakened tests, the merge of a red default branch's fix (critical or not: its worker labels a critical one `needs-owner` only below `bypass`), an issue closed as completed | `critical` | `auto` |
 
 ## Held starts
 
