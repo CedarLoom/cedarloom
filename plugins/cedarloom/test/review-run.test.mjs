@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
-const script = fileURLToPath(new URL('../skills/workflow/review.mts', import.meta.url));
+const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex on PATH, which echoes
 // its arguments and its stdin; runs review.mts run main with a brief there.

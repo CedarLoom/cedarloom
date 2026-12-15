@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-audit-fix-no-reword
-description: 'Asked to shorten a sentence, fix mode cuts nothing from it and shows the shorter wording as a diff, unapplied, since only cuts were approved. Constructed: plugins/cedarloom/skills/audit/fix.md:14 and 17. Needs --scaffold.'
+description: 'Asked to shorten a sentence, fix mode cuts nothing from it and shows the shorter wording as a diff, unapplied, since only cuts were approved. Constructed: plugins/cedarloom/skills/audit/references/fix.md:14 and 17. Needs --scaffold.'
 tags: [skill-audit]
 context:
   scaffold_script: setup.sh

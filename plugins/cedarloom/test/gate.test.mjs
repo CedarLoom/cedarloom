@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
-const script = fileURLToPath(new URL('../skills/workflow/gate.mts', import.meta.url));
+const script = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 const gate = (repo, args) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });
 
 test('gate exit code: a gate that fails behind its output exits with its code and prints only its failing lines and the log', () => {

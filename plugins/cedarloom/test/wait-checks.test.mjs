@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../skills/workflow/wait-checks.mts', import.meta.url));
+const script = fileURLToPath(new URL('../skills/workflow/scripts/wait-checks.mts', import.meta.url));
 
 // Runs wait-checks.mts 7 -R o/r with a fake gh on PATH that prints checks as gh pr checks --json does, and its arguments to a file.
 function wait(checks) {

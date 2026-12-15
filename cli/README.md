@@ -270,11 +270,11 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
 
 Sets up CedarLoom for this computer and the repository whose top folder is the path (the current folder by default), by the plugin's setup scripts, for the agents on PATH, or of those only the ones `--agents` names, comma-separated.
 
-- Read only, it plans: the keys your user config lacks, which it never changes once set: `agents` and the model roles `skills/setup/agents.mts` proposes as balanced for those agents, shown with its strict proposal, which `config set` writes (`claude`, `codex`, `agy`, `opencode`), and, with `claude` among them, the repository's `watch` entry with the folder as its path where no entry names it and owner discovery misses it (no owner entry, or a fork); the CedarLoom labels the repository lacks (`skills/setup/labels.mjs`); and as your steps, with `claude` among them, Claude Code's `outputStyle` and `statusLine` where its `settings.json` sets none.
+- Read only, it plans: the keys your user config lacks, which it never changes once set: `agents` and the model roles `skills/setup/scripts/agents.mts` proposes as balanced for those agents, shown with its strict proposal, which `config set` writes (`claude`, `codex`, `agy`, `opencode`), and, with `claude` among them, the repository's `watch` entry with the folder as its path where no entry names it and owner discovery misses it (no owner entry, or a fork); the CedarLoom labels the repository lacks (`skills/setup/scripts/labels.mts`); and as your steps, with `claude` among them, Claude Code's `outputStyle` and `statusLine` where its `settings.json` sets none.
 - It prints the plan and asks one yes; `--yes` applies without asking, and without a terminal and without `--yes` it applies nothing and says so.
 - `--plan <file>` also saves the plan, with its path and agents, in the file; `--apply <file>` makes a new plan for them and applies it without asking when it is the same as the saved one, else applies nothing and exits 1, so what changed since needs a new approval.
-- It writes the user config as `config set` does, through the loader's check, with a `.bak` backup, and creates the labels through `labels.mjs`; when the user config changed since the plan, it applies nothing and exits 1 (run it again for a new plan).
-- Last, it prints the warnings of `skills/setup/warnings.mts` for the repository and its newest release's tag, and that a machine other people use needs a sandbox or a separate OS user.
+- It writes the user config as `config set` does, through the loader's check, with a `.bak` backup, and creates the labels through `labels.mts`; when the user config changed since the plan, it applies nothing and exits 1 (run it again for a new plan).
+- Last, it prints the warnings of `skills/setup/scripts/warnings.mts` for the repository and its newest release's tag, and that a machine other people use needs a sandbox or a separate OS user.
 - A config the loader refuses, a folder without `.git` or an origin that names no GitHub repository, no such agent on PATH or a failed gh read plans nothing and exits 1.
 
 ### `cedarloom usage [--json]`
@@ -328,7 +328,7 @@ The [defaults the watcher took](https://github.com/CedarLoom/cedarloom/blob/main
 
 ### `cedarloom measures [--json] [--since <time>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...`
 
-Runs the plugin's `skills/kaizen/kaizen.mts`, the script of the kaizen skill, and prints its [kaizen measures](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#kaizen-measures) of the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now: tokens per merged change, first-try rate and the others, one per line.
+Runs the plugin's `skills/kaizen/scripts/kaizen.mts`, the script of the kaizen skill, and prints its [kaizen measures](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#kaizen-measures) of the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now: tokens per merged change, first-try rate and the others, one per line.
 
 - `--by day` or `--by week` prints each measure per UTC day or week from Monday, one column per period by its start, the first and last cut to the window.
 - `--rows` prints one row per job that ended in the window, with its task, why it failed or was stopped, tokens, tool calls, the task's outcome and score, and its rubric scores.
@@ -354,7 +354,7 @@ Runs the plugin's `score.mts --task` and grades the jobs of one task, the issue 
 
 ### `cedarloom improvements [--json] [--since <time>]`
 
-Runs the plugin's `skills/kaizen/improve.mts report` and prints the causes the kaizen skill ranked ([Improvements](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#improvements)) in the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now, the newest row of each cause, by score: its score, the cause, the state and URL of the plan that holds it, and the rank's reason under it, then the plans counted by state.
+Runs the plugin's `skills/kaizen/scripts/improve.mts report` and prints the causes the kaizen skill ranked ([Improvements](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#improvements)) in the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now, the newest row of each cause, by score: its score, the cause, the state and URL of the plan that holds it, and the rank's reason under it, then the plans counted by state.
 
 - `--json` prints the script's JSON: `window`, `causes` (each `cause`, `surface`, `runs`, `severity`, `score`, `proposal`, `reason`, `change` and `issue`: `number`, `url` and `state` (`open` or `closed`), or `null`) and `counts` (`open` and `closed`).
 - It reads `improvements.jsonl` and, with one `gh issue list`, the `cl:from-improve` plan that holds each cause's title in CedarLoom/cedarloom.
