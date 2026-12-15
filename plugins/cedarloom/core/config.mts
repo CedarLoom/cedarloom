@@ -20,7 +20,7 @@ import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
-import { refusal } from './registry.mts';
+import { HOSTED, names, refusal, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
@@ -55,7 +55,7 @@ export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
 // a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -66,8 +66,8 @@ const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorke
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
-// features.bench does.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench'];
+// features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
@@ -111,7 +111,8 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate'
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers'].includes(k)),
+  'providers.repository', 'providers.issues',
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
@@ -216,6 +217,8 @@ type Resolved = {
   sensitivePaths: string[];
   trustedAuthors: string[];
   dispatchWorkflows: string[];
+  // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
+  providers: Record<Hosted, string>;
   alerts: boolean;
   daysKept: number;
   pluginAgent: string;
@@ -553,6 +556,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
+  const providers = section['providers'];
+  if (providers !== undefined) {
+    const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
+    if (bad.length || !isObject(providers)) found.push(...bad);
+    else for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
+  }
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
@@ -1347,6 +1356,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     sensitivePaths,
     trustedAuthors,
     dispatchWorkflows,
+    providers: Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>,
     alerts,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
@@ -1585,6 +1595,7 @@ function main() {
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
+  console.log(`providers: repository ${result.providers.repository}, issues ${result.providers.issues}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
@@ -1651,6 +1662,7 @@ const EFFECTS: Record<string, Effect[]> = {
   rules: ['security'],
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
+  providers: ['security', 'merging'],
   preGate: ['security'],
   regenerate: ['security'],
   trustedAuthors: ['security', 'merging'],
@@ -1732,6 +1744,7 @@ function configSchema(): Schema {
       }, `The ${name} run.`)])), 'Each scheduled run.'),
     }, 'The watcher\'s scheduled runs.'),
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the GitHub guard lets a session dispatch; they add up over the layers.' },
+    providers: fields(Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])), 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
