@@ -569,6 +569,8 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
+// The time a process the sandboxed CLI left behind may still write its stderr after the CLI ended.
+const STDERR_GRACE_MS = 2_000;
 // The variables a sandboxed job's run gets, which its sandbox picks from (seatbelt.mts sandboxEnv), and none that changes how Node.js
 // starts, as NODE_OPTIONS does.
 const RUN_ENV = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|GH_HOST|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
@@ -620,19 +622,27 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
   type Ended = { error?: Error; signal: NodeJS.Signals | null; status: number | null };
   // With tokens, the CLI's stderr goes on to worker.log as it comes, each token replaced. The last characters, one fewer than the
-  // longest token, wait for the next chunk, so a token split between two chunks is replaced too.
+  // longest token, wait for the next chunk, so a token split between two chunks is replaced too. The run ends with the CLI: a process
+  // it left that still holds its stderr gets STDERR_GRACE_MS more, then the pipe closes and the tail goes to the log.
   const streamed = (c: { file: string; args: string[]; env: NodeJS.ProcessEnv }) => new Promise<Ended>((done) => {
     const child = spawn(c.file, c.args, { cwd: job.worktree, stdio: ['ignore', 'inherit', 'pipe'], env: c.env, windowsHide: true });
     const keep = Math.max(...hidden.map((token) => token.length)) - 1;
-    let tail = '', ended = false;
-    const end = (r: Ended) => { if (!ended) { ended = true; process.stderr.write(scrubbed(tail, hidden), 'latin1'); done(r); } };
+    let tail = '', ended = false, flushed = false;
+    const finish = (r: Ended) => { if (!flushed) { flushed = true; process.stderr.write(scrubbed(tail, hidden), 'latin1'); done(r); } };
+    const end = (r: Ended) => {
+      if (ended) return;
+      ended = true;
+      if (child.stderr.closed) return finish(r);
+      const timer = setTimeout(() => { child.stderr.destroy(); finish(r); }, STDERR_GRACE_MS);
+      child.stderr.once('close', () => { clearTimeout(timer); finish(r); });
+    };
     child.stderr.on('data', (chunk: Buffer) => {
       const text = scrubbed(tail + chunk.toString('latin1'), hidden);
       process.stderr.write(text.slice(0, Math.max(0, text.length - keep)), 'latin1');
       tail = text.slice(Math.max(0, text.length - keep));
     });
     child.on('error', (error) => end({ error, signal: null, status: null }));
-    child.on('close', (status, signal) => end({ signal, status }));
+    child.on('exit', (status, signal) => end({ signal, status }));
   });
   const spawned = async (argv: string[]): Promise<Ended> => {
     try {
