@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { gitAt, initRepo } from './git-repo.mjs';
 
 const script = fileURLToPath(new URL('../skills/workflow/gate.mts', import.meta.url));
-const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8' });
+// Without NODE_TEST_CONTEXT, so a gate's own node --test runs on its own rather than reporting into this run.
+const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });
 
 test('gate exit code: a gate that fails behind its output exits with its code and prints only its failing lines and the log', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
@@ -95,7 +97,7 @@ function redRepo(expected) {
   git('commit', '-qm', 'answer 2');
   return repo;
 }
-const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', 'test/lib.test.mjs']);
+const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '--test']);
 
 test('red tests pass on base: a branch test the merge base passes too exits 1 naming the file, and the worktree goes', () => {
   const repo = redRepo(1);
@@ -105,10 +107,21 @@ test('red tests pass on base: a branch test the merge base passes too exits 1 na
   assert.equal(gitAt(repo)('worktree', 'list').toString().trim().split('\n').length, 1);
 });
 
-test('red tests fail on base: a branch test the merge base fails exits 0', () => {
+test('red tests fail on base: a branch test the merge base fails, while the bare merge base passes, exits 0', () => {
   const { status, stdout } = redGate(redRepo(2));
   assert.equal(status, 0, stdout);
-  assert.match(stdout, /red tests: the gate fails on the merge base/);
+  assert.match(stdout, /red tests: the gate fails on the merge base \w+ with the branch's test files test\/lib\.test\.mjs .* and passes without them/);
+});
+
+test('red tests base cannot run: a gate that needs an ignored file of the checkout fails on the bare merge base too and exits 2', () => {
+  const repo = redRepo(2);
+  writeFileSync(join(repo, '.gitignore'), 'dep\n');
+  writeFileSync(join(repo, 'dep'), '');
+  gitAt(repo)('add', '.gitignore');
+  gitAt(repo)('commit', '-qm', 'ignore dep');
+  const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', "require('fs').statSync('dep'); require('child_process').execFileSync(process.execPath, ['--test'])"]);
+  assert.equal(status, 2, stdout);
+  assert.match(stdout, /red tests: the gate fails on the bare merge base \w+ too/);
 });
 
 test('red tests none changed: a branch without an added or changed test file runs the gate once', () => {

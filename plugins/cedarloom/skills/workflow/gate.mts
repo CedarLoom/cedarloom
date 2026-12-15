@@ -10,14 +10,16 @@
 // path it prints first, prints the gate's failing lines (those naming an error or a failure, else its last 40 lines) and exits with
 // the gate's exit code. With --red-tests, a gate that passed runs once more in a detached worktree of the merge base with <base> that holds
 // the branch's added and changed test files (core/test-files.mts) and nothing else of it, without the preGate commands; when that run
-// passes too, it exits 1 naming those files, as they catch nothing. A branch without such a file runs the gate once. The worktree goes
-// after the run. Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
+// passes too, it exits 1 naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and
+// exits 2 when that fails too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot
+// judge the tests. A branch without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run.
+// Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readSync } from 'node:fs';
+import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '../../core/git.mts';
+import { gitProgram, hookFreeGit, program } from '../../core/git.mts';
 import { gitEnv, plainFile, preGateOf, Refused, resolveConfig } from '../../core/config.mts';
 import { RISKS, type Risk } from '../../core/flow.mts';
 import { TEST_FILE } from '../../core/test-files.mts';
@@ -143,22 +145,41 @@ function main(): number {
   if (!tests.length) { console.log('red tests: no added or changed test file'); return 0; }
   const at = gitOut(git, ['merge-base', base, 'HEAD']).trim();
   const tree = join(folder, 'base');
-  gitOut(git, ['worktree', 'add', '--quiet', '--detach', tree, at]);
+  // Hook-free, so no post-checkout hook runs or fails the add (docs/agents/git-and-processes.md).
+  const free = (project: string, ...a: string[]) => {
+    try {
+      return hookFreeGit(project, git)(...a);
+    } catch (e) {
+      throw new Refused(`git ${a.join(' ')} failed: ${shown((e as Error).message)}`);
+    }
+  };
+  const named = tests.map(shown).join(', ');
   try {
+    free('.', 'worktree', 'add', '--quiet', '--detach', tree, at);
     for (const f of tests) {
       mkdirSync(dirname(join(tree, f)), { recursive: true });
       copyFileSync(f, join(tree, f));
     }
     const red = runGate(command, args, tree, join(folder, 'red-tests.log'), false);
-    const named = tests.map(shown).join(', ');
     if (red.code === 0) {
       console.log(`red tests: the gate passes on the merge base ${at.slice(0, 7)} with the branch's test files ${named}: they catch nothing`);
       return 1;
     }
-    console.log(`red tests: the gate fails on the merge base ${at.slice(0, 7)} with the branch's test files ${named} (${red.how}): they catch the change`);
+    for (const f of tests) rmSync(join(tree, f), { force: true });
+    free(tree, 'checkout', at, '--', '.');
+    const bare = runGate(command, args, tree, join(folder, 'merge-base.log'), false);
+    if (bare.code !== 0) {
+      console.log(`red tests: the gate fails on the bare merge base ${at.slice(0, 7)} too (${bare.how}), so it cannot judge the branch's test files ${named}`);
+      return 2;
+    }
+    console.log(`red tests: the gate fails on the merge base ${at.slice(0, 7)} with the branch's test files ${named} (${red.how}) and passes without them: they catch the change`);
     return 0;
   } finally {
-    gitOut(git, ['worktree', 'remove', '--force', tree]);
+    try {
+      free('.', 'worktree', 'remove', '--force', tree);
+    } catch (e) {
+      console.log(`red tests: ${(e as Error).message}; remove the worktree ${tree} by hand`);
+    }
   }
 }
 
