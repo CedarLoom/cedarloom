@@ -241,8 +241,8 @@ export const CEDARLOOM = 'cedarloom@cedarloom';
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
 // and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
 // Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-export function workerSettings(worktree: string, plugins: string[]) {
-  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }));
+export function workerSettings(worktree: string, plugins: string[], ms = 60_000) {
+  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true }));
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
@@ -614,9 +614,12 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
-// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). Its timed calls: the credentials, 20 s together
-// (COMMANDS_MS); srt's version, 10 s; claude --version, 10 s; claude plugin list, 20 s; and the probe, 15 s twice, so 90 s at most. The
-// probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own calls in the rest.
+// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
+// together (COMMANDS_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
+// so 90 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
+// calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
+const VERSION_MS = 10_000;
+const PLUGINS_MS = 20_000;
 const BEGUN = Date.now();
 const START_MS = 100_000;
 const PROBE_MS = 15_000;
@@ -663,13 +666,13 @@ const RUN_ENV = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PR
 
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
-function refuseOldClaude(cli: string, worker: Worker, dir: string) {
+function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
   if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
   const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
   const min = version(String(manifest.engines?.['claude-code'] ?? ''));
   if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
-  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
   const below = !have || ((have[0] ?? 0) - (min[0] ?? 0) || (have[1] ?? 0) - (min[1] ?? 0) || (have[2] ?? 0) - (min[2] ?? 0)) < 0;
@@ -794,7 +797,7 @@ async function endLingering(dir: string, hidden: string[]) {
 // its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses the start.
 function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>) {
   const cli = program(agent(worker.agent).program);
-  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
+  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
   // The shared git folder from the repository, never from the worktree's .git pointer.
   const boxJob: SandboxJob = { dir, worktree, commonDir: git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
@@ -832,7 +835,7 @@ function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
-    refuseOldClaude(program(agent(worker.agent).program), worker, dir);
+    refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), worker, dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
@@ -932,7 +935,7 @@ function continueJob(id: string, argv: string[]) {
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
-  refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id));
+  refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
   refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   const job = randomUUID();
