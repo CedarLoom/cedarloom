@@ -2537,18 +2537,11 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite} on ${next.agent}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen.resetsAt).toISOString()}`);
 }
 
-const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state isCrossRepository } } } } }';
 // Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
 // links one; an outsider's comes from a fork) and not yet labelled needs-owner. A deleted or moved issue is not.
 function unfinished(repo: string, n: number): boolean {
-  const [owner = '', name = ''] = repo.split('/');
-  try {
-    const { issue } = (JSON.parse(repository.graphql(LINKED, { owner, name, n })) as { data: { repository: { issue: { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } } | null } } }).data.repository;
-    return issue !== null && issue.state === 'OPEN' && !issue.labels.nodes.some((l) => l.name.toLowerCase() === NEEDS_OWNER) && !issue.closedByPullRequestsReferences.nodes.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
-  } catch (e) {
-    if (/Could not resolve to an issue/i.test(String((e as { stderr?: string }).stderr ?? ''))) return false;
-    throw e;
-  }
+  const issue = tracker.closing(repo, n);
+  return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => l.toLowerCase() === NEEDS_OWNER) && !issue.closedBy.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
 }
 
 // The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self), gets

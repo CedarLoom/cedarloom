@@ -1,10 +1,13 @@
 // The GitHub issue provider (contract.mts), through gh. It owns no runner and no budget: it runs on a runner of
 // providers/repository/github.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
 import { conditional, parsed, type Run } from '../repository/github.mts';
-import type { IssueProvider } from './contract.mts';
+import type { ClosingPullRequest, IssueProvider } from './contract.mts';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
+
+const CLOSING = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { number state headRefName isCrossRepository } } } } }';
+type Closing = { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: ClosingPullRequest[] } };
 
 // The provider over run, a runner or the budget.
 export const githubIssues = (run: Run): IssueProvider => {
@@ -15,6 +18,16 @@ export const githubIssues = (run: Run): IssueProvider => {
     updatedSince: (repo, since, limit) => JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${since}&per_page=${limit}`, '--jq', '[.[] | {title, user: {login: .user.login}, labels: [.labels[].name]}]')),
     view: (repo, n, fields) => JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', fields)),
     read: (repo, n) => JSON.parse(gh('api', `repos/${repo}/issues/${n}`)),
+    closing: (repo, n) => {
+      const [owner = '', name = ''] = repo.split('/');
+      try {
+        const { issue } = (JSON.parse(gh('api', 'graphql', '-f', `query=${CLOSING}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: { issue: Closing | null } } }).data.repository;
+        return issue && { state: issue.state, labels: issue.labels.nodes.map((l) => l.name), closedBy: issue.closedByPullRequestsReferences.nodes };
+      } catch (e) {
+        if (/Could not resolve to an issue/i.test(String((e as { stderr?: string }).stderr ?? ''))) return null;
+        throw e;
+      }
+    },
     id: (repo, n) => gh('api', `repos/${repo}/issues/${n}`, '--jq', '.id').trim(),
     lastComment: (repo, n) => gh('issue', 'view', String(n), '-R', repo, '--json', 'comments', '--jq', '.comments[-1].body // ""'),
 
