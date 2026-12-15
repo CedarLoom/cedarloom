@@ -1,10 +1,11 @@
 // The seatbelt sandbox provider: runs a Claude Code worker under macOS's /usr/bin/sandbox-exec with a profile that denies by default.
 // The worker reads the system toolchain, its CLI, Node.js, the plugins, its settings, the user's CedarLoom config and the shared git
-// folder. It writes its worktree, a private home and temp folder in the job folder, and in the shared git folder only what a commit,
-// a fetch and a push of its branch write. It reaches no unix socket but the DNS resolver's, and the host network.
+// folder, which its checkout borrows objects from. It writes its checkout, a clone of its own with its git folder (plain.mts prepareJob),
+// and a private home and temp folder in the job folder; never the shared git folder. It reaches no unix socket but the DNS resolver's,
+// and the host network.
 //
-// The base profile, the container engine paths, the toolchain lookup, the git control files kept read-only, the folders anchored
-// against a move, the environment Claude Code needs and the mktemp shim are ported from Sandcastle 0.19.0 (@ai-hero/sandcastle,
+// The base profile, the container engine paths, the toolchain lookup, the folders anchored against a move, the environment Claude Code
+// needs and the mktemp shim are ported from Sandcastle 0.19.0 (@ai-hero/sandcastle,
 // dist/sandboxes/seatbelt.js and its chunks), under its license:
 //
 // MIT License
@@ -23,13 +24,13 @@
 // FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import type { Command, SandboxJob, SandboxProvider } from './contract.mts';
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
-const { basename, dirname, join, normalize } = posix;
+const { dirname, join, normalize } = posix;
 
 // What every worker reads: the system's programs, libraries and settings. /bin/sh picks the shell it runs from /private/var/select.
 const SYSTEM_READ_ROOTS = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt', '/private/etc', '/private/var/db', '/private/var/select'];
@@ -42,15 +43,6 @@ const ENGINE_DIRS = ['/private/tmp/podman'];
 const ENGINE_PATTERNS = ['^/private/var/folders/[^/]+/[^/]+/T/podman(/|$)'];
 // Folders of the home no PATH entry opens for reading: keys, tokens and the agents' own homes.
 const SECRET_HOME_DIRS = ['.ssh', '.gnupg', '.aws', '.config', '.codex', '.claude', '.kube', 'Library/Keychains', ...ENGINE_HOME_DIRS];
-// The git control files kept read-only: in the shared git folder, and in each of its worktrees/* entries.
-const COMMON_CONTROL = ['config', 'config.worktree', 'hooks', 'info', 'commondir', 'modules', 'index', 'HEAD', 'refs/heads'];
-const WORKTREE_CONTROL = ['gitdir', 'commondir', 'config.worktree'];
-// Below the object folder, in Seatbelt's regex, which takes no {n}: a loose object's folder, <2 hex>; a temp file git writes there; and
-// a loose object's final name, <2 hex>/<38 hex>, or 62 hex in a SHA-256 repository.
-const hex = (n: number) => '[0-9a-f]'.repeat(n);
-const FAN_OUT = `/${hex(2)}$`;
-const TEMP = `/${hex(2)}/tmp_obj_[^/]+$`;
-const OBJECT = `/${hex(2)}/${hex(38)}(${hex(24)})?$`;
 
 const BASE = String.raw`(version 1)
 (deny default)
@@ -187,10 +179,9 @@ exec /usr/bin/mktemp -p "$TMPDIR" "$@"
 const within = (path: string, root: string) => root === '/' || path === root || path.startsWith(`${root}/`);
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 
-// The job's paths as the profile takes them, each a real path: the job folder, the worktree, the shared git folder, the job's own
-// worktrees/<id> in it, every worktrees/* entry in it (the job's among them), the host's home folder, and the paths read beside the
-// system's (the toolchain, the plugins, the user config, the private bin folder).
-type Layout = { dir: string; worktree: string; commonDir: string; admin: string; admins: string[]; hostHome: string; read: string[] };
+// The job's paths as the profile takes them, each a real path: the job folder, its checkout, the shared git folder, the host's home
+// folder, and the paths read beside the system's (the toolchain, the plugins, the user config, the private bin folder).
+type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; read: string[] };
 
 // A (param "<prefix>_<n>") reference for each path: no path is spliced into the profile's text.
 class Params {
@@ -203,31 +194,16 @@ class Params {
 }
 const allowSubpaths = (operations: string, refs: string[]) => (refs.length ? [`(allow ${operations}\n${refs.map((r) => `  (subpath ${r})`).join('\n')})`] : []);
 
-// The folders a write rule opens: the worktree, what a commit, a fetch and a push of the job's branch write in the shared git folder
-// (the job's own worktrees/<id> and the remote-tracking refs with their logs; objects/ has rules of its own), and the private home and
-// temp folder.
-const writable = (l: Layout) => [l.worktree, l.admin, join(l.commonDir, 'refs/remotes'), join(l.commonDir, 'logs/refs/remotes'), join(l.dir, 'home'), join(l.dir, 'tmp')];
-// The paths no rule lets the worker write: the worktree's .git pointer and the git control files.
-const protectedPaths = (l: Layout) => [join(l.worktree, '.git'), ...COMMON_CONTROL.map((name) => join(l.commonDir, name)), ...l.admins.flatMap((admin) => WORKTREE_CONTROL.map((name) => join(admin, name)))];
 
 // The Seatbelt profile of a layout and its -D parameters. Deny by default; the allows; then the denies that narrow them, last, as the
 // last matching rule wins. Throws on a readable or writable path that holds the host's home folder or the job folder.
 export function seatbeltProfile(l: Layout) {
   const read = [...new Set([...SYSTEM_READ_ROOTS, join(l.dir, 'settings.json'), l.commonDir, ...l.read])];
-  const write = writable(l);
+  // The checkout with its git folder, and the private home and temp folder.
+  const write = [l.worktree, join(l.dir, 'home'), join(l.dir, 'tmp')];
   for (const path of [...read, ...write]) if (within(l.hostHome, path) || within(l.dir, path)) throw new Error(`seatbelt: ${path} holds the home folder or the job folder, which no rule opens`);
-  const protect = protectedPaths(l);
-  // Each folder from a read-only path up to the writable folder it is in, and the writable folders: none can be moved or removed.
-  const anchors = new Set(write);
-  for (const path of protect) {
-    for (let dir = dirname(path); write.some((root) => within(dir, root)); dir = dirname(dir)) {
-      anchors.add(dir);
-      if (dirname(dir) === dir) break;
-    }
-  }
+  if (within(l.commonDir, l.worktree) || within(l.worktree, l.commonDir)) throw new Error(`seatbelt: the checkout ${l.worktree} and the shared git folder ${l.commonDir} overlap`);
   const p = new Params();
-  // A regex of the object folder's path, every character it holds matched as itself.
-  const objects = p.ref('OBJECTS', `^${join(l.commonDir, 'objects').replace(/[.^$*+?()[\]{}|\\]/g, '\\$&')}`);
   const engine = [
     ...ENGINE_SOCKETS.map((socket) => `  (literal ${p.ref('ENGINE', socket)})`),
     ...[...ENGINE_HOME_DIRS.map((name) => join(l.hostHome, name)), ...ENGINE_DIRS].map((dir) => `  (subpath ${p.ref('ENGINE', dir)})`),
@@ -237,23 +213,16 @@ export function seatbeltProfile(l: Layout) {
     BASE,
     '; Read-only: the system toolchain, the agent CLI, Node.js, the plugins, the worker settings, the user config and the shared git folder.',
     ...allowSubpaths('file-read* file-map-executable', read.map((path) => p.ref('READ', path))),
-    '; Read/write: the worktree, what a commit, a fetch and a push write in the shared git folder, the private home and temp folder.',
+    '; Read/write: the checkout with its own git folder, the private home and temp folder. The shared git folder stays read-only.',
     ...allowSubpaths('file-read* file-write* file-map-executable', write.map((path) => p.ref('WRITE', path))),
-    '; The shared object store: git adds a new loose object as a temp file it links or renames to its final name. No object, pack or',
-    '; info/ file in it can be rewritten, moved, removed or linked elsewhere, so host git never reads a forged object under a known id.',
-    `(allow file-write-create (require-all (vnode-type DIRECTORY) (regex (string-append ${objects} "${FAN_OUT}"))))`,
-    `(allow file-write* file-link (regex (string-append ${objects} "${TEMP}")))`,
-    `(allow file-write-create (regex (string-append ${objects} "${OBJECT}")))`,
-    `(deny file-write-data file-write-unlink file-write-mode file-write-flags file-write-owner file-write-setugid file-write-xattr file-link (regex (string-append ${objects} "${OBJECT}")))`,
     '; No unix socket but the DNS resolver\'s.',
     '(deny network-outbound (remote unix-socket))',
     `(allow network-outbound (remote unix-socket (path-literal ${p.ref('SOCKET', RESOLVER)})))`,
     '; No way into a container engine, which would be a way out.',
     `(deny file-read* file-write* network-outbound process-exec\n${engine})`,
     '(deny mach-lookup (xpc-service-name-prefix ""))',
-    '; Last, so nothing above reopens them: the read-only git control files, and the folders that hold them, which cannot be moved aside.',
-    ...protect.map((path) => `(deny file-write* (subpath ${p.ref('PROTECTED', path)}))`),
-    ...[...anchors].map((dir) => `(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal ${p.ref('ANCHOR', dir)})))`),
+    '; Last, so nothing above reopens them: the writable folders cannot be moved or removed.',
+    ...write.map((dir) => `(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal ${p.ref('ANCHOR', dir)})))`),
     '; Writes through read-only descriptors (F_MAKECOMPRESSED, F_TRANSFEREXTENTS).',
     '(deny system-fcntl (fcntl-command 80 110))',
     '',
@@ -309,25 +278,6 @@ function developerDir() {
   return dir ? [/^.+\.app\/Contents\/Developer$/.test(dir) ? dirname(dir) : dir] : [];
 }
 
-// The job's worktrees/<id> in the shared git folder: the one entry whose gitdir file names the worktree's .git, found from the
-// repository's side and never from the worktree's .git pointer, which an earlier run could have rewritten. None, or more than one, throws.
-function admins(commonDir: string, worktree: string) {
-  const all: string[] = [];
-  try {
-    for (const name of readdirSync(join(commonDir, 'worktrees'))) {
-      const dir = join(commonDir, 'worktrees', name);
-      if (lstatSync(dir).isDirectory()) all.push(dir);
-    }
-  } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const mine = all.filter((dir) => {
-    let named: string;
-    try { named = readFileSync(join(dir, 'gitdir'), 'utf8').trim(); } catch { return false; }
-    return basename(named) === '.git' && real(dirname(named)) === worktree;
-  });
-  if (mine.length !== 1) throw new Error(`seatbelt: ${mine.length ? 'more than one' : 'no'} worktrees entry of ${commonDir} names the worktree ${worktree}`);
-  return { admin: mine[0] as string, admins: all };
-}
-
 // The real path of path; a path that does not resolve throws.
 const must = (path: string) => {
   const found = real(path);
@@ -350,24 +300,20 @@ function layoutOf(command: Command, job: SandboxJob) {
   const tools = toolchain(command.env['PATH'] ?? '', hostHome);
   const config = real(join(job.configHome, 'cedarloom'));
   const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...(config ? [config] : []), installRoot(must(command.file), hostHome), ...developerDir(), ...tools.read];
-  return { layout: { dir, worktree, commonDir, ...admins(commonDir, worktree), hostHome, read } satisfies Layout, entries: tools.entries };
+  return { layout: { dir, worktree, commonDir, hostHome, read } satisfies Layout, entries: tools.entries };
 }
 
-const GIT_SETTINGS = [['fetch.unpackLimit', '2147483647'], ['transfer.unpackLimit', '2147483647'], ['gc.auto', '0'], ['maintenance.auto', 'false']];
-const GIT_CONFIG = { GIT_CONFIG_COUNT: String(GIT_SETTINGS.length), ...Object.fromEntries(GIT_SETTINGS.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])) };
-
 // Claude Code's own temp folder setting, which it reads in place of TMPDIR, and xcrun's cache, which it keeps in the host's per-user temp
-// folder otherwise and fails on each call. git's own settings: a fetch unpacks into loose objects, as objects/pack is read-only, and
-// no automatic gc or maintenance tries to repack. With the locale and terminal, the Compose project the worker env sets, and a Claude
+// folder otherwise and fails on each call. With the locale and terminal, the Compose project the worker env sets, and a Claude
 // token when one is set. No other host variable passes: no GitHub token, SSH agent or cloud key.
 function sandboxEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   const kept = Object.entries(host).filter(([k]) => k === 'LANG' || k.startsWith('LC_') || k === 'TERM' || k === 'COMPOSE_PROJECT_NAME' || (k === 'CLAUDE_CODE_OAUTH_TOKEN' && host[k]));
-  return { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...GIT_CONFIG, ...Object.fromEntries(kept), PATH: [join(dir, 'bin'), ...(entries.length ? entries : ['/usr/bin:/bin:/usr/sbin:/sbin'])].join(':'), HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, CEDARLOOM_SANDBOX: 'seatbelt' };
+  return { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...Object.fromEntries(kept), PATH: [join(dir, 'bin'), ...(entries.length ? entries : ['/usr/bin:/bin:/usr/sbin:/sbin'])].join(':'), HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, CEDARLOOM_SANDBOX: 'seatbelt' };
 }
 
 // A layout with no real job: check's probe runs the profile on /usr/bin/true.
-const PROBE: Layout = { dir: '/var/empty/job', worktree: '/var/empty/worktree', commonDir: '/var/empty/git', admin: '/var/empty/git/worktrees/w', admins: ['/var/empty/git/worktrees/w'], hostHome: '/var/empty/home', read: [] };
+const PROBE: Layout = { dir: '/var/empty/job', worktree: '/var/empty/worktree', commonDir: '/var/empty/git', hostHome: '/var/empty/home', read: [] };
 
 export const seatbelt: SandboxProvider & { check: (execPath?: string) => string | null } = {
   name: 'seatbelt',
