@@ -41,6 +41,45 @@ function clone(repo, files) {
 const first = (c, prompt) => ({ text: `{"label": "${/^- (\S+) \(score/m.exec(prompt)[1]}", "reason": "First."}`, tokens: null });
 const graded = (rows) => rows.map((r) => [r.job, r.scorer, r.label]);
 
+function scoringProcess(env, judge) {
+  return spawnSync(process.execPath, ['--input-type=module', '--eval', `
+import { score } from ${JSON.stringify(new URL('../monitor/score.mts', import.meta.url).href)};
+try {
+  score({ since: ${JSON.stringify(SINCE)}, judge: ${judge} });
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
+`], { env, encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+}
+
+const lockMachine = () => machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
+const lockAnswer = () => ({ text: '{"label":"concise"}', tokens: null });
+
+test('scoring lock excludes a second process until the first has written its rows', () => {
+  const m = lockMachine();
+  let contender;
+  score({ env: m.env, since: SINCE, judge: () => {
+    contender = scoringProcess(m.env, lockAnswer);
+    return lockAnswer();
+  } });
+  assert.ifError(contender.error);
+  assert.equal(contender.status, 1, contender.stderr);
+  assert.match(contender.stderr, new RegExp(`\\b${process.pid}\\b`));
+  assert.equal(scoringProcess(m.env, lockAnswer).status, 0);
+  assert.deepEqual(graded(readFileSync(m.scores, 'utf8').trim().split('\n').map((line) => JSON.parse(line))), [['job-a', 'verbosity', 'concise']]);
+});
+
+test('scoring lock stale holder is replaced after the process dies', () => {
+  const m = lockMachine();
+  const crashed = scoringProcess(m.env, () => process.kill(process.pid, 'SIGKILL'));
+  assert.ifError(crashed.error);
+  assert.equal(crashed.signal, 'SIGKILL', crashed.stderr);
+  assert.ok(existsSync(`${m.scores}.lock`));
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: lockAnswer })), [['job-a', 'verbosity', 'concise']]);
+  assert.equal(existsSync(`${m.scores}.lock`), false);
+});
+
 test('scorer precedence: a project scorer replaces the user\'s of its name for the project\'s jobs, and a user scorer the plugin\'s', () => {
   const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   write(join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers', 'verbosity', 'scorer.md'), scorer('verbosity', ['user-terse', 'user-wordy']));
