@@ -160,7 +160,8 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
 
 // Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, while no process holds a path in its worktree
 // (held). Only a folder git ignores, reached through no link, that holds no .git, goes. worktree: the one its provider's status names,
-// which must be a linked worktree whose top it is, never the user's own clone; git runs in it. apply false: a dry run, which lists the
+// which must be a linked worktree whose top it is, or a sandboxed job's own clone (plain.mts prepareJob): its git folder <top>/.git, a
+// real folder that borrows another clone's objects (git clone --shared); never the user's own clone. git runs in it. apply false: a dry run, which lists the
 // folders that would go and removes none.
 export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, git: Git, held: string[], apply = true) {
   const removed: Removal[] = [], failed: Failure[] = [];
@@ -173,7 +174,9 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
   const top = realpathSync(dir);
   // git prints both relative to top or absolute; a main checkout's git folder is its common one.
   const [gitDir = '', commonDir = ''] = git('rev-parse', '--git-dir', '--git-common-dir').split('\n');
-  if (git('rev-parse', '--show-toplevel').trim() !== top || resolve(top, gitDir) === resolve(top, commonDir)) throw new Error(`${worktree} is no linked worktree's top`);
+  const linked = resolve(top, gitDir) !== resolve(top, commonDir);
+  const ownClone = !linked && resolve(top, gitDir) === join(top, '.git') && lstatSync(join(top, '.git')).isDirectory() && existsSync(join(top, '.git', 'objects', 'info', 'alternates'));
+  if (git('rev-parse', '--show-toplevel').trim() !== top || !(linked || ownClone)) throw new Error(`${worktree} is no linked worktree's top, nor a job's own clone`);
   if (held.some((path) => inside(path, top))) return { removed, failed };
   // Ignored folders whole, each with a trailing slash; a folder that holds a tracked file is not one, a link has no slash.
   for (const entry of git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory').split('\0')) {

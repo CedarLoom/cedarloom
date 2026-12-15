@@ -12,18 +12,18 @@ The core keeps the registry, the configuration and the lifecycle. The watcher is
 
 - **agent**: the CLI a worker runs, such as Claude Code or Codex.
 - **session**: the tool that hosts a worker's session. A session provider starts, watches, stops, continues and cleans up one worker session.
-- **sandbox**: the container a worker builds and checks in.
+- **sandbox**: what a worker runs inside: nothing more (`none`) or Seatbelt (`seatbelt`) for a plain session worker's agent CLI.
 - **issues**: the work queue and its labels. GitHub is the only implementation.
 - **repository**: branches, pull requests, checks and merges. GitHub is the only implementation.
 
 Each capability follows the same layout and rules:
 
 - **Layout.** A capability's providers live in `plugins/cedarloom/providers/<capability>/`: one file per implementation, and a `contract.mts` that states the contract in code once the core calls the providers in-process. Each file is `.mts` with no dependencies: it needs nothing beyond Node.js ([0003](0003-typescript-without-a-build.md)).
-- **Registry.** The core lists the built-in providers of a capability and maps a configured name to its file. For sessions, that is `PROVIDERS` in [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts).
+- **Registry.** The core lists the built-in providers of a capability and maps a configured name to its file. For sessions, that is `PROVIDERS` in [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts); for sandboxes, `SANDBOXES` in [providers/sandbox/contract.mts](../../plugins/cedarloom/providers/sandbox/contract.mts).
 - **Configuration.** The user config names a provider by the capability's name, such as `session`. A name picks a built-in provider; an absolute path picks one outside the plugin.
 - **Lifecycle.** The core starts, watches, stops and cleans up through the contract only. A provider keeps its own state in `<state>/cedarloom/<capability>/<provider>/`.
 
-The session contract is the page [Session providers](../providers/session.md). The repository contract is `plugins/cedarloom/providers/repository/contract.mts`; its one provider, `github.mts`, runs gh and keeps the watcher's GitHub API budget. The issues contract is `plugins/cedarloom/providers/issues/contract.mts`; its one provider, `github.mts`, runs gh on the repository provider's runners and budget. No config names a repository or issue provider, so the registry lists neither and their callers import them directly. The agent providers sit in `plugins/cedarloom/providers/agent/`, one file and one notes file per agent CLI, and the shared dev container image script in `providers/sandbox/`.
+The session contract is the page [Session providers](../providers/session.md). The repository contract is `plugins/cedarloom/providers/repository/contract.mts`; its one provider, `github.mts`, runs gh and keeps the watcher's GitHub API budget. The issues contract is `plugins/cedarloom/providers/issues/contract.mts`; its one provider, `github.mts`, runs gh on the repository provider's runners and budget. No config names a repository or issue provider, so the registry lists neither and their callers import them directly. The agent providers sit in `plugins/cedarloom/providers/agent/`, one file and one notes file per agent CLI. The sandbox contract is `plugins/cedarloom/providers/sandbox/contract.mts`, with `none.mts` and `seatbelt.mts`; the shared dev container image script sits beside them and is no provider of that contract.
 
 ## Consequences
 

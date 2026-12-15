@@ -2,9 +2,10 @@
 // name. Each capability's folder in providers/ owns its list of names.
 import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
+import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
 
-const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[] };
+const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], sandbox: SANDBOXES };
 type Capability = keyof typeof NAMES;
 
 // Why a config refuses a provider name of capability, null when it takes it. A session provider may also be the absolute path of a

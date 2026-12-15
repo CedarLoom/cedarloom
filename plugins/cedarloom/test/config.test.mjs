@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, pickReviewer, repoOfUrl, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, modelLine, pickReviewer, repoOfUrl, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -792,4 +792,36 @@ test('config: --json names each instruction layer the working rules hook adds, w
   const [, broken] = layers('/nonexistent/org-rules.md');
   assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: '/nonexistent/org-rules.md', error: undefined });
   assert.ok(broken.error.includes('ENOENT'), broken.error);
+});
+
+test('config: sandbox config refusals', (t) => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  t.after(() => Object.defineProperty(process, 'platform', platform));
+  const on = (name) => Object.defineProperty(process, 'platform', { ...platform, value: name });
+  on('darwin');
+  assert.equal(resolveConfig(setup({ user: {} })).sandbox, 'none');
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'seatbelt' } })).sandbox, 'seatbelt');
+  for (const [user, message] of [
+    [{ sandbox: 'seatbelt', session: 'orca' }, /sandbox: seatbelt runs the plain session provider's workers only, and session is orca/],
+    [{ sandbox: 'seatbelt', session: 'terminal' }, /sandbox: seatbelt runs the plain session provider's workers only, and session is terminal/],
+    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, seatbelt/],
+    [{ sandbox: 'seatbelt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+  ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  on('linux');
+  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'seatbelt' } })), /sandbox: seatbelt runs on macOS only, and this machine runs linux/);
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
+});
+
+test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
+  const window = (pct) => ({ pct, resetsAt: null });
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));
+  const graded = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
+  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, {}).agent, 'codex');
+  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'seatbelt' }).agent, 'claude');
+  const codexOnly = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: [[candidate('codex', 'gpt-6.2-sol', 'high')]] } } }));
+  assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'seatbelt' }), null);
+  const was = process.env.CEDARLOOM_SANDBOX;
+  t.after(() => { if (was === undefined) delete process.env.CEDARLOOM_SANDBOX; else process.env.CEDARLOOM_SANDBOX = was; });
+  process.env.CEDARLOOM_SANDBOX = 'seatbelt';
+  assert.match(modelLine(codexOnly, 'claude', read), /reviewers codex gpt-6\.2-sol high cannot run inside the sandbox/);
 });
