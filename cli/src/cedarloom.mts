@@ -1067,13 +1067,18 @@ function resources(json: boolean) {
   ]), 4));
 }
 
+// The watcher script's resources, null with a warning when they cannot be read.
+function resourcesRead(): Resources | null {
+  try { return watcher<Resources>('resources'); } catch (e) { warn(`resources: ${(e as Error).message}`); return null; }
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, ...s, resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
@@ -1082,7 +1087,7 @@ async function status(json: boolean) {
   console.log(`last poll ended: ${shown(s['polled'])}`);
   console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
-  const r = s['resources'] as Resources | null;
+  const r = resourcesRead();
   if (r) {
     console.log(`${totalLine(r)}; ${machineLine(r)}`);
     console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));

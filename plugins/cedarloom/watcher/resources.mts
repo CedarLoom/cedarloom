@@ -1,60 +1,62 @@
 // What CedarLoom uses on this machine (docs/watcher/index.md#resources): one process-table read, each process counted once in the most
 // specific component that claims it, with the machine's memory and load around it.
-import { execFileSync } from 'node:child_process';
-import { isAbsolute, resolve, sep } from 'node:path';
-import { machineOf, PRESSURE, readings, system, type Readings } from './capacity.mts';
+import { readdirSync, readlinkSync } from 'node:fs';
+import { isAbsolute, sep } from 'node:path';
+import { machineOf, PRESSURE, psRows, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
-import { FOLDER_LABELS } from '../providers/session/plain.mts';
+import { engine, jobContainers } from '../providers/session/plain.mts';
 
 // A process of `ps -A -o pid=,ppid=,rss=,%cpu=,command=` (rss in KiB).
 type Row = { pid: number; ppid: number; bytes: number; cpu: number; command: string };
 // A job of jobs.json the watcher has not handled: its id and worktree name its processes.
-export type JobOf = { job: string; repo: string; number: number | null; agent: string | null; model: string | null; started: string; worktree: string | null };
-export type Use = { rssBytes: number; cpuPercent: number; processes: number };
-export type Worker = Use & Omit<JobOf, 'worktree'>;
-export type Component =
-  | Use & { id: 'workers'; children: Worker[] }
+type JobOf = { job: string; repo: string; number: number | null; agent: string | null; model: string | null; started: string; worktree: string | null };
+type Use = { rssBytes: number; cpuPercent: number; processes: number };
+type Component =
+  | Use & { id: 'workers'; children: (Use & Omit<JobOf, 'worktree'>)[] }
   | Use & { id: 'watcher'; children: (Use & { id: 'supervisor' | 'run' | 'children' })[] }
   | Use & { id: 'app' | 'other'; children: [] }
   | Use & { id: 'sandbox'; vmBytes: number | null; shared: boolean | null; children: [] };
-export type Machine = { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number };
-export type Resources = { at: string; machine: Machine; total: Use; components: Component[] };
+// The jobs' running containers and whether another container runs beside them, from the container engine.
+type Containers = { ids: string[]; shared: boolean };
+export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number }; total: Use; components: Component[] };
 
-export function parseProcesses(text: string): Row[] {
-  const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
-    const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+(?:[.,]\d+)?)\s+(\S.*)$/.exec(line);
-    if (!found) throw new Error('ps output unreadable');
-    const [, pid, ppid, kib, cpu, command] = found;
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, cpu: Number(String(cpu).replace(',', '.')), command: String(command).trim() };
-  });
-  if (!rows.length) throw new Error('ps output empty');
-  return rows;
-}
+export const parseProcesses = (text: string): Row[] => psRows(text).map(({ rest, ...row }) => {
+  const found = /^(\d+(?:\.\d+)?)\s+(\S.*)$/.exec(rest);
+  if (!found) throw new Error('ps output unreadable');
+  return { ...row, cpu: Number(found[1]), command: String(found[2]) };
+});
 
 const base = (path: string) => path.split('/').at(-1) ?? '';
 const name = (command: string) => base(command.split(' ')[0] ?? '');
-// What a process runs: its program, or for node the script it runs. A shell command that only names a path runs none of it.
-const script = (command: string) => { const [exe = '', ...args] = command.split(' '); return base(exe).startsWith('node') ? args.find((a) => a && !a.startsWith('-')) ?? '' : exe; };
-// The sandbox runtime: Podman's machine VM and its network proxy on macOS, and the container monitors whose trees hold the containers on Linux.
-const isSandbox = (command: string) => ['vfkit', 'krunkit', 'gvproxy', 'conmon'].includes(name(command)) || (name(command).startsWith('qemu-system-') && command.includes('podman'));
-const isApp = (command: string) => base(script(command)) === 'cedarloom-app' || script(command).includes('/@cedarloom/app/');
+// What a process runs: its program, or for node what follows it and its options (those that take a value with it). A shell command that
+// only names a path runs none of it.
+const script = (command: string) => {
+  const exe = command.split(' ')[0] ?? '';
+  return base(exe).startsWith('node') ? command.slice(exe.length).replace(/^(\s+(--import|--require|-r|--loader|--experimental-loader)\s+\S+|\s+-\S+)*\s*/, '') : exe;
+};
+// Podman's machine VM and its network proxy: vfkit, krunkit, qemu or gvproxy from Podman's install or with Podman in their arguments.
+const isVm = (command: string) => (['vfkit', 'krunkit', 'gvproxy'].includes(name(command)) || name(command).startsWith('qemu-system-')) && command.includes('podman');
+// The process of macOS' Virtualization framework that holds a vfkit VM's memory; launchd starts it, so no parent links it to vfkit.
+const isVmService = (command: string) => name(command) === 'com.apple.Virtualization.VirtualMachine';
+const isApp = (command: string) => /^(\S*\/)?cedarloom-app(\s|$)|^\S*\/@cedarloom\/app\//.test(script(command));
 // A CedarLoom process outside the other components: a script of this plugin (plugin: its folder, ending in a separator) or the cedarloom command.
-const isOther = (command: string, plugin: string) => script(command).startsWith(plugin) || base(script(command)) === 'cedarloom' || script(command).includes('/@cedarloom/cli/');
+const isOther = (command: string, plugin: string) => script(command).startsWith(plugin) || /^(\S*\/)?cedarloom(\s|$)|^\S*\/@cedarloom\/cli\//.test(script(command));
 // The VM's configured memory: vfkit and krunkit take --memory, qemu -m, in MiB.
 const vmBytes = (command: string) => { const mib = /(?:--memory|\s-m)\s+(\d+)/.exec(command)?.[1]; return mib === undefined ? null : Number(mib) * 2 ** 20; };
+const inside = (folder: string | undefined, root: string) => folder !== undefined && (folder === root || folder.startsWith(root + sep));
 
 const sum = (rows: Row[]): Use => ({ rssBytes: rows.reduce((s, r) => s + r.bytes, 0), cpuPercent: Math.round(rows.reduce((s, r) => s + r.cpu, 0) * 10) / 10, processes: rows.length });
 const total = (uses: Use[]): Use => ({ rssBytes: uses.reduce((s, u) => s + u.rssBytes, 0), cpuPercent: Math.round(uses.reduce((s, u) => s + u.cpuPercent, 0) * 10) / 10, processes: uses.reduce((s, u) => s + u.processes, 0) });
 
-// The components of the process table: workers (each job's processes, a process whose command names the job's id or worktree, with
-// all their descendants), the watcher (its supervisor and run process, then their other descendants: gh, git), the app server, the
-// sandbox runtime and the other CedarLoom processes, each with its descendants. The first component that claims a process keeps it.
-// self: the process that reads, left out with its descendants.
-export function attribute(rows: Row[], c: { jobs: JobOf[]; supervisor: number | null; run: number | null; plugin: string; self: number }): Component[] {
+// The components of the process table, in this order; the first that claims a process keeps it, with its descendants not claimed yet:
+// workers (per job, each process whose command names the job's id or worktree or whose working folder, cwd, is in its worktree), the
+// watcher (its supervisor and run process alone, then their other descendants: gh, git), the app server, the sandbox runtime (Podman's
+// VM, the Virtualization service while it is the only one, and the container monitors of the jobs' containers) and the other CedarLoom
+// processes. self: the reading process and the one that started it, left out with their descendants.
+export function attribute(rows: Row[], c: { jobs: JobOf[]; supervisor: number | null; run: number | null; plugin: string; self: number[]; cwd: Map<number, string>; containers: Containers | null }): Component[] {
   const children = new Map<number, Row[]>();
   for (const row of rows) children.set(row.ppid, [...(children.get(row.ppid) ?? []), row]);
   const claimed = new Set<number>();
-  // The roots and their descendants not claimed yet, claimed now.
   const claim = (roots: Row[], deep = true): Row[] => {
     const got: Row[] = [];
     for (const todo = [...roots]; todo.length;) {
@@ -66,29 +68,53 @@ export function attribute(rows: Row[], c: { jobs: JobOf[]; supervisor: number | 
     }
     return got;
   };
-  claim(rows.filter((r) => r.pid === c.self));
-  const workers = c.jobs.map((j) => ({ ...j, rows: claim(rows.filter((r) => r.command.includes(j.job) || (j.worktree !== null && isAbsolute(j.worktree) && r.command.includes(j.worktree)))) }))
-    .filter((j) => j.rows.length).map(({ job, repo, number, agent, model, started, rows: mine }): Worker => ({ job, repo, number, agent, model, started, ...sum(mine) }));
+  claim(rows.filter((r) => c.self.includes(r.pid)));
+  const ofJob = (j: JobOf) => (r: Row) => r.command.includes(j.job) || (j.worktree !== null && isAbsolute(j.worktree) && (r.command.includes(j.worktree) || inside(c.cwd.get(r.pid), j.worktree)));
+  const workers = c.jobs.map((j) => ({ j, rows: claim(rows.filter(ofJob(j))) })).filter(({ rows: mine }) => mine.length)
+    .map(({ j: { job, repo, number, agent, model, started }, rows: mine }) => ({ job, repo, number, agent, model, started, ...sum(mine) }));
   const own = (pid: number | null) => claim(rows.filter((r) => r.pid === pid), false);
   const supervisor = own(c.supervisor), run = own(c.run);
   const helpers = claim([...supervisor, ...run].flatMap((r) => children.get(r.pid) ?? []));
   const watcher = [{ id: 'supervisor' as const, ...sum(supervisor) }, { id: 'run' as const, ...sum(run) }, { id: 'children' as const, ...sum(helpers) }];
   const app = claim(rows.filter((r) => isApp(r.command)));
-  const sandbox = claim(rows.filter((r) => isSandbox(r.command)));
+  const vm = rows.filter((r) => isVm(r.command));
+  // shortcut: with several Virtualization services (another tool's VM beside Podman's), none counts; tell them apart if that case matters.
+  const services = rows.filter((r) => isVmService(r.command));
+  const monitors = rows.filter((r) => name(r.command) === 'conmon' && (c.containers?.ids ?? []).some((id) => r.command.includes(id)));
+  const sandbox = claim([...vm, ...(vm.some((r) => name(r.command) === 'vfkit') && services.length === 1 ? services : []), ...monitors]);
   const other = claim(rows.filter((r) => isOther(r.command, c.plugin)));
   return [
     { id: 'workers', ...total(workers), children: workers },
     { id: 'watcher', ...total(watcher), children: watcher },
     { id: 'app', ...sum(app), children: [] },
-    { id: 'sandbox', ...sum(sandbox), vmBytes: sandbox.map((r) => vmBytes(r.command)).find((b) => b !== null) ?? null, shared: null, children: [] },
+    { id: 'sandbox', ...sum(sandbox), vmBytes: vm.map((r) => vmBytes(r.command)).find((b) => b !== null) ?? null, shared: sandbox.length ? c.containers?.shared ?? null : null, children: [] },
     { id: 'other', ...sum(other), children: [] },
   ];
 }
 
-// Whether a running container is not a job's: its folder label (FOLDER_LABELS) names no job's worktree.
-export function sharedBy(listed: { Labels?: Record<string, string> | null }[], worktrees: string[]): boolean {
-  const ours = (folder: string) => worktrees.some((w) => resolve(folder) === resolve(w) || resolve(folder).startsWith(resolve(w) + sep));
-  return listed.some((c) => !FOLDER_LABELS.some((label) => { const folder = c.Labels?.[label]; return folder !== undefined && isAbsolute(folder) && ours(folder); }));
+// The working folder of each process this user can read: /proc on Linux, lsof elsewhere.
+export function processCwds(): Map<number, string> {
+  if (process.platform === 'linux') return new Map(readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid): [number, string][] => { try { return [[Number(pid), readlinkSync(`/proc/${pid}/cwd`)]]; } catch { return []; } }));
+  const found = new Map<number, string>();
+  let pid = NaN;
+  for (const line of system('lsof', ['-n', '-w', '-d', 'cwd', '-F', 'pn']).split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1));
+    else if (line.startsWith('n')) found.set(pid, line.slice(1));
+  }
+  return found;
+}
+
+// The jobs' running Podman containers (jobContainers, by their folder labels) and whether another one runs; null without podman on
+// PATH or when a listing fails, as nothing then tells whose they are.
+function podmanContainers(worktrees: string[]): Containers | null {
+  const podman = executable('podman');
+  if (!podman) return null;
+  try {
+    const ours = jobContainers(worktrees, ['podman']);
+    if (ours.kept.length) return null;
+    const ids = ours.containers.filter((x) => x.running).map((x) => x.id);
+    return { ids, shared: engine(podman, ['ps', '-q', '--no-trunc']).split('\n').filter(Boolean).some((id) => !ids.includes(id)) };
+  } catch { return null; }
 }
 
 const compressedOf = (vmStat: string) => {
@@ -97,13 +123,13 @@ const compressedOf = (vmStat: string) => {
   return page * pages;
 };
 
-// The resources now: ps, the machine's readings and, while the sandbox runtime runs, Podman's running containers for shared (null
-// without podman on PATH: nothing tells whose its containers are).
-export function readResources(c: Omit<Parameters<typeof attribute>[1], 'self'>, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), containers = (): { Labels?: Record<string, string> | null }[] | null => { const podman = executable('podman'); return podman ? JSON.parse(execFileSync(podman, ['ps', '--format', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL' })) : null; }): Resources {
-  const components = attribute(parseProcesses(ps()), { ...c, self: process.pid });
-  const sandbox = components.find((x) => x.id === 'sandbox');
-  const listed = sandbox?.processes ? containers() : null;
-  if (sandbox?.id === 'sandbox' && listed) sandbox.shared = sharedBy(listed, c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree])));
+// The resources now: one ps read, the working folders, the machine's readings and, while a Podman VM or a container monitor runs, the
+// jobs' containers.
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'>, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+  const rows = parseProcesses(ps());
+  const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
+  const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
+  const components = attribute(rows, { ...c, self: [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
   const r = read();
   const vmStat = r.platform === 'darwin' ? r.vmStat() : '';
   const m = machineOf({ ...r, vmStat: () => vmStat });

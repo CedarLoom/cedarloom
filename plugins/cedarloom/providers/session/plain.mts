@@ -698,14 +698,14 @@ function stop(id: string) {
 }
 
 // The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
-export const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
+const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
 type Inspected = { Id: string; Name: string; Created?: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean; FinishedAt?: string }; Config?: { Labels?: Record<string, string> | null } };
 // containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
 // it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a
 // line for each engine it cannot list and each container a later step keeps.
 export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
 // 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
-const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+export const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
 // Stops a running container: 5 seconds, then SIGKILL.
 const stopOne = (c: Containers['containers'][number]) => engine(c.engine, ['stop', '-t', '5', c.id]);
