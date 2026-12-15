@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attribute, parseProcesses, readResources } from '../watcher/resources.mts';
+import { attribute, parseCwds, parseProcesses, readResources } from '../watcher/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -15,6 +15,7 @@ const PS = `
 202   201   100000 20.0 /usr/bin/node node_modules/.bin/vitest
 250     1     2000  0.0 /bin/zsh -l
 251   250   200000  3.0 /opt/bin/codex exec --model gpt
+260     1    60000  1.0 /opt/bin/agy --model gemini
 300     1    12000  0.0 /opt/homebrew/libexec/podman/vfkit --cpus 6 --memory 12288
 301     1    40000  0.5 /opt/homebrew/libexec/podman/gvproxy -mtu 1500
 302     1  9000000 80.0 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine
@@ -33,16 +34,17 @@ const JOBS = [
   { job: 'job-b', repo: 'o/r', number: 8, agent: null, model: null, started: '2026-12-15T09:00:00Z', worktree: null },
   { job: 'job-c', repo: 'o/r', number: 9, agent: 'codex', model: 'gpt', started: '2026-12-15T09:30:00Z', worktree: '/w/job-c' },
   { job: 'job-d', repo: 'o/r', number: 10, agent: null, model: null, started: '2026-12-15T10:00:00Z', worktree: '/w/job-d' },
+  { job: 'job-e', repo: 'o/r', number: 11, agent: 'antigravity', model: null, started: '2026-12-15T10:30:00Z', worktree: '/tmp/w/job-e', real: '/private/tmp/w/job-e' },
 ];
 const CONTEXT = { jobs: JOBS, supervisor: 100, run: 101, plugin: '/p/' };
 // The codex agent of a terminal or Orca worker names neither its job nor its worktree: its working folder does.
-const CWD = new Map([[251, '/w/job-c/packages'], [250, '/home/me']]);
+const CWD = new Map([[251, '/w/job-c/packages'], [250, '/home/me'], [260, '/private/tmp/w/job-e']]);
 
 test('resources: each process counts once, in the most specific component, a worker with all its descendants', () => {
   const [workers, watcher, app, sandbox, other] = attribute(parseProcesses(PS), { ...CONTEXT, self: [700, 650], cwd: CWD, containers: { ids: ['aaa111'], shared: true } });
   // A worker's grandchild counts under that worker, a worker the watcher started there and not under the watcher, an agent by its working
-  // folder; a job with no process has no row.
-  assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes, w.processes]), [['job-a', 440000 * KiB, 3], ['job-b', 7000 * KiB, 1], ['job-c', 200000 * KiB, 1]]);
+  // folder, also under the worktree's real path; a job with no process has no row.
+  assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes, w.processes]), [['job-a', 440000 * KiB, 3], ['job-b', 7000 * KiB, 1], ['job-c', 200000 * KiB, 1], ['job-e', 60000 * KiB, 1]]);
   assert.deepEqual(watcher.children.map((c) => [c.id, c.rssBytes, c.processes]), [['supervisor', 5000 * KiB, 1], ['run', 40000 * KiB, 1], ['children', 30000 * KiB, 1]]);
   assert.deepEqual([app.rssBytes, app.processes], [80000 * KiB, 1]);
   // Podman's VM with the one Virtualization service, and a job container's monitor with its process; another tool's VM and container are not CedarLoom's.
@@ -61,4 +63,8 @@ test('resources: status JSON carries the machine, the total as the sum of the co
   assert.deepEqual(r.total, { rssBytes: (5000 + 40000 + 30000 + 7000 + 440000 + 200000 + 12000 + 40000 + 9000000 + 80000 + 20000 + 1000 + 4000) * KiB, cpuPercent: 110.8, processes: 15 });
   assert.deepEqual(r.components.map((c) => [c.id, c.processes]), [['workers', 5], ['watcher', 3], ['app', 1], ['sandbox', 3], ['other', 3]]);
   assert.equal(r.components.find((c) => c.id === 'sandbox').shared, null);
+});
+
+test('resources: a working folder lsof escapes outside ASCII reads as the folder', () => {
+  assert.deepEqual(parseCwds('p42\nfcwd\nn/Users/j\\xc3\\xbcrgen/w\np43\nfcwd\nn/tmp\n'), new Map([[42, '/Users/jürgen/w'], [43, '/tmp']]));
 });

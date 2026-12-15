@@ -1,6 +1,6 @@
 // What CedarLoom uses on this machine (docs/watcher/index.md#resources): one process-table read, each process counted once in the most
 // specific component that claims it, with the machine's memory and load around it.
-import { readdirSync, readlinkSync } from 'node:fs';
+import { readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
 import { machineOf, PRESSURE, psRows, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
@@ -52,8 +52,9 @@ const total = (uses: Use[]): Use => ({ rssBytes: uses.reduce((s, u) => s + u.rss
 // workers (per job, each process whose command names the job's id or worktree or whose working folder, cwd, is in its worktree), the
 // watcher (its supervisor and run process alone, then their other descendants: gh, git), the app server, the sandbox runtime (Podman's
 // VM, the Virtualization service while it is the only one, and the container monitors of the jobs' containers) and the other CedarLoom
-// processes. self: the reading process and the one that started it, left out with their descendants.
-export function attribute(rows: Row[], c: { jobs: JobOf[]; supervisor: number | null; run: number | null; plugin: string; self: number[]; cwd: Map<number, string>; containers: Containers | null }): Component[] {
+// processes. A job's real: its worktree's real path, as working folders are reported. self: the reading process and the one that
+// started it, left out with their descendants.
+export function attribute(rows: Row[], c: { jobs: (JobOf & { real?: string | null })[]; supervisor: number | null; run: number | null; plugin: string; self: number[]; cwd: Map<number, string>; containers: Containers | null }): Component[] {
   const children = new Map<number, Row[]>();
   for (const row of rows) children.set(row.ppid, [...(children.get(row.ppid) ?? []), row]);
   const claimed = new Set<number>();
@@ -69,7 +70,7 @@ export function attribute(rows: Row[], c: { jobs: JobOf[]; supervisor: number | 
     return got;
   };
   claim(rows.filter((r) => c.self.includes(r.pid)));
-  const ofJob = (j: JobOf) => (r: Row) => r.command.includes(j.job) || (j.worktree !== null && isAbsolute(j.worktree) && (r.command.includes(j.worktree) || inside(c.cwd.get(r.pid), j.worktree)));
+  const ofJob = (j: JobOf & { real?: string | null }) => (r: Row) => r.command.includes(j.job) || (j.worktree !== null && isAbsolute(j.worktree) && (r.command.includes(j.worktree) || [j.worktree, j.real].some((w) => w && inside(c.cwd.get(r.pid), w))));
   const workers = c.jobs.map((j) => ({ j, rows: claim(rows.filter(ofJob(j))) })).filter(({ rows: mine }) => mine.length)
     .map(({ j: { job, repo, number, agent, model, started }, rows: mine }) => ({ job, repo, number, agent, model, started, ...sum(mine) }));
   const own = (pid: number | null) => claim(rows.filter((r) => r.pid === pid), false);
@@ -95,11 +96,16 @@ export function attribute(rows: Row[], c: { jobs: JobOf[]; supervisor: number | 
 // The working folder of each process this user can read: /proc on Linux, lsof elsewhere.
 export function processCwds(): Map<number, string> {
   if (process.platform === 'linux') return new Map(readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid): [number, string][] => { try { return [[Number(pid), readlinkSync(`/proc/${pid}/cwd`)]]; } catch { return []; } }));
+  return parseCwds(system('lsof', ['-n', '-w', '-d', 'cwd', '-F', 'pn']));
+}
+
+// `lsof -F pn` output: a p line per process, then its n line. In the C locale lsof writes a byte outside ASCII as \xNN, decoded here.
+export function parseCwds(text: string): Map<number, string> {
   const found = new Map<number, string>();
   let pid = NaN;
-  for (const line of system('lsof', ['-n', '-w', '-d', 'cwd', '-F', 'pn']).split('\n')) {
+  for (const line of text.split('\n')) {
     if (line.startsWith('p')) pid = Number(line.slice(1));
-    else if (line.startsWith('n')) found.set(pid, line.slice(1));
+    else if (line.startsWith('n')) found.set(pid, Buffer.from(line.slice(1).replace(/\\x([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))), 'latin1').toString('utf8'));
   }
   return found;
 }
@@ -129,7 +135,9 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
-  const components = attribute(rows, { ...c, self: [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
+  const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
+  const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
+  const components = attribute(rows, { ...c, jobs, self: [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
   const r = read();
   const vmStat = r.platform === 'darwin' ? r.vmStat() : '';
   const m = machineOf({ ...r, vmStat: () => vmStat });
