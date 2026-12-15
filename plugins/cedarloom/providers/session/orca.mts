@@ -1,5 +1,5 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,8 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { capabilitiesAgent, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import type { Capabilities } from './run.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 
 // nudged: nudge sent the worker its one nudge.
@@ -330,15 +331,21 @@ function cleanup(id: string, mode: Mode) {
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
+function capabilities(argv: string[]): Capabilities {
+  capabilitiesAgent(argv);
+  return { permissionMode: false, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true };
+}
+
 const [command, ...rest] = process.argv.slice(2);
 try {
-  const out = command === 'start' ? start(rest)
+  const out = command === 'capabilities' ? capabilities(rest)
+    : command === 'start' ? start(rest)
     : command === 'status' ? status(rest[0] ?? '')
     : command === 'nudge' ? nudge(rest[0] ?? '')
     : command === 'stop' ? stop(rest[0] ?? '')
     : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
     : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
-    : (() => { throw new Error('usage: orca.mts start|status|nudge|stop|cleanup|continue'); })();
+    : (() => { throw new Error('usage: orca.mts capabilities|start|status|nudge|stop|cleanup|continue'); })();
   console.log(JSON.stringify(out));
   if ('removed' in out && !out.removed) process.exitCode = 1;
 } catch (e) {

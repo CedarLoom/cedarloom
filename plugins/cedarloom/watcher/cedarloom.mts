@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
-import { PROVIDERS } from '../providers/session/run.mts';
+import { parseCapabilities, PROVIDERS, type Capabilities } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import type { LabelHistory } from '../providers/issues/contract.mts';
 import type { Check, OwnedRepository } from '../providers/repository/contract.mts';
@@ -624,12 +624,24 @@ function hostRoom(poll: Poll, role: Role) {
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
 
-// The providers whose worktree git adds; Orca places its own by its settings.
-const BESIDE_CLONE = ['plain', 'terminal'];
-// The providers that start Claude Code with the worker settings, and so take --plugins.
-const PLUGINS = ['plain', 'terminal', 'orca'];
-// The --plugins option of provider for the user config's workers.plugins; none where it is empty or the provider takes none.
-const pluginArgs = (provider: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(provider) ? ['--plugins', JSON.stringify(plugins)] : []);
+// Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
+const capabilities = new Map<string, Capabilities>();
+function capabilitiesOf(name: string, agent: WorkerAgent): Capabilities {
+  const k = `${name}\0${agent}`;
+  const cached = capabilities.get(k);
+  if (cached) return cached;
+  try {
+    const caps = parseCapabilities(provider(name, 'capabilities', '--agent', agent));
+    capabilities.set(k, caps);
+    return caps;
+  } catch (e) {
+    throw new Error(`session provider ${escaped(name)} did not answer capabilities for ${agent}: ${message(e)}`);
+  }
+}
+// The worker options of a start or continue: --permission-mode only when the provider's capabilities allow it.
+const workerArgs = (candidate: Candidate, mode: string, caps: Capabilities) => ['--agent', candidate.agent, ...(caps.permissionMode ? ['--permission-mode', mode] : []), '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
+// The --plugins option of a start or continue; none where workers.plugins is empty or the provider's capabilities disallow it.
+const pluginArgs = (caps: Capabilities, { plugins }: { plugins: string[] }) => (plugins.length && caps.plugins ? ['--plugins', JSON.stringify(plugins)] : []);
 // The --sandbox option of provider for the user config's sandbox: the plain provider requires it, and runs a sandbox; no other provider
 // takes it, and a job of another provider is not started or continued outside the sandbox the config names.
 const sandboxArgs = (provider: string, sandbox: string) => {
@@ -655,8 +667,8 @@ export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'follow
 // worktree would start mid-merge of, which continue does not merge in.
 const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>, merge?: { base: string; commit: string }) => `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${merge ? `The watcher merged nothing into this worktree, so it need not be mid-merge as the Merge conflict step says, and that step's "merge nothing more" does not hold for this one merge: once that run's work is committed, merge ${merge.commit} (\`origin/${merge.base}\`) in when \`git merge-base --is-ancestor ${merge.commit} HEAD\` fails, resolve its conflicts and commit the merge as that step says. The files under Merge conflicts come from \`origin/${branch}\`, not this worktree: take this merge's conflicts from \`git status\`. ` : ''}${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 
-// Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal provider, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
+// Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, passing the start
+// options the provider's capabilities allow (permissionMode, terminalCommand, worktreesBesideClone, plugins) on the build candidate admitted() picked (room), and records it with its
 // agent, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
 // capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
 // its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
@@ -681,13 +693,13 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
     let sessionProvider = poll.cfg.session;
-    const worker = ['--agent', candidate.agent, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     if (capped) {
       try {
-        const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...worker, ...pluginArgs(capped.sessionProvider, poll.cfg.workers), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
+        const cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
+        const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...pluginArgs(cappedCaps, poll.cfg.workers), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
         // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
         started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
         sessionProvider = capped.sessionProvider;
@@ -701,10 +713,13 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       // A set-aside run continues once: in the new run, else its worktree stays for the owner, as a capped run's does.
       if (capped.waitedOut) { capped.handled = true; endWaits(capped, Date.now()); }
     }
-    started ??= provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...worker,
-      ...(sessionProvider === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
-      ...(worktreesBesideClone && BESIDE_CLONE.includes(sessionProvider) ? ['--worktrees-beside-clone'] : []),
-      ...pluginArgs(sessionProvider, poll.cfg.workers), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+    if (!started) {
+      const caps = capabilitiesOf(sessionProvider, candidate.agent);
+      started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
+        ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
+        ...(caps.worktreesBesideClone && worktreesBesideClone ? ['--worktrees-beside-clone'] : []),
+        ...pluginArgs(caps, poll.cfg.workers), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+    }
     const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
@@ -3181,7 +3196,8 @@ function continueLimited(poll: Poll) {
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
       const begun = Date.now();
-      const out = provider(job.sessionProvider, 'continue', job.job, '--agent', c.agent, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.sessionProvider, poll.cfg.workers), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
+      const caps = capabilitiesOf(job.sessionProvider, c.agent);
+      const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps, poll.cfg.workers), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);

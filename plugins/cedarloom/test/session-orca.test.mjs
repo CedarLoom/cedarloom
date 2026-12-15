@@ -212,3 +212,11 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(provider('continue', next.out.job, '--agent', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });
+
+test('orca provider: capabilities reports plugins, needsYou and link only', () => {
+  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  for (const a of ['claude', 'codex', 'antigravity']) {
+    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true });
+  }
+  assert.equal(cap('--agent', 'opencode').status, 2);
+});

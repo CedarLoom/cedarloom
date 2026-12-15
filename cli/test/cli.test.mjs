@@ -1111,6 +1111,20 @@ test('cli: overview names the worktree and branch of each running job, null befo
   assert.deepEqual(o.inProgress.map((j) => [j.job, j.branch, j.worktree]), [['b1', 'feat/7-x', '/work/o-r/feat-7-x'], ['f1', 'fix/3-y', null]]);
 });
 
+test('cli: overview shows permissions: the provider\'s app in health when the session provider has permissionMode false', () => {
+  const { home, cli } = setup(JSON.stringify({ session: 'orca', watch: { repos: {} } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '{"data":{"viewer":{"login":"me"},"open":{"issueCount":0,"nodes":[]},"merged":{"issueCount":0,"nodes":[]}}}'\n`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const json = run('overview', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).health.permissions, "the provider's app");
+  const text = run('overview');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^permissions: the provider's app$/m);
+});
+
 test('cli: overview waits: --json sums the waits by cause of the tasks that ended within --since', () => {
   const { home, cli } = setup('{}\n');
   const state = join(home, 'state', 'cedarloom', 'watcher');
