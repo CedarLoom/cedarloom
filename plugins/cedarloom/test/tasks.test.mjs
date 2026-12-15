@@ -162,6 +162,20 @@ test('tasks: a task counts its cache reads apart and sums subagent rows apart fr
   assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
 });
 
+test('tasks: failure reason classes: a failed or refused job takes the class of its exit path', () => {
+  const gaveUp = (reason, more = {}) => ({ status: 'failed', result: { question: null, reason, ...more } });
+  for (const [job, outcome, s, reason] of [
+    [{}, 'failed', { status: 'failed', result: null, reason: 'its job folder is gone' }, { class: 'job folder gone', text: 'its job folder is gone' }],
+    [{}, 'refused', { status: 'failed', result: null, reason: 'the model declined the task', refused: true }, { class: 'refused', text: 'the model declined the task' }],
+    [{}, 'refused', { status: 'failed', result: null, refused: true }, { class: 'refused', text: 'its agent refused the work' }],
+    [{}, 'failed', { status: 'done', result: { question: null, reason: null, rerun: 'the macOS runner was never acquired' } }, { class: 'rerun', text: 'asked for a rerun: the macOS runner was never acquired' }],
+    [{}, 'failed', gaveUp('gh pr create: HTTP 502 Bad Gateway, the checks were red before'), { class: 'github 5xx', text: 'gh pr create: HTTP 502 Bad Gateway, the checks were red before' }],
+    [{ pr: 7, followUp: true, conflict: true }, 'failed', gaveUp('The base rewrote the parser; both sides cannot be kept.'), { class: 'conflict', text: 'The base rewrote the parser; both sides cannot be kept.' }],
+    [{ pr: 7, followUp: true }, 'failed', gaveUp('CI did not run: the pull request conflicts with main.'), { class: 'conflict', text: 'CI did not run: the pull request conflicts with main.' }],
+    [{}, 'failed', gaveUp('Blocked by an owner hold on the issue.'), { class: 'other', text: 'Blocked by an owner hold on the issue.' }],
+  ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome, s }));
+});
+
 test('tasks: ended reason: a job that failed, stopped or was capped records why, its task record keeps it', () => {
   const noResult = { status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' };
   const gaveUp = (reason) => ({ status: 'failed', result: { question: null, reason } });
