@@ -812,6 +812,18 @@ test('config: sandbox config refusals', (t) => {
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 
+test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
+  const workers = { githubToken: { file: '/s/gh' }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { plugins: [], ...workers, claudeToken: null });
+  for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { githubToken: bad } } })), (e) => {
+      assert.match(e.message, /workers\.githubToken/, JSON.stringify(bad));
+      assert.equal(e.message.includes('test-gh-token-XYZ'), false, JSON.stringify(bad));
+      return true;
+    });
+  }
+});
+
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
   const window = (pct) => ({ pct, resetsAt: null });
   const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));

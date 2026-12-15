@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { gitAt, initRepo } from './git-repo.mjs';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
-const gate = (repo, args) => spawnSync(process.execPath, [script, ...args], { cwd: repo, encoding: 'utf8' });
+// Without NODE_TEST_CONTEXT, so a gate's own node --test runs on its own rather than reporting into this run.
+const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });
 
 test('gate exit code: a gate that fails behind its output exits with its code and prints only its failing lines and the log', () => {
   const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
@@ -41,4 +43,95 @@ test('pre-gate changed files: each preGate command runs before the gate on the c
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'mts.json'), 'utf8')), ['b.mts', './-c.mts']);
   assert.equal(existsSync(join(repo, 'py.json')), false);
   assert.match(stdout, /\bb\.mts\b/);
+});
+
+test('gate risk floor: a change under a sensitive path makes the floor critical, so --risk routine exits 1 naming it before any command runs', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom.json'), JSON.stringify({ sensitivePaths: ['deploy'], preGate: [{ run: ['node', '-e', "require('fs').writeFileSync('ran', '')"], files: ['*'] }] }));
+  mkdirSync(join(repo, 'deploy'));
+  writeFileSync(join(repo, 'deploy', 'prod.yml'), 'a\n');
+  writeFileSync(join(repo, 'deployment.md'), 'x\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'feature');
+  // A file beside the sensitive folder, not under it, sets no floor.
+  writeFileSync(join(repo, 'deployment.md'), 'y\n');
+  assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).status, 0);
+  rmSync(join(repo, 'ran'));
+  // A deleted file under it does.
+  rmSync(join(repo, 'deploy', 'prod.yml'));
+  for (const risk of ['routine', 'elevated']) {
+    const { status, stdout } = gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], risk);
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, new RegExp(`risk ${risk} is below the floor critical: the branch changes sensitivePaths deploy/prod\\.yml`));
+    assert.equal(existsSync(join(repo, 'ran')), false);
+  }
+  assert.equal(gate(repo, ['--changed', 'main', '--', 'node', '-e', ''], 'critical').status, 0);
+  // No risk class is a usage error.
+  assert.equal(spawnSync(process.execPath, [script, '--', 'node', '-e', ''], { cwd: repo }).status, 2);
+});
+
+test('gate screenshots by ui files: a changed .tsx file prints Screenshots: required with the file, a branch without one Screenshots: not required', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(repo, 'notes.md'), 'n\n');
+  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /^Screenshots: not required$/m);
+  writeFileSync(join(repo, 'View.tsx'), 'export {};\n');
+  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /^Screenshots: required: View\.tsx$/m);
+});
+
+// main holds lib.mjs answering 1; the branch makes it answer 2 and adds test/lib.test.mjs asserting `expected`.
+function redRepo(expected) {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  writeFileSync(join(repo, 'lib.mjs'), 'export const answer = () => 1;\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(repo, 'lib.mjs'), 'export const answer = () => 2;\n');
+  mkdirSync(join(repo, 'test'));
+  writeFileSync(join(repo, 'test', 'lib.test.mjs'), `import { answer } from '../lib.mjs';\nif (answer() < ${expected}) process.exit(4);\n`);
+  git('add', '-A');
+  git('commit', '-qm', 'answer 2');
+  return repo;
+}
+const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '--test']);
+
+test('red tests pass on base: a branch test the merge base passes too exits 1 naming the file, and the worktree goes', () => {
+  const repo = redRepo(1);
+  const { status, stdout } = redGate(repo);
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, /red tests: the gate passes on the merge base \w+ with the branch's test files test\/lib\.test\.mjs: they catch nothing/);
+  assert.equal(gitAt(repo)('worktree', 'list').toString().trim().split('\n').length, 1);
+});
+
+test('red tests fail on base: a branch test the merge base fails, while the bare merge base passes, exits 0', () => {
+  const { status, stdout } = redGate(redRepo(2));
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, /red tests: the gate fails on the merge base \w+ with the branch's test files test\/lib\.test\.mjs .* and passes without them/);
+});
+
+test('red tests base cannot run: a gate that needs an ignored file of the checkout fails on the bare merge base too and exits 2', () => {
+  const repo = redRepo(2);
+  writeFileSync(join(repo, '.gitignore'), 'dep\n');
+  writeFileSync(join(repo, 'dep'), '');
+  gitAt(repo)('add', '.gitignore');
+  gitAt(repo)('commit', '-qm', 'ignore dep');
+  const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', "require('fs').statSync('dep'); require('child_process').execFileSync(process.execPath, ['--test'])"]);
+  assert.equal(status, 2, stdout);
+  assert.match(stdout, /red tests: the gate fails on the bare merge base \w+ too/);
+});
+
+test('red tests none changed: a branch without an added or changed test file runs the gate once', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(repo, 'lib.mjs'), 'export {};\n');
+  git('add', '-A');
+  git('commit', '-qm', 'lib');
+  const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', "require('fs').appendFileSync('runs', 'x')"]);
+  assert.equal(status, 0, stdout);
+  assert.equal(readFileSync(join(repo, 'runs'), 'utf8'), 'x');
 });

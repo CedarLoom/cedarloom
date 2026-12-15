@@ -1,6 +1,6 @@
 # The review loop
 
-Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in at most two fix rounds. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
+Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in the fix rounds its risk class allows (`FLOW.gates` in the plugin's `core/flow.mts`, which `review.mts run` enforces). This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
 The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
 
@@ -8,8 +8,8 @@ The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/w
 
 | Flow | Review | Fix | Review of the fix |
 |---|---|---|---|
-| default (routine, elevated) | once, each reviewer | up to 2 rounds | each reviewer that raised a finding, per round |
-| critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round |
+| default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding |
+| critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
 | routine with no behavior (docs text, comments, copy, a rename) | skipped | skipped | skipped |
 
 The flows themselves: [Risk classes and flows](workflow.md).
@@ -20,7 +20,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 2. **Run**: independent reviewers run in parallel. A headless session, such as a worker, starts them as foreground subagents in one turn and never ends its turn while one runs: the session ends with the turn and stops them ([The plain provider](providers/session.md#the-plain-provider) resumes such a worker once).
    - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins/index.md#agents)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
    - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. The session runs all of them in one call, `review.mts run`, in the same turn as the subagents ([Reviewers](plugins/index.md#reviewers)). A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command. A Codex candidate's run line gets `review.txt` as its stdin. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
-3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](providers/session.md#result-file)).
+3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero hands over to the next candidate of its grade or list (`review.mts run` again with `--skip <its agent>`), and the report names the reviewer, its error and who took over. Critical work, or a reviewer with no candidate left, stops the flow: the session asks, naming the reviewer and its error. An unattended worker writes that as its question ([result file](providers/session.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
 
 Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins/index.md#model-map)).
@@ -80,7 +80,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 ## Fix rounds
 
 - A round fixes the real Blocking and Important findings of all reviewers in one fix.
-- In the default flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. At most two rounds run.
+- In the default flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. The default flow runs one round, rechecked only when it fixed a Blocking finding (the table above).
 - In the critical flow, a fresh recheck subagent reads only the fix range and the code it calls or that calls it. Per earlier finding it says fixed, not fixed, or dropped, and it drops one only with evidence at the cited line or in command output.
 - A new finding of the recheck counts only on a line the fix changed and with a failure scenario. A defect on an unchanged line is a follow-up, unless it is Blocking.
 - The recheck reads the rules and the review checklist as the start of the reviewed range has them, not the fix range's start.
@@ -106,9 +106,9 @@ Each finding and each comment gets one answer, or one fix per round.
 | Minor | drops |
 | Pre-existing, any severity | gets no fix in the change and becomes one follow-up issue that names the pull request |
 
-This holds after the last round of the default flow. In the critical flow, every finding left after round 2, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
+This holds after the last round of the default flow. In the critical flow, every finding left after the last round, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
 
-Example: in round 2, the reviewer finds the fix of an Important finding still incomplete. The pull request opens, and one follow-up issue names it and the finding.
+Example: in the recheck of a critical change's round 2, the reviewer finds the fix of an Important finding still incomplete. The pull request opens, and one follow-up issue names it and the finding.
 
 ## Trusted text
 

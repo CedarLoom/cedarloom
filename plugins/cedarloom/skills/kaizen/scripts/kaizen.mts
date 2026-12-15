@@ -32,6 +32,8 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   for (const r of jobs.flatMap((j) => j.tokens ?? [])) byAgent[r.agent] = (byAgent[r.agent] ?? 0) + total([r])!;
   const spent = Object.values(byAgent).reduce((s, n) => s + n, 0);
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
+  // A count of the merged tasks per merged task, to two digits.
+  const eachMerge = (count: (t: Task) => number) => (merged.length ? round(merged.reduce((s, t) => s + count(t), 0) / merged.length, 2) : 0);
   const firstTries = merged.filter(firstTry);
   const held = log.filter((h) => inWindow(h.at));
   const heldByReason: Record<string, number> = {};
@@ -40,6 +42,15 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   // the merge (both over the changes with an owner phase) and the claim to the merge.
   const claim = (t: (typeof merged)[number]) => t.phases.claimed?.start ?? t.start;
   const owned = merged.filter((t) => t.phases.owner.length);
+  // The merged changes a commit reverted (tasks.mts REVERT_DAYS), counted by the agent and the model of the worker that built them:
+  // the last build or fix job, as an earlier attempt's did not merge.
+  const reverted = merged.filter((t) => t.reverted !== null);
+  const builder = (t: Task) => t.jobs.findLast((j) => j.kind === 'build' || j.kind === 'fix');
+  const tally = (key: (t: Task) => string) => {
+    const counts: Record<string, number> = {};
+    for (const t of reverted) counts[key(t)] = (counts[key(t)] ?? 0) + 1;
+    return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+  };
   return {
     tokensPerMerge: perMerge(spent),
     tokensPerMergeByAgent: Object.fromEntries(Object.entries(byAgent).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
@@ -55,7 +66,13 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
       ownerToMerge: round(median(owned.map((t) => hours(t.phases.owner[0]!.start, t.end!))), 2),
       claimToMerge: round(median(merged.map((t) => hours(claim(t), t.end!))), 2),
     },
-    ownerTouchesPerMerge: merged.length ? round(merged.reduce((s, t) => s + t.phases.owner.length + t.counts.questions, 0) / merged.length, 2) : 0,
+    ownerTouchesPerMerge: eachMerge((t) => t.phases.owner.length + t.counts.questions),
+    conflictsPerMerge: eachMerge((t) => t.counts.conflicts),
+    ciRunsPerMerge: eachMerge((t) => t.counts.ciRed + t.counts.ciGreen),
+    reverts: reverted.length,
+    revertRate: merged.length ? round(reverted.length / merged.length, 3) : 0,
+    revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
+    revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
     runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     window: { since: from, until },
   };

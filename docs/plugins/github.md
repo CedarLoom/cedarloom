@@ -95,6 +95,18 @@ node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/r
 - Then it prints one line per failed or cancelled check: its workflow and name, and its Actions run id for `gh run view`, else its link. A check that failed to start or went stale counts as failed.
 - Exit 0: every check passed or was skipped. Exit 1: one failed or was cancelled. Exit 2: a usage error, a failed gh call, or no check reported within 10 minutes.
 
+## Stale work
+
+Before the review and before the pull request, a session whose task has an issue checks that no one else has done the work, in its branch's checkout.
+
+```sh
+node plugins/cedarloom/skills/workflow/scripts/stale.mts <owner/repo#n>
+```
+
+- Exit 1, with the reason: the issue is closed, or an open or merged pull request of the repository closes it from another branch whose head is not the checkout's HEAD or before it. The task ends as done.
+- Otherwise it fetches the default branch and prints its commits since the merge base that touch a file the branch changed, one line each, and exits 0. Listed commits mean the session merges the default branch in.
+- Exit 2: a usage error, an issue that does not exist, or a failed gh or git call.
+
 ## Untrusted input
 
 The [watcher](../watcher/index.md) passes workers only issue and pull request text by trusted authors: the repository owner, the config's `trustedAuthors`, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.

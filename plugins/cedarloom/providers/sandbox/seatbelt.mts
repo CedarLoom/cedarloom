@@ -1,8 +1,8 @@
 // The seatbelt sandbox provider: runs a Claude Code worker under macOS's /usr/bin/sandbox-exec with a profile that denies by default.
 // The worker reads the system toolchain, its CLI, Node.js, the plugins, its settings, the user's CedarLoom config and the shared git
 // folder, which its checkout borrows objects from. It writes its checkout, a clone of its own with its git folder (plain.mts prepareJob),
-// and a private home and temp folder in the job folder; never the shared git folder. It reaches no unix socket but the DNS resolver's,
-// and the host network.
+// and a private home and temp folder in the job folder; never the shared git folder. It reads its signing key and writes nothing beside
+// it. It reaches no unix socket but the DNS resolver's, and the host network.
 //
 // The base profile, the container engine paths, the toolchain lookup, the folders anchored against a move, the environment Claude Code
 // needs and the mktemp shim are ported from Sandcastle 0.19.0 (@ai-hero/sandcastle,
@@ -24,10 +24,10 @@
 // FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
-import type { Command, SandboxJob, SandboxProvider } from './contract.mts';
+import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 const { dirname, join, normalize } = posix;
@@ -182,8 +182,9 @@ const within = (path: string, root: string) => root === '/' || path === root || 
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 
 // The job's paths as the profile takes them, each a real path: the job folder, its checkout, the shared git folder, the host's home
-// folder, and the paths read beside the system's (the toolchain, the plugins, the user config, the private bin folder).
-type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; read: string[] };
+// folder, the paths read beside the system's (the toolchain, the plugins, the user config, the private bin folder), and the signing
+// key, <job>/signing/key, when the worker signs.
+type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; read: string[]; key?: string };
 
 // A (param "<prefix>_<n>") reference for each path: no path is spliced into the profile's text.
 class Params {
@@ -200,10 +201,13 @@ const allowSubpaths = (operations: string, refs: string[]) => (refs.length ? [`(
 // The Seatbelt profile of a layout and its -D parameters. Deny by default; the allows; then the denies that narrow them, last, as the
 // last matching rule wins. Throws on a readable or writable path that holds the host's home folder or the job folder.
 export function seatbeltProfile(l: Layout) {
-  const read = [...new Set([...SYSTEM_READ_ROOTS, join(l.dir, 'settings.json'), l.commonDir, ...l.read])];
+  // Of the shared git folder, only the objects the checkout borrows: its config can hold an origin URL with a credential.
+  const read = [...new Set([...SYSTEM_READ_ROOTS, join(l.dir, 'settings.json'), join(l.commonDir, 'objects'), ...l.read])];
   // The checkout with its git folder, and the private home and temp folder.
   const write = [l.worktree, join(l.dir, 'home'), join(l.dir, 'tmp')];
-  for (const path of [...read, ...write]) if (within(l.hostHome, path) || within(l.dir, path)) throw new Error(`seatbelt: ${path} holds the home folder or the job folder, which no rule opens`);
+  const signing = join(l.dir, 'signing');
+  if (l.key !== undefined && l.key !== join(signing, 'key')) throw new Error(`seatbelt: the signing key ${l.key} is not ${join(signing, 'key')}`);
+  for (const path of [...read, ...write]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`seatbelt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
   if (within(l.commonDir, l.worktree) || within(l.worktree, l.commonDir)) throw new Error(`seatbelt: the checkout ${l.worktree} and the shared git folder ${l.commonDir} overlap`);
   const p = new Params();
   const engine = [
@@ -213,10 +217,11 @@ export function seatbeltProfile(l: Layout) {
   ].join('\n');
   const profile = [
     BASE,
-    '; Read-only: the system toolchain, the agent CLI, Node.js, the plugins, the worker settings, the user config and the shared git folder.',
+    '; Read-only: the system toolchain, the agent CLI, Node.js, gh, the plugins, the worker settings, the user config file and the shared objects.',
     ...allowSubpaths('file-read* file-map-executable', read.map((path) => p.ref('READ', path))),
     '; Read/write: the checkout with its own git folder, the private home and temp folder. The shared git folder stays read-only.',
     ...allowSubpaths('file-read* file-write* file-map-executable', write.map((path) => p.ref('WRITE', path))),
+    ...(l.key === undefined ? [] : ['; Read-only: the signing key file alone.', `(allow file-read* (literal ${p.ref('KEY', l.key)}))`]),
     '; No unix socket but the DNS resolver\'s.',
     '(deny network-outbound (remote unix-socket))',
     `(allow network-outbound (remote unix-socket (path-literal ${p.ref('SOCKET', RESOLVER)})))`,
@@ -225,6 +230,8 @@ export function seatbeltProfile(l: Layout) {
     '(deny mach-lookup (xpc-service-name-prefix ""))',
     '; Last, so nothing above reopens them: the writable folders cannot be moved or removed.',
     ...write.map((dir) => `(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal ${p.ref('ANCHOR', dir)})))`),
+    '; Nothing in the signing folder is written, renamed, removed or linked.',
+    `(deny file-write* (subpath ${p.ref('SIGNING', signing)}))`,
     '; Writes through read-only descriptors (F_MAKECOMPRESSED, F_TRANSFEREXTENTS).',
     '(deny system-fcntl (fcntl-command 80 110))',
     '',
@@ -241,12 +248,14 @@ function installRoot(file: string, home: string) {
   return dirname(file);
 }
 
+// Whether dir is the home folder or above it, or in or above a secret folder of the home: no rule opens it.
+const shut = (dir: string, home: string) => within(home, dir) || SECRET_HOME_DIRS.map((name) => join(home, name)).some((s) => within(dir, s) || within(s, dir));
+
 // The PATH entries the sandbox keeps and the folders it reads for them: each absolute entry that is not the home folder or above it, and
 // neither in nor above a secret folder of the home; the real folder of each outside the system's, and the install folder each link in
 // them points to outside them, unless it is a repository's top folder.
 function toolchain(path: string, home: string) {
-  const secret = SECRET_HOME_DIRS.map((name) => join(home, name));
-  const refused = (dir: string) => within(home, dir) || secret.some((s) => within(dir, s) || within(s, dir));
+  const refused = (dir: string) => shut(dir, home);
   const covered = (dir: string) => SYSTEM_READ_ROOTS.some((root) => within(dir, root));
   const accepted = [...new Set(path.split(':').filter((entry) => entry.startsWith('/')).map((entry) => normalize(entry).replace(/(.)\/$/, '$1')))].flatMap((entry) => {
     const dir = refused(entry) ? null : real(entry);
@@ -290,28 +299,88 @@ const must = (path: string) => {
 // Each -D parameter, then the profile, then the command.
 const execArgs = ({ profile, params }: ReturnType<typeof seatbeltProfile>, file: string, args: string[]) => [...params.flatMap(([key, value]) => ['-D', `${key}=${value}`]), '-p', profile, '--', file, ...args];
 
-// The layout of a job whose worker runs command, every path resolved on the host from the job, with the private home (its .claude the
-// worker's CLAUDE_CONFIG_DIR), temp and bin folders made in the job folder and the mktemp shim in bin. Also the PATH entries kept.
-function layoutOf(command: Command, job: SandboxJob) {
+// The folders a worker reads for the PATH of env and the programs it runs, beside the system's: the toolchain, the install folder of
+// each program, refused when no rule may open it, and the developer folder. Also the PATH entries kept.
+function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string) {
+  const tools = toolchain(env['PATH'] ?? '', home);
+  const installs = programs.map((file) => installRoot(must(file), home));
+  for (const dir of installs) if (shut(dir, home)) throw new Error(`seatbelt: ${dir} is the home folder or above it, or in or above a secret folder of the home`);
+  return { read: [...installs, ...developerDir(), ...tools.read], entries: tools.entries };
+}
+
+// The layout of a job whose worker runs command and pushes with gh, every path resolved on the host from the job, with the temp and bin
+// folders made in the job folder and the mktemp shim in bin. The private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
+// .config/gh (gh's GH_CONFIG_DIR), is made at the first wrap only: the worker writes it after, and no host write follows its links.
+// The signing key must be a file there, no link. The user config is read as its one file. Also the PATH entries kept.
+function layoutOf(command: Command, job: SandboxJob, gh: string) {
   const dir = must(job.dir);
-  for (const sub of ['home/.claude', 'tmp', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
+  const key = join(dir, 'signing', 'key');
+  let file = false;
+  try { file = lstatSync(key).isFile(); } catch { /* none: refused below */ }
+  if (!file) throw new Error(`seatbelt: the signing key ${key} is no file`);
+  let first = true;
+  try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
+  if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+  for (const sub of ['tmp', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, 'bin', 'mktemp'), MKTEMP_SHIM, { mode: 0o755 });
   const hostHome = must(homedir());
   const worktree = must(job.worktree);
   const commonDir = must(job.commonDir);
-  const tools = toolchain(command.env['PATH'] ?? '', hostHome);
-  const config = real(join(job.configHome, 'cedarloom'));
-  const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...(config ? [config] : []), installRoot(must(command.file), hostHome), ...developerDir(), ...tools.read];
-  return { layout: { dir, worktree, commonDir, hostHome, read } satisfies Layout, entries: tools.entries };
+  const reach = reachOf(command.env, [command.file, gh], hostHome);
+  const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
+  return { layout: { dir, worktree, commonDir, hostHome, read, key } satisfies Layout, entries: reach.entries };
+}
+
+// The user config's real file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's
+// own folder: the working rules hook reads it inside, and stops the session's work without it. None when there is no user config.
+const configReads = (configHome: string) => {
+  const config = real(join(configHome, 'cedarloom', 'cedarloom.json'));
+  return config ? [config, ...rulesIn(config)] : [];
+};
+function rulesIn(config: string) {
+  let extra: unknown;
+  try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
+  const file = typeof extra === 'string' ? real(extra) : null;
+  return file && within(file, dirname(config)) ? [file] : [];
+}
+
+// GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
+const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
+
+// How git and gh in the sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
+// then gh's, which answers with GH_TOKEN. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
+// with key by the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in the private home.
+function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, tokens: Tokens) {
+  // gh reads GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host, GH_TOKEN for github.com and *.ghe.com.
+  const enterprise = !/^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host);
+  return {
+    CLAUDE_CODE_OAUTH_TOKEN: tokens.claude,
+    [enterprise ? 'GH_ENTERPRISE_TOKEN' : 'GH_TOKEN']: tokens.github,
+    // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GH_CONFIG_DIR: join(home, '.config', 'gh'),
+    GIT_AUTHOR_NAME: git.name, GIT_AUTHOR_EMAIL: git.email, GIT_COMMITTER_NAME: git.name, GIT_COMMITTER_EMAIL: git.email,
+    ...gitConfig([
+      ['credential.helper', ''],
+      [`credential.https://${host}.helper`, `!${gh} auth git-credential`],
+      [`url.https://${host}/.insteadOf`, `git@${host}:`],
+      [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`],
+      ['gpg.format', 'ssh'],
+      ['gpg.ssh.program', '/usr/bin/ssh-keygen'],
+      ['user.signingkey', key],
+      ['commit.gpgsign', 'true'],
+      ['tag.gpgsign', 'true'],
+    ]),
+  };
 }
 
 // Claude Code's own temp folder setting, which it reads in place of TMPDIR, and xcrun's cache, which it keeps in the host's per-user temp
-// folder otherwise and fails on each call. With the locale and terminal, the Compose project the worker env sets, and a Claude
-// token when one is set. No other host variable passes: no GitHub token, SSH agent or cloud key.
-function sandboxEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string): NodeJS.ProcessEnv {
+// folder otherwise and fails on each call. With the locale and terminal, the Compose project the worker env sets, GH_HOST when set, and
+// the git and gh settings (gitEnv) with the configured tokens. No other host variable passes: no host token, SSH agent or cloud key.
+function sandboxEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
-  const kept = Object.entries(host).filter(([k]) => k === 'LANG' || k.startsWith('LC_') || k === 'TERM' || k === 'COMPOSE_PROJECT_NAME' || (k === 'CLAUDE_CODE_OAUTH_TOKEN' && host[k]));
-  return { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...Object.fromEntries(kept), PATH: [join(dir, 'bin'), ...(entries.length ? entries : ['/usr/bin:/bin:/usr/sbin:/sbin'])].join(':'), HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, CEDARLOOM_SANDBOX: 'seatbelt' };
+  const kept = Object.entries(host).filter(([k]) => k === 'LANG' || k.startsWith('LC_') || k === 'TERM' || k === 'COMPOSE_PROJECT_NAME' || (k === 'GH_HOST' && host[k]));
+  return { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...Object.fromEntries(kept), PATH: [join(dir, 'bin'), ...(entries.length ? entries : ['/usr/bin:/bin:/usr/sbin:/sbin'])].join(':'), HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, ...git, CEDARLOOM_SANDBOX: 'seatbelt' };
 }
 
 // A layout with no real job: check's probe runs the profile on /usr/bin/true.
@@ -328,10 +397,20 @@ export const seatbelt: SandboxProvider & { check: (execPath?: string) => string 
     return `${execPath} cannot start the sandbox: ${why}${/Operation not permitted/i.test(why) ? '; this process may run inside a sandbox already, and macOS refuses to nest one' : ''}`;
   },
   // A Claude Code worker: its CLI loads the CedarLoom plugin and each other plugin from its install folder (--plugin-dir), as its private
-  // CLAUDE_CONFIG_DIR has none installed.
-  wrap(command, job) {
-    const { layout, entries } = layoutOf(command, job);
+  // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them.
+  wrap(command, job, tokens) {
+    if (!job.git || !tokens?.claude || !tokens.github) throw new Error('seatbelt: a worker needs its Claude token, GitHub token, gh and git identity');
+    // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
+    const gh = must(job.git.gh);
+    if (!/^\/[\w./+@-]+$/.test(gh)) throw new Error(`seatbelt: ${gh} holds a character the shell reads`);
+    const host = command.env['GH_HOST'] || 'github.com';
+    if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('seatbelt: GH_HOST is no host name');
+    const { layout, entries } = layoutOf(command, job, gh);
     const args = [...[job.plugin, ...job.plugins].flatMap((dir) => ['--plugin-dir', must(dir)]), ...command.args];
-    return { file: SANDBOX_EXEC, args: execArgs(seatbeltProfile(layout), command.file, args), env: sandboxEnv(command.env, layout.dir, entries, job.configHome) };
+    const git = gitEnv(gh, host, layout.key, job.git, join(layout.dir, 'home'), tokens);
+    return { file: SANDBOX_EXEC, args: execArgs(seatbeltProfile(layout), command.file, args), env: sandboxEnv(command.env, layout.dir, entries, job.configHome, git) };
+  },
+  reach(env, programs, configHome) {
+    return [...SYSTEM_READ_ROOTS, ...reachOf(env, programs, must(homedir())).read, ...configReads(configHome)];
   },
 };

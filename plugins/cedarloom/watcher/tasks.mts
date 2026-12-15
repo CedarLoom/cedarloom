@@ -36,15 +36,18 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, timed out, stalled, stopped or capped; version: the CedarLoom version
-// of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it.
+// of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
+// made; a line before it has none); reverted: a default-branch commit, at its time, reverts the merge commit of a merged task.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
   | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; maxGap?: number; reason?: Reason; version?: string }
-  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
+  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null }
+  | { event: 'reverted'; merge: string; commit: string }
 );
-type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
+type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
+// reverted: when a commit reverted the merge, within REVERT_DAYS of it; null for none.
 export type Task = {
-  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null;
+  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null;
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];
@@ -77,7 +80,7 @@ type LabelEvent = { event: string; label: string; at: string };
 // The closed event of pull request pr from GitHub's data: its CI rounds (the Actions runs of each of its heads, from the first created
 // to the last updated, once all completed: red when one did not pass), its reviews (a submitted GitHub review with a body or a verdict,
 // or a comment with findings, each from the last push before it), the watcher's questions on it and each needs-owner label's time on it.
-export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[] }): Event {
+export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; mergeCommit: string | null; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[] }): Event {
   const heads = Map.groupBy(c.runs, (r) => r.head_sha);
   const ci = [...heads.values()].filter((rs) => rs.every((r) => r.status === 'completed')).map((rs): Ci => ({
     start: iso(first(rs.map((r) => r.created_at)) ?? ''),
@@ -96,7 +99,23 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
   }
   const at = iso(c.at);
   for (const span of owner) span.end ??= at;
-  return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner };
+  return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner, mergeCommit: c.mergeCommit };
+}
+
+// The days after a merge within which a commit that reverts it counts.
+export const REVERT_DAYS = 14;
+const DAY = 86_400_000;
+type Closed = Extract<Event, { event: 'closed' }>;
+// The reverted events of merged (each a merged task's closed event with its merge commit, and that commit's subject) that commits (the
+// default branch's, with their time, subject and body) revert: a commit whose message holds `This reverts commit <merge commit>`, or
+// whose subject is `Revert "<subject>"` (a known subject only), as git revert and a pull request's revert button write them, the
+// latter squash-merged with ` (#<n>)` after it. Only a commit at or after the merge counts, and a merge counts once, its first revert.
+export function reverts(merged: { closed: Closed & { mergeCommit: string }; subject: string }[], commits: { oid: string; at: string; subject: string; body: string }[]): Extract<Event, { event: 'reverted' }>[] {
+  const oldest = commits.toSorted((a, b) => a.at.localeCompare(b.at));
+  return merged.flatMap(({ closed, subject }) => {
+    const by = oldest.find((c) => c.oid !== closed.mergeCommit && Date.parse(c.at) >= Date.parse(closed.at) && (`${c.subject}\n${c.body}`.includes(`This reverts commit ${closed.mergeCommit}`) || (subject !== '' && c.subject.replace(/ \(#\d+\)$/, '') === `Revert "${subject}"`)));
+    return by ? [{ event: 'reverted' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid }] : [];
+  });
 }
 
 type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
@@ -124,7 +143,7 @@ export function fold(events: Event[]): Task[] {
   const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
   return grouped(sorted).map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, agent: e.agent, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, agent: e.agent, model: e.model, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -140,6 +159,8 @@ export function fold(events: Event[]): Task[] {
     const fix = jobs.flatMap((j) => (j.kind === 'follow-up' || j.kind === 'conflict' ? [{ start: j.start, end: j.end, kind: j.kind }] : []));
     const review = closed?.reviews ?? [];
     const last = es.at(-1)!;
+    const merge = outcome === 'merged' ? closed?.mergeCommit : undefined;
+    const reverted = typeof merge === 'string' ? es.find((e) => e.event === 'reverted' && e.merge === merge && Date.parse(e.at) - Date.parse(closed!.at) <= REVERT_DAYS * DAY)?.at ?? null : null;
     return {
       repo: last.repo,
       issue: es.find((e) => e.issue !== null)?.issue ?? null,
@@ -147,6 +168,7 @@ export function fold(events: Event[]): Task[] {
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
       end: outcome === null ? null : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
+      reverted,
       phases: {
         queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
@@ -183,7 +205,7 @@ export function rows<T>(file: string): Partial<T>[] {
 
 // The events of file; a line that is no event (a write a crash cut off) is skipped.
 export const read = (file: string): Event[] =>
-  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed'].includes(String(e.event)));
+  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed', 'reverted'].includes(String(e.event)));
 
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {
@@ -227,9 +249,9 @@ export function tokenParts(t: Task) {
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // The follow-up and conflict workers a task took.
 export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
-// A merged change's first try: one build or fix worker and no follow-up or conflict round. A run that stopped at its usage limit is
-// part of the job that continues it, not a worker of its own.
-export const firstTry = (t: Task) => t.outcome === 'merged' && rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1;
+// A merged change's first try: one build or fix worker, no follow-up or conflict round, and no revert. A run that stopped at its usage
+// limit is part of the job that continues it, not a worker of its own.
+export const firstTry = (t: Task) => t.outcome === 'merged' && t.reverted === null && rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1;
 const HOUR = 3_600_000;
 // Hours from a merged task's start to its merge, else null.
 export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / HOUR : null);
