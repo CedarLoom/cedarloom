@@ -25,11 +25,18 @@ for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10]
 for (const [net, prefix] of [['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]] as const) NOT_PUBLIC.addSubnet(net, prefix, 'ipv6');
 
 const mapped = /^::ffff:/i;
-// The headers of one hop, which a proxy drops, and each header the Connection header names.
+// The headers of one hop, which a proxy drops, and each header the Connection header names. The rest pass on an object with no
+// prototype, by names that are HTTP tokens and none an object property of its own.
 const HOP = ['connection', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
+const OWN = ['__proto__', 'constructor', 'prototype'];
 const forwardable = (headers: IncomingHttpHeaders) => {
   const named = String(headers['connection'] ?? '').toLowerCase().split(',').map((name) => name.trim());
-  return Object.fromEntries(Object.entries(headers).filter(([name, value]) => value !== undefined && !HOP.includes(name) && !named.includes(name)));
+  const kept = Object.create(null) as Record<string, string | string[]>;
+  for (const [name, value] of Object.entries(headers)) {
+    if (value !== undefined && HEADER_NAME.test(name) && !OWN.includes(name) && !HOP.includes(name) && !named.includes(name)) kept[name] = value;
+  }
+  return kept;
 };
 
 export type Proxy = { port: number; close: () => void };
@@ -77,7 +84,9 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     if (!url) return end(400);
     const to = await checked(url.hostname.replace(/^\[|\]$/g, ''));
     if (!to) return end(403);
-    const upstream = request({ host: to, port: Number(url.port) || 80, method: req.method, path: `${url.pathname}${url.search}`, headers: { ...forwardable(req.headers), host: url.host }, setHost: false, agent: false, timeout: CONNECT_MS, insecureHTTPParser: false, maxHeaderSize: MAX_HEADER_BYTES });
+    const headers = forwardable(req.headers);
+    headers['host'] = url.host;
+    const upstream = request({ host: to, port: Number(url.port) || 80, method: req.method, path: `${url.pathname}${url.search}`, headers, setHost: false, agent: false, timeout: CONNECT_MS, insecureHTTPParser: false, maxHeaderSize: MAX_HEADER_BYTES });
     // A socket of its own (agent: false), so connect fires: from there the answer may take ANSWER_MS.
     upstream.on('socket', (socket) => socket.once('connect', () => upstream.setTimeout(ANSWER_MS)));
     upstream.on('response', (answer) => {

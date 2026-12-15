@@ -515,7 +515,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   let made = false;
   try { mkdirSync(podman); made = true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
   const engineSocket = `cl-${process.pid}.sock`;
-  const engine = spawn(process.execPath, ['-e', `require('net').createServer((s) => s.end()).listen(${JSON.stringify(engineSocket)})`], { cwd: podman });
+  const engine = spawn(process.execPath, ['-e', "require('net').createServer((s) => s.end()).listen(process.argv[1])", engineSocket], { cwd: podman });
   t.after(() => { engine.kill(); rmSync(join(podman, engineSocket), { force: true }); if (made) rmSync(podman, { recursive: true, force: true }); });
   for (let i = 0; i < 100 && !existsSync(join(podman, engineSocket)); i++) await new Promise((done) => setTimeout(done, 50));
   assert.equal((await ran({ file: nc[0], args: [nc[1], engineSocket], env: { PATH: SYSTEM } }, podman)).code, 0);

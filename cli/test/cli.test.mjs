@@ -168,6 +168,7 @@ test('cli: config schema matches config set: each key and feature takes a value 
   };
   const SCOPES = ['user', 'local', 'project'];
   // sandboxDomains holds only a worker under sandbox srt, which the loader takes on macOS alone: its user case runs there, with srt set.
+  // The local and project cases run everywhere with no user config, refused as user-only.
   const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' } };
   const cases = [
     ...Object.entries(schema.properties).filter(([key]) => !NEEDS[key]).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
@@ -175,7 +176,7 @@ test('cli: config schema matches config set: each key and feature takes a value 
       ...SCOPES.map((scope) => ({ key: `features.${name}`, scope, value: true, ok: form['x-scopes'].includes(scope) })),
       ...(form['x-on-only'] ? [{ key: `features.${name}`, scope: 'project', value: false, ok: false }] : []),
     ]),
-    ...Object.entries(NEEDS).flatMap(([key, { value, user }]) => SCOPES.filter((scope) => scope !== 'user' || process.platform === 'darwin').map((scope) => ({ key, scope, value, user, ok: schema.properties[key]['x-scopes'].includes(scope) }))),
+    ...Object.entries(NEEDS).flatMap(([key, { value, user }]) => SCOPES.filter((scope) => scope !== 'user' || process.platform === 'darwin').map((scope) => ({ key, scope, value, ...(scope === 'user' ? { user } : {}), ok: schema.properties[key]['x-scopes'].includes(scope) }))),
   ];
   // Each call in a fresh user config and repository: a write would change what the next one is checked against.
   const run = ({ key, scope, value, user = '{}' }) => {
