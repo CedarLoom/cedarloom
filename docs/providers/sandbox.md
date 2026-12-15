@@ -63,7 +63,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 ## When a worker starts
 
-`start` and `continue` read the secrets again each time, on the host, before any worktree is made or moved: the Claude token, the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
+`start` and `continue` read the secrets again each time, on the host, before any worktree is made or taken over: the Claude token, the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
 
 - a key that is not set, or a user config the loader refuses;
 - a file in a folder a worker reads or writes, or a program in a folder a worker writes;
