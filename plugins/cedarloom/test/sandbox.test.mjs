@@ -321,8 +321,14 @@ test('sandbox: srt\'s reach holds the system roots, the install folders of Claud
   writeFileSync(npm, '#!/usr/bin/env node\n', { mode: 0o755 });
   mkdirSync(join(root, 'nvm', 'bin'));
   symlinkSync('../lib/node_modules/npm/bin/npm-cli.js', join(root, 'nvm', 'bin', 'npm'));
+  // Links that would open code: one to a repository's folder (its parent holds other repositories), one to a file at a repository's top.
+  for (const repo of ['repoA', 'repoB']) mkdirSync(join(root, 'code', repo, '.git'), { recursive: true });
+  writeFileSync(join(root, 'code', 'repoB', 'run.sh'), '#!/bin/sh\n', { mode: 0o755 });
+  symlinkSync(join(root, 'code', 'repoA'), join(root, 'nvm', 'bin', 'proj'));
+  symlinkSync(join(root, 'code', 'repoB', 'run.sh'), join(root, 'nvm', 'bin', 'run'));
   const reach = srt.reach({ PATH: join(root, 'nvm', 'bin') }, [claude, gh], join(root, 'config'));
   for (const folder of [...SYSTEM_ROOTS, join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code'), join(root, 'Cellar', 'gh', '2.0', 'bin'), dirname(realpathSync(process.execPath)), join(root, 'nvm', 'bin'), join(root, 'nvm', 'lib', 'node_modules', 'npm')]) assert.ok(reach.includes(folder), folder);
+  assert.deepEqual(reach.filter((folder) => folder === join(root, 'code') || folder.startsWith(`${join(root, 'code')}/`)), []);
 });
 
 test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile git config names', () => {

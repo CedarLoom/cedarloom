@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer, request } from 'node:http';
-import { BlockList, connect, createServer } from 'node:net';
+import { BlockList, connect, createServer, isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -115,6 +115,17 @@ test('proxy: it refuses this host\'s own public addresses and the neighbours on 
     socket.destroy();
     assert.equal(status, 'HTTP/1.1 403 Forbidden', target);
   }
+  // A VPN interface on 0.0.0.0/0: its own address stays refused, and the prefix is no link, so other hosts pass.
+  const vpn = () => ({ utun4: [{ address: '127.0.0.2', netmask: '0.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '127.0.0.2/0' }] });
+  const lookup = (host, options, done) => done(null, [{ address: isIP(host) ? host : '127.0.0.1', family: 4 }]);
+  const wide = await startProxy({ lookup, blocked: OPEN, interfaces: vpn });
+  t.after(() => wide.close());
+  const port = await echo(t);
+  const own = await tunnel(wide.port, `127.0.0.2:${port}`);
+  own.socket.destroy();
+  const other = await tunnel(wide.port, `elsewhere.invalid:${port}`);
+  other.socket.destroy();
+  assert.deepEqual([own.status, other.status], ['HTTP/1.1 403 Forbidden', 'HTTP/1.1 200 Connection Established']);
 });
 
 test('proxy: it connects to the address it checked, and survives an upstream reset and a client reset in the middle of a tunnel', async (t) => {

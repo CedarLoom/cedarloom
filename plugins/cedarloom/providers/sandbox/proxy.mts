@@ -35,14 +35,16 @@ const forwardable = (headers: IncomingHttpHeaders) => {
 export type Proxy = { port: number; close: () => void };
 type Lookup = (host: string, options: { all: true; verbatim: true }, done: (error: Error | null, found: LookupAddress[]) => void) => void;
 
-// This host's networks, each interface address with its on-link prefix, read at each request: a public or global address of the host
-// would reach its services bound to every address, and its prefix the neighbours on that link.
+// This host's networks, read at each request: each interface address, whose host services bound to every address it would reach, and
+// its on-link prefix, the neighbours on that link. A prefix wider than /16 (IPv4) or /48 (IPv6), as a VPN's /0, is no link: left out.
 const ownNetworks = (interfaces: typeof networkInterfaces) => {
   const own = new BlockList();
   for (const entry of Object.values(interfaces()).flat()) {
     if (!entry) continue;
-    const prefix = Number(entry.cidr?.split('/')[1] ?? (entry.family === 'IPv6' ? 128 : 32));
-    own.addSubnet(entry.address, prefix, entry.family === 'IPv6' ? 'ipv6' : 'ipv4');
+    const family = entry.family === 'IPv6' ? 'ipv6' : 'ipv4';
+    own.addAddress(entry.address, family);
+    const prefix = Number(entry.cidr?.split('/')[1]);
+    if (prefix >= (family === 'ipv6' ? 48 : 16)) own.addSubnet(entry.address, prefix, family);
   }
   return own;
 };

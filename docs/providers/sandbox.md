@@ -36,7 +36,7 @@ By default a worker's network stays open, so web search, fetches and package ins
 
 - The job's `run` process hosts the proxy on the host, on `127.0.0.1` at a free port. It lives through the resume and closes when the worker ends.
 - It forwards any public host and logs nothing of the traffic.
-- It resolves each host on the host. It refuses one with a loopback, private, CGNAT, link-local or ULA address, cloud metadata at `169.254.169.254` included. It also refuses this machine's own addresses and the networks they are on, so a public or global IPv6 address of yours leads nowhere. It then connects to the address it checked. The worker reaches no local service, no host on your network and no name your VPN resolves to an internal address.
+- It resolves each host on the host. It refuses one with a loopback, private, CGNAT, link-local or ULA address, cloud metadata at `169.254.169.254` included. It also refuses this machine's own addresses, and the networks they are on up to a /16 in IPv4 or a /48 in IPv6. It then connects to the address it checked. The worker reaches no local service, no host on your network and no name your VPN resolves to an internal address.
 - It covers HTTP and HTTPS only. Other TCP traffic meets srt's own proxy, which refuses it. An SSH origin goes over HTTPS, as [Inside the sandbox](#inside-the-sandbox) says.
 - It forwards no WebSocket or h2c upgrade over plain HTTP. Over HTTPS the tunnel carries them.
 - While a job runs, any process of yours on this machine can use its proxy. It filters nothing, so that matters only for a tool you hold to a localhost allowlist.

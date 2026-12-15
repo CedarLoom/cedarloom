@@ -5,7 +5,7 @@
 // hosts (sandboxDomains, else SANDBOX_DOMAINS) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
@@ -109,14 +109,25 @@ function developerFolder() {
   return developer;
 }
 
-// The install folder of each tool a PATH folder links to, as nvm's npm links to ../lib/node_modules/npm, outside the system roots: none
-// that holds one of out, or lies in or holds a secret folder of home.
+// Whether folder or one above it, up to the home folder when it lies there, else up to /, holds a .git entry: it is in a repository.
+function inRepository(folder: string, home: string) {
+  const top = within(folder, home) ? home : '/';
+  for (let at = folder; ; at = dirname(at)) {
+    try { lstatSync(join(at, '.git')); return true; } catch { /* none here */ }
+    if (at === top || at === '/') return false;
+  }
+}
+
+// The install folder of each tool file a PATH folder links to, as nvm's npm links to ../lib/node_modules/npm, outside the system roots.
+// A link to a folder opens nothing, as its parent could be any folder of code. None is kept that lies in a repository, holds one of out,
+// or lies in or holds a secret folder of home.
 function linkedInstalls(dir: string, home: string, out: string[]) {
   let names: string[] = [];
   try { names = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isSymbolicLink()).map((e) => e.name); } catch { return []; }
   const secret = SECRET_HOME.map((name) => join(home, name));
-  return names.map((name) => real(join(dir, name))).filter((file): file is string => file !== null).map(installOf)
-    .filter((install) => !SYSTEM.some((root) => within(install, root)) && !out.some((o) => within(o, install)) && !secret.some((s) => within(install, s) || within(s, install)));
+  const file = (path: string | null): path is string => { try { return path !== null && statSync(path).isFile(); } catch { return false; } };
+  return names.map((name) => real(join(dir, name))).filter(file).map(installOf)
+    .filter((install) => !SYSTEM.some((root) => within(install, root)) && !out.some((o) => within(o, install)) && !secret.some((s) => within(install, s) || within(s, install)) && !inRepository(install, home));
 }
 
 // The folders a worker reads beside the system roots for the PATH of env and the programs it runs, Node.js always, as real paths: each
