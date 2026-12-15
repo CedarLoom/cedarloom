@@ -1,10 +1,15 @@
 // The issue providers (docs/decisions/0009-providers-by-capability.md): issues, their labels and comments, their events and timelines,
-// and the issues that block one. GitHub, in github.mts beside this file, is the one implementation. A repository is named owner/name.
-// GitHub serves a pull request's comments and labels as its issue's: the label, comment, event and timeline operations take a pull
-// request's number too. A GraphQL query of the caller's own shape, issues among its fields, goes through the repository provider's
-// graphql. A <T> operation hands back GitHub's JSON, typed by the caller. One that takes jq shapes GitHub's answer with that gh filter,
-// one JSON value per line. With cached, it reads by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each
-// operation throws the runner's error, with gh's stderr, on a failed call.
+// and the issues that block one. GitHub, in github.mts beside this file, is the one implementation, which ISSUE_PROVIDERS lists for
+// the registry. A repository is named owner/name. GitHub serves a pull request's comments and labels as its issue's: the label,
+// comment, event and timeline operations take a pull request's number too. A GraphQL query of the caller's own shape, issues among its
+// fields, goes through the repository provider's graphql. A <T> operation hands back GitHub's JSON, typed by the caller. One that
+// takes jq shapes GitHub's answer with that gh filter, one JSON value per line. With cached, it reads by a conditional request, which
+// a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's stderr, on a failed call.
+import type { ProviderStatus } from '../../core/registry.mts';
+
+// The issue providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
+export const ISSUE_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
+
 // A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
 export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
 

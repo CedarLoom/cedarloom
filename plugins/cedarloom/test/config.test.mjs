@@ -315,6 +315,15 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
   ]) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
+test('config: providers come field by field from the user and local config, github by default; a project config or an unknown name is refused', () => {
+  assert.deepEqual(resolveConfig(setup({})).providers, { repository: 'github', issues: 'github' });
+  const at = setup({ user: { providers: { issues: 'github' }, repos: { 'owner/repo': { providers: { repository: 'github' } } } } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).providers, { repository: 'github', issues: 'github' });
+  assert.throws(() => resolveConfig(setup({ project: { providers: { repository: 'github' } } })), /cedarloom\.json: providers:/);
+  assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'gitlab' } } })), /providers\.repository: must be one of github/);
+  assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
+});
+
 test('config: dispatchWorkflows adds up over the user and local config; a project config or a path is refused', () => {
   const at = setup({ user: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);
