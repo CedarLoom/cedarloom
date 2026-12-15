@@ -101,6 +101,8 @@ test('account usage: routed: urgency, a grade goes first to the room that resets
   assert.deepEqual(order([claude, codex, agyFree]), ['codex', 'antigravity', 'claude']);
   // A second Claude account, not signed in, 50 % left for 10 hours, adds 5 a hour: Claude goes first.
   assert.deepEqual(order([reading('claude', acct('claude', 'a', { p7: 40, hours: 144 }), acct('claude', 'b', { active: false, p7: 50, hours: 10 })), codex, agy]), ['claude', 'codex', 'antigravity']);
+  // The tighter window counts: Claude's 7-day window 94 % used for 24 hours (0.25) beside an Opus window 20 % used stays after Codex.
+  assert.deepEqual(order([reading('claude', acct('claude', 'a', { p7: 94, models: { opus: { five: null, seven: { pct: 20, resetsAt: NOW + 24 * H } } } })), codex, agy]), ['codex', 'claude', 'antigravity']);
   // One start on Codex this poll halves its 3.33, still first; nine leave 0.33, after Claude's 0.42.
   assert.deepEqual(order([claude, codex, agy], { started: { codex: 1 } }), ['codex', 'claude', 'antigravity']);
   assert.deepEqual(order([claude, codex, agy], { started: { codex: 9 } }), ['claude', 'codex', 'antigravity']);

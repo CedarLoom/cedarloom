@@ -20,7 +20,7 @@ import { gitProgram, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { refusal } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
-import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
+import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
@@ -1066,8 +1066,8 @@ export const commandLabel = (r: { command: string }) => `command \`${shown(r.com
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
-// two or more and a usage reader on agent) is more than the row's, the build role's order (routed()), or on equal room, as another
-// vendor than the session's builder.
+// two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
+// builder.
 export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readUsage): Candidate | undefined {
   if (r.grade === undefined) return r.candidates.find((c) => c.agent === agent || c.run);
   const row = grades[agent]?.[r.grade];
@@ -1075,9 +1075,11 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   if (!first || !others.length || !(WORKERS as string[]).includes(first.agent)) return first;
   const runnable = [first, ...others] as UsageCandidate[];
   const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
-  const lead = routed(runnable, { graded: true, critical: false, usage, started: {}, now: Date.now() })[0] as Candidate;
-  const base = roomOf(usage, first as UsageCandidate);
-  return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
+  const room = (c: Candidate) => roomOf(usage, c as UsageCandidate);
+  const base = room(first);
+  if (base === null) return first;
+  const most = Math.max(base, ...others.flatMap((c) => room(c) ?? []));
+  return others.find((c) => room(c) === most) ?? first;
 }
 
 // The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose

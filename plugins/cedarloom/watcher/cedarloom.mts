@@ -486,7 +486,7 @@ export function merge(repo: string, n: number, head: string, base: string): stri
 }
 
 // The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
-// gives by each agent's room, without the agents at their usage limit (limits.json): critical work and a retry keep the first candidate
+// gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work and a retry keep the first candidate
 // alone, so they wait for that agent's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
 // branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
@@ -1286,7 +1286,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // holds every other there, so two do not merge the base into overlapping files at once; redWaits: the repositories whose red default
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; started: the starts of this poll per agent, which
-// routed() takes off each agent's room.
+// routed() divides each agent's urgency by.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.

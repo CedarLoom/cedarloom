@@ -92,15 +92,16 @@ export function roomOf(usage: Usage, { agent, model }: Candidate): number | null
 }
 
 // A candidate's urgency at now, in points per hour: the room that would reset unused soonest. Over the accounts a start can reach on
-// its agent (reachable), each one's room left in its 7-day window (the candidate model's own where it has one, as an Antigravity model
-// group does) over the hours to that window's reset, at least one, summed, so an agent with several accounts counts each one's. 0 where
-// the signed-in account has no room left (roomOf), as at its 5-hour line; null while that room, or every such reset, is unknown.
+// its agent (reachable), each one's room left in the tighter of its 7-day window and the candidate model's (an Antigravity model group)
+// over the hours to that window's reset, at least one, summed, so an agent with several accounts counts each one's. 0 where the
+// signed-in account's room (roomOf) is used up; null while that room, or every such reset, is unknown. The usage lines are the usage
+// terms' (usageTerms): a start passes over a candidate at its 5-hour line.
 export function urgencyOf(usage: Usage, c: Candidate, now: number): number | null {
   const room = roomOf(usage, c);
   if (room === null || room <= 0) return room;
   const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === c.agent) : undefined;
   const per = (reading?.state === 'read' ? reachable(reading.accounts) : []).flatMap((a) => {
-    const w = a.models[c.model.toLowerCase()]?.seven ?? a.seven;
+    const w = [a.seven, a.models[c.model.toLowerCase()]?.seven].reduce((x, y) => (!x || (y && y.pct > x.pct) ? y : x), null);
     return w && w.resetsAt !== null ? [Math.max(0, 100 - w.pct) / Math.max(1, (w.resetsAt - now) / 3_600_000)] : [];
   });
   return per.length ? per.reduce((sum, x) => sum + x, 0) : null;
