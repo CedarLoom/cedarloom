@@ -21,12 +21,11 @@ const stagedKey = (path, key) => {
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const { seatbelt, seatbeltProfile } = await import('../providers/sandbox/seatbelt.mts');
-const { GH_ENV } = await import('../providers/repository/contract.mts');
 const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
 const TOKENS = { claude: 'test-claude-token-XYZ', github: 'test-gh-token-XYZ' };
-// The tokens as plain.mts hands them to wrap: the GitHub token in the variable gh reads on github.com.
-const WRAP_TOKENS = { claude: TOKENS.claude, env: { GH_TOKEN: TOKENS.github } };
+// The tokens as plain.mts hands them to wrap, by provider name.
+const WRAP_TOKENS = { claude: TOKENS.claude, providers: { github: TOKENS.github } };
 // The real gh where its installers put it, which a live seatbelt worker pushes with.
 const GH = ['/opt/homebrew/bin/gh', '/usr/local/bin/gh'].find((file) => existsSync(file));
 
@@ -219,10 +218,14 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
     GIT_CONFIG_COUNT: '9', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
     CEDARLOOM_SANDBOX: 'seatbelt',
   });
-  // A GitHub Enterprise Server host keeps GH_HOST, and gh reads the GitHub token there from GH_ENTERPRISE_TOKEN.
-  const enterprise = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, { claude: TOKENS.claude, env: { GH_ENTERPRISE_TOKEN: TOKENS.github } }).env;
+  // A GitHub Enterprise Server host keeps GH_HOST and takes the GitHub token as GH_ENTERPRISE_TOKEN, which gh reads there; a ghe.com
+  // host takes it as GH_TOKEN.
+  const enterprise = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([enterprise.GH_HOST, enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1], ['git.example.com', TOKENS.github, undefined, 'credential.https://git.example.com.helper']);
-  assert.deepEqual([undefined, 'github.com', 'acme.ghe.com', 'git.example.com'].map(GH_ENV.token), ['GH_TOKEN', 'GH_TOKEN', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN']);
+  const cloud = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
+  assert.deepEqual([cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN], [TOKENS.github, undefined]);
+  // A token of a provider the registry does not list, as a stray variable name, starts nothing.
+  assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
 });
 
 test('sandbox: the seatbelt profile denies by default, writes only the job\'s own clone, home and temp folder, and reads the shared git folder', () => {

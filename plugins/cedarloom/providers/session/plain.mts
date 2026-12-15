@@ -569,14 +569,8 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     return value;
   };
   const claude = token('claudeToken', resolved.workers.claudeToken);
-  // Each provider's token in the variable its CLI reads it from, for the host this process's host variable names, which run passes on.
-  const env: Record<string, string> = {};
-  for (const name of new Set(Object.values(resolved.providers))) {
-    // The loader takes only the provider names the registry lists, and each has its variables.
-    const spec = PROVIDER_ENV[name]!;
-    env[spec.token(process.env[spec.host] || undefined)] = token(`tokens.${name}`, resolved.workers.tokens[name]);
-  }
-  const tokens: Tokens = { claude, env };
+  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, token(`tokens.${name}`, resolved.workers.tokens[name])]));
+  const tokens: Tokens = { claude, providers };
   const key = secret('signingKey', resolved.workers.signingKey);
   if (!unlockedKey(key)) throw refuse('workers.signingKey gives no SSH private key without a passphrase: make one with ssh-keygen -N \'\'');
   // Through the owner's git config alone: no GIT_CONFIG_* variable this process inherited adds to it or replaces a file of it.
@@ -586,7 +580,7 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
   };
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
-  known = [tokens.claude, ...Object.values(tokens.env)];
+  known = [tokens.claude, ...Object.values(tokens.providers)];
   return { tokens, key, git: { gh, name, email } };
 }
 
@@ -670,13 +664,16 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
   const box = sandbox(name), job = JSON.parse(boxJob) as SandboxJob;
   let tokens: Tokens | undefined;
   if (box.name !== 'none') {
-    const given = JSON.parse(readFileSync(0, 'utf8') || 'null') as { claude?: unknown; env?: unknown } | null;
+    // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
+    const given = ((): { claude?: unknown; providers?: unknown } | null => {
+      try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as { claude?: unknown; providers?: unknown } | null; } catch { return null; }
+    })();
     closeSync(0);
-    const env = given?.env;
-    const strings = typeof env === 'object' && env !== null && !Array.isArray(env) && Object.values(env).every((v) => typeof v === 'string');
-    tokens = typeof given?.claude === 'string' && strings ? { claude: given.claude, env: env as Record<string, string> } : undefined;
+    const providers = given?.providers;
+    const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
+    tokens = typeof given?.claude === 'string' && strings ? { claude: given.claude, providers: providers as Record<string, string> } : undefined;
   }
-  const hidden = tokens ? [tokens.claude, ...Object.values(tokens.env)] : [];
+  const hidden = tokens ? [tokens.claude, ...Object.values(tokens.providers)] : [];
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   let signalled = false;
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
