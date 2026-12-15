@@ -10,9 +10,8 @@ import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
 import type { OwnerAsk } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
+import { FLOW } from '../core/flow.mts';
 
-// The safety stop against endless fix loops: at most this many counted follow-ups per pull request (stopComment).
-const MAX_FOLLOW_UPS = 6;
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
 const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
 const THREADS_SCRIPT = script('../skills/workflow/threads.mts');
@@ -38,9 +37,9 @@ export const fenced = (text: string) => {
 // release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
 const RELEASE_BRANCH = 'release-please--';
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
-// A merge conflict alone has its own count, one follow-up per head of the default branch: each move of it can bring a new conflict.
+// A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
+// and FLOW.conflictFollowUps workers in all.
 const CONFLICT = 'CedarLoom conflict follow-up at';
-const MAX_CONFLICT_FOLLOW_UPS = 1;
 // A follow-up whose worker ended within this many minutes without a result costs no try: the watcher posts NO_TRY for it.
 export const QUICK_MINUTES = 5;
 export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worker ended within ${QUICK_MINUTES} minutes without a result.`;
@@ -53,7 +52,7 @@ const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replac
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
 // merged: the merge commit the watcher pushed, or the generated files a regenerate job took from the base and regenerated.
-export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
+export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${FLOW.followUps} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.map((f) => `\`${f.replaceAll('`', "'")}\``).join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
 // Whether a follow-up's reasons hold a merge conflict, which its worker resolves by merging the base in.
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
@@ -61,7 +60,7 @@ const UNSIGNED = 'unsigned commits';
 // The heading of the comment that posts a worker's question; it marks why the watcher set needs-owner, so a reply can lift it (replies).
 export const QUESTION = 'CedarLoom follow-up question:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
-const STOP = `Its safety stop against endless fix loops: at most ${MAX_FOLLOW_UPS} follow-ups per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
+const STOP = `Its safety stop against endless fix loops: at most ${FLOW.followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string) => `CedarLoom stops its follow-ups here: ${why}. ${STOP} It starts no more follow-ups for those reasons: push a fix and remove \`${NEEDS_OWNER}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 // The heading of the comment that posts the default a worker took in place of a question (its result's default, ownerAsk above strict).
 export const DEFAULT = 'CedarLoom default taken:';
@@ -513,7 +512,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
-  if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };
+  if (c.running && !(answer.length && counted.length < FLOW.followUps)) return { action: 'skip', reason: waits };
   // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
   // reason, which a reply does not lift) holds the counted follow-ups: the owner answers it first.
   const asking = owner && !answer.length && Date.parse(lastPost(c.texts, c.self, QUESTION)?.at ?? '') > Math.max(0, ...counted);
@@ -575,7 +574,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     };
     const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
       : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
-    if (counted.length < MAX_FOLLOW_UPS && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(overrules ? { overrules } : {}) };
+    if (counted.length < FLOW.followUps && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       const why = stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}`;
       // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
@@ -584,11 +583,14 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     }
   }
   if (conflict.length) {
-    const merged = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
-    const why = `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
-    if (merged < MAX_CONFLICT_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
-    // At bypass one more conflict follow-up at this head of the default branch.
-    if (!owner && bypass && merged === MAX_CONFLICT_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...conflict, `${MORE} (${why})`], failed: [], texts: [] };
+    const here = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
+    // The conflict follow-ups a worker took: a merge in code or a regenerate job in place of one counts none.
+    const workers = conflicts.filter((t) => t.body.includes(WORKER)).length;
+    const capped = workers >= FLOW.conflictFollowUps;
+    const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
+    if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
+    // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all.
+    if (!owner && bypass && (capped ? workers === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...conflict, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return bypass ? open(why) : { action: 'needs-owner', reason: why, comment: stopComment(why) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
@@ -615,7 +617,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
     const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
-      : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
+      : counted.length >= FLOW.followUps ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     // Above strict, threads a follow-up answered with a reason, each by the watcher's login, are resolved: the default taken in place
     // of the owner's look, once per head, so a thread reopened after it goes to the owner.
     const answered = left && !owner && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
@@ -861,7 +863,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
   const resign = reasons.includes(UNSIGNED);
   const branch = pr.headRefName;
   return [
-    `# ${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS}` : 'CedarLoom conflict follow-up'}: ${repo}#${pr.number}`,
+    `# ${'n' in d ? `CedarLoom follow-up ${d.n} of ${FLOW.followUps}` : 'CedarLoom conflict follow-up'}: ${repo}#${pr.number}`,
     '',
     `Pull request ${pr.url}, branch \`${branch}\`, base \`${pr.baseRefName}\`. You run in a detached worktree at origin/${branch}; nobody may be watching, so a question goes in the result file (last step).`,
     '',
