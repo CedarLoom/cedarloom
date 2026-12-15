@@ -219,9 +219,13 @@
       ]
     ],
     "ui.changes.back": ["All changes"],
+    "ui.changes.clones": ["Watched clones"],
     "ui.changes.docs": ["Changes in the Web UI docs"],
     "ui.changes.empty": [
       "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
+    ],
+    "ui.changes.no-clones": [
+      "No watched repository has a clone the watcher works in at the top folder of a Git working tree. cedarloom watch list names each clone; start cedarloom-app in a project folder to see that project's changes."
     ],
     "ui.chart.week": ["Week of ", ["week"]],
     "ui.checks": [

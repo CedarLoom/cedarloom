@@ -80,6 +80,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -507,6 +509,8 @@
                             "plan.stale",
                             "plan.symlink",
                             "plan.text-mismatch",
+                            "project.clone-unknown",
+                            "project.clone-unused",
                             "project.git-unreadable",
                             "project.none",
                             "project.not-found",
@@ -618,6 +622,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -721,6 +727,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -884,6 +892,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -995,6 +1005,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -1101,6 +1113,8 @@
               "plan.stale",
               "plan.symlink",
               "plan.text-mismatch",
+              "project.clone-unknown",
+              "project.clone-unused",
               "project.git-unreadable",
               "project.none",
               "project.not-found",
@@ -1201,6 +1215,8 @@
               "plan.stale",
               "plan.symlink",
               "plan.text-mismatch",
+              "project.clone-unknown",
+              "project.clone-unused",
               "project.git-unreadable",
               "project.none",
               "project.not-found",
@@ -1407,6 +1423,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -1482,9 +1500,10 @@
               "type": "object",
               "properties": {
                 "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
-                "paused": { "type": "boolean" }
+                "paused": { "type": "boolean" },
+                "changes": { "type": "boolean" }
               },
-              "required": ["repo", "paused"],
+              "required": ["repo", "paused", "changes"],
               "additionalProperties": false
             }
           },
@@ -1550,6 +1569,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -2009,6 +2030,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -2152,6 +2175,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -3593,6 +3618,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -3780,6 +3807,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -4131,6 +4160,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -4558,6 +4589,8 @@
                             "plan.stale",
                             "plan.symlink",
                             "plan.text-mismatch",
+                            "project.clone-unknown",
+                            "project.clone-unused",
                             "project.git-unreadable",
                             "project.none",
                             "project.not-found",
@@ -4669,6 +4702,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -4772,6 +4807,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -4935,6 +4972,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -5046,6 +5085,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -5152,6 +5193,8 @@
               "plan.stale",
               "plan.symlink",
               "plan.text-mismatch",
+              "project.clone-unknown",
+              "project.clone-unused",
               "project.git-unreadable",
               "project.none",
               "project.not-found",
@@ -5252,6 +5295,8 @@
               "plan.stale",
               "plan.symlink",
               "plan.text-mismatch",
+              "project.clone-unknown",
+              "project.clone-unused",
               "project.git-unreadable",
               "project.none",
               "project.not-found",
@@ -5462,6 +5507,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -5538,9 +5585,10 @@
               "type": "object",
               "properties": {
                 "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
-                "paused": { "type": "boolean" }
+                "paused": { "type": "boolean" },
+                "changes": { "type": "boolean" }
               },
-              "required": ["repo", "paused"],
+              "required": ["repo", "paused", "changes"],
               "additionalProperties": false
             }
           },
@@ -5606,6 +5654,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -6077,6 +6127,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -6222,6 +6274,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -7728,6 +7782,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -7915,6 +7971,8 @@
                     "plan.stale",
                     "plan.symlink",
                     "plan.text-mismatch",
+                    "project.clone-unknown",
+                    "project.clone-unused",
                     "project.git-unreadable",
                     "project.none",
                     "project.not-found",
@@ -8278,6 +8336,15 @@
     },
     "/api/changes": {
       "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",
@@ -8297,6 +8364,13 @@
     "/api/changes/{id}": {
       "get": {
         "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
           {
             "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
             "in": "path",
@@ -8324,6 +8398,13 @@
       "get": {
         "parameters": [
           {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
             "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
             "in": "path",
             "name": "id",
@@ -8349,6 +8430,13 @@
     "/api/changes/{id}/undo": {
       "get": {
         "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
           {
             "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
             "in": "path",
@@ -8378,6 +8466,13 @@
         },
         "parameters": [
           {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
             "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
             "in": "path",
             "name": "id",
@@ -8402,6 +8497,15 @@
     },
     "/api/changes/settle": {
       "post": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",

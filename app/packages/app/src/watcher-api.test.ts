@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Exec, Executed } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
@@ -12,7 +15,7 @@ const withSession = async (machine: Machine, log: (text: string) => void) => {
   let count = 0;
   const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
   const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
-  const project = { tree: null, clock, node: '26.13.0', required: '>=26', cwd: '' };
+  const project = { tree: null, storeDir: () => '', clock, node: '26.13.0', required: '>=26', cwd: '' };
   const app = await buildServer({ session, log, project, machine, ui: '' });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
@@ -69,7 +72,7 @@ const DOCTOR = 'cedarloom doctor --json';
 const LIST = 'cedarloom watch list --json';
 // What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
 const watching = (paused: boolean) => JSON.stringify({ repos: [{ repo: 'acme/site', paused, merge: true }] });
-const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused }], findings: [] });
+const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, changes: false }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
 describe('the last answer of a slow read', () => {
@@ -124,7 +127,7 @@ describe('the reads that crawl GitHub', () => {
       '/api/watcher/repos',
       'cedarloom watch list --json',
       '{"repos":[{"repo":"acme/site","paused":false,"merge":true}]}',
-      { repos: [{ repo: 'acme/site', paused: false }], findings: [] },
+      { repos: [{ repo: 'acme/site', paused: false, changes: false }], findings: [] },
     ],
     ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
   ])(
@@ -351,9 +354,36 @@ describe('the watcher reads', () => {
     const { send, ran } = await served({ 'cedarloom watch list --json': JSON.stringify(listed) });
     expect(await send('GET', '/api/watcher/repos')).toEqual([
       200,
-      { repos: [{ repo: 'acme/site', paused: true }], findings: [] },
+      { repos: [{ repo: 'acme/site', paused: true, changes: false }], findings: [] },
     ]);
     expect(ran).toEqual(['cedarloom watch list --json']);
+  });
+
+  it('answers that Changes can show only a watched clone at the top of a working tree, and never its path', async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
+    onTestFinished(() => rmSync(base, { recursive: true, force: true }));
+    const docs = join(base, 'docs');
+    mkdirSync(join(docs, '.git'), { recursive: true });
+    mkdirSync(join(docs, 'site'));
+    const listed = {
+      repos: [
+        { repo: 'acme/docs', paused: false, merge: true, clone: docs, cloned: true },
+        { repo: 'acme/site', paused: false, merge: true, clone: join(docs, 'site'), cloned: true },
+        { repo: 'acme/off', paused: true, merge: true, clone: docs, cloned: false },
+      ],
+    };
+    const { send } = await served({ [LIST]: JSON.stringify(listed) });
+    expect(await send('GET', '/api/watcher/repos')).toEqual([
+      200,
+      {
+        repos: [
+          { repo: 'acme/docs', paused: false, changes: true },
+          { repo: 'acme/site', paused: false, changes: false },
+          { repo: 'acme/off', paused: true, changes: false },
+        ],
+        findings: [],
+      },
+    ]);
   });
 
   it('answers 502 for a status that exits 1 and still reads the log lines and the workers', async () => {

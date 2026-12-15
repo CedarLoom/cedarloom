@@ -1,0 +1,32 @@
+import type { Code, Refusal } from '@cedarloom/core';
+import type { Opened } from '@cedarloom/use-cases';
+import type { FastifyReply } from 'fastify';
+import type { Kept } from './last-answer.ts';
+
+// A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
+// loader refuses, or in a scope the feature may not use, conflicts with the config.
+const STATUS: Partial<Record<Code, number>> = {
+  'api.internal': 500,
+  'command.missing': 503,
+  'config.refused': 409,
+  'config.scope': 409,
+};
+
+/** The replies of the routes over the cedarloom command; a refusal of a command's output shape names this app's version beside the command's. */
+export const replies = (version: string) => {
+  const named = (refusal: Refusal): Refusal =>
+    refusal.code === 'command.shape' ? { ...refusal, params: { ...refusal.params, app: version } } : refusal;
+  const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
+    reply.code(STATUS[refusal.code] ?? 502).send(named(refusal));
+  // The value a read or command gave, or its refusal; a command's value is what it printed.
+  const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
+  const output = (reply: FastifyReply, done: Opened<string>) =>
+    done.ok ? { output: done.value } : refuse(reply, done.refusal);
+  // An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
+  const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
+    if (age !== null) reply.header('age', String(age));
+    if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(named(failure))));
+    return answer(reply, done);
+  };
+  return { refuse, answer, output, kept };
+};

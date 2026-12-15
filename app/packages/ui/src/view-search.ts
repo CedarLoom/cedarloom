@@ -54,3 +54,7 @@ export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
   x: oneOf(AXES, search['x']),
   y: oneOf(AXES, search['y']),
 });
+
+/** Outside a Git working tree, the watched repository whose clone Changes shows, kept from the list to a change and back. */
+export type ChangesSearch = { clone?: string | undefined };
+export const changesSearch = (search: Record<string, unknown>): ChangesSearch => ({ clone: named(search['clone']) });

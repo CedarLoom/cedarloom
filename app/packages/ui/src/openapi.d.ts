@@ -160,7 +160,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -213,7 +216,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path: {
           id: string;
@@ -268,7 +274,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path: {
           id: string;
@@ -323,7 +332,10 @@ export interface paths {
     };
     get: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path: {
           id: string;
@@ -364,7 +376,10 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path: {
           id: string;
@@ -423,7 +438,10 @@ export interface paths {
     put?: never;
     post: {
       parameters: {
-        query?: never;
+        query?: {
+          /** @description Outside a Git working tree: the watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
         header?: never;
         path?: never;
         cookie?: never;
@@ -2438,6 +2456,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -2684,6 +2704,8 @@ export interface components {
             | 'plan.stale'
             | 'plan.symlink'
             | 'plan.text-mismatch'
+            | 'project.clone-unknown'
+            | 'project.clone-unused'
             | 'project.git-unreadable'
             | 'project.none'
             | 'project.not-found'
@@ -2769,6 +2791,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -2851,6 +2875,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -2964,6 +2990,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -3050,6 +3078,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -3135,6 +3165,8 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
+        | 'project.clone-unknown'
+        | 'project.clone-unused'
         | 'project.git-unreadable'
         | 'project.none'
         | 'project.not-found'
@@ -3217,6 +3249,8 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
+        | 'project.clone-unknown'
+        | 'project.clone-unused'
         | 'project.git-unreadable'
         | 'project.none'
         | 'project.not-found'
@@ -3349,6 +3383,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -3390,6 +3426,7 @@ export interface components {
       repos: {
         repo: string;
         paused: boolean;
+        changes: boolean;
       }[];
       findings: {
         /** @enum {string} */
@@ -3448,6 +3485,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -3662,6 +3701,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -3758,6 +3799,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -4260,6 +4303,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -4384,6 +4429,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -4557,6 +4604,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -4803,6 +4852,8 @@ export interface components {
             | 'plan.stale'
             | 'plan.symlink'
             | 'plan.text-mismatch'
+            | 'project.clone-unknown'
+            | 'project.clone-unused'
             | 'project.git-unreadable'
             | 'project.none'
             | 'project.not-found'
@@ -4888,6 +4939,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -4970,6 +5023,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -5083,6 +5138,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -5169,6 +5226,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -5254,6 +5313,8 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
+        | 'project.clone-unknown'
+        | 'project.clone-unused'
         | 'project.git-unreadable'
         | 'project.none'
         | 'project.not-found'
@@ -5336,6 +5397,8 @@ export interface components {
         | 'plan.stale'
         | 'plan.symlink'
         | 'plan.text-mismatch'
+        | 'project.clone-unknown'
+        | 'project.clone-unused'
         | 'project.git-unreadable'
         | 'project.none'
         | 'project.not-found'
@@ -5468,6 +5531,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -5509,6 +5574,7 @@ export interface components {
       repos: {
         repo: string;
         paused: boolean;
+        changes: boolean;
       }[];
       findings: {
         /** @enum {string} */
@@ -5567,6 +5633,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -5781,6 +5849,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -5877,6 +5947,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -6379,6 +6451,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'
@@ -6503,6 +6577,8 @@ export interface components {
           | 'plan.stale'
           | 'plan.symlink'
           | 'plan.text-mismatch'
+          | 'project.clone-unknown'
+          | 'project.clone-unused'
           | 'project.git-unreadable'
           | 'project.none'
           | 'project.not-found'

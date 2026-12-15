@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
+import { changesKey, cloneQuery } from './changes-scope.ts';
 import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
 
@@ -49,19 +50,21 @@ const SettleAnswer = ({ settled }: { settled: Settled }): ReactNode => {
 const Preview = ({
   client,
   id,
+  clone,
   sending,
   send,
   settle,
 }: {
   client: Api;
   id: string;
+  clone: string | undefined;
   sending: boolean;
   send: (planHash: string) => void;
   settle: () => void;
 }): ReactNode => (
   <Load
-    queryKey={['changes', id, 'undo']}
-    request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id } } })}
+    queryKey={changesKey(clone, id, 'undo')}
+    request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id }, query: cloneQuery(clone) } })}
   >
     {({ plan, refusals, findings }) => (
       <WithFindings findings={findings}>
@@ -95,20 +98,20 @@ const Preview = ({
 );
 
 // Settle: the recovery of the interrupted changes, its answer, and the preview of `id` loaded again once it answered.
-const useSettle = (client: Api, id: string) => {
+const useSettle = (client: Api, id: string, clone: string | undefined) => {
   const queries = useQueryClient();
   const [settled, setSettled] = useState<Settled | 'sending' | null>(null);
   const settle = async (): Promise<void> => {
     setSettled('sending');
     try {
-      const { data, error } = await client.POST('/api/changes/settle');
+      const { data, error } = await client.POST('/api/changes/settle', { params: { query: cloneQuery(clone) } });
       const refusal = Refusal.safeParse(error);
       setSettled(data ?? { refusal: refusal.success ? refusal.data : null });
     } catch (error) {
       setSettled({ refusal: null });
       throw error;
     } finally {
-      void queries.resetQueries({ queryKey: ['changes', id, 'undo'], exact: true });
+      void queries.resetQueries({ queryKey: changesKey(clone, id, 'undo'), exact: true });
     }
   };
   return { settled, settle };
@@ -118,23 +121,26 @@ const useSettle = (client: Api, id: string) => {
  * The undo of a change: its plan from a preview that changes nothing, then the apply of that plan by its hash. While an
  * interrupted change stops the plan, Settle recovers it, shows what it found and loads the preview again.
  */
-export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => {
+export const Undo = ({ client, id, clone }: { client: Api; id: string; clone: string | undefined }): ReactNode => {
   const [applied, setApplied] = useState<Applied | 'sending' | null>(null);
   const queries = useQueryClient();
-  const { settled, settle } = useSettle(client, id);
+  const { settled, settle } = useSettle(client, id, clone);
   // A plan to apply never shows from the cache: each opening of the change reads it anew.
-  useEffect(() => () => queries.removeQueries({ queryKey: ['changes', id, 'undo'], exact: true }), [queries, id]);
+  useEffect(
+    () => () => queries.removeQueries({ queryKey: changesKey(clone, id, 'undo'), exact: true }),
+    [queries, id, clone],
+  );
   const send = async (planHash: string): Promise<void> => {
     setApplied('sending');
     try {
       const { data, error } = await client.POST('/api/changes/{id}/undo', {
-        params: { path: { id } },
+        params: { path: { id }, query: cloneQuery(clone) },
         body: { planHash },
       });
       if (data !== undefined) {
         // The undo records a change and marks this one undone.
-        void queries.invalidateQueries({ queryKey: ['changes'], exact: true });
-        void queries.invalidateQueries({ queryKey: ['changes', id], exact: true });
+        void queries.invalidateQueries({ queryKey: changesKey(clone), exact: true });
+        void queries.invalidateQueries({ queryKey: changesKey(clone, id), exact: true });
         setApplied({ change: data.change.id, findings: data.findings });
         return;
       }
@@ -157,6 +163,7 @@ export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => 
           <Preview
             client={client}
             id={id}
+            clone={clone}
             sending={applied === 'sending' || settled === 'sending'}
             send={(planHash) => void send(planHash)}
             settle={() => void settle()}

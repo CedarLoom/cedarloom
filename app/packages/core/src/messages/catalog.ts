@@ -59,6 +59,8 @@ export const MESSAGE_IDS = [
   'plan.stale',
   'plan.symlink',
   'plan.text-mismatch',
+  'project.clone-unknown',
+  'project.clone-unused',
   'project.git-unreadable',
   'project.none',
   'project.not-found',
@@ -138,6 +140,8 @@ export interface MessagePlaceholders {
   'plan.stale': never;
   'plan.symlink': 'path';
   'plan.text-mismatch': 'path';
+  'project.clone-unknown': 'clone';
+  'project.clone-unused': 'clone';
   'project.git-unreadable': 'path';
   'project.none': 'cwd';
   'project.not-found': 'cwd';

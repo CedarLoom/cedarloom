@@ -146,8 +146,8 @@ describe('the watcher reads', () => {
       ok: true,
       value: {
         repos: [
-          { repo: 'acme/docs', paused: false },
-          { repo: 'acme/site', paused: true },
+          { repo: 'acme/docs', paused: false, clone: '/home/sam/src/docs', cloned: true },
+          { repo: 'acme/site', paused: true, clone: null, cloned: false },
         ],
         findings: [
           {
@@ -157,6 +157,16 @@ describe('the watcher reads', () => {
           },
         ],
       },
+    });
+  });
+
+  it('reads a list of a cedarloom before 0.39.0, which names no clone', async () => {
+    const { exec } = fake({
+      'cedarloom watch list --json': printed('{"repos":[{"repo":"acme/docs","paused":false}]}'),
+    });
+    expect(await watchedRepos(exec)).toEqual({
+      ok: true,
+      value: { repos: [{ repo: 'acme/docs', paused: false }], findings: [] },
     });
   });
 

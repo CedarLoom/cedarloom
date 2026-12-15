@@ -266,7 +266,7 @@ export const start = async (io: AppIo): Promise<Started> => {
     }
   };
   const session = new Session(io, removePage);
-  const project = { tree, clock: io.clock, node: io.node, required: io.required, cwd };
+  const project = { tree, storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required, cwd };
   const app = await buildServer({ session, log: io.stderr, project, machine: machineOf(io, cwd), ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });

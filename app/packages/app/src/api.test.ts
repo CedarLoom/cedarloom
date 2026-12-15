@@ -1,8 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type Exec, openStore } from '@cedarloom/use-cases';
+import { type Exec, type Executed, openStore } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished, test } from 'vitest';
 import { recordChange } from '../scripts/recorded-change.ts';
 import { buildServer } from './server.ts';
@@ -51,7 +61,14 @@ const served = async (begun: (notes: string) => void = () => undefined, exec: Ex
     return 'u1';
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId };
-  const project = { tree: { root, storeDir }, clock, node: '26.13.0', required: '>=26', cwd: root };
+  const project = {
+    tree: { root, storeDir },
+    storeDir: () => storeDir,
+    clock,
+    node: '26.13.0',
+    required: '>=26',
+    cwd: root,
+  };
   const machine = { ...idleMachine, exec };
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
@@ -361,4 +378,120 @@ describe('undo apply refusals', () => {
       { code: 'plan.file-changed', params: { path: '.claude/notes.md' }, change: 'u1' },
     ]);
   });
+});
+
+const LIST = 'cedarloom watch list --json';
+
+// The clone acme/docs, whose store holds r1, in a server started outside a working tree whose cedarloom prints the watch
+// lists `lists` gives, one a read; `state` holds each clone's store folder, by the clone's folder name.
+const outside = async (lists: (clone: string) => (Executed | null)[]) => {
+  const base = folder();
+  const docs = join(base, 'docs');
+  mkdirSync(join(docs, '.git'), { recursive: true });
+  const state = join(base, 'state');
+  const storeDir = (root: string): string => join(state, basename(root));
+  recordChange(docs, storeDir(docs));
+  const printed = lists(docs);
+  const exec: Exec = async (command, args) => {
+    const line = [command, ...args].join(' ');
+    if (line !== LIST) throw new Error(`not recorded: ${line}`);
+    const next = printed.shift();
+    if (next === undefined) throw new Error('no watch list left');
+    return next;
+  };
+  let count = 0;
+  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId: () => 'u1' };
+  const project = { tree: null, storeDir, clock, node: '26.13.0', required: '>=26', cwd: base };
+  const machine = { ...idleMachine, exec };
+  const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(base, 'ui') });
+  onTestFinished(() => app.close());
+  await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
+  // Every file of the state folder and the clone's .claude folder with its bytes.
+  const files = () =>
+    [state, join(docs, '.claude')].flatMap((dir) =>
+      readdirSync(dir, { recursive: true, encoding: 'utf8' })
+        .map((name) => join(dir, name))
+        .filter((path) => statSync(path).isFile())
+        .map((path) => [path, readFileSync(path).toString('base64')]),
+    );
+  return { app, docs, state, files };
+};
+const listing = (...repos: object[]): Executed => ({ exitCode: 0, stdout: JSON.stringify({ repos }), stderr: '' });
+const docsAt = (clone: string, cloned = true) => ({ repo: 'acme/docs', paused: false, merge: true, clone, cloned });
+const unknown = (clone: string) => [404, { code: 'project.clone-unknown', params: { clone } }];
+const failedList: Executed = { exitCode: 2, stdout: '', stderr: 'gh: not logged in' };
+const settleAt = (app: App, clone: string) =>
+  app.inject({
+    method: 'POST',
+    url: `/api/changes/settle?clone=${clone}`,
+    headers: { ...cookie, 'x-cedarloom-csrf': 'secret-2' },
+  });
+
+describe('a watched clone, outside a working tree, when written', () => {
+  it('lists the changes of the clone a request names, with its repository, and undoes one there', async () => {
+    const { app, docs } = await outside((clone) => [listing(docsAt(clone)), listing(docsAt(clone))]);
+    expect(answer(await get(app, '/api/changes?clone=ACME/docs'))).toEqual([200, { changes: [r1], repo: 'acme/docs' }]);
+    expect((await post(app, '/api/changes/r1/undo?clone=acme/docs', UNDO_PLAN)).statusCode).toBe(200);
+    expect(existsSync(join(docs, '.claude', 'notes.md'))).toBe(false);
+  });
+
+  it('refuses an undo of a clone the watch list no longer names when it writes, and changes nothing', async () => {
+    const { app, files } = await outside((clone) => [listing(docsAt(clone)), listing()]);
+    expect((await get(app, '/api/changes?clone=acme/docs')).statusCode).toBe(200);
+    const before = files();
+    expect(answer(await post(app, '/api/changes/r1/undo?clone=acme/docs', UNDO_PLAN))).toEqual(unknown('acme/docs'));
+    expect(files()).toEqual(before);
+  });
+
+  it('refuses a write when the watch list cannot be read now, though one from a minute before named the clone', async () => {
+    const { app, files } = await outside((clone) => [listing(docsAt(clone)), failedList]);
+    expect((await get(app, '/api/changes?clone=acme/docs')).statusCode).toBe(200);
+    const before = files();
+    expect((await settleAt(app, 'acme/docs')).statusCode).toBe(502);
+    expect(files()).toEqual(before);
+  });
+
+  it('refuses a settle of a repository that is not watched and opens no store for it', async () => {
+    const { app, state } = await outside((clone) => [listing(docsAt(clone))]);
+    expect(answer(await settleAt(app, 'acme/other'))).toEqual(unknown('acme/other'));
+    expect(readdirSync(state)).toEqual(['docs']);
+  });
+});
+
+describe('a watched clone, read from the watch list in memory', () => {
+  it('refuses a clone the watcher does not work in and one inside another working tree', async () => {
+    const { app } = await outside((clone) => {
+      mkdirSync(join(clone, 'site'));
+      const site = { repo: 'acme/site', paused: false, merge: true, clone: join(clone, 'site'), cloned: true };
+      return [listing(docsAt(clone, false), site)];
+    });
+    expect(answer(await get(app, '/api/changes?clone=acme/docs'))).toEqual(unknown('acme/docs'));
+    expect(answer(await get(app, '/api/changes?clone=acme/site'))).toEqual(unknown('acme/site'));
+  });
+
+  it('checks on each request that the clone is still a working tree, though the watch list comes from memory', async () => {
+    const { app, docs } = await outside((clone) => [listing(docsAt(clone))]);
+    expect((await get(app, '/api/changes?clone=acme/docs')).statusCode).toBe(200);
+    rmSync(join(docs, '.git'), { recursive: true });
+    expect((await get(app, '/api/changes?clone=acme/docs')).statusCode).toBe(404);
+  });
+
+  it('refuses with 503 when cedarloom is not installed and with 502 when its watch list fails', async () => {
+    const missing = await outside(() => [null]);
+    expect(answer(await get(missing.app, '/api/changes?clone=acme/docs'))).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    const broken = await outside(() => [failedList]);
+    expect((await get(broken.app, '/api/changes?clone=acme/docs')).statusCode).toBe(502);
+  });
+});
+
+test('refuses a clone in a server started inside a working tree, which shows only its own changes', async () => {
+  const { app } = await served();
+  expect(answer(await get(app, '/api/changes?clone=acme/docs'))).toEqual([
+    409,
+    { code: 'project.clone-unused', params: { clone: 'acme/docs' } },
+  ]);
 });

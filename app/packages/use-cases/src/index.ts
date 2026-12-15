@@ -31,7 +31,9 @@ export {
   watcherOverview,
   watcherRuns,
   watcherState,
+  type WatchedClones,
 } from './cedarloom.ts';
+export { changeRoots, rootOf } from './change-roots.ts';
 export { type Exec, type Executed, execIn } from './command-runner.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { originRepo } from './origin-repo.ts';

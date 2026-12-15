@@ -61,8 +61,10 @@ export const MESSAGE_IDS = [
   'ui.change.empty',
   'ui.change.status',
   'ui.changes.back',
+  'ui.changes.clones',
   'ui.changes.docs',
   'ui.changes.empty',
+  'ui.changes.no-clones',
   'ui.chart.week',
   'ui.checks',
   'ui.choices.filter',
@@ -304,8 +306,10 @@ export interface MessagePlaceholders {
   'ui.change.empty': never;
   'ui.change.status': 'status';
   'ui.changes.back': never;
+  'ui.changes.clones': never;
   'ui.changes.docs': never;
   'ui.changes.empty': never;
+  'ui.changes.no-clones': never;
   'ui.chart.week': 'week';
   'ui.checks': 'checks';
   'ui.choices.filter': 'filter';

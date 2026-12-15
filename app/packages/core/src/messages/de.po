@@ -132,6 +132,14 @@ msgid "project.not-found"
 msgstr "{cwd} liegt nicht im Arbeitsverzeichnis eines Git-Repositorys. Starten Sie CedarLoom in Ihrem Projektordner."
 
 #. js-lingui-explicit-id
+msgid "project.clone-unknown"
+msgstr "{clone} ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
+
+#. js-lingui-explicit-id
+msgid "project.clone-unused"
+msgstr "cedarloom-app wurde in einem Git-Repository gestartet und zeigt nur dessen Änderungen, nicht die von {clone}. Starten Sie es außerhalb eines Repositorys, um einen beobachteten Klon zu wählen."
+
+#. js-lingui-explicit-id
 msgid "project.none"
 msgstr "Änderungen gehören zu einem Projekt, und cedarloom-app wurde in {cwd} gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Änderungen dieses Projekts zu sehen."
 

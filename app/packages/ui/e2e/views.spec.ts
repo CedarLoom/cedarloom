@@ -120,8 +120,19 @@ const diff = {
 type Reply = [number, unknown] | [number, unknown, Record<string, string>];
 type Answers = Record<string, (() => Reply | Promise<Reply>) | undefined>;
 
-// The view at `path`, by default Changes, with the API answered by `answers`, by method and path: no recorded change is
-// needed. An unlisted request fails as one the server never answered.
+// The answer of a request: the one listed under its method, path and query (its parameters in order, unencoded), else the
+// one listed under its method and path alone.
+const answerOf = (all: Answers, method: string, address: URL): Answers[string] => {
+  const query = [...address.searchParams]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([name, value]) => `${name}=${value}`)
+    .join('&');
+  const path = `${method} ${address.pathname}`;
+  return query === '' ? all[path] : (all[`${path}?${query}`] ?? all[path]);
+};
+
+// The view at `path`, by default Changes, with the API answered by `answers`, by method and path, or method, path and
+// query: no recorded change is needed. An unlisted request fails as one the server never answered.
 const changesWith = async (page: Page, answers: Answers, path = '/changes'): Promise<void> => {
   const all: Answers = {
     'GET /api/session': () => [200, { csrf: 'csrf' }],
@@ -136,7 +147,7 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes'): Pro
   };
   await page.route('**/api/**', async (route) => {
     const request = route.request();
-    const answer = all[`${request.method()} ${new URL(request.url()).pathname}`];
+    const answer = answerOf(all, request.method(), new URL(request.url()));
     if (answer === undefined) return route.abort();
     const [status, json, headers] = await answer();
     return route.fulfill({ status, json, ...(headers !== undefined && { headers }) });
@@ -450,6 +461,56 @@ const inBothSchemes = async (page: Page, name: string): Promise<void> => {
   await inScheme(page, name, 'light');
   await inScheme(page, name, 'dark');
 };
+
+// A path of the clone acme/docs.
+const at = (path: string): string => `${path}?clone=acme/docs`;
+
+test('outside a repository, Changes lists the watched clones and walks one through its change, Settle and undo', async ({
+  page,
+}) => {
+  const unsettled = { code: 'undo.unsettled', params: { change: 'r1', unsettled: 'x' } };
+  const undone = { ...r1, id: 'u1', kind: 'undo', action: 'undo', subject: 'r1', undoes: 'r1' };
+  let settled = false;
+  // Only a request that names the clone gets an answer: the defaults without it abort.
+  await changesWith(page, {
+    'GET /api/changes': () => [409, { code: 'project.none', params: { cwd: '/home/sam' } }],
+    'GET /api/watcher/repos': () => [
+      200,
+      {
+        repos: [
+          { repo: 'acme/docs', paused: false, changes: true },
+          { repo: 'acme/site', paused: false, changes: false },
+        ],
+        findings: [],
+      },
+    ],
+    'GET /api/changes/r1': undefined,
+    'GET /api/changes/r1/diff': undefined,
+    'GET /api/changes/r1/undo': undefined,
+    [`GET ${at('/api/changes')}`]: () => [200, { changes: [r1], repo: 'acme/docs' }],
+    [`GET ${at('/api/changes/r1')}`]: () => [200, { ...r1, planHash: HASH, operations: steps, generatedFrom: [] }],
+    [`GET ${at('/api/changes/r1/diff')}`]: () => [200, diff],
+    [`GET ${at('/api/changes/r1/undo')}`]: () =>
+      settled ? [200, preview] : [200, { planHash: null, plan: null, refusals: [unsettled], findings: [] }],
+    [`POST ${at('/api/changes/settle')}`]: () => {
+      settled = true;
+      return [200, { findings: [] }];
+    },
+    [`POST ${at('/api/changes/r1/undo')}`]: () => [200, { change: undone, findings: [] }],
+  });
+  await expect(page.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'acme/site' })).toHaveCount(0);
+  await inBothSchemes(page, 'changes-clones');
+  await page.getByRole('link', { name: 'acme/docs' }).click();
+  await page.getByRole('link', { name: 'r1' }).click();
+  await expect(page.getByRole('heading', { name: '.claude/notes.md', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Settle' }).click();
+  await page.getByRole('button', { name: 'Undo this change' }).click();
+  await expect(page.locator(':focus')).toContainText('u1');
+  await page.getByRole('link', { name: 'All changes' }).click();
+  await expect(page.getByRole('link', { name: 'r1' })).toBeFocused();
+  expect(new URL(page.url()).searchParams.get('clone')).toBe('acme/docs');
+});
 
 const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),

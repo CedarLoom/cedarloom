@@ -134,11 +134,11 @@ export const NeedsOwner = z.strictObject({
 export type NeedsOwner = z.infer<typeof NeedsOwner>;
 
 /**
- * The repositories the watcher polls, which `cedarloom pause` and `resume` act on, and whether each is paused; a warning
- * when an owner's repositories could not be listed.
+ * The repositories the watcher polls, which `cedarloom pause` and `resume` act on, whether each is paused and whether
+ * Changes can show its clone's changes; a warning when an owner's repositories could not be listed.
  */
 export const WatchedRepos = z.strictObject({
-  repos: z.array(z.strictObject({ repo: RepoName, paused: z.boolean() })),
+  repos: z.array(z.strictObject({ repo: RepoName, paused: z.boolean(), changes: z.boolean() })),
   findings: z.array(Finding),
 });
 export type WatchedRepos = z.infer<typeof WatchedRepos>;

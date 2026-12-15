@@ -49,7 +49,6 @@ import {
   type TaskList,
   TaskRecords,
   UsageReport,
-  type WatchedRepos,
   WatcherOverview,
   WatcherRuns,
 } from '@cedarloom/core';
@@ -538,10 +537,24 @@ export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['cap', task, String(value)]);
 
-const WatchList = z.object({ repos: z.array(z.object({ repo: RepoName, paused: z.boolean() })) });
+// clone and cloned came with cedarloom 0.39.0; an older list has neither, which counts as no clone.
+const WatchedClone = z.object({
+  repo: RepoName,
+  paused: z.boolean(),
+  clone: z.string().nullable().optional(),
+  cloned: z.boolean().optional(),
+});
+export type WatchedClone = z.infer<typeof WatchedClone>;
+const WatchList = z.object({ repos: z.array(WatchedClone) });
 
-/** The repositories the watcher polls and whether each is paused, from `cedarloom watch list --json`; a warning when it could not list an owner's. */
-export const watchedRepos = (exec: Exec): Promise<Opened<WatchedRepos>> =>
+/** The watched repositories, each with its clone's path and whether the watcher would work there. */
+export type WatchedClones = z.infer<typeof WatchList> & { findings: Finding[] };
+
+/**
+ * The repositories the watcher polls, whether each is paused, and its clone, from `cedarloom watch list --json`; a
+ * warning when it could not list an owner's.
+ */
+export const watchedRepos = (exec: Exec): Promise<Opened<WatchedClones>> =>
   partial(exec, ['watch', 'list', '--json'], WatchList);
 
 const SearchedPulls = z.array(

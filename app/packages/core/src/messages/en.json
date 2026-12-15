@@ -234,6 +234,15 @@
       ["path"],
       " does not match the plan's hash, so the plan cannot be applied. Make the plan again."
     ],
+    "project.clone-unknown": [
+      ["clone"],
+      " is no watched repository whose clone the watcher works in, at the top folder of a Git working tree. Check cedarloom watch list."
+    ],
+    "project.clone-unused": [
+      "cedarloom-app started inside a Git repository and shows only its changes, not those of ",
+      ["clone"],
+      ". Start it outside a repository to pick a watched clone."
+    ],
     "project.git-unreadable": [
       ["path"],
       " is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."

@@ -1,4 +1,4 @@
-import { Anchor, Button, Code, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Button, Code, List, Stack, Text, Title } from '@mantine/core';
 import type { Api } from './api.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
@@ -6,10 +6,13 @@ import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { Empty, Listing } from './listing.tsx';
 import { Scoped } from './repo-scope.tsx';
-import { type Answered, dataOf, focused, Load, Pending } from './load.tsx';
+import { changesKey, cloneQuery } from './changes-scope.ts';
+import { type Answered, dataOf, focused, Load, Pending, refusalText, Shown, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
+import type { ChangesSearch } from './view-search.ts';
 import { Undo } from './undo.tsx';
 import { StatusBadge } from './badge.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
 import { When } from './when.tsx';
 
 type Schemas = components['schemas'];
@@ -24,12 +27,12 @@ declare module '@tanstack/react-router' {
 }
 
 // Each step's diff, or why it shows none; a long line scrolls, so the block takes the focus to scroll by keyboard.
-const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
+const Diffs = ({ client, id, clone }: { client: Api; id: string; clone: string | undefined }): ReactNode => (
   <Stack align="stretch" w="100%">
     <Title order={3}>{text('ui.diff')}</Title>
     <Load
-      queryKey={['changes', id, 'diff']}
-      request={() => client.GET('/api/changes/{id}/diff', { params: { path: { id } } })}
+      queryKey={changesKey(clone, id, 'diff')}
+      request={() => client.GET('/api/changes/{id}/diff', { params: { path: { id }, query: cloneQuery(clone) } })}
     >
       {({ steps }) =>
         steps.length === 0 ? (
@@ -65,19 +68,19 @@ const Head = ({ change: { id, status } }: { change: Pick<Schemas['Change'], 'id'
 );
 
 /** A change's operations and its undo, with a link back to the list; its row of the list read before shows at once. */
-export const Change = ({ client, id }: { client: Api; id: string }): ReactNode => {
-  const listed = useQueryClient().getQueryData<Answered<Schemas['ChangeList']>>(['changes']) ?? null;
+export const Change = ({ client, id, clone }: { client: Api; id: string; clone: string | undefined }): ReactNode => {
+  const listed = useQueryClient().getQueryData<Answered<Schemas['ChangeList']>>(changesKey(clone)) ?? null;
   const row = dataOf(listed)?.changes.find((change) => change.id === id);
   return (
     <Stack align="flex-start">
       {/* The link that opened the change is gone: focus moves into the change. */}
-      <Button variant="subtle" component={Link} to="/changes" state={{ change: id }} ref={focused}>
+      <Button variant="subtle" component={Link} to="/changes" search state={{ change: id }} ref={focused}>
         {text('ui.changes.back')}
       </Button>
       {/* A change that is gone answers with an alert, which takes the focus from the button. */}
       <Load
-        queryKey={['changes', id]}
-        request={() => client.GET('/api/changes/{id}', { params: { path: { id } } })}
+        queryKey={changesKey(clone, id)}
+        request={() => client.GET('/api/changes/{id}', { params: { path: { id }, query: cloneQuery(clone) } })}
         focus
         {...(row !== undefined && {
           pending: (
@@ -104,8 +107,8 @@ export const Change = ({ client, id }: { client: Api; id: string }): ReactNode =
               ])}
               empty={text('ui.change.empty')}
             />
-            <Diffs client={client} id={id} />
-            <Undo client={client} id={id} />
+            <Diffs client={client} id={id} clone={clone} />
+            <Undo client={client} id={id} clone={clone} />
           </>
         )}
       </Load>
@@ -113,52 +116,113 @@ export const Change = ({ client, id }: { client: Api; id: string }): ReactNode =
   );
 };
 
-/**
- * The project's changes, newest first as the server lists them, under the filter by the repository of the project folder's
- * origin; a change's id opens its operations.
- */
-export const Changes = ({ client }: { client: Api }): ReactNode => {
-  const change = useLocation({ select: ({ state }) => state.change });
+// Outside a working tree: why no project shows, and the watched repositories whose clone Changes can show, each a link.
+const Clones = ({ watched, why }: { watched: WatchedRepos; why: string }): ReactNode => (
+  <Stack align="flex-start">
+    <Text>{why}</Text>
+    <Title order={2}>{text('ui.changes.clones')}</Title>
+    <Shown {...watched} reads="repos">
+      {({ repos }) => {
+        const clones = repos.filter(({ changes }) => changes);
+        return clones.length === 0 ? (
+          <Empty>{text('ui.changes.no-clones')}</Empty>
+        ) : (
+          <List>
+            {clones.map(({ repo }) => (
+              <List.Item key={repo}>
+                <Anchor
+                  renderRoot={(props) => (
+                    <Link to="/changes" search={(prev: ChangesSearch) => ({ ...prev, clone: repo })} {...props} />
+                  )}
+                >
+                  {repo}
+                </Anchor>
+              </List.Item>
+            ))}
+          </List>
+        );
+      }}
+    </Shown>
+  </Stack>
+);
+
+// The changes under the filter by their repository; `change` is the one a list's entry was left for.
+const ChangeRows = ({
+  changes,
+  repo,
+  change,
+}: Schemas['ChangeList'] & {
+  change: string | undefined;
+}): ReactNode => {
   const { history } = useRouter();
   return (
+    <Scoped refs={changes.map(() => repo)}>
+      {(keep) =>
+        keep(repo) && (
+          <Listing
+            columns={['change', 'action', 'subject', 'status', 'started']}
+            rows={changes.map(({ id, action, subject, status, startedAt }) => [
+              id,
+              <Anchor
+                key={id}
+                renderRoot={(props) => <Link to="/changes/$id" params={{ id }} search {...props} />}
+                // Back to this entry from the change, its link takes the focus; flushed, as the history batches it with the push.
+                onClick={() => {
+                  history.replace(history.location.href, { change: id });
+                  history.flush();
+                }}
+                ref={id === change ? focused : undefined}
+              >
+                {id}
+              </Anchor>,
+              action,
+              subject,
+              <StatusBadge kind="change" status={status}>
+                {text('ui.change.status', { status })}
+              </StatusBadge>,
+              <When time={startedAt} />,
+            ])}
+          />
+        )
+      }
+    </Scoped>
+  );
+};
+
+/**
+ * The changes of the project, or outside one of the watched clone `clone`, newest first as the server lists them, under
+ * the filter by its repository; a change's id opens its operations. Outside a project without a clone, the watched
+ * clones to pick from.
+ */
+export const Changes = ({
+  client,
+  watched,
+  clone,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  clone: string | undefined;
+}): ReactNode => {
+  const change = useLocation({ select: ({ state }) => state.change });
+  const asked = useAnswer(changesKey(clone), () =>
+    client.GET('/api/changes', { params: { query: cloneQuery(clone) } }),
+  );
+  const { answered } = asked;
+  const refusal = answered === null || answered === 'unreachable' ? undefined : answered.answer.error;
+  // A clone that is no longer watched leads back to the ones that are.
+  if (refusal?.code === 'project.none' || refusal?.code === 'project.clone-unknown') {
+    return <Clones watched={watched} why={refusalText(refusal)} />;
+  }
+  return (
     // Back from a change whose link cannot come back, the list's alert takes the focus.
-    <Load queryKey={['changes']} request={() => client.GET('/api/changes')} focus={change !== undefined}>
+    <Shown {...asked} focus={change !== undefined}>
       {({ changes, repo }) =>
         changes.length === 0 ? (
           <Empty below={<Anchor href={DOCS}>{text('ui.changes.docs')}</Anchor>}>{text('ui.changes.empty')}</Empty>
         ) : (
-          <Scoped refs={changes.map(() => repo)}>
-            {(keep) =>
-              keep(repo) && (
-                <Listing
-                  columns={['change', 'action', 'subject', 'status', 'started']}
-                  rows={changes.map(({ id, action, subject, status, startedAt }) => [
-                    id,
-                    <Anchor
-                      key={id}
-                      renderRoot={(props) => <Link to="/changes/$id" params={{ id }} {...props} />}
-                      // Back to this entry from the change, its link takes the focus; flushed, as the history batches it with the push.
-                      onClick={() => {
-                        history.replace(history.location.href, { change: id });
-                        history.flush();
-                      }}
-                      ref={id === change ? focused : undefined}
-                    >
-                      {id}
-                    </Anchor>,
-                    action,
-                    subject,
-                    <StatusBadge kind="change" status={status}>
-                      {text('ui.change.status', { status })}
-                    </StatusBadge>,
-                    <When time={startedAt} />,
-                  ])}
-                />
-              )
-            }
-          </Scoped>
+          <ChangeRows changes={changes} repo={repo} change={change} />
         )
       }
-    </Load>
+    </Shown>
   );
 };

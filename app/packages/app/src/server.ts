@@ -4,7 +4,7 @@ import { inspect } from 'node:util';
 import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
 import { type Code, type Params, printableLines } from '@cedarloom/core';
-import { StepFailed } from '@cedarloom/use-cases';
+import { StepFailed, watchedRepos } from '@cedarloom/use-cases';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -15,6 +15,7 @@ import {
 } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { apiRoutes, ERRORS, type Project } from './api.ts';
+import { lastAnswer } from './last-answer.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
 import { type Machine, watcherRoutes } from './watcher-api.ts';
@@ -184,8 +185,10 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   });
   errors(app, log);
   sessionRoutes(app, session);
-  apiRoutes(app, project, machine.exec);
-  watcherRoutes(app, machine, (error) => log(printed(error)));
+  // One watch list in memory: Changes finds a watched clone in the one the watcher routes show.
+  const repos = lastAnswer(() => watchedRepos(machine.exec), machine.now);
+  apiRoutes(app, project, machine, repos);
+  watcherRoutes(app, machine, repos, (error) => log(printed(error)));
   uiRoutes(app, ui);
   return app;
 };

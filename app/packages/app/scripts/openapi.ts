@@ -6,7 +6,7 @@ import { Session } from '../src/session.ts';
 // Writes the OpenAPI document of the server's routes; building the server reads no project, so the inputs are blank.
 const session = new Session({ now: () => 0, secret: () => '' });
 const clock = { now: () => new Date(0), newChangeId: () => '' };
-const project = { tree: null, clock, node: '', required: '', cwd: '' };
+const project = { tree: null, storeDir: () => '', clock, node: '', required: '', cwd: '' };
 const app = await buildServer({ session, log: () => undefined, project, machine: idleMachine, ui: '' });
 await app.ready();
 // fastify-type-provider-zod refers into __shared with a second '#', which no JSON Pointer resolves.

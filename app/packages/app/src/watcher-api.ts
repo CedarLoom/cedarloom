@@ -6,7 +6,6 @@ import {
   BenchRuns,
   BenchSuites,
   CapChange,
-  type Code,
   CommandOutput,
   ConfigCompare,
   CostReport,
@@ -28,7 +27,6 @@ import {
   Owner,
   OwnerStepsResult,
   QueueMove,
-  type Refusal,
   RepoName,
   Report,
   RubricScores,
@@ -62,7 +60,9 @@ import {
   ownerAskBypass,
   needsOwner,
   type Exec,
-  type Opened,
+  changeRoots,
+  rootOf,
+  type WatchedClones,
   ownerSteps,
   queueMove,
   report,
@@ -71,17 +71,17 @@ import {
   startQueue,
   taskList,
   usageReport,
-  watchedRepos,
   watcherCommand,
   watcherOverview,
   watcherRuns,
   watcherState,
 } from '@cedarloom/use-cases';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
-import { type Kept, lastAnswer } from './last-answer.ts';
+import { type Kept, lastAnswer, type Remembered } from './last-answer.ts';
+import { replies } from './replies.ts';
 
 /** What the watcher routes act on: the cedarloom and gh commands and CedarLoom's bench runs. */
 export interface Machine {
@@ -131,33 +131,15 @@ const BODIES = {
   bypass: OwnerAskBypass.meta({ id: 'OwnerAskBypass' }),
 };
 
-// A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
-// loader refuses, or in a scope the feature may not use, conflicts with the config.
-const STATUS: Partial<Record<Code, number>> = {
-  'api.internal': 500,
-  'command.missing': 503,
-  'config.refused': 409,
-  'config.scope': 409,
-};
-
-// The replies of the routes; a refusal of a command's output shape names this app's version beside the command's.
-const replies = (version: string) => {
-  const named = (refusal: Refusal): Refusal =>
-    refusal.code === 'command.shape' ? { ...refusal, params: { ...refusal.params, app: version } } : refusal;
-  const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
-    reply.code(STATUS[refusal.code] ?? 502).send(named(refusal));
-  // The value a read or command gave, or its refusal; a command's value is what it printed.
-  const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
-  const output = (reply: FastifyReply, done: Opened<string>) =>
-    done.ok ? { output: done.value } : refuse(reply, done.refusal);
-  // An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
-  const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
-    if (age !== null) reply.header('age', String(age));
-    if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(named(failure))));
-    return answer(reply, done);
-  };
-  return { refuse, answer, output, kept };
-};
+// Each watched repository without its clone's path, which stays in the server, and whether Changes can show its changes.
+const shown = ({ repos, findings }: WatchedClones): WatchedRepos => ({
+  repos: repos.map((entry) => ({
+    repo: entry.repo,
+    paused: entry.paused,
+    changes: changeRoots([entry], rootOf).length === 1,
+  })),
+  findings,
+});
 
 // The most seconds old an answer may be that a request's Cache-Control: max-age takes; a header without it takes any.
 const maxAgeOf = (header: string | undefined): number | undefined => {
@@ -286,7 +268,12 @@ const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
 // than the request's Cache-Control: max-age. GET /api/needs-owner: the needs-owner pull requests of owners.
 // POST /api/watcher/poll, /api/watcher/pause and /api/watcher/resume: the commands that change only the local watcher; a
 // pause or resume answers once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
-const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, log: (error: unknown) => void): void => {
+const shortcutRoutes = (
+  app: FastifyInstance,
+  { exec, now, version }: Machine,
+  repos: Remembered<WatchedClones>,
+  log: (error: unknown) => void,
+): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { answer, output, kept } = replies(version);
   const status = lastAnswer(() => watcherState(exec, 'status'), now);
@@ -296,10 +283,13 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
       answer(reply, await watcherState(exec, part)),
     );
   }
-  const repos = lastAnswer(() => watchedRepos(exec), now);
-  routes.get('/api/watcher/repos', read(BODIES.repos), async ({ headers }, reply) =>
-    kept(reply, await repos(maxAgeOf(headers['cache-control']))),
-  );
+  routes.get('/api/watcher/repos', read(BODIES.repos), async ({ headers }, reply) => {
+    const listed = await repos(maxAgeOf(headers['cache-control']));
+    return kept(reply, {
+      ...listed,
+      answer: listed.answer.ok ? { ok: true, value: shown(listed.answer.value) } : listed.answer,
+    });
+  });
   // One owner or several, as ?owner=a&owner=b; at most 10, since gh's search query has a length limit.
   const owners = z.strictObject({ owner: z.union([Owner, z.array(Owner).min(1).max(10)]) });
   const pulls = { schema: { querystring: owners, response: { 200: BODIES.needsOwner, ...ERRORS } } };
@@ -336,7 +326,12 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/features/enable: turns a
  * feature on in a config scope.
  */
-export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (error: unknown) => void): void => {
+export const watcherRoutes = (
+  app: FastifyInstance,
+  machine: Machine,
+  repos: Remembered<WatchedClones>,
+  log: (error: unknown) => void,
+): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
   const { refuse, answer, kept } = replies(machine.version);
@@ -357,7 +352,7 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (erro
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  shortcutRoutes(app, machine, log);
+  shortcutRoutes(app, machine, repos, log);
   measureRoutes(app, machine);
   kaizenRoutes(app, machine);
   benchRoutes(app, machine);

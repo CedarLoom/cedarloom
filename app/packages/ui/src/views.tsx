@@ -39,7 +39,7 @@ import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.t
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
-import { benchSearch, choicesSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
+import { benchSearch, changesSearch, choicesSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
@@ -242,17 +242,25 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/changes' }).lazy(() =>
-    import('./changes.tsx').then(({ Changes }) =>
-      createLazyRoute('/changes')({ component: () => <Changes client={useClient()} /> }),
-    ),
+  createRoute({ getParentRoute: () => root, path: '/changes', validateSearch: changesSearch }).lazy(() =>
+    import('./changes.tsx').then(({ Changes }) => {
+      const route = createLazyRoute('/changes')({
+        component: () => {
+          const { clone } = route.useSearch();
+          return <Changes key={clone} client={useClient()} watched={useWatched()} clone={clone} />;
+        },
+      });
+      return route;
+    }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/changes/$id' }).lazy(() =>
+  // A change keeps the clone it was picked from, so its way back returns to that clone's list.
+  createRoute({ getParentRoute: () => root, path: '/changes/$id', validateSearch: changesSearch }).lazy(() =>
     import('./changes.tsx').then(({ Change }) => {
       const route = createLazyRoute('/changes/$id')({
         component: () => {
           const { id } = route.useParams();
-          return <Change key={id} client={useClient()} id={id} />;
+          const { clone } = route.useSearch();
+          return <Change key={`${clone ?? ''}/${id}`} client={useClient()} id={id} clone={clone} />;
         },
       });
       return route;
