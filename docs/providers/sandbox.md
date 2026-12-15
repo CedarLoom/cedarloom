@@ -64,7 +64,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 Only your user config is read: a project config, which a worker can change, cannot fail the start. The values stay in memory. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone.
 
-One step differs from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438): OpenSSH refuses a key on a pipe, so a command's key reaches `ssh-keygen` through a private temp file, deleted before the key is written.
+Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so a command's key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 
 ## Inside the sandbox
 

@@ -24,7 +24,7 @@
 // FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
@@ -328,8 +328,17 @@ function layoutOf(command: Command, job: SandboxJob, gh: string) {
   const commonDir = must(job.commonDir);
   const reach = reachOf(command.env, [command.file, gh], hostHome);
   const config = real(join(job.configHome, 'cedarloom', 'cedarloom.json'));
-  const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...(config ? [config] : []), ...reach.read];
+  const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...(config ? [config, ...rulesIn(config)] : []), ...reach.read];
   return { layout: { dir, worktree, commonDir, hostHome, read, key } satisfies Layout, entries: reach.entries };
+}
+
+// The organization's rules file the user config at config names (rules.extra), when it lies in the config's own folder: the working rules
+// hook reads it inside, and stops the session's work without it. None for a config that is no JSON object or names none.
+function rulesIn(config: string) {
+  let extra: unknown;
+  try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
+  const file = typeof extra === 'string' ? real(extra) : null;
+  return file && within(file, dirname(config)) ? [file] : [];
 }
 
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.

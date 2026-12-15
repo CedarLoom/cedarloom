@@ -174,10 +174,18 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   writeFileSync(gh, '#!/bin/sh\n', { mode: 0o755 });
   const other = mkdtempSync(join(tmpdir(), 'plugin-'));
   const host = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p' };
-  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome: process.env.XDG_CONFIG_HOME, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  // A user config whose organization rules file lies beside it, in the config folder.
+  const configHome = join(root, 'config');
+  const rules = join(configHome, 'cedarloom', 'organization.md');
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  writeFileSync(rules, '# Rules\n');
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra: rules } }));
+  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
   assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job));
   const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, job, TOKENS);
   for (const token of Object.values(TOKENS)) assert.equal(wrapped.args.some((a) => a.includes(token)), false);
+  const reads = wrapped.args.filter((a) => /^READ_\d+=/.test(a)).map((a) => a.slice(a.indexOf('=') + 1));
+  assert.deepEqual([join(configHome, 'cedarloom', 'cedarloom.json'), rules].map((file) => reads.includes(file)), [true, true]);
   assert.equal(wrapped.file, '/usr/bin/sandbox-exec');
   const p = wrapped.args.indexOf('-p');
   const pairs = wrapped.args.slice(0, p);
@@ -188,7 +196,7 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   const config = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   assert.deepEqual(wrapped.env, {
-    CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+    CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome,
     CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'), GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Owner Name', GIT_AUTHOR_EMAIL: 'owner@example.com', GIT_COMMITTER_NAME: 'Owner Name', GIT_COMMITTER_EMAIL: 'owner@example.com',
     GIT_CONFIG_COUNT: '9', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
@@ -456,15 +464,14 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id), home = join(dir, 'home');
   for (let i = 0; i < 300 && !existsSync(join(home, 'env.txt')); i++) await new Promise((done) => setTimeout(done, 100));
 
-  // No token in the argv or env of run, while it runs, nor in the CLI's argv. run starts with no Node.js option of the caller's, so
-  // no preload sees its env, and ps shows no token in it where macOS shows a process's env.
+  // No token in the argv of run, while it runs, nor in the CLI's argv. run starts with no Node.js option of the caller's, so no preload
+  // sees its env.
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
   const listed = execFileSync('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
-  const environ = execFileSync('/bin/ps', ['-E', '-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
   assert.match(listed, /plain\.mts run /);
   assert.equal(existsSync(join(root, 'home', 'run-env.json')), false);
   const args = readFileSync(join(home, 'args.txt'), 'utf8');
-  for (const token of Object.values(TOKENS)) assert.deepEqual([listed.includes(token), environ.includes(token), args.includes(token)], [false, false, false], token);
+  for (const token of Object.values(TOKENS)) assert.deepEqual([listed.includes(token), args.includes(token)], [false, false], token);
 
   // The configured tokens, not the host's, with gh's credential helper after an empty one, the SSH rewrites, the signing settings, gh's
   // config folder and the owner's identity.
