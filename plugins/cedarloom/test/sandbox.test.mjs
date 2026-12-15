@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -28,10 +28,10 @@ function setup() {
   writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'do it');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome(), CLAUDE_CONFIG_DIR: join(root, 'claude') };
-  const plain = (args, { broken = false } = {}) => {
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: codexHome(), CLAUDE_CONFIG_DIR: join(root, 'claude'), CLAUDE_CODE_OAUTH_TOKEN: 'token' };
+  const plain = (args, { broken = false, token = true } = {}) => {
     const [file, lead] = broken && MAC ? ['/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny process-exec (literal "/usr/bin/sandbox-exec"))', '--', process.execPath]] : [process.execPath, []];
-    return spawnSync(file, [...lead, PLAIN, ...args], { env, encoding: 'utf8' });
+    return spawnSync(file, [...lead, PLAIN, ...args], { env: token ? env : { ...env, CLAUDE_CODE_OAUTH_TOKEN: '' }, encoding: 'utf8' });
   };
   const jobs = () => { try { return readdirSync(join(root, 'state', 'cedarloom', 'session', 'plain')); } catch { return []; } };
   const worktrees = () => gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length;
@@ -54,7 +54,7 @@ test('sandbox refuses instead of running unsandboxed', () => {
   assert.deepEqual([existsSync(marker), jobs(), existsSync(worktree)], [false, [id], true]);
 });
 
-test('sandbox: under seatbelt a Codex or Antigravity worker and a plugin without an install folder are refused before any worktree', () => {
+test('sandbox: under seatbelt a Codex or Antigravity worker, a Claude worker without its token and a plugin without an install folder are refused before any worktree', () => {
   const { clone, marker, brief, plain, jobs, worktrees } = setup();
   const start = (...args) => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', '--sandbox', 'seatbelt', ...args]);
   for (const agent of ['codex', 'antigravity']) {
@@ -62,6 +62,9 @@ test('sandbox: under seatbelt a Codex or Antigravity worker and a plugin without
     assert.equal(refused.status, 3, refused.stderr);
     assert.equal(refused.stderr, `refused start: seatbelt: runs Claude Code workers only, and ${agent} starts a sandbox of its own, which seatbelt cannot nest\n`);
   }
+  const tokenless = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', '--sandbox', 'seatbelt', '--agent', 'claude'], { token: false });
+  assert.equal(tokenless.status, 3, tokenless.stderr);
+  assert.equal(tokenless.stderr, 'refused start: seatbelt: CLAUDE_CODE_OAUTH_TOKEN is not set, and a sandboxed Claude worker reaches no other credential (CedarLoom/cedarloom#1438)\n');
   const plugin = start('--agent', 'claude', '--plugins', '["nope@nowhere"]');
   assert.equal(plugin.status, 3, plugin.stderr);
   assert.match(plugin.stderr, /^refused start: seatbelt: workers\.plugins names nope@nowhere, which has no user-scope install folder in /);
@@ -87,12 +90,13 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   assert.equal(wrapped.file, '/usr/bin/sandbox-exec');
   const p = wrapped.args.indexOf('-p');
   const pairs = wrapped.args.slice(0, p);
-  assert.ok(pairs.length > 0 && pairs.every((a, i) => (i % 2 ? /^[A-Z]+_\d+=\//.test(a) : a === '-D')), pairs.join(' '));
+  assert.ok(pairs.length > 0 && pairs.every((a, i) => (i % 2 ? /^[A-Z]+_\d+=\^?\//.test(a) : a === '-D')), pairs.join(' '));
   assert.match(wrapped.args[p + 1], /^\(version 1\)\n\(deny default\)/);
   assert.equal(wrapped.args[p + 1].includes(root), false);
   assert.deepEqual(wrapped.args.slice(p + 2), ['--', '/bin/echo', '--plugin-dir', PLUGIN, '--plugin-dir', realpathSync(other), '-p', 'brief']);
   const home = join(root, 'job', 'home'), tmp = join(root, 'job', 'tmp');
-  assert.deepEqual(wrapped.env, { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', PATH: `${join(root, 'job', 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, CEDARLOOM_SANDBOX: 'seatbelt' });
+  const git = { GIT_CONFIG_COUNT: '4', GIT_CONFIG_KEY_0: 'fetch.unpackLimit', GIT_CONFIG_VALUE_0: '2147483647', GIT_CONFIG_KEY_1: 'transfer.unpackLimit', GIT_CONFIG_VALUE_1: '2147483647', GIT_CONFIG_KEY_2: 'gc.auto', GIT_CONFIG_VALUE_2: '0', GIT_CONFIG_KEY_3: 'maintenance.auto', GIT_CONFIG_VALUE_3: 'false' };
+  assert.deepEqual(wrapped.env, { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...git, LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', PATH: `${join(root, 'job', 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, CEDARLOOM_SANDBOX: 'seatbelt' });
 });
 
 test('sandbox: the seatbelt profile denies by default and opens exactly the job\'s paths, its denies after the allows they narrow', () => {
@@ -100,7 +104,7 @@ test('sandbox: the seatbelt profile denies by default and opens exactly the job\
   const { profile, params } = seatbeltProfile(layout);
   assert.match(profile, /^\(version 1\)\n\(deny default\)\n/);
   const values = (prefix) => params.filter(([k]) => k.startsWith(`${prefix}_`)).map(([, v]) => v);
-  assert.deepEqual(values('WRITE'), ['/s/job/worktree', '/r/clone/.git/objects', '/r/clone/.git/worktrees/w1', '/r/clone/.git/refs/remotes', '/r/clone/.git/logs/refs/remotes', '/s/job/home', '/s/job/tmp']);
+  assert.deepEqual(values('WRITE'), ['/s/job/worktree', '/r/clone/.git/worktrees/w1', '/r/clone/.git/refs/remotes', '/r/clone/.git/logs/refs/remotes', '/s/job/home', '/s/job/tmp']);
   assert.deepEqual(values('PROTECTED'), ['/s/job/worktree/.git', ...['config', 'config.worktree', 'hooks', 'info', 'commondir', 'modules', 'index', 'HEAD', 'refs/heads'].map((n) => `/r/clone/.git/${n}`), ...['w1', 'w2'].flatMap((w) => ['gitdir', 'commondir', 'config.worktree'].map((n) => `/r/clone/.git/worktrees/${w}/${n}`))]);
   const at = (text) => { const i = profile.indexOf(text); assert.notEqual(i, -1, text); return i; };
   const ref = (key) => `(param "${key}")`;
@@ -108,6 +112,16 @@ test('sandbox: the seatbelt profile denies by default and opens exactly the job\
   for (const [key] of params.filter(([k]) => k.startsWith('PROTECTED_'))) assert.ok(at(`(deny file-write* (subpath ${ref(key)}))`) > allows, key);
   for (const [key] of params.filter(([k]) => k.startsWith('ANCHOR_'))) assert.ok(at(`(deny file-write-unlink (require-all (vnode-type DIRECTORY) (literal ${ref(key)})))`) > allows, key);
   assert.deepEqual(values('ANCHOR'), values('WRITE'));
+  // objects/: a new loose object through a temp file, and no write to an existing one, after the allows.
+  const [objects] = params.find(([k]) => k.startsWith('OBJECTS_'));
+  assert.deepEqual(values('OBJECTS'), ['^/r/clone/\\.git/objects']);
+  const final = `/[0-9a-f][0-9a-f]/${'[0-9a-f]'.repeat(38)}(${'[0-9a-f]'.repeat(24)})?$`;
+  const rule = (text) => at(text.replace('OBJ', `(regex (string-append ${ref(objects)} "`).replace('END', '"))'));
+  assert.ok(rule('(allow file-write-create (require-all (vnode-type DIRECTORY) OBJ/[0-9a-f][0-9a-f]$END))') > allows);
+  assert.ok(rule('(allow file-write* file-link OBJ/[0-9a-f][0-9a-f]/tmp_obj_[^/]+$END)') > allows);
+  assert.ok(rule(`(allow file-write-create OBJ${final}END)`) > allows);
+  assert.ok(rule(`(deny file-write-data file-write-unlink file-write-mode file-write-flags file-write-owner file-write-setugid file-write-xattr file-link OBJ${final}END)`) > rule(`(allow file-write-create OBJ${final}END)`));
+  assert.equal(profile.includes('ttys'), false);
   assert.equal(params.some(([, v]) => ['/', '/Users', '/Users/u', '/s', '/s/job'].includes(v)), false);
   for (const read of ['/Users', '/s']) assert.throws(() => seatbeltProfile({ ...layout, read: [read] }), /holds the home folder or the job folder/);
   const socket = params.find(([k]) => k.startsWith('SOCKET_'));
@@ -123,6 +137,18 @@ test('sandbox: seatbelt contains a worker on macOS: no keys, git control files, 
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { clone, job } = boxJob(root);
   const git = join(clone, '.git');
+  // A clone whose objects are packed, a loose object of the worktree's, and 120 new files on origin for a fetch past git's unpack limit.
+  gitAt(clone)('repack', '-adq');
+  writeFileSync(join(job.worktree, 'b'), 'b\n');
+  gitAt(job.worktree)('add', 'b');
+  gitAt(job.worktree)('commit', '-qm', 'b');
+  const blob = gitAt(job.worktree)('rev-parse', 'HEAD:b').toString().trim();
+  const loose = join(git, 'objects', blob.slice(0, 2), blob.slice(2));
+  const temp = (name) => join(git, 'objects', blob.slice(0, 2), `tmp_obj_${name}`);
+  for (let i = 0; i < 120; i++) writeFileSync(join(root, 'seed', `f${i}`), `${i}\n`);
+  gitAt(join(root, 'seed'))('add', '-A');
+  gitAt(join(root, 'seed'))('commit', '-qm', 'many');
+  gitAt(join(root, 'seed'))('push', '-q', join(root, 'origin.git'), 'main');
   // The command it runs drops the --plugin-dir options wrap gives the CLI.
   mkdirSync(join(root, 'sh'));
   writeFileSync(join(root, 'sh', 'run'), '#!/bin/sh\nwhile [ "$1" = --plugin-dir ]; do shift 2; done\nexec /bin/sh -c "$1"\n', { mode: 0o755 });
@@ -152,6 +178,19 @@ test('sandbox: seatbelt contains a worker on macOS: no keys, git control files, 
   await denied(`echo x > '${join(job.dir, 'job.json')}'`);
   await denied(`echo x > '${join(git, 'hooks', 'pre-commit')}'`);
   assert.equal(existsSync(join(git, 'hooks', 'pre-commit')), false);
+  const tty = readdirSync('/dev').find((name) => /^ttys\d+$/.test(name));
+  if (tty) await denied(`: < /dev/${tty}`);
+
+  // No forged object: no pack removed, no alternates, and no loose object replaced by any means.
+  const pack = readdirSync(join(git, 'objects', 'pack')).find((name) => name.endsWith('.pack'));
+  await denied(`rm '${join(git, 'objects', 'pack', pack)}'`);
+  await denied(`echo /tmp > '${join(git, 'objects', 'info', 'alternates')}'`);
+  await denied(`rm '${loose}' && cp /dev/null '${loose}'`);
+  await denied(`echo x > '${temp('aaaaaa')}' && mv -f '${temp('aaaaaa')}' '${loose}'`);
+  await denied(`echo x > '${temp('bbbbbb')}' && ln -f '${temp('bbbbbb')}' '${loose}'`);
+  await denied(`chmod u+w '${loose}' && echo x > '${loose}'`);
+  assert.equal(gitAt(clone)('cat-file', '-p', blob).toString(), 'b\n');
+  assert.equal(statSync(loose).mode & 0o777, 0o444);
 
   const sock = join(job.dir, 'home', 's.sock');
   let accepted = 0;
@@ -165,7 +204,7 @@ test('sandbox: seatbelt contains a worker on macOS: no keys, git control files, 
   assert.equal(accepted, 1);
 
   const id = '-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false';
-  for (const command of ['echo x > x.txt && git add x.txt', `git ${id} commit -qm x`, 'git fetch -q origin', 'git push -q --dry-run origin HEAD:refs/heads/feat']) {
+  for (const command of ['echo x > x.txt && git add x.txt', `git ${id} commit -qm x`, 'git fetch -q origin && git cat-file -e origin/main:f119', 'git push -q --dry-run origin HEAD:refs/heads/feat']) {
     const r = await inBox(command);
     assert.equal(r.code, 0, `${command}: ${r.out}`);
   }

@@ -143,14 +143,14 @@ test('plain provider: a run at its usage limit reports limit, and continue runs 
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build\n');
 
-  const first = JSON.parse(provider('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto').stdout);
+  const first = JSON.parse(provider('start', '--sandbox', 'none', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto').stdout);
   const stopped = await ended(first.job);
   assert.equal(stopped.status, 'failed');
   assert.equal(stopped.limit.agent, 'claude');
   const reset = new Date(stopped.limit.resetsAt);
   assert.deepEqual([reset.getHours(), reset.getMinutes()], [14, 0]);
 
-  const next = JSON.parse(provider('continue', first.job, '--agent', 'codex', '--permission-mode', 'auto').stdout);
+  const next = JSON.parse(provider('continue', first.job, '--sandbox', 'none', '--agent', 'codex', '--permission-mode', 'auto').stdout);
   assert.notEqual(next.job, first.job);
   assert.equal(next.branch, 'main');
   const done = await ended(next.job);

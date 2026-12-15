@@ -2,8 +2,8 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--sandbox none|seatbelt] [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--sandbox none|seatbelt] [--brief-file <path>]
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -344,13 +344,16 @@ function pluginFolder(id: string, box: string) {
   return folder;
 }
 
-// The sandbox a start or continue names, and the install folder of each of the worker's other plugins, refused before any worktree is
-// made or moved: a sandbox runs Claude Code workers only (Codex and Antigravity start a sandbox of their own, which Seatbelt cannot
-// nest), each plugin needs its install folder, and the sandbox must start here. The none sandbox refuses nothing.
+// The sandbox a start or continue names, which it must name, and the install folder of each of the worker's other plugins, refused
+// before any worktree is made or moved: a sandbox runs Claude Code workers only (Codex and Antigravity start a sandbox of their own,
+// which Seatbelt cannot nest) on the Claude token it passes, as it reaches no other credential, each plugin needs its install folder,
+// and the sandbox must start here. The none sandbox refuses nothing.
 function sandboxOf(worker: Worker, name: string | undefined, plugins: string[]): { box: SandboxProvider; dirs: string[] } {
-  const box = sandbox(name ?? 'none');
+  if (name === undefined) throw new Error('usage: --sandbox is required');
+  const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: [] };
   if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
+  if (!process.env['CLAUDE_CODE_OAUTH_TOKEN']) throw refusal(`refused start: ${box.name}: CLAUDE_CODE_OAUTH_TOKEN is not set, and a sandboxed Claude worker reaches no other credential (CedarLoom/cedarloom#1438)`);
   const dirs = plugins.map((id) => pluginFolder(id, box.name));
   const why = box.check();
   if (why) throw refusal(`refused start: ${box.name}: ${why}`);

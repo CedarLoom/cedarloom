@@ -556,12 +556,12 @@ const BESIDE_CLONE = ['plain', 'terminal'];
 const PLUGINS = ['plain', 'terminal', 'orca'];
 // The --plugins option of provider for the user config's workers.plugins; none where it is empty or the provider takes none.
 const pluginArgs = (provider: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(provider) ? ['--plugins', JSON.stringify(plugins)] : []);
-// The --sandbox option of provider for the user config's sandbox: none for none. Only the plain provider runs a sandbox; a job of
-// another provider is not started or continued outside the sandbox the config names.
+// The --sandbox option of provider for the user config's sandbox: the plain provider requires it, and runs a sandbox; no other provider
+// takes it, and a job of another provider is not started or continued outside the sandbox the config names.
 const sandboxArgs = (provider: string, sandbox: string) => {
-  if (sandbox === 'none') return [];
-  if (provider !== 'plain') throw new Error(`sandbox ${sandbox} runs the plain session provider's workers only, and this job runs on ${escaped(provider)}`);
-  return ['--sandbox', sandbox];
+  if (provider === 'plain') return ['--sandbox', sandbox];
+  if (sandbox !== 'none') throw new Error(`sandbox ${sandbox} runs the plain session provider's workers only, and this job runs on ${escaped(provider)}`);
+  return [];
 };
 
 // The run a pull request's next run continues in (startWorker): its newest job, once the watcher stopped it at its usage cap and handled
