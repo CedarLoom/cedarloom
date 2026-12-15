@@ -9,7 +9,7 @@ RUN apt-get update \
 
 # pnpm by the hash in .github/tools/package-lock.json, for the installs of check.mjs and the site.
 COPY .github/tools/package.json .github/tools/package-lock.json /opt/tools/
-RUN npm ci --prefix /opt/tools --no-audit --no-fund
-ENV PATH=/opt/tools/node_modules/.bin:$PATH
+# Linked into /usr/local/bin, which a login shell keeps on PATH too.
+RUN npm ci --prefix /opt/tools --no-audit --no-fund && ln -s /opt/tools/node_modules/.bin/* /usr/local/bin/
 
 USER node
