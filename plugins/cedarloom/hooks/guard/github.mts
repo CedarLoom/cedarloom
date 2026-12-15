@@ -128,11 +128,17 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
   return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
 }
 
-// The endpoint of a request to a host and path, where the host serves GitHub's API, else null: api. and uploads. of github.com and of
+// The endpoint of a request to a host and a path as written, decoded, where the host serves GitHub's API, else null: api. and uploads. of github.com and of
 // gh's host (GH_HOST, as api.<name>.ghe.com for GitHub Enterprise Cloud with data residency), and gh's host itself below /api/, where
 // GitHub Enterprise Server serves it.
-export function githubEndpoint(host: string, path: string) {
+export function githubEndpoint(host: string, written: string) {
   const gh = (process.env['GH_HOST'] || 'github.com').toLowerCase();
+  let path = written;
+  try {
+    path = decodeURIComponent(written);
+  } catch {
+    // A malformed escape stays as written.
+  }
   if (['github.com', gh].some((name) => host === `api.${name}` || host === `uploads.${name}`)) return path;
   return host === gh && /^\/api\//i.test(path) ? path : null;
 }
@@ -140,15 +146,18 @@ export function githubEndpoint(host: string, path: string) {
 // Whether a gh or glab auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
 export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
 
-// The values a gh or glab call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v.
-export function optionValues(args: string[], short: string, long: string): string[] {
+// The values a gh or glab call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v, also after
+// switches bundled before it (bools, the command's one-letter switches: -yx v, -yxv).
+export function optionValues(args: string[], short: string, long: string, bools = ''): string[] {
   const out: string[] = [];
+  const bundled = short ? new RegExp(`^-[${bools}]*${short}`) : null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
     if (a === '--') break;
-    if (a === `--${long}` || (short && a === `-${short}`)) out.push(args[++i] ?? '');
+    const at = a.startsWith('--') ? null : bundled?.exec(a);
+    if (a === `--${long}`) out.push(args[++i] ?? '');
     else if (a.startsWith(`--${long}=`)) out.push(a.slice(long.length + 3));
-    else if (short && a.startsWith(`-${short}`) && !a.startsWith('--')) out.push(a.slice(2).replace(/^=/, ''));
+    else if (at) out.push(at[0].length === a.length ? (args[++i] ?? '') : a.slice(at[0].length).replace(/^=/, ''));
   }
   return out;
 }

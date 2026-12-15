@@ -53,18 +53,20 @@ const CURL_RAW_DATA = new Set(['data-raw']);
 const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
 
 // The requests of a curl call (its words after curl): options apply to the URLs up to -: (--next), which starts a new set. The method
-// is -X's, else PUT with -T, HEAD with -I, GET with -G, POST with a data option, else GET. With -G the data goes into the query. A URL
+// is -X's, else PUT with -T, HEAD with -I, GET with -G, POST with a data option, else GET. With -G the data goes into the query, and
+// --url-query adds to it. A URL
 // is also sent with the path --request-target names, and one ending in / with each -T file's name after it. --expand-<option> sets
 // <option> from variables (--variable): its value counts as written, a body from it as unread.
-const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], target: '', head: false, get: false });
+const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], target: '', head: false, get: false });
 function curl(args: string[]): Request[] {
   const out: Request[] = [];
   let set = NEW_SET();
   const finish = () => {
-    const { method, urls, data, files, target, head, get } = set;
+    const { method, urls, data, files, query, target, head, get } = set;
     const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
     const sent = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
-    for (const url of urls) {
+    for (const written of urls) {
+      const url = query.length ? `${written}${written.includes('?') ? '&' : '?'}${query.join('&')}` : written;
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
       for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: each, ...sent });
@@ -76,6 +78,11 @@ function curl(args: string[]): Request[] {
     else if (name === 'url') set.urls.push(value);
     else if (name === 'request-target') set.target = value;
     else if (name === 'upload-file') set.files.push(value);
+    // --url-query adds name=value (+ before it sends it as is) to the query string; a value from a file (name@file) stays unread.
+    else if (name === 'url-query') {
+      if (expanded || /^\+?[^=]*@/.test(value)) set.data.push({ text: value, unread: true });
+      else set.query.push(value.replace(/^\+/, ''));
+    }
     else if (CURL_FILE_DATA.has(name)) set.data.push({ text: value, unread: expanded || value.startsWith('@') });
     else if (CURL_RAW_DATA.has(name)) set.data.push({ text: value, unread: expanded });
     else if (CURL_UNREAD_DATA.has(name)) set.data.push({ text: value, unread: true });
@@ -197,23 +204,31 @@ function httpie(args: string[]): Request[] {
   const [url, ...items] = named ? words.slice(1) : words;
   if (url === undefined) return [];
   const fields: string[] = [];
+  const params = new URLSearchParams();
   let query: string | null = null;
   let data = raw.length > 0;
   let input = false;
   for (const item of items) {
     const at = Math.min(...[':', '=', '@', ';'].map((c) => item.indexOf(c)).filter((n) => n >= 0));
     const separator = SEPARATORS.find((s) => item.startsWith(s, at));
-    if (!Number.isFinite(at) || !separator || [':', ';', '=='].includes(separator)) continue;
-    data = true;
+    if (!Number.isFinite(at) || !separator || [':', ';'].includes(separator)) continue;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
+    // name==value adds to the query string.
+    if (separator === '==') {
+      params.append(key, value);
+      continue;
+    }
+    data = true;
     if (separator === '=') {
       fields.push(`${key}=${value}`);
       // A query the shell fills in stays unread.
       if (key === 'query' && !value.includes(FILLED)) query = value;
     } else if (separator === ':=') {
       try {
-        fields.push(`${key}=${fieldText(JSON.parse(value))}`);
+        const parsed: unknown = JSON.parse(value);
+        fields.push(`${key}=${fieldText(parsed)}`);
+        if (key === 'query' && typeof parsed === 'string' && !value.includes(FILLED)) query = parsed;
       } catch {
         input = true;
       }
@@ -222,25 +237,20 @@ function httpie(args: string[]): Request[] {
   const stdin = !data && !ignoreStdin;
   const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
   const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: items };
-  return [{ method, url, ...sent }];
+  const added = params.toString();
+  return [{ method, url: added ? `${url}${url.includes('?') ? '&' : '?'}${added}` : url, ...sent }];
 }
 
 // The clients by program name.
 export const CLIENTS: Record<string, (args: string[]) => Request[]> = { curl, wget, http: httpie, https: httpie };
 
-// A URL's host in lower case without a trailing dot, its path with dot segments resolved and percent escapes decoded, as the server
-// reads them, and its query string (?... or ''); a URL without a scheme reads as http, as the clients take it. null for a URL that does
-// not parse.
+// A URL's host in lower case without a trailing dot, its path with dot segments resolved and repeated slashes squeezed, as the servers
+// read it, its percent escapes left for each API's endpoint to decode, and its query string (?... or ''); a URL without a scheme reads
+// as http, as the clients take it. null for a URL that does not parse.
 function target(url: string): { host: string; path: string; query: string } | null {
   try {
     const parsed = new URL(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(url) ? url : `http://${url}`);
-    let path = parsed.pathname;
-    try {
-      path = decodeURIComponent(path);
-    } catch {
-      // A malformed escape stays as written.
-    }
-    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path, query: parsed.search };
+    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path: parsed.pathname.replace(/\/{2,}/g, '/'), query: parsed.search };
   } catch {
     return null;
   }

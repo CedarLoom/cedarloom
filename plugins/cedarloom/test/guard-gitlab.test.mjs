@@ -92,3 +92,24 @@ test('guard gitlab: curl, wget and HTTPie requests to GitLab\'s API are judged a
   passes(['curl -X POST https://ghe.example/api/graphql --json \'{"query":"mutation { addLabelsToLabelable(input: {labelableId: \\"x\\", labelIds: [\\"y\\"]}) { clientMutationId } }"}\''], { GH_HOST: 'ghe.example' });
   refuses(LABEL, ['curl -X POST https://gitlab.example.com/api/graphql --json \'{"query":"mutation { mergeRequestSetLabels(input: {projectPath: \\"g/p\\", iid: \\"2\\", labelIds: [\\"y\\"]}) { errors } }"}\''], { GH_HOST: 'ghe.example' });
 });
+
+test('guard gitlab: bundled, escaped, suffixed, squeezed and query-string forms of a refused call are refused', () => {
+  refuses(MERGE, [
+    'curl -X POST https://gitlab.com/api/graphql.json --json \'{"query":"mutation{mergeRequestAccept(input:{projectPath:\\"g/p\\",iid:\\"2\\"}){errors}}"}\'',
+    'curl -L -X PUT https://gitlab.com//api//v4//projects/1/merge_requests/2/merge',
+    'curl -X POST \'https://gitlab.com/api/graphql?query=mutation%7BmergeRequestAccept(input:%7BprojectPath:%22g/p%22,iid:%222%22%7D)%7Berrors%7D%7D\'',
+    'glab api -iX PUT projects/1/merge_requests/2/merge',
+    'glab api -X POST projects/1/merge_requests/2/notes -if body=/merge',
+    'glab api graphql -f query=\'mutation { createNote(input: {noteableId: "gid://gitlab/MergeRequest/1", body: "\\/merge"}) { errors } }\'',
+    'glab api graphql -f query=\'mutation { createNote(input: {noteableId: "gid://gitlab/MergeRequest/1", body: "x\\u000a/merge"}) { errors } }\'',
+    'glab mr create -t x -yd "/merge"',
+    'glab api -X PUT projects/merge_requests%2Fx/merge_requests/2/merge',
+  ]);
+  refuses(ADMIN, ['curl -X DELETE https://gitlab.com/api/v4/projects/acme%2Fpackages%2Fcore', 'glab api graphql -f query=\'mutation { groupSecretCreate(input: {groupPath: "g", name: "X", value: "v"}) { errors } }\'', 'glab api -X POST applications -f name=x']);
+  refuses(TOKEN, ['glab api graphql -f query=\'query { project(fullPath: "g/p") { ciVariables { nodes { key value } } } }\'', 'glab ci get -p 123 --with-variables']);
+  refuses(LABEL, ['glab mr update 12 -yl cl:plan-accepted', 'glab issue note 3 -m \'/label ~bug,~"cl:uncapped"\'', 'http -I PUT gitlab.com/api/v4/projects/1/issues/3 add_labels==cl:uncapped', 'curl -X PUT --url-query add_labels=cl:uncapped https://gitlab.com/api/v4/projects/1/issues/3', 'glab label edit --label-id 5 --new-name cl:plan-accepted']);
+  refuses(BODY, ['glab issue update 3 -cd "new text"']);
+  refuses(REMOVAL, ['glab api graphql -f query=\'mutation { promoteToEpic(input: {projectPath: "g/p", iid: "3"}) { errors } }\'', 'glab api -X DELETE groups/7/epics/3']);
+  refuses(UNREAD, ['glab mr create -yf', 'glab mr create -t x --recover']);
+  passes(['glab api groups/1/projects', 'glab api "projects/team%2Fvariables%2Fdemo/issues"', 'glab api projects/1/repository/files/variables%2Fa.yml/raw', 'glab mr note draft list 12', 'glab mr note reopen 12 abc', 'glab cluster agent list', 'glab api -X POST projects/1/ci/lint -f content=x', "glab api graphql -f 'query=query ($fullPath: ID!) { project(fullPath: $fullPath) { name } }' -f fullPath=team/example", 'http POST https://gitlab.com/api/graphql \'query:="query { currentUser { username } }"\'']);
+});
