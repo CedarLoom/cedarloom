@@ -245,6 +245,9 @@
     "reviewBots": {
       "type": "object",
       "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
       "properties": {
         "logins": {
           "type": "array",
@@ -257,12 +260,15 @@
         "fix": {
           "type": "object",
           "additionalProperties": false,
-          "properties": {
-            "routine": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends their threads to you." },
-            "elevated": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends their threads to you." },
-            "critical": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends their threads to you." }
+          "patternProperties": {
+            "^//": {}
           },
-          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: the class its body's Risk line names, critical for work built as critical or without such a line."
+          "properties": {
+            "routine": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off." },
+            "elevated": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off." },
+            "critical": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends them to you. Off where any layer turns it off." }
+          },
+          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class its build issue's Risk line names, else the first line of its body that starts with Risk, else critical."
         }
       },
       "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",
@@ -303,7 +309,7 @@
     },
     "ownerAsk": {
       "enum": ["strict", "balanced", "auto"],
-      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
+      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
       "examples": ["strict"]
     },
     "preGate": {

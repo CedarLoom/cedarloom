@@ -1809,7 +1809,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => repositoryOf(repo).pullRequest<{ body: string }>(repo, pr.number, 'body').body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict' });
+        // The build job of the pull request, whose issue names its risk class.
+        const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest<{ body: string }>(repo, pr.number, 'body').body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict' });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;

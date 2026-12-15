@@ -118,7 +118,7 @@ const SOURCE_KEYS = [
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
+const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
@@ -1152,7 +1152,7 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -1305,7 +1305,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const reviewBots = {
     logins: [...new Set(found.flatMap(({ settings }) => (settings['reviewBots'] as { logins?: string[] } | undefined)?.logins ?? []))],
-    fix: Object.fromEntries(RISKS.map((r) => [r, lastOf(found, ['reviewBots', 'fix', r], true)])) as Record<Risk, boolean>,
+    fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
   };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
@@ -1736,7 +1736,7 @@ function configSchema(): Schema {
     trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
     reviewBots: fields({
       logins: { type: 'array', items: strings, default: d.reviewBots.logins, description: 'The review bots whose threads and texts the watcher\'s follow-ups fix; they add up over the layers.' },
-      fix: fields(Object.fromEntries(RISKS.map((r) => [r, bool(`true: follow-ups fix the review bots' findings on a ${r} pull request; false sends their threads to you.`, d.reviewBots.fix[r])])), 'Whether follow-ups fix the review bots\' findings, per risk class of the pull request.'),
+      fix: fields(Object.fromEntries(RISKS.map((r) => [r, bool(`true: follow-ups fix the review bots' findings on a ${r} pull request; false sends them to you. Off where any layer turns it off.`, d.reviewBots.fix[r])])), 'Whether follow-ups fix the review bots\' findings, per risk class of the pull request.'),
     }, 'The review bots and the risk classes at which follow-ups fix their findings.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),

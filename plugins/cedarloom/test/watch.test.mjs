@@ -281,14 +281,14 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
     say('owner', 'OWNER', 'LGTM', '2026-12-01T10:08:00Z', 'review', 'APPROVED'),
     say('owner', 'OWNER', 'OLD TEXT', '2026-12-01T08:00:00Z'),
   ];
-  assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z'), false).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
+  assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
   const d = decide(pr(), ctx({ texts }));
   assert.equal(d.action, 'follow-up');
   const text = brief({ repo: 'o/r', facts, pr: pr(), ...d });
   for (const body of ['rename foo', 'add a test', 'nit: handle null']) assert.ok(text.includes(`> ${body}`), body);
   for (const body of ['READER', 'STRANGER', 'GHOST', 'AGENT TEXT', 'BOT SUMMARY', 'OLD TEXT']) assert.ok(!text.includes(body), body);
   // A person in trustedAuthors keeps a person's say: a plain comment still asks for changes.
-  assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z'), true).map((t) => t.body), ['rename foo']);
+  assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
 });
@@ -297,34 +297,44 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
 const tagged = (severity) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
 const minorText = say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment');
 
-test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, and the watcher resolves none', () => {
+test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, also on a CLEAN pull request, and the watcher resolves none', () => {
   const bots = { trust: { ...trust, trustedAuthors: [] } };
-  const minor = decide(pr(), ctx({ ...bots, texts: [minorText] }));
-  assert.deepEqual([minor.action, minor.reasons, minor.texts], ['follow-up', ['1 trusted review text(s) asking for changes'], [minorText]]);
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: 'me' };
-  assert.equal(decide(blocked, ctx({ ...bots, threads: () => [thread] })).action, 'follow-up');
+  // Its inline comment's follow-up answers its thread too.
+  const minor = decide(pr(), ctx({ ...bots, texts: [minorText], threads: () => [thread] }));
+  assert.deepEqual([minor.action, minor.texts, minor.threads], ['follow-up', [minorText], [thread]]);
+  for (const state of [blocked, pr()]) assert.equal(decide(state, ctx({ ...bots, threads: () => [thread] })).action, 'follow-up', state.mergeStateStatus);
+  // A person's text alone never asks whether follow-ups fix the review bots' findings.
+  assert.equal(decide(pr(), ctx({ texts: [say('collab', 'COLLABORATOR', 'add a test', '2026-12-01T10:01:00Z', 'review comment')], fixBots: () => { throw new Error('asked'); } })).action, 'follow-up');
   // Still open after the follow-up answered it at this head: the owner's at every level, never resolved.
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
   for (const ownerAsk of ['strict', 'balanced', 'auto']) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], ownerAsk })).action, 'needs-owner', ownerAsk);
 });
 
-test('watch: bot threads not fixed: with fix off for the pull request\'s risk class, or a bot outside reviewBots, its threads go to the owner and its text starts nothing', () => {
-  const off = { trust: { ...trust, trustedAuthors: [] }, fixBots: () => false };
+test('watch: bot threads not fixed: with fix off for the pull request\'s risk class, or a bot outside reviewBots, its threads go to the owner and its text once per head, also where trustedAuthors lists it', () => {
+  const off = { fixBots: () => false };
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const thread = (author) => ({ id: 'PRRT_1', comment: '41', bot: true, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: null });
-  const owned = decide(blocked, ctx({ ...off, threads: () => [thread('rabbit[bot]')] }));
-  assert.deepEqual([owned.action, owned.reason], ['needs-owner', '1 review thread(s) by a person or an app whose findings no follow-up fixes']);
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText] })).action, 'merge');
+  assert.equal(decide(blocked, ctx({ ...off, threads: () => [thread('rabbit[bot]')] })).action, 'needs-owner');
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText] })).action, 'needs-owner');
+  const bypassed = decide(pr(), ctx({ ...off, texts: [minorText], ownerAsk: 'bypass' }));
+  assert.deepEqual([bypassed.action, bypassed.took?.kind], ['wait', 'outside threads']);
+  const said = say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: see below.${AGENT}`, '2026-12-01T10:05:00Z');
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said] })).action, 'merge');
   assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-owner');
-  // fix by risk class: the class the body names, critical for work built as critical or a body without one; the body is read only
-  // where the classes differ.
+  // fix by risk class: critical for work built as critical, else the build issue's class, else the first body line that starts with
+  // Risk, else critical; issue and body are read only where the classes differ.
   const fix = { routine: false, elevated: true, critical: true };
-  assert.equal(fixesBots(fix, false, () => 'Risk: routine (docs only)'), false);
-  assert.equal(fixesBots(fix, false, () => '**Risk:** Elevated'), true);
-  assert.equal(fixesBots({ ...fix, critical: false }, false, () => 'no class here'), false);
-  assert.equal(fixesBots({ ...fix, critical: false }, true, () => 'Risk: elevated'), false);
-  assert.equal(fixesBots({ routine: true, elevated: true, critical: true }, false, () => { throw new Error('read'); }), true);
+  const none = () => null;
+  assert.equal(fixesBots(fix, false, none, () => 'Risk: routine (docs only)'), false);
+  assert.equal(fixesBots(fix, false, none, () => '**Risk:** Elevated'), true);
+  assert.equal(fixesBots(fix, false, () => 'Size: small. Risk: elevated (shared code)', () => 'Risk: routine'), true);
+  assert.equal(fixesBots(fix, false, none, () => 'It keeps the Risk: routine wording.\nRisk: elevated'), true);
+  assert.equal(fixesBots({ ...fix, critical: false }, false, none, () => 'no class here'), false);
+  assert.equal(fixesBots({ ...fix, critical: false }, true, none, () => 'Risk: elevated'), false);
+  const read = () => { throw new Error('read'); };
+  assert.equal(fixesBots({ routine: true, elevated: true, critical: true }, false, read, read), true);
 });
 
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
@@ -335,7 +345,7 @@ test('watch: a blocked pull request with an unsigned commit on a base that requi
   assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-owner');
 });
 
-test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot after a follow-up starts nothing', () => {
+test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot\'s text after a follow-up starts the next', () => {
   const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const first = decide(pr(red), ctx({ texts: [count(1)] }));
   assert.equal(first.action, 'follow-up');
@@ -348,7 +358,8 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(strangers.action, 'follow-up');
   assert.equal(strangers.n, 1);
   const bot = say('rabbit[bot]', 'NONE', 'nit: rename', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
-  assert.equal(decide(pr(), ctx({ texts: [count(1), bot] })).action, 'merge');
+  const next = decide(pr(), ctx({ texts: [count(1), bot] }));
+  assert.deepEqual([next.action, next.n], ['follow-up', 2]);
   // The owner's comment while follow-up 1 ran counts, though the worker's push is newer.
   const during = decide(pr(), ctx({ texts: [count(1), say('owner', 'OWNER', 'also drop the debug log', '2026-12-01T11:05:00Z')], headDate: '2026-12-01T11:10:00Z' }));
   assert.equal(during.action, 'follow-up');

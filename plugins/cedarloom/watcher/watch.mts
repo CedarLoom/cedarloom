@@ -84,6 +84,8 @@ export const defaultComment = (text: string, ask: OwnerAsk) => [
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks needs-owner as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
+// The heading of the comment that leaves a head's review bot texts to the owner where follow-ups do not fix their findings.
+const BOT_TEXTS_LEFT = 'CedarLoom leaves these review bot findings to you at';
 // The heading of each comment with which the watcher takes a default at ownerAsk bypass in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
@@ -144,12 +146,12 @@ function followUps(texts: Text[], trust: Trust, self: string) {
 }
 
 // The trusted text after baseline (ms) that asks for changes: a review that requests changes or says something, an inline comment,
-// and a person's comment (a review bot's comment is its summary). Agent text never counts; after a follow-up, a review bot's never does.
-export function requests(texts: Text[], trust: Trust, baseline: number, followedUp: boolean): Text[] {
+// and a person's comment (a review bot's comment is its summary). Agent text never counts.
+export function requests(texts: Text[], trust: Trust, baseline: number): Text[] {
   return texts.filter((t) => {
     if (byAgent(t.body) || !(Date.parse(t.at) > baseline)) return false;
     const level = trustOf(t, trust);
-    if (!level || (level === 'listed' && (followedUp || t.kind === 'comment'))) return false;
+    if (!level || (level === 'listed' && t.kind === 'comment')) return false;
     if (t.kind === 'review') return t.state === 'CHANGES_REQUESTED' || (t.state === 'COMMENTED' && t.body.trim() !== '');
     return t.body.trim() !== '';
   });
@@ -453,11 +455,14 @@ export function redBrief({ repo, base, oid, checks, branch, issue, workflow, own
 }
 
 // Whether follow-ups fix the review bots' findings on a pull request (reviewBots.fix): at its risk class, critical for work built as
-// critical, else the class the first Risk line of its body names, else critical. body() is read only where the classes differ.
-export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, body: () => string): boolean {
+// critical, else the class its build issue's Risk line names (issue(), null without a build issue), else the class the first line of
+// its body (body()) that starts with Risk names, else critical. Both are read only where the classes differ.
+const RISK_CLASS = /\bRisk\W{0,6}(routine|elevated|critical)\b/i;
+export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: () => string | null, body: () => string): boolean {
   if (RISKS.every((r) => fix[r] === fix.routine)) return fix.routine;
   if (critical) return fix.critical;
-  const named = /\bRisk\W{0,6}(routine|elevated|critical)\b/i.exec(body())?.[1];
+  const line = () => body().split('\n').find((l) => /^[\s*_>#-]*Risk\b/i.test(l)) ?? '';
+  const named = RISK_CLASS.exec(issue() ?? '')?.[1] ?? RISK_CLASS.exec(line())?.[1];
   return fix[(named?.toLowerCase() ?? 'critical') as Risk];
 }
 
@@ -475,11 +480,14 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, body: (
 export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
-  const kept = followUps(c.texts, c.trust, c.self);
-  // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked once a listed bot wrote something.
+  // A review bot writes no count comment.
+  const kept = followUps(c.texts, { ...c.trust, reviewBots: [] }, c.self);
+  // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
+  // they do not, its login loses its trust, also where trustedAuthors lists it too.
   let fixes: boolean | undefined;
+  const fixing = () => (fixes ??= c.fixBots());
   const listed = (login: string | null) => login !== null && c.trust.reviewBots.includes(login);
-  const trust = c.texts.some((t) => listed(t.author)) && !(fixes ??= c.fixBots()) ? { ...c.trust, reviewBots: [] } : c.trust;
+  const unfixed: Trust = { ...c.trust, reviewBots: [], trustedAuthors: c.trust.trustedAuthors.filter((l) => !listed(l)) };
   const counts = kept.filter((t) => COUNT.test(t.body));
   const counted = counts.map((t) => Date.parse(t.at));
   // A needs-owner pull request gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
@@ -488,7 +496,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // let it through).
   const owner = labelled(pr);
   const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
-  const answer = question ? replies(c.texts, trust, question) : [];
+  const answer = question ? replies(c.texts, c.trust, question) : [];
   const waits = `it waits for the owner (${NEEDS_OWNER})`;
   const ask = c.ownerAsk ?? 'strict';
   const bypass = ask === 'bypass';
@@ -520,11 +528,17 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const raised = c.capRaised === true;
   const answered = raised || c.redo !== undefined ? counted.slice(0, -1) : counted;
   const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.redo ?? c.headDate)]), session);
-  const requested = requests(c.texts, trust, baseline, answered.length > 0);
+  const full = requests(c.texts, c.trust, baseline);
+  const requested = full.some((t) => listed(t.author)) && !fixing() ? requests(c.texts, unfixed, baseline) : full;
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
-  const overrules = taken && asked.some((t) => trustOf(t, trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
+  const overrules = taken && asked.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
+  // A review bot's inline comment among them has a thread too, which the same follow-up answers.
+  const withThreads = () => {
+    const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author)) : [];
+    return threads.length ? { threads } : {};
+  };
   const checks = checkStates(pr.statusCheckRollup);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
@@ -558,11 +572,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     };
     const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
       : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
-    if (counted.length < FLOW.followUps && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(overrules ? { overrules } : {}) };
+    if (counted.length < FLOW.followUps && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...withThreads(), ...(answer.length && question ? { resume: question } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       const why = stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}`;
       // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [...reasons, `${MORE} (${why})`], failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [...reasons, `${MORE} (${why})`], failed, texts: asked, ...withThreads(), ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-owner', reason: why, comment: stopComment(why) };
     }
   }
@@ -579,10 +593,23 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
   if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
+  // A review bot's text on this head whose findings no follow-up fixes goes to the owner, once per head; then the pull request goes on.
+  const leftAt = `${BOT_TEXTS_LEFT} ${pr.headRefOid}`;
+  const unfixedTexts = c.trust.reviewBots.length && !owner && !lastPost(c.texts, c.self, leftAt)
+    ? requests(c.texts, c.trust, Math.max(Date.parse(c.headDate), session)).filter((t) => listed(t.author)) : [];
+  if (unfixedTexts.length && !fixing()) {
+    const why = `${unfixedTexts.length} review bot text(s) whose findings no follow-up fixes at this pull request's risk class`;
+    const comment = `${leftAt}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
+    return bypass ? { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-owner', reason: why, comment };
+  }
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
-  // save API calls).
-  const read = !unready.length && pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  // save API calls). A CLEAN pull request merges past open threads where GitHub does not require their resolution, so with review
+  // bots its threads are read too, and only a review bot's count there.
+  const blocked = pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  const read = !unready.length && (blocked || (pr.mergeStateStatus === 'CLEAN' && c.trust.reviewBots.length > 0));
+  let all: Thread[] | undefined;
+  const allThreads = () => (all ??= c.threads());
   // The label the watcher set for the review threads left at a head goes once none is open, the checks are green, the head moved and
   // nothing else holds the pull request: no reason above, no change request. A label set for another reason, by a person or kept by a
   // worker out of time since stays. The watcher labels right after its comment, so a label added a minute or more later is a person's.
@@ -592,11 +619,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const lifts = !!from && checks.length > 0 && !unready.length && from !== pr.headRefOid && !reasons.length && !late && pr.reviewDecision !== 'CHANGES_REQUESTED';
   // Open threads hold a label that lifts with a wait, uncached, so their resolution alone lifts it.
   const hold = (reason: string): Decision => lifts ? { action: 'wait', reason } : { action: 'skip', reason };
-  const threads = read ? c.threads() : [];
+  const threads = read ? allThreads().filter((t) => blocked || (t.bot && listed(t.author))) : [];
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in reviewBots whose findings follow-ups fix here. Any other thread is the
     // owner's to resolve.
-    const others = threads.filter((t) => !(t.bot && listed(t.author) && (fixes ??= c.fixBots())));
+    const others = threads.filter((t) => !(t.bot && listed(t.author) && fixing()));
     const outside = `${others.length} review thread(s) by a person or an app whose findings no follow-up fixes`;
     if (others.length && !owner && bypass) return open(`${outside} stay open; no worker reads them`, 'outside threads');
     if (others.length) return owner ? hold(`${waits}: ${outside}`) : { action: 'needs-owner', reason: outside, comment: `CedarLoom leaves these review threads to you: a person opened them, or an app that is not in \`reviewBots\` or whose findings \`reviewBots.fix\` leaves to you at this pull request's risk class, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
@@ -609,8 +636,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
   }
   if (lifts) {
-    // Threads read above found none.
-    const open = read ? 0 : c.threads().length;
+    const open = allThreads().length;
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${NEEDS_OWNER} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
   if (owner) return { action: 'skip', reason: waits };
