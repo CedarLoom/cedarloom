@@ -1408,8 +1408,9 @@ async function doctor(json: boolean) {
       checks.push(heartbeat(doc.notify?.['heartbeat'] !== undefined));
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
-      const [usage, rulesets, unlisted] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved)]);
-      checks.push(...usage, ...unlisted, ...rulesets);
+      const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
+      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved), providerChecks(resolved, local)]);
+      checks.push(...hosts, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
   };
@@ -1420,6 +1421,18 @@ async function doctor(json: boolean) {
     try { last = JSON.parse(readFileSync(join(stateFolder(), 'heartbeat.json'), 'utf8')); } catch { /* no ping yet */ }
     if (!isObject(last) || typeof last['at'] !== 'string' || typeof last['sent'] !== 'boolean') return line('heartbeat', null, 'notify.heartbeat is set; the watcher has sent no ping yet');
     return line('heartbeat', last['sent'], `notify.heartbeat: last ping ${last['at']}, ${last['sent'] ? 'sent' : 'not sent: watcher.log says why'}`);
+  };
+  // The repository and issue providers of the user config, and of each repository whose local config names its own, each marked
+  // experimental where it is: no failure, as the owner chose it.
+  const providerChecks = async (resolved: Resolved, local: string[]): Promise<Check[]> => {
+    const shown = (r: Resolved) => Object.entries(r.providers ?? {}).map(([c, name]) => `${c} ${name}${r.experimental?.includes(c) ? ' (experimental)' : ''}`).join(', ');
+    if (!isObject(resolved.providers)) return [line('providers', false, `providers not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
+    const each = await Promise.all(local.map(async (repo) => {
+      const out = await started(process.execPath, [loaderPath(), '--repo', repo, '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
+      if (out.status !== 0) return line(`providers:${repo}`, false, `${repo}: providers not read: ${out.stderr.split('\n')[0]}`);
+      return line(`providers:${repo}`, true, `${repo}: providers ${shown(JSON.parse(out.stdout) as Resolved)}`);
+    }));
+    return [line('providers', true, `providers: ${shown(resolved)}`), ...each];
   };
   const usageLines = async (resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
@@ -1908,7 +1921,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];

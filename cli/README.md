@@ -241,6 +241,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - the cswap accounts (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while cswap is not on the PATH or `host.json` sets `usage.enabled` to `false`);
   - free disk in the home folder against the watcher's 20 GiB floor;
   - the user config;
+  - the repository and issue providers of the user config, and of each repository whose `repos` entry names its own, each marked `(experimental)` where it is ([Config](../docs/watcher/config.md#keys));
   - the heartbeat: a `note` line while the user config sets no `notify.heartbeat`; else the time of the watcher's last ping and whether it was sent, from `heartbeat.json` in its state folder, which fails when it was not sent, with `watcher.log` saying why and is skipped before the first ([Heartbeat](../docs/watcher/scheduled.md#heartbeat));
   - each agent's usage lines with their source (Claude's per cswap account from the plugin's usage reader while cswap is on the PATH, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
