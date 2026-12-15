@@ -8,6 +8,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hookFreeGit } from '../../../core/git.mts';
+import { help } from '../../../core/help.mts';
 import type { ClosingPullRequest } from '../../../providers/issues/contract.mts';
 import { githubIssues } from '../../../providers/issues/github.mts';
 import { standalone } from '../../../providers/repository/github.mts';
@@ -43,7 +44,7 @@ function main(): number {
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try { process.exitCode = main(); } catch (e) {
     console.error(String((e as { stderr?: unknown }).stderr || (e as Error).message).trim());
     process.exitCode = 2;
