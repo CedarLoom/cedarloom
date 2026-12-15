@@ -47,7 +47,7 @@ import { runsOf, supervise, took } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
-import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
+import { closing, read as readTasks, REVERT_DAYS, reverts, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { benchLines, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
 import { judges as judgesOf } from '../monitor/score.mts';
@@ -1946,6 +1946,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
+  // Reverts of recent merges, with the ready issues' read.
+  if (issuesDue) try { pollReverts(repo, clone, base); } catch (e) { note(poll, `${repo} reverts`, message(e), 'warn'); }
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
     try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e), 'error'); }
@@ -1968,10 +1970,34 @@ function pollPlans(repo: string, cfg: Config) {
   }
 }
 
+// The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
+// appended: the default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.
+function pollReverts(repo: string, clone: () => string, base: string) {
+  if (!BRANCH.test(base)) return;
+  const since = new Date(Date.now() - REVERT_DAYS * 24 * HOUR).toISOString();
+  const events = readTasks(TASKS).filter((e) => e.repo.toLowerCase() === repo.toLowerCase());
+  const marked = new Set(events.flatMap((e) => (e.event === 'reverted' ? [e.merge] : [])));
+  const merged = events.filter((e): e is Extract<Event, { event: 'closed' }> & { mergeCommit: string } => e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && e.at >= since && !marked.has(e.mergeCommit));
+  if (!merged.length) return;
+  const git = hookFreeGit(clone());
+  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
+  const oldest = merged.map((e) => e.at).sort()[0]!;
+  const commits = git('log', '-z', '--format=%H%x1f%cI%x1f%s%x1f%b', `--since=${oldest}`, `refs/remotes/origin/${base}`).split('\0').filter(Boolean).map((c) => {
+    const [oid = '', at = '', subject = '', body = ''] = c.split('\x1f');
+    return { oid: oid.trim(), at, subject, body };
+  });
+  // A merge commit missing from the clone has no subject to match; its `This reverts commit` line still counts.
+  const subject = (oid: string) => { try { return git('log', '-1', '--format=%s', oid).trim(); } catch { return ''; } };
+  for (const e of reverts(merged.map((closed) => ({ closed, subject: subject(closed.mergeCommit) })), commits)) {
+    record(e, `${repo}#${e.pr}`);
+    log(`${repo}#${e.pr}: reverted by ${e.commit.slice(0, 7)}`);
+  }
+}
+
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
 // its label events.
 function closeTask(repo: string, n: number, issue: number | null): Event {
-  const pr = repository.pullRequest<{ createdAt: string; closedAt: string; mergedAt: string | null; headRefName: string; commits: { oid: string }[] }>(repo, n, 'createdAt,closedAt,mergedAt,headRefName,commits');
+  const pr = repository.pullRequest<{ createdAt: string; closedAt: string; mergedAt: string | null; mergeCommit: { oid: string } | null; headRefName: string; commits: { oid: string }[] }>(repo, n, 'createdAt,closedAt,mergedAt,mergeCommit,headRefName,commits');
   const oids = new Set(pr.commits.map((c) => c.oid));
   // Runs that cannot be read (a token without Actions access, Actions off) leave the task without CI rounds, logged.
   let runs: { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null }[] = [];
@@ -1980,7 +2006,7 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
       log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
-  return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt, runs, texts: texts(repo, n), labels: labelEvents(repo, n) });
+  return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', mergeCommit: pr.mergedAt ? pr.mergeCommit?.oid ?? null : null, opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt, runs, texts: texts(repo, n), labels: labelEvents(repo, n) });
 }
 
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and

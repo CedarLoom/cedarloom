@@ -86,7 +86,8 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
   - `out of time`: the watcher stopped it at its time limit or as stalled;
   - `cap`: the watcher stopped it past its usage cap;
   - `stopped`: `cedarloom stop` stopped it, or something else did, such as the merge or close of its pull request while it ran;
-- `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions and each `needs-owner` label's time.
+- `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions, each `needs-owner` label's time and, for a merge, `mergeCommit`.
+- `reverted`: a default-branch commit reverts a merged task's merge commit: `merge`, `commit` and, as `at`, the commit's time. Every 10 minutes, with the ready issues' read, the watcher fetches the default branch into its clone while a task of the repository merged in the last 14 days is not marked reverted, and reads its commits since: one whose message holds `This reverts commit <merge commit>`, or whose subject is `Revert "<merge commit subject>"`, as `git revert` and a pull request's revert button write them. A revert of only some files, or a fix that undoes a merge by hand, is not seen. A task counts as reverted only when the revert came within 14 days of its merge.
 
 The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per agent, model, account, subagent mark and reviewer mark, its input, output, cache write and cache read tokens, those of the external reviewers below its temporary folder included (on any agent, where its session provider names that folder), the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `unreadable` while `monitor.scripts` is off, since the scan refuses then.
 
@@ -157,11 +158,12 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 - `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByAgent` splits it by agent, so the agents add up to it, up to rounding;
 - `merges` and `mergesPerDay`;
-- `firstTryRate`: the share of ended tasks that merged with one `build` or `fix` worker (a run that stopped at its usage limit is part of the one that continues it) and no follow-up or conflict round;
+- `firstTryRate`: the share of ended tasks that merged with one `build` or `fix` worker (a run that stopped at its usage limit is part of the one that continues it) no follow-up or conflict round, and no revert;
 - `ownerStops`: the jobs that ended `stopped`;
 - `heldStarts` and `heldByReason`, counted by reason class as `cedarloom report --json` counts them;
 - `medianHours`, over the merged tasks: `claimToPr` (from the claim, else the task's start, to the pull request), `prToOwner` and `ownerToMerge` (from the pull request to the first `needs-owner` phase and from there to the merge, over the tasks with one), `claimToMerge`;
 - `ownerTouchesPerMerge`: the `needs-owner` phases and the watcher's questions per merged task;
+- `reverts` and `revertRate`: the merged tasks reverted within 14 days of their merge, and their share of the merges; `revertsByAgent` and `revertsByModel` count them by the agent and the model of the worker that built them;
 - `conflictsPerMerge` and `ciRunsPerMerge`: the conflict jobs, and the red and green CI rounds, per merged task;
 - `runs`: the ended tasks (what `firstTryRate` rests on), the jobs, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase (what `prToOwner` and `ownerToMerge` rest on); the other medians and the per-merge measures rest on `merges`;
 - `window`: `since` and `until`.

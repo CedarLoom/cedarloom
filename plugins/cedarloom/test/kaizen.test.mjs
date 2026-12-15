@@ -69,9 +69,35 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     ownerTouchesPerMerge: 1,
     conflictsPerMerge: 0.5,
     ciRunsPerMerge: 0,
+    reverts: 0,
+    revertRate: 0,
+    revertsByAgent: {},
+    revertsByModel: {},
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+// Four merges on 2026-11-01, each by its own build worker on agent and model, with a merge commit; revert e reverts one of them at the
+// time given.
+const build = (issue, agent, model) => [claimed(issue, '2026-11-01T09:00:00.000Z'), { ...ended(issue, `b${issue}`, 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:30:00.000Z', null, []), agent, model }, { ...merged(issue, 10 + issue, '2026-11-01T10:00:00.000Z', '2026-11-01T12:00:00.000Z', [], 0), mergeCommit: `m${issue}` }];
+const revert = (issue, at) => ({ event: 'reverted', at, repo: 'acme/widget', issue, pr: 10 + issue, merge: `m${issue}`, commit: `r${issue}` });
+
+test('kaizen: reverted merge counts within 14 days of the merge, and one reverted on day 15 does not', () => {
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
+    revert(1, '2026-11-15T12:00:00.000Z'), revert(2, '2026-11-15T12:00:01.000Z')]);
+  assert.deepEqual([out.merges, out.reverts, out.revertRate], [4, 1, 0.25]);
+});
+
+test('kaizen: reverts by agent and model of the worker that built the reverted change', () => {
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'sonnet'), ...build(3, 'codex', 'gpt'), ...build(4, 'claude', 'opus'),
+    revert(1, '2026-11-02T00:00:00.000Z'), revert(2, '2026-11-02T00:00:00.000Z'), revert(3, '2026-11-02T00:00:00.000Z')]);
+  assert.deepEqual([out.reverts, out.revertsByAgent, out.revertsByModel], [3, { claude: 2, codex: 1 }, { gpt: 1, opus: 1, sonnet: 1 }]);
+});
+
+test('kaizen: reverted task is no first try, though one worker built it with no round', () => {
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), revert(2, '2026-11-02T00:00:00.000Z')]);
+  assert.equal(out.firstTryRate, 0.5);
 });
 
 test('kaizen: per merge conflicts and ci runs: the conflict jobs and the red and green CI rounds of the merged tasks, per merged task; --repo narrows them to a repository', () => {
@@ -128,6 +154,10 @@ test('kaizen: an empty window prints zeros, no null', () => {
     ownerTouchesPerMerge: 0,
     conflictsPerMerge: 0,
     ciRunsPerMerge: 0,
+    reverts: 0,
+    revertRate: 0,
+    revertsByAgent: {},
+    revertsByModel: {},
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
