@@ -12,6 +12,8 @@ import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } 
 
 // This script, for the briefs that name it.
 export const SCRIPT = fileURLToPath(import.meta.url);
+// The container's config up writes in the worktree's git folder, out of the container's reach.
+export const OVERRIDE = 'cedarloom-devcontainer.json';
 // Where each container mounts its repository's package cache volume: npm's cache and pnpm's store live under it.
 const PACKAGES_AT = '/cedarloom-packages';
 export const LOCKFILES = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
@@ -388,7 +390,7 @@ async function up(args: string[]) {
   // it before `up` needs it.
   const packages = packagesVolume(repository);
   run(engine, ['run', '--rm', '--user', '0', '--entrypoint', 'chmod', '-v', `${packages}:${PACKAGES_AT}`, image, '1777', PACKAGES_AT]);
-  const override = join(gitDir, 'cedarloom-devcontainer.json');
+  const override = join(gitDir, OVERRIDE);
   writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages), null, 2));
   return pass(devcontainer, ['up', ...args, '--override-config', override]);
 }

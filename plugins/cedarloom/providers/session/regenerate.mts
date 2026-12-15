@@ -7,17 +7,17 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
-import { SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
-import { git, program, regenerateSpec, RESULT, workerEnv } from './plain.mts';
+import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
+import { git, jobContainers, program, regenerateSpec, RESULT, stopContainers, workerEnv } from './plain.mts';
 
 // Each command, the dev container's start and the gate stop after this long.
 const STEP = 30 * 60_000;
 // The reason's length at most: the watcher logs it as one line.
 const REASON = 300;
 // The variables the dev container CLI and the engine get: what they need to reach the engine and nothing else, so a config's
-// ${localEnv:...} reads no token or key of this machine.
-const ENGINE_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|TMPDIR|COMPOSE_PROJECT_NAME|(DOCKER|CONTAINER|CONTAINERS|PODMAN|BUILDX|BUILDKIT|XDG|LC)_[A-Z0-9_]*)$/;
-const engineEnv = () => Object.fromEntries(Object.entries(workerEnv()).filter(([k]) => ENGINE_VARS.test(k)));
+// ${localEnv:...} reads no token, key or proxy password of this machine.
+const ENGINE_VARS = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'COMPOSE_PROJECT_NAME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY', 'CONTAINER_HOST', 'CONTAINER_CONNECTION', 'CONTAINERS_CONF', 'CONTAINERS_STORAGE_CONF', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS']);
+const engineEnv = () => Object.fromEntries(Object.entries(workerEnv()).filter(([k]) => ENGINE_VARS.has(k)));
 
 class Failed extends Error {}
 const fail = (reason: string): never => { throw new Failed(reason); };
@@ -44,7 +44,7 @@ function regular(path: string): Buffer | null {
 // command wrote leads no git call elsewhere.
 type Git = (...args: string[]) => string;
 
-function regenerate(dir: string, branch: string, worktree: string, g: Git, head: string): string {
+function regenerate(dir: string, branch: string, worktree: string, g: Git, head: string, gitDir: string): string {
   const spec = regenerateSpec(readFileSync(join(dir, 'spec.json'), 'utf8'));
   const listed = (out: string) => out.split('\0').filter(Boolean);
   if (head !== spec.head) fail(`the worktree is at ${head}, not at the head the watcher checked, ${spec.head}`);
@@ -56,8 +56,8 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
     g('checkout', '--theirs', '--', file);
     g('add', '--', file);
   }
-  // The dev container config must be the base's, at its own path with no link on the way, before and after each command: a config the
-  // pull request or a command changed could mount this host or read its variables.
+  // The dev container config up reads must be the base's, at its own path with no link on the way: a config the pull request changed
+  // could mount this host. exec reads the config up wrote to the git folder, which no command reaches.
   const config = join(worktree, spec.config);
   const own = pinnedGit('cat-file', 'blob', `${base}:${spec.config}`);
   const pinned = () => {
@@ -78,11 +78,7 @@ function regenerate(dir: string, branch: string, worktree: string, g: Git, head:
   if (configuration['dockerComposeFile'] !== undefined) fail('the dev container config uses Compose, which a regenerate job does not run');
   const up = step(worktree, process.execPath, [DEVCONTAINER, 'up', ...shared]);
   if (up !== 0) fail(`the dev container did not start: ${ended(up)}`);
-  const inside = (command: string) => {
-    const status = step(worktree, devcontainer, ['exec', ...shared, 'sh', '-c', command]);
-    if (!pinned()) fail(`a command changed ${spec.config}`);
-    return status;
-  };
+  const inside = (command: string) => step(worktree, devcontainer, ['exec', ...shared, '--override-config', join(gitDir, OVERRIDE), 'sh', '-c', command]);
   for (const command of spec.commands) {
     const status = inside(command);
     if (status !== 0) fail(`regeneration failed: ${command} ${ended(status)}`);
@@ -120,20 +116,28 @@ const gitDir = git(worktree, 'rev-parse', '--absolute-git-dir');
 const head = git(worktree, 'rev-parse', 'HEAD');
 const pinnedGit = hookFreeGit(worktree, undefined, undefined, { GIT_DIR: gitDir, GIT_WORK_TREE: worktree });
 const g: Git = (...args) => pinnedGit(...args).trim();
+// The job's containers stop first, so nothing in them writes on; then the .git file git wrote comes back, so the cleanup's git reads
+// this worktree's git folder.
+const settle = () => {
+  const lines = stopContainers(jobContainers([worktree])).kept;
+  if (lines.length) console.error(oneLine(lines.join('; ')));
+  if (dotGit && !regular(join(worktree, '.git'))?.equals(dotGit)) {
+    rmSync(join(worktree, '.git'), { recursive: true, force: true });
+    writeFileSync(join(worktree, '.git'), dotGit, { flag: 'wx' });
+  }
+};
+let result: { summary: string; reason: null } | { reason: string };
 try {
-  write(dir, { summary: regenerate(dir, branch, worktree, g, head), reason: null });
+  result = { summary: regenerate(dir, branch, worktree, g, head, gitDir), reason: null };
 } catch (e) {
-  const reason = oneLine(e instanceof Failed ? e.message : `the regenerate job failed: ${(e as Error).message}`);
-  console.error(reason);
-  // Back to the head as it was, with the .git file git wrote, so the cleanup finds no work to save.
-  try {
-    if (dotGit && !regular(join(worktree, '.git'))?.equals(dotGit)) {
-      rmSync(join(worktree, '.git'), { recursive: true, force: true });
-      writeFileSync(join(worktree, '.git'), dotGit, { flag: 'wx' });
-    }
-  } catch (error) { console.error(oneLine((error as Error).message)); }
+  result = { reason: oneLine(e instanceof Failed ? e.message : `the regenerate job failed: ${(e as Error).message}`) };
+  console.error(result.reason);
+}
+try { settle(); } catch (error) { console.error(oneLine((error as Error).message)); }
+// Back to the head as it was, so the cleanup finds no work to save.
+if (result.reason !== null) {
   for (const args of [['reset', '--hard', '--quiet', head], ['clean', '-fdq']]) {
     try { g(...args); } catch (error) { console.error(oneLine((error as Error).message)); }
   }
-  write(dir, { reason });
 }
+write(dir, result);
