@@ -14,7 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
+import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
@@ -22,6 +22,7 @@ import type { Kept as Refused } from '../providers/session/salvage.mts';
 import { budget, calls, github, onRateLimit, parsed } from '../providers/repository/github.mts';
 import { githubIssues } from '../providers/issues/github.mts';
 import { hookFreeGit } from '../core/git.mts';
+import { formatQuestion, parseQuestion, quote, type Question } from '../core/question.mts';
 import { provider as registered } from '../core/registry.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
@@ -93,7 +94,7 @@ type Limit = { agent: WorkerAgent; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 type Candidate = { agent: WorkerAgent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -950,9 +951,8 @@ const MAIN_RED = 'Main red at';
 // The owner issue of a red default branch: one per red commit, as a new red commit is a new break. state: paused, no fix worker can
 // start (none, why), an open pull request adopted as the fix (adopted), or its fix worker's branch, with its pull request or, once
 // it ended without one, its end: a worker that found no cause in the code gives that cause as rerun, with the runs the watcher reran.
-type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: string | null; reason: string | null; rerun?: { cause: string; reran: string[] } } };
+type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: Question | string | null; reason: string | null; rerun?: { cause: string; reran: string[] } } };
 function redText(repo: string, oid: string, state: RedState) {
-  const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
   const rules = 'merges on green by the usual rules, unless a merge check of its `ownerAsk` level holds it or its worker labels it `needs-owner` as critical';
   let what: string;
   if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix worker starts: fix it yourself.';
@@ -963,7 +963,7 @@ function redText(repo: string, oid: string, state: RedState) {
     const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher did not rerun them all: the commit was no longer the newest, GitHub refused a rerun, the runs could not be read, or each was rerun before (its log says which). Fix it yourself.';
     what = `The CedarLoom fix worker on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause it gave:\n\n${quote(cause)}`;
   } else if (state.end) {
-    const said = state.end.question ? `\n\nIts question:\n\n${quote(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
+    const said = state.end.question ? `\n\nIts question:\n\n${typeof state.end.question === 'string' ? quote(state.end.question) : formatQuestion(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
     what = `The CedarLoom fix worker on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.${said}`;
   } else if (state.pr !== undefined) what = `The CedarLoom fix worker opened #${state.pr}, which ${rules}.`;
   else what = `A CedarLoom fix worker starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
@@ -1108,7 +1108,7 @@ function newestOid(repo: string): string | null {
 function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
   const opened = prOf(job);
   if (!opened && s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
-  const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
+  const end = { question: job.stopped ? null : s.result?.question ?? (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
   const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
   let reran: string[] = [];
   if (cause) {
@@ -2463,7 +2463,7 @@ function privateNames(cfg: Config, memory: Memory): string[] {
 // decided or named during the run is skipped, is filed with the agent line as an issue labelled PLAN for the owner to plan. A run that
 // asks, and any other end, files nothing.
 function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
-  const reason = s.result?.question ? `it asks: ${s.result.question}` : s.result?.reason || s.reason;
+  const reason = s.result?.question ? `it asks: ${s.result.question.text}` : s.result?.reason || s.reason;
   if (job.stopped || s.status !== 'done' || !s.result || s.result.question) return `no draft filed${reason ? `: ${reason}` : ''}`;
   try {
     const { causes } = mishapCauses();
@@ -2640,9 +2640,9 @@ export function closeLine(repo: string, n: number, issue: number, self: string):
 // quotes detail, then needs-owner, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
 // label, or its queue entry for an issue the owner's queue started (queued). At ownerAsk bypass (since: when its worker started) the
 // issue stays open without needs-owner and no worker starts it again on its own: the comment says why, once after since.
-function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: string | null, bypass?: { self: string; since: string }) {
+function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, bypass?: { self: string; since: string }) {
   if (!unfinished(repo, n)) return;
-  const quoted = detail ? `\n\n${detail.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}` : '';
+  const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
   if (bypass && why !== null) {
     const posts = tracker.comments<{ author: string | null; body: string | null; at: string }>(repo, n, '.[] | {author: .user.login, body, at: .created_at}', false);
     const said = posts.some((p) => p.author?.toLowerCase() === bypass.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(BYPASS) && Date.parse(p.at) >= Date.parse(bypass.since));
@@ -2658,7 +2658,7 @@ function toOwner(repo: string, n: number, why: string | null, ready: string, que
 // request of the worker, draft or ready, finishes it (why undefined); without one it goes to the owner when unfinished, with why, or
 // loses the labels alone after `stop`; self at ownerAsk bypass, where it stays open (toOwner), unless the owner's queue holds it: an
 // entry without needs-owner or cl:session would start it again. Any other job has no such issue.
-function settle(job: Job, why?: string, detail: string | null = null, self?: string) {
+function settle(job: Job, why?: string, detail: Question | string | null = null, self?: string) {
   if (job.ready === undefined || job.issue === undefined) return;
   dropLabel(job.repo, job.issue, SESSION);
   dropLabel(job.repo, job.issue, job.ready);
@@ -2789,7 +2789,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   }
   if (status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
-  const question = job.stopped ? null : s.result?.question || (status === 'needs-you' ? s.reason || null : null);
+  const question = job.stopped ? null : s.result?.question ?? (status === 'needs-you' ? s.reason || null : null);
   const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
   const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
@@ -3396,6 +3396,11 @@ export function cycle(memory: Memory) {
           s = { status: 'failed', result: null, reason: 'its job folder is gone' };
         } else unread = e;
       }
+      if (s?.result && typeof s.result === 'object' && s.result.question !== undefined && s.result.question !== null) {
+        try { s = { ...s, result: { ...s.result, question: parseQuestion(s.result.question) } }; } catch (e) {
+          s = { status: 'failed', ...(s.worktree === undefined ? {} : { worktree: s.worktree }), ...(s.temp === undefined ? {} : { temp: s.temp }), result: null, reason: `${RESULT}: ${message(e)}` };
+        }
+      }
       if (s?.worktree) job.worktree = s.worktree;
       if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
       // A follow-up paused past a hard machine threshold stays in its slot without spending active time or stalling until readings recover.
@@ -3545,7 +3550,7 @@ export function cycle(memory: Memory) {
           job.handled = true;
           ended(job, outcomeOf(job, s) ?? 'failed', s);
           const reason = s.result?.reason || s.reason;
-          log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
+          log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question.text}` : reason ? `: ${reason}` : ''}`);
           continue;
         }
         log(`${job.repo}: fix worker ${job.job} ${line}`);
@@ -3553,7 +3558,7 @@ export function cycle(memory: Memory) {
       // A build worker: its pull request, by its branch, or the one the watcher opens after a GitHub 5xx, from now on stands for it;
       // without one its issue goes to the owner (settle), with its question or reason.
       if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
-        const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
+        const question = s.result?.question ?? (s.status === 'needs-you' ? s.reason || null : null);
         // A worker that found every done check passing on the default branch: at bypass its issue closes (closeDone), else it goes to
         // the owner with the commit.
         const done = question || job.stopped || job.outOfTime || job.refused || s.status !== 'done' ? undefined : s.result?.done;

@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hookFreeGit, program } from '../../../core/git.mts';
+import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
@@ -26,32 +27,10 @@ import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds
 const SAME_WORDS = 6;
 const SAME_SHARE = 0.8;
 
-// The CI's forbidden characters (.github/scripts/check.mjs): the em dash and the emoji blocks.
-const EM_DASH = /\u2014/u;
-const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]|\u{FE0F}/u;
-const EMOTICON = /(^|\s)(?:[:;=]-?[()DPp]|<3|\^_\^)(?=\s|[.,!?]?$)/;
-const ATTRIBUTION = [
-  /co-authored-by:.*\b(claude|anthropic|codex|openai|chatgpt|gpt|copilot|gemini|cursor|devin)\b/i,
-  /\bgenerated (with|by) \[?(claude|codex|chatgpt|copilot|gemini|ai)\b/i,
-  /\b(claude\.ai\/(code|chat|share)|chatgpt\.com\/(codex|c|share))\//i,
-];
 // A sentence and its negation share their content words but say opposite facts.
 const NEGATION = /\b(?:not|no|never|nor|none|nothing|without|cannot)\b|n't\b/i;
 const STOP = new Set('a an the and or but if then than so of to in on at by for with from as is are was were be been it its this that these those not no do does did has have had will would can could may must should which who what when where how all any each one'.split(' '));
 
-// One word for a code span or URL that keeps its letters and digits, so two lines that differ only there are not the same fact.
-const token = (kind: string, value: string) => `${kind}_${value.replace(/[^\p{L}\p{N}]+/gu, '_')}`;
-// Without HTML comments, also one that a removed comment leaves behind (<!-<!-- -->- x -->).
-const uncommented = (value: string): string => {
-  const next = value.replace(/<!--[\s\S]*?-->/g, ' ');
-  return next === value ? value : uncommented(next);
-};
-// Prose without fenced code, HTML comments, inline code and URLs: a code span or a URL counts as one word.
-const prose = (value: string) => uncommented(value)
-  .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ')
-  .replace(/`([^`\n]*)`/g, (_, code: string) => token('code', code))
-  .replace(/https?:\/\/\S+?(?=[.,;:!?)\]]*(?:\s|$))/g, (url) => token('url', url));
-const words = (value: string) => prose(value).split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
 const sentences = (value: string) => prose(value).split(/\n+|(?<=[.!?])\s+(?=\S)/).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
 const contentWords = (sentence: string) => new Set(sentence.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_./-]*/gu)?.filter((w) => !STOP.has(w)) ?? []);
 const brief = (s: string) => `"${s.split(/\s+/).slice(0, 8).join(' ')}..."`;

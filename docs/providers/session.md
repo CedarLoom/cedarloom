@@ -100,14 +100,14 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `pr` | string, number or null | the URL of the pull request the worker opened or updated, in the repository its clone's `origin` names; a positive whole number `n` stands for `https://github.com/<owner>/<repo>/pull/<n>` (the `GH_HOST` host when set), and `status` reports either form as that URL |
 | `summary` | string or null | what the worker did, in a few sentences |
 | `followUps` | list of strings | work it found and left for later |
-| `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
+| `question` | object or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done`. Shape: `{"text": "<question>", "options": {"A": {"label": "<1 to 5 words, no ID>"}, "B": {"label": "..."}}, "recommended": "A", "why": "<reason>"}`: `text` and `why` are non-empty strings, `options` holds 2 to 4 entries keyed `A` to `D`, each `label` is one line of 1 to 5 words with no ID (checked as the `question` text kind checks options), and `recommended` is one of its keys; a string or any other form is refused |
 | `default` | string or null | the choice it built in place of a question, as its repository's [`ownerAsk`](../watcher/config.md#owner-asks) level allows; the watcher posts it on the pull request ([Defaults taken](../watcher/follow-ups.md#defaults-taken)) |
 | `done` | string or null | a build worker's full commit SHA on the default branch at which every done check of its issue already passes, so it built nothing ([Defaults taken](../watcher/follow-ups.md#defaults-taken)) |
 | `reason` | string or null | why it gave up; its status is then `failed`, though the watcher leaves the outcome of a build or fix worker with a pull request to that pull request |
 | `rerun` | string or null | a red default branch fix worker's cause outside the code, given in place of a pull request; the watcher reruns the commit's failed runs once ([Red default branch](../watcher/follow-ups.md#red-default-branch)) |
 | `drafts` | list | the issue drafts of the watcher's [weekly analysis](../monitor.md#weekly-analysis), and the plan items of a scheduled [maintain run](../watcher/scheduled.md#scheduled-runs); `status` gives it only where the file holds it |
 
-Other fields are ignored. A result file that is not a JSON object, a field of another type, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.
+Other fields are ignored. A result file that is not a JSON object, a field of another type, an invalid `question`, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.
 
 ## The plain provider
 

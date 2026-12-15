@@ -176,7 +176,7 @@ test('tasks: ended reason: a job that failed, stopped or was capped records why,
     [{ outOfTime: true, capped: { metric: 'tokens', cap: 4000 } }, 'capped', stop, { class: 'cap', text: 'stopped after its usage cap of 4000 tokens' }],
     [{ stopped: true }, 'stopped', stop, { class: 'stopped', text: 'stopped by cedarloom stop' }],
     [{ pr: 7 }, null, gaveUp('Done: checks green, handed to the watcher.'), null],
-    [{}, 'question', { status: 'done', result: { question: 'Which file?', reason: null } }, null],
+    [{}, 'question', { status: 'done', result: { question: { text: 'Which file?', options: { A: { label: 'Edit index' }, B: { label: 'Edit config' } }, recommended: 'A', why: 'Owns the setting.' }, reason: null } }, null],
   ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome }));
   const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null, reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } };
   assert.deepEqual(fold([ended])[0].jobs[0].reason, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' });
