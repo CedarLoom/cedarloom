@@ -362,10 +362,12 @@ test('watcher merge: after a merge, no other pull request of the repository is j
   assert.deepEqual(gh.filter((c) => c.startsWith('api repos/o/a/pulls/11 ') || c.startsWith('pr merge 11 ')), []);
 });
 
-test('watcher merge: a base that moved after the poll read it holds the pull request until the next poll', () => {
+test('watcher merge: a base that moved after the poll read it holds the pull request until the next poll, and notices no failed step', () => {
   const { lines, gh } = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
   assert.ok(lines.includes('o/a#10: not merged: main moved to fffffff since this poll read it, judged on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+  const notices = join(root, 'state', 'cedarloom', 'watcher', 'notices.json');
+  assert.ok(!existsSync(notices) || !readFileSync(notices, 'utf8').includes('step failed o/a#10'));
 });
 
 test('watcher merge: a minor bot text at merge is listed in the merge comment', () => {

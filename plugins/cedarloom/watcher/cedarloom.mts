@@ -371,6 +371,8 @@ const counted = (repo: string, n: number, body: string, once = false) => {
 type OwnerStep = 'needs-owner' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
 const pending: string[] = [];
+// A pull request step's error the next poll handles by itself, which is no failed step to notice.
+class NextPoll extends Error {}
 // Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
 // time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
 // read or written queues nothing, and is logged.
@@ -1877,7 +1879,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'merge') {
         const tip = baseTipOf(repo, base);
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
-        if (tip !== defaultHead?.oid) throw new Error(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
+        if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
         // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const pushed = holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
@@ -1925,7 +1927,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // The change probe keeps reading the pull request.
       poll.handled.push(pr.url);
       note(poll, at, message(e), 'error');
-      ownerStep('step failed', repo, pr.number);
+      // A rate limit pauses the budget, which the next poll waits out.
+      if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number);
     }
     if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
@@ -2478,6 +2481,8 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
   if (!PLANS[job.schedule]) return `done, its plan issue is its report: ${first}`;
   try {
     const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: budget, now: new Date() });
+    // An added item labels the plan issue needs-owner (plan.mts).
+    if (out.added.length && out.plan) ownerStep('needs-owner', job.repo, Number(out.plan.split('/').pop()));
     const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
     return [first, filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
   } catch (e) { return `plan not filed: ${message(e)}`; }
