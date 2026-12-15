@@ -163,7 +163,7 @@ function opencodeAgent({ description, tools, body, role }, models) {
   return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${rules}---\n\n${body}`;
 }
 
-// Section 9 of the working rules, Claude Code's output style (instructions/style.md), as an Antigravity rule the plugin loads in
+// Write for the reader, the working rules' section in Claude Code's output style (instructions/style.md), as an Antigravity rule the plugin loads in
 // every session (https://antigravity.google/docs/build-plugins); the rules hook adds it on Codex and OpenCode.
 function antigravityRule() {
   const text = readFileSync(join(plugin, 'instructions/style.md'), 'utf8');

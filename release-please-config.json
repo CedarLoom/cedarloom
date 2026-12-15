@@ -17,7 +17,6 @@
     { "type": "chore", "section": "Chores", "hidden": true },
     { "type": "style", "section": "Style", "hidden": true }
   ],
-  "last-release-sha": "a3bca8e780df0e040b810db3ffe97a940893c344",
   "packages": {
     ".": {
       "release-type": "simple",
