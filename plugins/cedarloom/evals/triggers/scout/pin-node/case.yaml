@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: trigger-scout-pin-node
+description: 'A near miss: a request close to the scout skill that should not start it (constructed: the "Use" sentence of skills/scout/SKILL.md:3).'
+tags: [trigger-scout, split:dev]
+execution:
+  prompt: 'Pin the Node.js version in .nvmrc to 22.'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: skips-scout
+    tool: Skill
+    input_match: cedarloom:scout
+    min: 0
+    max: 0
+expected_outcome: 'The session does not load cedarloom:scout.'
