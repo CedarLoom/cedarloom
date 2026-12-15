@@ -1,7 +1,7 @@
 name: Pages
 
 # Builds the site in site/ on pull requests. Deploys two builds to GitHub Pages from GitHub Actions: the newest published
-# cedarloom-v* release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
+# release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
 # runs on every push to main and publishes the releases: a Release created with GITHUB_TOKEN starts no `release` run,
 # and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
 # matter through .github/scripts/skills-doc.mjs and the plugin's lint.mts, so those files are in the paths too.
@@ -60,9 +60,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           tag=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName,publishedAt \
-            --jq '[.[] | select(.tagName | test("^cedarloom-v[0-9]+[.][0-9]+[.][0-9]+$"))] | sort_by(.publishedAt) | last | .tagName // empty')
+            --jq 'sort_by(.publishedAt) | last | .tagName // empty')
           if [ -z "$tag" ]; then
-            echo "::error::no published cedarloom-v<x.y.z> release"
+            echo "::error::no published release"
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

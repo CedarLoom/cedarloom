@@ -4,8 +4,8 @@ name: Release
 # (docs/releasing.md). release-please keeps one release
 # pull request open from the Conventional Commits on main (release-please-config.json: one version for all plugins under
 # plugins/, set in each plugin.json, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
-# creates the one Release, CedarLoom v<x.y.z> on the tag cedarloom-v<x.y.z>, and moves the branch stable (the ref users
-# add the marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that
+# creates the one Release on the tag v<x.y.z>, which the job finish names "cedarloom v<x.y.z>" with one flat list of
+# notes, and moves the branch stable (the ref users add the marketplace at) to the commit that tag names. The job release-please runs after the job release, so on that
 # merge it finds the new tag and opens the next release pull request from the commits after it.
 #
 # The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
@@ -89,7 +89,7 @@ jobs:
         run: |
           version=$(jq -er '."."' .release-please-manifest.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      # release-please finds the last release by the tag cedarloom-v<x.y.z>, which the Release creates on the merge commit.
+      # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
         env:
@@ -97,13 +97,13 @@ jobs:
         run: |
           # The notes: the first section of CHANGELOG.md, and only when its heading names this version.
           notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
-          gh release view "cedarloom-v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
-            gh release create "cedarloom-v$VERSION" --repo "$REPO" --target "$SHA" --title "CedarLoom v$VERSION" --notes "$notes" --latest
+          gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
+            gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
       # stable only moves forward: main is linear, so this fast-forwards, and a rerun finds it in place.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Move stable to the release tag
         env:
-          TAG: cedarloom-v${{ steps.v.outputs.version }}
+          TAG: v${{ steps.v.outputs.version }}
         run: |
           git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
           git push origin "refs/tags/$TAG^{commit}:refs/heads/stable"
@@ -151,3 +151,17 @@ jobs:
           # A rerun after the publish finds the version on npm.
           if npm view "@cedarloom/cli@$VERSION" version | grep -q .; then echo "@cedarloom/cli $VERSION is on npm already"; exit 0; fi
           npm publish ./cli --provenance --access public
+
+  # Names the release "<repository> v<version>" and rewrites its notes as one flat list (LandinHaus/handbook decision
+  # 0020). A job of its own, so a failed rename reruns alone and holds back nothing else.
+  finish:
+    needs: release
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: LandinHaus/workflows/actions/finish-release@6fe14e791cbdc68042392a4b56dddb51f34a96ba # v0.10.0
+        with:
+          tag: v${{ needs.release.outputs.version }}
