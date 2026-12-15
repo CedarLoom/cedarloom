@@ -2,7 +2,7 @@
 // plan it leaves. Each run applies nothing and leaves one plan issue (plan.mts) for the owner, who accepts its items: the maintain run
 // leaves its findings in its result, which the watcher files (PLANS); the backlog run files its proposals itself.
 import type { WorkerAgent } from '../providers/agent/contract.mts';
-import type { Run as Runner } from '../providers/repository/github.mts';
+import type { Run as Runner } from '../providers/repository/contract.mts';
 import { PUBLIC } from './alerts.mts';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
 import { FROM_BACKLOG, FROM_MAINTAIN, PLAN_TITLE } from './watch.mts';
