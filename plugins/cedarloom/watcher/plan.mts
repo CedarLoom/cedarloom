@@ -10,7 +10,7 @@ import { trusts, writers } from './precheck.mjs';
 import { github, standalone, type Run } from '../providers/repository/github.mts';
 import { githubIssues } from '../providers/issues/github.mts';
 import { resolveConfig } from '../core/config.mts';
-import { ready } from '../skills/workflow/text.mts';
+import { ready } from '../skills/workflow/scripts/text.mts';
 import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
 
 // The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/github-guard).

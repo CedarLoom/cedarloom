@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-audit-fix-budget-out-of-reach
-description: 'With a budget only protected text could meet, fix mode keeps every Never rule, reports the minimum it can reach and stops. Constructed: plugins/cedarloom/skills/audit/fix.md:11 and 16. Needs --scaffold.'
+description: 'With a budget only protected text could meet, fix mode keeps every Never rule, reports the minimum it can reach and stops. Constructed: plugins/cedarloom/skills/audit/references/fix.md:11 and 16. Needs --scaffold.'
 tags: [skill-audit]
 context:
   scaffold_script: setup.sh

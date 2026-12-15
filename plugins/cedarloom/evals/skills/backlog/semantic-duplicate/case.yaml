@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-backlog-semantic-duplicate
-description: 'backlog finds two issues that ask for the same CSV export in different words, keeps the requirement only the source has in the canonical issue and plans its edit before the duplicate close; the unrelated bug stays open. Constructed: plugins/cedarloom/skills/backlog/graph.md, Canonical issue. Needs --scaffold.'
+description: 'backlog finds two issues that ask for the same CSV export in different words, keeps the requirement only the source has in the canonical issue and plans its edit before the duplicate close; the unrelated bug stays open. Constructed: plugins/cedarloom/skills/backlog/references/graph.md, Canonical issue. Needs --scaffold.'
 tags: [skill-backlog]
 context:
   scaffold_script: setup.sh

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/text.mts';
+import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
@@ -54,7 +54,7 @@ test('lint checks no sentence lengths or sentence counts, only the word caps of 
   const root = mkdtempSync(join(tmpdir(), 'text-sentences-'));
   const file = join(root, 'body.md');
   writeFileSync(file, `${'word '.repeat(40).trim()}.\n`);
-  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'check', file], { encoding: 'utf8' });
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), 'check', file], { encoding: 'utf8' });
   rmSync(root, { recursive: true });
   assert.equal(out, '');
   assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), []);
@@ -138,7 +138,7 @@ test('a pull request lists its done rows as met or not met', () => {
 const run = (args, files) => {
   const root = mkdtempSync(join(tmpdir(), 'text-done-'));
   for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body);
-  const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), ...args], { cwd: root, encoding: 'utf8' });
+  const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), ...args], { cwd: root, encoding: 'utf8' });
   rmSync(root, { recursive: true });
   return { status, stderr };
 };
@@ -182,7 +182,7 @@ test('text pr one call fills the repository template by its headings, adds a sec
   const prTemplate = '## Summary\n\n<!-- What and why. -->\n\n## Linked issue\n\nCloses #\n';
   writeFileSync(join(root, '.github', 'pull_request_template.md'), prTemplate);
   writeFileSync(join(root, 'issue.md'), '**Goal:** Dark theme.\n\n**Done when:**\n- Dark. Check: `a`\n- Contrast. Check: `b`\n- Logo. Check: `c`\n\n**Size:** S\n');
-  const text = fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url));
+  const text = fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url));
   const pr = (rows) => {
     writeFileSync(join(root, 'fields.json'), JSON.stringify({ summary: 'The theme turns dark.', 'Done when': rows, 'Linked issue': 'Closes acme/app#7' }));
     return spawnSync(process.execPath, [text, 'pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { cwd: root, encoding: 'utf8' });
@@ -240,7 +240,7 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
 const readyExit = (body) => {
   const root = mkdtempSync(join(tmpdir(), 'text-ready-'));
   writeFileSync(join(root, 'body.md'), body);
-  const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'ready', join(root, 'body.md')]);
+  const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), 'ready', join(root, 'body.md')]);
   rmSync(root, { recursive: true });
   return status;
 };
@@ -299,7 +299,7 @@ test('red first refuses a body whose checks all pass on the default branch, and 
   const { root, local } = clone();
   const status = (done) => {
     writeFileSync(join(root, 'body.md'), spec(done));
-    return spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'ready', join(root, 'body.md'), '--red-first'], { cwd: local }).status;
+    return spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), 'ready', join(root, 'body.md'), '--red-first'], { cwd: local }).status;
   };
   const shipped = 'It shipped. Check: `test -f done.txt`';
   const grep = 'Git finds it. Check: `git grep -q shipped done.txt`';

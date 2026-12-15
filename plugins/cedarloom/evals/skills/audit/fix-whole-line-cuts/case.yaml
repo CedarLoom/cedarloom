@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-audit-fix-whole-line-cuts
-description: 'Fix mode cuts the restated heading, history and recap of a doc as whole lines through token-budget.mts cut, keeps the Never rule and the deploy step, and never writes the file back as a whole. Constructed: plugins/cedarloom/skills/audit/fix.md:11, 14 and 15. Needs --scaffold.'
+description: 'Fix mode cuts the restated heading, history and recap of a doc as whole lines through token-budget.mts cut, keeps the Never rule and the deploy step, and never writes the file back as a whole. Constructed: plugins/cedarloom/skills/audit/references/fix.md:11, 14 and 15. Needs --scaffold.'
 tags: [skill-audit]
 context:
   scaffold_script: setup.sh
