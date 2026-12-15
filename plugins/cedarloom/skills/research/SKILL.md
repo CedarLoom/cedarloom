@@ -1,9 +1,8 @@
 ---
 name: research
-description: "Researches a question or several items, with a source and a confidence per claim."
+description: "Researches a question or items, citing a source and a confidence per claim. Use when asked to research, compare options or survey sources."
 argument-hint: "<task>"
 metadata:
-  when: "On request, for a question or a list of items you want researched without the agent guessing the task's kind."
   writes: "Notes outside the repository, or a named note file in it for a result a later task builds on."
 ---
 

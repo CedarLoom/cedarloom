@@ -28,18 +28,19 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 
 ## Front matter
 
-- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own fields go under `metadata` as double-quoted strings: `when` and `writes` for [Skills](skills.md).
+- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own field goes under `metadata` as a double-quoted string: `writes` for [Skills](skills.md). The lint warns on a missing `name` or `description` and on a `compatibility` outside 1 to 500 characters, which the [Agent Skills format](https://agentskills.io/specification) requires.
 - An agent's front matter holds only the keys of the [subagent front matter](https://code.claude.com/docs/en/sub-agents#frontmatter-reference) that plugin agents read.
 - The lint refuses any other key.
 
 ## Descriptions
 
-- Third person ("Reviews a pull request ..."), never "I" or "you": the description goes into the system prompt.
-- The use case first, then the details: an agent's listing can cut a long description short.
+- Third person ("Reviews a pull request ..."), never "I", "my", "you" or "your": the description goes into the system prompt.
+- The use case first, then a sentence of its own that starts with "Use when", "Use before" or "Use for": the trigger the model's listing, the `/` menu and [Skills](skills.md) all show. No trigger text elsewhere: no agent shows `metadata` to the model ([Optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)).
+- An agent's listing can cut a long description short, so the details come last.
 
 ## Invocation
 
-- `disable-model-invocation: true` for a user-only skill, by the rule in [Skills](skills.md). Claude Code leaves it out of the model's listing; for Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML.
+- `disable-model-invocation: true` for a user-only skill, by the rule in [Skills](skills.md). Claude Code leaves it out of the model's listing; for Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML, and `true` for every other skill, beside `interface.display_name` and `interface.short_description` for the Codex picker ([Codex skills](https://developers.openai.com/codex/skills)).
 - `user-invocable: false` for background knowledge the model loads when it applies but nobody types as a command: the skill leaves the `/` menu and stays in the model's listing.
 
 ## Writing

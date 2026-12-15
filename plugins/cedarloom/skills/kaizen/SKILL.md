@@ -1,9 +1,8 @@
 ---
 name: kaizen
-description: "Prints the watcher's task measures, headed by tokens per merged change, ranks the mishap log's causes, then proposes changes for you to decide. With features.kaizen on, it also files one plan issue for the owner from the week's failures, at most three items, each proposing a text change in one instruction file."
+description: "Prints the watcher's task measures, headed by tokens per merged change, ranks the mishap log's causes and proposes changes for the user to decide. Use when asked, about once a week, and before and after a change to the workflow, its rules or the watcher."
 disable-model-invocation: true
 metadata:
-  when: "On request, for example once a week, and before and after a change to the workflow, its rules or the watcher, to compare the numbers."
   writes: "After you decide: the Status line of each mishap cause file you decided on, in the mishap folder; the measures and the proposals stay in the conversation. With features.kaizen on, also the ranked causes in improvements.jsonl in the CedarLoom state folder, and one plan issue in the CedarLoom repository, labelled cl:from-improve and needs-owner, or its items added to the open one. No change to rules, skills, settings, memory or code."
 ---
 

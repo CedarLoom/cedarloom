@@ -21,8 +21,8 @@ const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map
 const nested = (file, fm) => Object.entries(fm.fields).filter(([key, raw]) => (key !== 'metadata' && fm.blocks[key]) || (typeof raw === 'string' && /^[[{|>]/.test(raw)))
   .map(([key]) => `${file}: front matter ${key}: nested, list and multi-line values are not supported`);
 
-// `when` and `writes` feed docs/skills.md.
-const METADATA_KEYS = ['when', 'writes'];
+// `writes` feeds docs/skills.md.
+const METADATA_KEYS = ['writes'];
 const metadataKeys = (file, metadata) => (typeof metadata !== 'object' ? [] : Object.entries(metadata).flatMap(([key, value]) => [
   ...(METADATA_KEYS.includes(key) ? [] : [`${file}: metadata.${key} is not one of ${METADATA_KEYS.join(', ')}`]),
   ...(/^".*"$/.test(value) && scalar(value) !== undefined ? [] : [`${file}: metadata.${key} must be one complete double-quoted string`]),
@@ -62,6 +62,23 @@ function placeholderErrors(dir, files) {
   }));
 }
 
+// A description says what the skill does in the third person, then when to use it in a sentence of its own, which the model's
+// listing, the / menu and docs/skills.md all show (https://agentskills.io/skill-creation/optimizing-descriptions).
+const TRIGGER = /(?:^|[.;:]\s+)Use (?:when|before|for)\b/;
+const PERSON = /\b(?:I|[Mm]y|[Yy]ou|[Yy]ours?)\b/;
+const descriptionErrors = (file, description) => [
+  ...(TRIGGER.test(description) ? [] : [`${file}: description needs a sentence that starts with "Use when", "Use before" or "Use for"`]),
+  ...(PERSON.test(description) ? [`${file}: description is in the third person, without I, my, you or your`] : []),
+];
+
+// Codex shows interface.display_name and short_description in its skill picker, and loads a skill on its own only where
+// policy.allow_implicit_invocation is true (https://developers.openai.com/codex/skills): false exactly for a user-only skill.
+const yamlKey = (text, map, key, value) => new RegExp(`^${map}:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+${key}: ${value}[ \t]*$`, 'm').test(text);
+const yamlErrors = (yaml, text, user) => [
+  ...['display_name', 'short_description'].filter((key) => !yamlKey(text, 'interface', key, '"[^"]+"')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
+  ...(yamlKey(text, 'policy', 'allow_implicit_invocation', String(!user)) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
+];
+
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.
 const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issues?|pull requests?|PRs?)\b[^.\n]{0,60}\b(comments?|bod(y|ies)|text)\b/i;
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
@@ -78,6 +95,7 @@ export function lintSkill(dir) {
   // skills-doc.mjs and the site read the name as written: the folder name, without quotes or a comment.
   if (fm.fields.name !== basename(dir)) errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
   if (!/^".*"$/.test(fm.fields.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
+  else errors.push(...descriptionErrors(skillFile, scalar(fm.fields.description) ?? ''));
   const files = markdownFiles(dir);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
@@ -85,8 +103,7 @@ export function lintSkill(dir) {
   errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
-  else if (fm.fields['disable-model-invocation'] === 'true' && !/^[ \t]+allow_implicit_invocation: false$/m.test(readFileSync(yaml, 'utf8')))
-    errors.push(`${yaml}: user-invoked skill needs policy.allow_implicit_invocation: false`);
+  else errors.push(...yamlErrors(yaml, readFileSync(yaml, 'utf8'), fm.fields['disable-model-invocation'] === 'true'));
   return errors;
 }
 
