@@ -9,9 +9,9 @@ import type { ProviderStatus } from '../../core/registry.mts';
 // The repository providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
 export const REPOSITORY_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
 
-// A web page of a repository: an issue, a pull request, a commit, the checks of a commit, or a security alert by its kind
+// A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
 // (dependabot, code-scanning, secret-scanning) and number.
-export type Page = { kind: 'issue' | 'pullRequest'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
+export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
 
 // The provider's links, which need no call: they read the provider's host from the environment at each call.
 export type RepositoryLinks = {
@@ -20,9 +20,9 @@ export type RepositoryLinks = {
   cloneUrl(repo: string): string;
   // The repository an origin URL names on the provider's host; undefined for another host, a local path or a URL that names none.
   parseRepository(url: string): string | undefined;
-  // The repository and the issue or pull request a link on the provider's host names, as the provider returns one; undefined for
-  // any other link.
-  parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest'; number: number } | undefined;
+  // The repository and the issue, pull request or CI run a link on the provider's host names, as the provider returns one (a run's
+  // link may go on to one of its pages); undefined for any other link.
+  parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest' | 'run'; number: number } | undefined;
 };
 
 export type RepositoryProvider = RepositoryLinks & {

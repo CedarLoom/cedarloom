@@ -23,6 +23,8 @@ test('github links: the owner/repo of a remote URL on gh\'s host as gh reads it'
     ['github.com-work:owner/re.po', 'owner/re.po'],
     ['git@github.com:/owner/repo', 'owner/repo'],
     ['https://ghe.example.com/owner/repo', 'owner/repo', 'ghe.example.com'],
+    ['https://www.ghe.example.com/owner/repo.git', 'owner/repo', 'www.ghe.example.com'],
+    ['https://github.com/owner/repo', 'owner/repo', 'www.github.com'],
     ['https://ghe.example.com/owner/repo', undefined],
     ['git@gitlab.com:owner/repo.git', undefined],
     ['https://evil.example#@github.com/owner/repo', undefined],
@@ -34,12 +36,14 @@ test('github links: the owner/repo of a remote URL on gh\'s host as gh reads it'
   ]) assert.equal(onHost(host, () => githubLinks.parseRepository(url)), repo, url);
 });
 
-test('github links: an issue or pull request link names its repository and number only on gh\'s host', () => {
+test('github links: an issue, pull request or run link names its repository and number only on gh\'s host', () => {
   for (const [url, found, host] of [
     ['https://github.com/owner/repo/issues/12', { repo: 'owner/repo', kind: 'issue', number: 12 }],
     ['https://github.com/owner/repo/pull/7', { repo: 'owner/repo', kind: 'pullRequest', number: 7 }],
     ['https://ghe.example.com/owner/repo/pull/7', { repo: 'owner/repo', kind: 'pullRequest', number: 7 }, 'ghe.example.com'],
     ['https://ghe.example.com/owner/repo/pull/7', undefined],
+    ['https://github.com/owner/repo/issues/12', { repo: 'owner/repo', kind: 'issue', number: 12 }, 'www.github.com'],
+    ['https://github.com/owner/repo/actions/runs/8/job/81', { repo: 'owner/repo', kind: 'run', number: 8 }],
     ['https://github.com/owner/repo/pull/7/files', undefined],
     ['https://github.com/owner/repo/pull/0', undefined],
     ['https://github.com/group/sub/repo/issues/3', undefined],

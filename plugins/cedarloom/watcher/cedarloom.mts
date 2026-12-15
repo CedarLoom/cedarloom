@@ -39,7 +39,7 @@ import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
-import { prober, waker } from './events.mts';
+import { prober, waker, type Pull } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
@@ -742,7 +742,7 @@ function runHead(repo: string, id: number): string | null {
   } catch { return null; }
 }
 // The checks of rollup repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
-const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id));
+const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id), repository);
 
 // The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
 const CONTEXTS = () => `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
@@ -778,8 +778,8 @@ function ownState(repo: string, oid: string, state: string | null): { state: str
   const [owner = '', name = ''] = repo.split('/');
   try {
     const unread = () => { throw new Error('a run not read'); };
-    const checks = ownChecks(parsed<Context>(repository.graphql(CONTEXTS(), { owner, name, oid }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf), repo, (id) => runHead(repo, id) ?? unread());
-    return headState(checks, prChecks(repo));
+    const checks = ownChecks(parsed<Context>(repository.graphql(CONTEXTS(), { owner, name, oid }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf), repo, (id) => runHead(repo, id) ?? unread(), repository);
+    return headState(checks, prChecks(repo), repository);
   } catch { return { state, pushOnly: null }; }
 }
 
@@ -1377,13 +1377,13 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; unguarded: for
 // each repository whose config this poll read, by its name in lower case, why no worker starts there (unguarded), null where each provider is guarded; started: the starts of this poll per agent, which
 // routed() divides each agent's urgency by.
-// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
+// handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
 type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: string[]; pulls: Map<string, PolledRepo> };
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -1942,13 +1942,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       }
       keep(poll.green, at, wait.green);
-      if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push(pr.url);
+      if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
       if (d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
       // The change probe keeps reading the pull request.
-      poll.handled.push(pr.url);
+      poll.handled.push({ repo, number: pr.number });
       note(poll, at, message(e), 'error');
       // A rate limit pauses the budget, which the next poll waits out.
       if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number);
@@ -2505,7 +2505,9 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
   try {
     const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: budget, now: new Date() });
     // An added item labels the plan issue needs-owner (plan.mts).
-    if (out.added.length && out.plan) ownerStep('needs-owner', job.repo, Number(out.plan.split('/').pop()));
+    const plan = out.added.length && out.plan ? repository.parseWebUrl(out.plan) : undefined;
+    if (plan?.kind === 'issue') ownerStep('needs-owner', job.repo, plan.number);
+    else if (out.added.length) log(`${job.repo}: the plan ${escaped(out.plan ?? '')} names no issue, so no owner step is noticed`, 'warn');
     const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
     return [first, filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
   } catch (e) { return `plan not filed: ${message(e)}`; }

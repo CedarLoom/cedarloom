@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
 import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
 
 const HEAD = 'a'.repeat(40);
@@ -25,13 +26,13 @@ test('watch: a failed push-only run alone leaves merges going, and a failed pull
   const prChecks = new Set(['build\nci', 'unit\nci']);
   const pages = check('build', 'Pages', 'FAILURE', 7);
   const release = check('release-please', 'Release', 'FAILURE', 8);
-  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks), {
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks, githubLinks), {
     state: 'SUCCESS',
     pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
   });
-  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks, githubLinks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
   // Without a pull request check read, every check counts.
-  assert.equal(headState([release], new Set()).state, 'FAILURE');
+  assert.equal(headState([release], new Set(), githubLinks).state, 'FAILURE');
 });
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
