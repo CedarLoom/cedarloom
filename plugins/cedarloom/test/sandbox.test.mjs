@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -147,6 +147,22 @@ test('sandbox: cleanup of a seatbelt job\'s own clone runs nothing its hostile g
     assert.equal(existsSync(marker), false, key);
     if (refused) assert.deepEqual([out.status, out.stderr.includes(`sets ${key}`), existsSync(worktree)], [2, true, true], `${key}: ${out.stderr}`);
     else assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(root, `saved-${id}`, 'changes.diff'))], [0, true, false, true], `${key}: ${out.stderr}`);
+  }
+  // A work tree or git folder elsewhere keeps the job, with nothing read there or saved.
+  const elsewhere = join(root, 'elsewhere');
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, 'secret'), 'not the job\'s\n');
+  for (const [what, point] of [
+    ['core.worktree', (worktree) => gitAt(worktree)('config', 'core.worktree', elsewhere)],
+    ['a .git file', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); writeFileSync(join(worktree, '.git'), `gitdir: ${join(clone, '.git')}\n`); }],
+    ['a .git link', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); symlinkSync(join(clone, '.git'), join(worktree, '.git')); }],
+  ]) {
+    const { id, worktree } = cloneJob(state, clone);
+    writeFileSync(join(worktree, 'work.txt'), 'work\n');
+    point(worktree);
+    const out = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', join(root, `saved-${id}`)], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+    assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(root, `saved-${id}`))], [1, false, true, false], `${what}: ${out.stdout}${out.stderr}`);
+    assert.match(JSON.parse(out.stdout).reason, what === 'core.worktree' ? /core\.worktree/ : /its \.git is no folder/, what);
   }
 });
 

@@ -265,6 +265,17 @@ function dropWorktree(repo: string, worktree: string, clone: boolean, force: boo
   else git(repo, 'worktree', 'prune');
 }
 
+// Why the git of a job's own clone at worktree points elsewhere, or null: its .git is a link, a file or missing, or git's top or git
+// folder is not the worktree's own.
+function foreignGit(worktree: string) {
+  const top = realpathSync(worktree);
+  let folder = false;
+  try { folder = lstatSync(join(worktree, '.git')).isDirectory(); } catch { /* none: git would find a repository above it */ }
+  if (!folder) return 'its .git is no folder: a link, a file or its absence points git elsewhere';
+  if (git(worktree, 'rev-parse', '--show-toplevel') !== top || git(worktree, 'rev-parse', '--absolute-git-dir') !== join(top, '.git')) return 'its git config moves its work tree or git folder elsewhere (core.worktree)';
+  return null;
+}
+
 // A job's agent-free part: fetches from, adds the job's detached worktree at it in a new folder under root, or with beside at
 // <repo>.worktrees/<job> beside a new job folder under root, with merge merges that commit in (mergeInto), adds excluded (paths in the
 // worktree) to its info/exclude, then runs launch. With clone the worktree is a clone of its own that borrows the clone's objects
@@ -837,8 +848,11 @@ export function stopContainers(found: Containers) {
 // Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
 // worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
-// A sandboxed job's clone of its own goes as a folder after the same checks.
+// A sandboxed job's clone of its own goes as a folder after the same checks. Its git folder is the worker's: one that is no real folder
+// <worktree>/.git, or whose work tree is elsewhere (core.worktree), keeps the job, as the checks and the salvage would read that place.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; branch: string; sandbox?: string }, mode: Mode = {}) {
+  const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
+  if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   const containers = jobContainers([job.worktree]);
