@@ -174,7 +174,7 @@ test('the judge role: unset, the judge comes from models.light; set, from models
   assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ agent: 'claude', model: 'haiku', effort: 'medium' }]);
 });
 
-test('judge records tokens: a Claude Code judge\'s input, output and cache write tokens go on its row', () => {
+test('judge records tokens: a Claude Code or Codex judge\'s input, output and cache write tokens go on its row', () => {
   const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
   const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));
   // Claude Code's -p --output-format json answer, with the first label of the prompt.
@@ -187,6 +187,19 @@ console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ label, rea
   assert.equal(out.status, 0, out.stderr);
   const rows = readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.tokens]), [['job-a', 'verbosity', { input: 1200, output: 80, cacheWrite: 300 }]]);
+
+  // Codex's exec --json JSONL answer, with cached reads subtracted from input_tokens.
+  const c = machine({ agents: ['claude', 'codex'], models: { light: [CODEX] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-b', ['s-clean'])]);
+  writeFileSync(join(bin, 'codex'), `#!${process.execPath}
+const prompt = require('node:fs').readFileSync(0, 'utf8');
+const label = /^- (\\S+) \\(score/m.exec(prompt)[1];
+console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({ label, reason: 'First.' }) } }));
+console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1500, cached_input_tokens: 400, cache_write_input_tokens: 100, output_tokens: 60 } }));
+`, { mode: 0o755 });
+  const codexOut = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...c.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(codexOut.status, 0, codexOut.stderr);
+  const codexRows = readFileSync(c.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(codexRows.map((r) => [r.job, r.scorer, r.tokens]), [['job-b', 'verbosity', { input: 1000, output: 60, cacheWrite: 100 }]]);
 });
 
 test('scores report: each scorer\'s graded and passed runs per UTC day of the window, and its failed rows newest first', () => {

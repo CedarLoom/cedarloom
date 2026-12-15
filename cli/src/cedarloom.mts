@@ -2657,9 +2657,10 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
 }
 
 // The score script's report: a table of each scorer's days, then the failed runs with the judge's reason under each.
+type TokenTotals = { input: number; output: number; cacheWrite: number; unread: number };
 type ScoreReport = {
   window: { since: string; until: string };
-  tokens: { judge: { input: number; output: number; cacheWrite: number; unread: number }; kaizen: null; reasons: { kaizen: string } };
+  tokens: { judge: TokenTotals; kaizen: TokenTotals };
   scorers: { scorer: string; days: { day: string; graded: number; passed: number }[] }[];
   failed: { at: string; scorer: string; label: string; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null }[];
 };
@@ -2668,8 +2669,8 @@ function printScores(r: ScoreReport) {
   for (const s of r.scorers) console.log(`\n${printable(s.scorer)}\n${table(['DAY', 'GRADED', 'PASSED', 'RATE'], s.days.map((d) => [d.day, String(d.graded), String(d.passed), `${Math.round((d.passed / d.graded) * 100)}%`]), 3)}`);
   const failed = r.failed.map((f) => [f.at.slice(0, 16).replace('T', ' '), f.scorer, f.label, f.repo === null ? 'local session' : `${f.repo}${f.issue === null ? '' : `#${f.issue}`}`]);
   if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
-  const j = r.tokens.judge;
-  console.log(`\njudge tokens: input ${j.input}, output ${j.output}, cache write ${j.cacheWrite}${j.unread ? `, ${j.unread} rows unread` : ''}\nkaizen tokens: not recorded: ${r.tokens.reasons.kaizen}`);
+  const line = (name: string, t: TokenTotals, unit: string) => `${name} tokens: input ${t.input}, output ${t.output}, cache write ${t.cacheWrite}${t.unread ? `, ${t.unread} ${unit} unread` : ''}`;
+  console.log(`\n${line('judge', r.tokens.judge, 'rows')}\n${line('kaizen', r.tokens.kaizen, 'runs')}`);
 }
 
 // The improve script's report: the ranked causes with their issues, the rank's reason under each, then the counts.
