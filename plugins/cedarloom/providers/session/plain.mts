@@ -84,19 +84,23 @@ export function mergeInto(worktree: string, commit: string) {
   if (!merging()) throw new Error(`merging ${commit} left no merge in progress: the head already holds it`);
 }
 
-// The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
+// The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
-export const startTime = (pid: number) => {
+export const startTime = (pid: number, { excludeExited = false } = {}) => {
   if (process.platform === 'linux') {
     try {
-      return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ')[19] ?? null;
+      const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ');
+      if (excludeExited && (fields?.[0] === 'Z' || fields?.[0] === 'X')) return null;
+      return fields?.[19] ?? null;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;
     }
   }
   try {
-    return execFileSync(program('ps'), ['-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL' }).trim() || null;
+    const line = execFileSync(program('ps'), ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+    const [, state, started] = /^(\S+)\s+(.+)$/.exec(line) ?? [];
+    return excludeExited && state?.startsWith('Z') ? null : started ?? null;
   } catch (e) {
     if ((e as { status?: number }).status === 1) return null;
     throw e;
