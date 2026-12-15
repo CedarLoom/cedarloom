@@ -7,6 +7,7 @@
     "**/package-lock.json",
     "**/LICENSES/**",
     "**/package.json",
+    ".github/dependabot.yml",
     "packages/app/openapi.json",
     "packages/use-cases/src/fixtures/config-schema.json",
     "packages/ui/src/openapi.d.ts",
