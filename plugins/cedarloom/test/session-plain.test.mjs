@@ -428,7 +428,7 @@ function withClaude(plugins) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, FAKE_PLUGINS: JSON.stringify(plugins) };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), CODEX_HOME, FAKE_PLUGINS: JSON.stringify(plugins) };
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build');
   const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
@@ -461,6 +461,32 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom and
     assert.equal(r.status, 2, bad);
     assert.match(r.stderr, /--plugins must be a JSON list/);
   }
+});
+
+test('plain provider: under sandbox none the worker credentials of the user config are not read, and the CLI\'s argv and env are the same as without them', async () => {
+  const { root, bin, env, start } = withClaude([]);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+printf '%s\\n' "$@"
+env | sort
+`, { mode: 0o755 });
+  const recorded = async () => {
+    const r = start();
+    assert.equal(r.status, 0, r.stderr);
+    const { job } = JSON.parse(r.stdout);
+    for (let i = 0; i < 100 && JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout).status === 'running'; i++) await sleep(100);
+    return readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8').replaceAll(job, 'JOB').replaceAll(job.slice(0, 8), 'JOB');
+  };
+  const before = await recorded();
+  // Sources that would each refuse the start if read: a missing file, a world-readable one and a failing command.
+  const open = join(root, 'open');
+  writeFileSync(open, 'test-gh-token-XYZ\n', { mode: 0o644 });
+  mkdirSync(join(env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+  writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { githubToken: { file: open }, claudeToken: { command: ['/bin/sh', '-c', 'exit 1'] }, signingKey: { file: join(root, 'none') } } }));
+  const after = await recorded();
+  assert.match(before, /^-p\n--output-format\njson\n[^]*\nPATH=/);
+  assert.equal(after, before);
 });
 
 test('plain provider: worker temp: a worker runs with TMPDIR, an existing folder in its job folder, which status names', async () => {
