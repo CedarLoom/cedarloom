@@ -114,14 +114,17 @@ test('watcher held ready issue: needs-owner limit holds a build while maxNeedsOw
   writeFileSync(userConfig, JSON.stringify({ ...config, maxWorkers: 3, maxNeedsOwner: 1, readyIssues: { enabled: true } }));
   writeFileSync(readyIssues, JSON.stringify([{ number: 2, title: 'Issue 2', labels: [{ name: 'cl:ready' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: SPEC }]));
   writeFileSync(prLabels, '[{"name":"needs-owner"}]');
-  // #1 is a build worker's pull request, so it counts.
+  // #1 is a build worker's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and
+  // allows 2 workers, so the one running leaves room.
   const worker = { job: 'worker-1', sessionProvider: providerScript, repo: 'o/a', issue: 1, branch: 'feat/1-x', pr: 1, handled: true, started: new Date().toISOString() };
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, worker]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([worker]));
+  process.env.HOME = join(root, 'no-home');
   try {
     const { lines } = run();
     assert.ok(lines.includes('o/a#2: not picked: it waits for room under maxNeedsOwner 1 (1 wait for the owner)'), lines.join('\n'));
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => j.job), ['busy', 'worker-1']);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => j.job), ['worker-1']);
   } finally {
+    process.env.HOME = root;
     writeFileSync(userConfig, JSON.stringify(config));
     rmSync(readyIssues);
     rmSync(prLabels);
