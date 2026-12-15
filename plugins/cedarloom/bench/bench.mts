@@ -853,22 +853,25 @@ function taskOf(ref: string, issue: Issue): Task {
 function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<number, Issue> } {
   const [owner = '', name = ''] = repo.split('/');
   const found = new Map<number, Issue>();
-  const reader = github(runner({ maxBuffer: 2 ** 30 }));
+  // gh's stderr of the last call, which names why a call that ended with 0 printed no repository.
+  let said = '';
+  const reader = github(runner({ maxBuffer: 2 ** 30, stderrOf: (text) => { said = text; } }));
   let full = repo;
   for (let i = 0; i < numbers.length; i += 50) {
     const part = numbers.slice(i, i + 50);
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${ISSUE_FIELDS} }`).join(' ')} } }`;
     // gh exits 1 when an alias fails and still prints the rest: that issue is left out.
-    let out = '', failed = '';
+    let out = '', failed = 'exit status 0';
+    said = '';
     try { out = reader.graphql(query, { owner, name }); } catch (e) {
-      const error = e as Error & { stdout?: string; stderr?: string; status?: number | null };
+      const error = e as Error & { stdout?: string; status?: number | null };
       out = error.stdout ?? '';
-      failed = (error.stderr ?? '').split('\n')[0] || (typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '');
+      failed = typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '';
     }
     let data: unknown = null;
     try { data = (JSON.parse(out) as Doc)['data']; } catch { /* no JSON: the error below */ }
     const repository = isObject(data) ? data['repository'] : null;
-    if (!isObject(repository)) throw new Error(`gh api graphql: ${repo}: ${escaped(failed || 'exit status 0')}`);
+    if (!isObject(repository)) throw new Error(`gh api graphql: ${repo}: ${escaped(said.split('\n')[0] || failed)}`);
     full = String(repository['nameWithOwner']);
     for (const n of part) if (isObject(repository[`i${n}`])) found.set(n, repository[`i${n}`] as Issue);
   }

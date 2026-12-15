@@ -45,8 +45,9 @@ const STATUSES = ['not implemented', 'partial', 'on default branch', 'released',
 const CRITERIA = ['goal', 'checks', 'scope', 'context'];
 // A blocker in another repository: owner/repo#n.
 const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
-// Each blocker's repository and number, open or closed, the list the watcher reads (docs/watcher/start-order.md#ready-issues, Blocked).
-const BLOCKERS = '.[] | {repo: (.repository_url | sub("^.*/repos/"; "")), number}';
+// Each blocker as owner/repo#n, open or closed, the list the watcher reads (docs/watcher/start-order.md#ready-issues, Blocked), one JSON
+// string per line, the form the issue provider parses.
+const BLOCKERS = '.[] | "\\(.repository_url | sub("^.*/repos/"; ""))#\\(.number)" | tojson';
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 const PAGE = 50;
@@ -199,9 +200,9 @@ const refOf = (plan: Plan, a: Action) => {
   return `${b.repo}#${b.number}`;
 };
 // The blocker's issue id, which the dependencies API takes in place of its number.
-const idLookup = (plan: Plan, a: Action) => {
+const blockerId = (issues: IssueProvider, plan: Plan, a: Action) => {
   const b = blockerOf(plan.repo, a.blocker) ?? fail(`action ${a.id}: no blocker`);
-  return ['api', `repos/${b.repo}/issues/${b.number}`, '--jq', '.id'];
+  return issues.id(b.repo, b.number);
 };
 
 // A plan id used again for other actions would find their IDs done in the log and skip them: refused before anything runs.
@@ -217,34 +218,12 @@ const markerOf = (plan: Plan, a: Action) => `<!-- backlog:${plan.id}/${a.id} -->
 const marked = (view: View, plan: Plan, a: Action, me: string) => view.comments.find((c) => c.author?.login === me && c.body.includes(markerOf(plan, a)));
 const posted = (view: View, plan: Plan, a: Action, me: string) => marked(view, plan, a, me) !== undefined;
 const markedText = (plan: Plan, a: Action, text: string) => `${text}\n\n${markerOf(plan, a)}`;
-const commentOf = (plan: Plan, a: Action, text: string) => ({ args: ['issue', 'comment', String(a.issue), '-R', plan.repo, '--body-file', '-'], input: markedText(plan, a, text) });
-
-// The gh command of an action and its stdin, which the dry run shows and act runs through the issue provider. A close's or reopen's note is a comment of its own, posted only once the action's checks pass: gh's --comment would post it before the close, and a failed close would leave it standing.
-// A blocked-by command takes the blocker's issue id, read only when the action runs: the dry run shows a placeholder.
-function commandOf(plan: Plan, a: Action, id = `<id of ${a.kind === 'blocked-by' ? refOf(plan, a) : ''}>`): { args: string[]; input?: string } {
-  const head = (verb: string) => ['issue', verb, String(a.issue), '-R', plan.repo];
-  switch (a.kind) {
-    case 'comment': return commentOf(plan, a, a.body ?? '');
-    case 'edit': {
-      const args = [...head('edit'), ...(a.title !== undefined ? ['--title', a.title] : [])];
-      return a.body !== undefined ? { args: [...args, '--body-file', '-'], input: a.body } : { args };
-    }
-    case 'labels': return { args: [...head('edit'), ...(a.add ?? []).flatMap((l) => ['--add-label', l]), ...(a.remove ?? []).flatMap((l) => ['--remove-label', l])] };
-    case 'defer': return { args: [...head('edit'), '--add-label', DEFERRED] };
-    case 'milestone': return { args: [...head('edit'), ...(a.milestone === null || a.milestone === undefined ? ['--remove-milestone'] : ['--milestone', a.milestone])] };
-    case 'close': return { args: [...head('close'), ...(a.reason === 'duplicate' ? ['--duplicate-of', String(a.duplicateOf)] : ['--reason', a.reason ?? ''])] };
-    case 'reopen': return { args: head('reopen') };
-    case 'blocked-by': {
-      const path = `repos/${plan.repo}/issues/${a.issue}/dependencies/blocked_by`;
-      return { args: a.unblock === true ? ['api', '-X', 'DELETE', `${path}/${id}`] : ['api', '-X', 'POST', path, '-F', `issue_id=${id}`] };
-    }
-  }
-}
-
 const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
 const trimmed = (s: string) => s.replace(/\r\n/g, '\n').trimEnd();
 
-// Runs the action as commandOf shows it; a blocked-by takes the blocker's issue id.
+// Runs the action through the issue provider; a blocked-by takes the blocker's issue id. A close's or reopen's note is a comment of
+// its own, posted only once the action's checks pass: gh's --comment would post it before the close, and a failed close would leave
+// it standing.
 function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
   const { repo } = plan, n = a.issue;
   switch (a.kind) {
@@ -278,14 +257,25 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
 const runOrder = (actions: Action[]) => [...actions.filter((a) => a.kind !== 'close'), ...actions.filter((a) => a.kind === 'close')];
 const shell = (args: string[]) => `gh ${args.map((x) => (/^[\w:./=-]+$/.test(x) ? x : `'${x.replace(/'/g, `'\\''`)}'`)).join(' ')}`;
 
-// The dry run: each action in run order with its exact command, or why it would not run.
+// The gh calls fn makes through the issue provider, each its argv and stdin, none run: each call answers answer.
+function recorded(fn: (issues: IssueProvider) => unknown, answer = '') {
+  const calls: { args: string[]; input: string | undefined }[] = [];
+  fn(githubIssues((args, input) => { calls.push({ args, input }); return answer; }));
+  return calls;
+}
+
+// The dry run: each action in run order with its exact command, as apply makes it, or why it would not run. A blocked-by's id,
+// read only when the action runs, shows as a placeholder.
 export function preview(plan: Plan, log: LogEntry[]) {
   checkLog(plan, log);
   return runOrder(plan.actions).map((a) => {
-    const { args, input } = commandOf(plan, a);
+    const id = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
+    const { args, input } = recorded((issues) => act(issues, plan, a, id))[0]!;
     const status = a.approved !== true ? 'not approved' : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done') ? 'done before' : 'would run';
-    const note = a.note !== undefined ? commentOf(plan, a, a.note) : null;
-    return { id: a.id, issue: a.issue, status, ...(note ? { note: { command: shell(note.args), stdin: note.input } } : {}), ...(a.kind === 'blocked-by' ? { lookup: shell(idLookup(plan, a)) } : {}), command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
+    const text = a.note;
+    const note = text !== undefined ? recorded((issues) => issues.comment(plan.repo, a.issue, markedText(plan, a, text)))[0] : undefined;
+    const lookup = a.kind === 'blocked-by' ? recorded((issues) => blockerId(issues, plan, a), id)[0] : undefined;
+    return { id: a.id, issue: a.issue, status, ...(note ? { note: { command: shell(note.args), stdin: note.input } } : {}), ...(lookup ? { lookup: shell(lookup.args) } : {}), command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
   });
 }
 
@@ -302,7 +292,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   const issues = tracker(gh);
   const view = (a: Action): View => {
     const v = issues.view<View>(plan.repo, a.issue, 'state,stateReason,updatedAt,title,body,labels,milestone,comments');
-    if (a.kind === 'blocked-by') v.blockedBy = issues.blockers<{ repo: string; number: number }>(plan.repo, a.issue, BLOCKERS, false).map((b) => `${b.repo}#${b.number}`);
+    if (a.kind === 'blocked-by') v.blockedBy = issues.blockers<string>(plan.repo, a.issue, BLOCKERS, false);
     return v;
   };
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
@@ -334,9 +324,8 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       // Fail closed: an unreadable time compares false and skips the action.
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) issues.comment(plan.repo, a.issue, markedText(plan, a, a.note));
-      const blocker = a.kind === 'blocked-by' ? blockerOf(plan.repo, a.blocker) ?? fail(`action ${a.id}: no blocker`) : null;
-      const id = blocker ? issues.id(blocker.repo, blocker.number) : '';
-      if (blocker && !/^\d+$/.test(id)) throw new Error(`no issue id for ${refOf(plan, a)}`);
+      const id = a.kind === 'blocked-by' ? blockerId(issues, plan, a) : '';
+      if (a.kind === 'blocked-by' && !/^\d+$/.test(id)) throw new Error(`no issue id for ${refOf(plan, a)}`);
       act(issues, plan, a, id);
       const after = view(a);
       if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });

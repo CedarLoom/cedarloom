@@ -2047,7 +2047,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     if (known?.updatedAt === i.updatedAt) return known.retry;
     let retry: boolean;
     try {
-      retry = lines<{ author: string | null; body: string | null }>('api', `repos/${repo}/issues/${i.number}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body}').some((p) => retryPost(p.author, p.body, poll.self ?? ''));
+      retry = tracker.comments<{ author: string | null; body: string | null }>(repo, i.number, '.[] | {author: .user.login, body}', false).some((p) => retryPost(p.author, p.body, poll.self ?? ''));
     } catch (e) {
       log(`${repo}#${i.number}: comments not read, taken as a retry this poll: ${message(e)}`, 'warn');
       return true;

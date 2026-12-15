@@ -76,8 +76,9 @@ function spentOf(rows: Tokens[]): Spent[] {
 const labels = new Map<string, string>();
 const readyAt: ReadyAt = (repo, issue, merged, ms) => {
   const label = labels.get(repo) ?? labels.set(repo, resolveConfig({ project: null, repo, skipProject: true }).readyIssues.label.toLowerCase()).get(repo)!;
-  const events = githubIssues(runner({ timeout: ms })).events<{ label: string; at: string }>(repo, issue, '.[] | select(.event == "labeled") | {label: (.label.name // ""), at: .created_at}', false);
-  return events.filter((e) => e.label.toLowerCase() === label && e.at && Date.parse(e.at) <= Date.parse(merged)).map((e) => e.at).sort().at(-1) ?? null;
+  // Each event one TSV line as a JSON string: gh indents an object over several lines where GH_FORCE_TTY is set.
+  const lines = githubIssues(runner({ timeout: ms, maxBuffer: 1 << 20 })).events<string>(repo, issue, '.[] | select(.event == "labeled") | [(.label.name // ""), .created_at] | @tsv | tojson', false);
+  return lines.map((l) => l.split('\t')).filter(([name, at]) => name?.toLowerCase() === label && at && Date.parse(at) <= Date.parse(merged)).map(([, at]) => at!).sort().at(-1) ?? null;
 };
 // The first line of gh's error output, else of the error.
 const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as { stderr: unknown }).stderr).trim() : '').split('\n')[0] || (e instanceof Error ? e.message.split('\n')[0] : String(e));

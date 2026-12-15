@@ -34,8 +34,11 @@ export function missing(existing) {
   return labelSet().filter((label) => !names.has(key(label.name)));
 }
 
-// Creates each named label of the set through the issue provider `tracker`. Returns the gh commands that would create the ones that failed.
-export function create(repo, names, tracker) {
+// Creates each named label of the set through the issue provider over `gh`, which runs one gh call and throws when it fails. Returns
+// the gh commands that failed, as they ran.
+export function create(repo, names, gh) {
+  let ran = [];
+  const tracker = githubIssues((args, input) => { ran = args; return gh(args, input); });
   const set = labelSet();
   const unknown = names.filter((name) => !set.some((label) => label.name === name));
   if (unknown.length) throw new Error(`not a CedarLoom label: ${unknown.join(', ')}`);
@@ -44,7 +47,7 @@ export function create(repo, names, tracker) {
     try {
       tracker.createLabel(repo, { name, description });
     } catch {
-      failed.push(`gh ${['label', 'create', name, '-R', repo, '--description', description].map((a) => (/^[\w:./-]+$/.test(a) ? a : JSON.stringify(a))).join(' ')}`);
+      failed.push(`gh ${ran.map((a) => (/^[\w:./-]+$/.test(a) ? a : JSON.stringify(a))).join(' ')}`);
     }
   }
   return failed;
@@ -59,7 +62,7 @@ function run(argv) {
   if (command === 'create' && rest.length > 1) {
     const program = ghProgram();
     if (!program) throw new Error('gh is not in an absolute folder of PATH');
-    const failed = create(rest[0], rest.slice(1), githubIssues(runner({ program, stderr: 'inherit', timeout: 60_000 })));
+    const failed = create(rest[0], rest.slice(1), runner({ program, stderr: 'inherit', timeout: 60_000 }));
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;
   }

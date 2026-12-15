@@ -1,7 +1,7 @@
 // The GitHub repository provider (contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
@@ -9,15 +9,22 @@ import type { RepositoryProvider } from './contract.mts';
 
 // One gh call: its stdout; a failed call throws execFileSync's error, with gh's stderr and stdout.
 export type Run = (args: string[], input?: string) => string;
-type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
+type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo'; stderrOf?: (text: string) => void };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
 // A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe.
-export const runner = ({ program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
+// default the caller's. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
+// gets gh's stderr of each call that ran, one gh ended with 0 too; a failed call throws with gh's status, stdout and stderr.
+export const runner = ({ program: file, env, stderr = 'pipe', stderrOf, ...limits }: RunOptions = {}): Run => (args, input) => {
   const gh = file ?? ghProgram();
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
+  if (stderrOf) {
+    const out = spawnSync(gh, args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+    stderrOf(out.stderr ?? '');
+    if (out.error || out.status !== 0) throw Object.assign(out.error ?? new Error(`gh exited ${out.status ?? out.signal}`), { status: out.status, signal: out.signal, stdout: out.stdout ?? '', stderr: out.stderr ?? '' });
+    return out.stdout;
+  }
   const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
   return execFileSync(gh, args, { ...stdio, encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
 };

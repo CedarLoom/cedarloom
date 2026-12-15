@@ -96,7 +96,7 @@ function throughput() {
   // gh prints what its --jq keeps of the issue events: the label and time of each labelled event; issue 6 cannot be read.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const path = process.argv[3];
-if (path === 'repos/acme/widget/issues/5/events') process.stdout.write([['bug', '2026-11-01T20:00:00Z'], ['CL:Ready-For-Agent', '2026-11-01T21:00:00Z'], ['cl:ready-for-agent', '2026-11-01T22:00:00Z'], ['cl:ready-for-agent', '2026-11-03T08:00:00Z']].map(([label, at]) => JSON.stringify({ label, at }) + '\\n').join(''));
+if (path === 'repos/acme/widget/issues/5/events') process.stdout.write(['bug\\t2026-11-01T20:00:00Z', 'CL:Ready-For-Agent\\t2026-11-01T21:00:00Z', 'cl:ready-for-agent\\t2026-11-01T22:00:00Z', 'cl:ready-for-agent\\t2026-11-03T08:00:00Z'].map((line) => JSON.stringify(line) + '\\n').join(''));
 else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   const tokens = (agent, model, account, input) => ({ agent, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
