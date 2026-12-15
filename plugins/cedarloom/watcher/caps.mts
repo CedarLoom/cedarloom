@@ -1,4 +1,4 @@
-// The owner's usage caps per task (`cedarloom cap`, docs/watcher-start-order.md#stall-and-usage-cap), without I/O: caps.json in the
+// The owner's usage caps per task (`cedarloom cap`, docs/watcher/start-order.md#stall-and-usage-cap), without I/O: caps.json in the
 // watcher's state folder, apart from jobs.json, which each poll rewrites. Its keys are owner/repo#n in lower case, the issue or pull
 // request the owner named; at: when the owner set it (ISO). A metric's number (metrics.mts): each job's cap of that metric, in place of
 // the job's own; a metric it leaves out keeps the job's own cap. unlimited: no cap of any metric.

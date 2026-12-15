@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A leftover run (docs/watcher-scheduled.md#leftover-runs): runs the script of its arguments as its child and prints its exit status
+// A leftover run (docs/watcher/scheduled.md#leftover-runs): runs the script of its arguments as its child and prints its exit status
 // last, as the watcher reads it. The watcher starts it as the leader of its own process group. At until, the 7-day reset in epoch
 // ms, it stops the group itself, with no watcher poll: SIGTERM, on which bench.mts and score.mts stop with the work they recorded
 // kept, and SIGKILL once the script has ended or a minute later, so no process of the group spends usage past the reset. A SIGTERM

@@ -3,7 +3,7 @@
 //   file or folder. A token counts as a repository path when its first folder is tracked at the repository root, beside the
 //   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them. A path under .cedarloom/,
 //   the folder CedarLoom writes in a clone, is not checked,
-// - a command of the CLI's usage text that the command table of cli/README.md does not list, or a row there for a command
+// - a command of the CLI's usage text that no command heading of cli/README.md names, or a heading there for a command
 //   the usage text does not have,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish.
 // Usage: node .github/scripts/docs-check.mjs [<repository folder>]
@@ -53,9 +53,9 @@ export function commandFindings(usage, readme) {
   // A usage line starts with two spaces, then the syntax up to two spaces; its wrapped description lines start deeper.
   const used = new Set(usage.split('\n').slice(1).flatMap((l) => commandNames(/^ {2}(\S.*?)(?: {2,}|$)/.exec(l)?.[1] ?? '')));
   const lines = linesOf(readme);
-  const rows = lines.flatMap((l, i) => commandNames((/^\| `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').replaceAll('\\|', '|')).map((name) => [name, i + 1]));
+  const rows = lines.flatMap((l, i) => commandNames(/^#{2,4} `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').map((name) => [name, i + 1]));
   const listed = new Set(rows.map(([name]) => name));
-  const header = lines.findIndex((l) => /^\|\s*Command\s*\|/.test(l)) + 1 || 1;
+  const header = lines.findIndex((l) => /^## Commands\s*$/.test(l)) + 1 || 1;
   return [
     ...[...used].filter((name) => !listed.has(name)).map((name) => `cli/README.md:${header}: lists no \`cedarloom ${name}\` of the CLI's usage text`),
     ...rows.filter(([name]) => !used.has(name)).map(([name, line]) => `cli/README.md:${line}: \`cedarloom ${name}\` is not in the CLI's usage text`),

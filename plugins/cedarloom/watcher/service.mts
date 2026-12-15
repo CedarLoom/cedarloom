@@ -1,4 +1,4 @@
-// The user service that runs the watcher's supervisor (docs/watcher.md#start-and-stop): a launchd agent on macOS, a systemd user unit
+// The user service that runs the watcher's supervisor (docs/watcher/index.md#start-and-stop): a launchd agent on macOS, a systemd user unit
 // on Linux. It starts the supervisor at login (systemd: at boot, as it runs only with lingering) and again after a crash or a SIGKILL;
 // a supervisor that exits with status 0 (after a stop, or when it gave up) stays down until the next login. Neither manager kills the
 // processes a stopped supervisor leaves: the watcher ends after its poll, and the workers keep running.

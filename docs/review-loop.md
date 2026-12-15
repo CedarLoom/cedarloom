@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in at most two fix rounds. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each agent runs: [Agents](plugins.md#agents).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
 
 ## When it runs
 
@@ -18,12 +18,12 @@ The flows themselves: [Risk classes and flows](workflow.md).
 
 1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format.
 2. **Run**: independent reviewers run in parallel. A headless session, such as a worker, starts them as foreground subagents in one turn and never ends its turn while one runs: the session ends with the turn and stops them ([The plain provider](providers/session.md#the-plain-provider) resumes such a worker once).
-   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins.md#agents)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
-   - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. The session runs all of them in one call, `review.mts run`, in the same turn as the subagents ([Reviewers](plugins.md#reviewers)). A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command. A Codex candidate's run line gets `review.txt` as its stdin. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
+   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins/index.md#agents)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
+   - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. The session runs all of them in one call, `review.mts run`, in the same turn as the subagents ([Reviewers](plugins/index.md#reviewers)). A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command. A Codex candidate's run line gets `review.txt` as its stdin. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
 3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](providers/session.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
 
-Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins.md#model-map)).
+Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins/index.md#model-map)).
 
 What a review subagent checks:
 
@@ -86,8 +86,8 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - The recheck reads the rules and the review checklist as the start of the reviewed range has them, not the fix range's start.
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
-- The recheck runs on the verifier ([Model map](plugins.md#model-map)).
-- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model; a critical fix runs the critical flow instead ([Follow-ups](watcher-follow-ups.md#follow-ups)).
+- The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
+- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
 ## Once
 
@@ -114,14 +114,14 @@ Example: in round 2, the reviewer finds the fix of an Important finding still in
 
 The session acts only on review text by trusted authors: the user, the repository's collaborators with write access, and the `trustedAuthors` logins.
 
-- `trustedAuthors` is empty by default; review bots go there. The list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher-config.md#keys)).
+- `trustedAuthors` is empty by default; review bots go there. The list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher/config.md#keys)).
 - The session neither answers nor follows text by anyone else.
 
 Fails when: a reviewer's login is missing from `trustedAuthors` and has no write access. Its comments then get no answer. Add the login in the user or local config, or in `cedarloom.json` on the default branch.
 
 ## Threads
 
-- The session reads, answers and resolves review threads through one script ([Review threads](plugins.md#review-threads)).
+- The session reads, answers and resolves review threads through one script ([Review threads](plugins/github.md#review-threads)).
 - It resolves a review bot's thread once it is fixed (the reply names the commit) or answered (the reply gives the evidence).
 - A person's thread stays open for that person.
 - Each reply ends with the agent line, since sessions post under the owner's login.

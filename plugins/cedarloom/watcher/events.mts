@@ -1,4 +1,4 @@
-// The watcher's change probe (docs/watcher.md#change-probe): between two polls, one GraphQL query per repository reads the state of
+// The watcher's change probe (docs/watcher/index.md#change-probe): between two polls, one GraphQL query per repository reads the state of
 // the pull requests the watcher handles, in the watcher's own process. A change ends the watcher's sleep early so its normal poll runs
 // sooner; the probe's answer is never acted on, and the poll stays the source of truth.
 

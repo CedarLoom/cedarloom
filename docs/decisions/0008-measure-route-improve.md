@@ -6,7 +6,7 @@ Every task runs through harness layers: the working rules, the protected hooks, 
 
 Without such a rule, layers only grow. A layer added for one failure stays after the failure is gone, and nothing shows its cost.
 
-The numbers exist in parts. The watcher's task records hold tokens per agent and model for each worker ([Task records](../monitor.md#task-records)). The [bench](../plugins.md#bench) replays merged tasks of a repository in configurations with and without layers. Record 0007 removed a spec check once its cost, about a tenth of output tokens, showed ([0007](0007-specs-checked-once-when-written.md)).
+The numbers exist in parts. The watcher's task records hold tokens per agent and model for each worker ([Task records](../monitor.md#task-records)). The [bench](../plugins/bench.md#bench) replays merged tasks of a repository in configurations with and without layers. Record 0007 removed a spec check once its cost, about a tenth of output tokens, showed ([0007](0007-specs-checked-once-when-written.md)).
 
 ## Decision
 

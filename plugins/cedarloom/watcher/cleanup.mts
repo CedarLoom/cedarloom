@@ -1,4 +1,4 @@
-// The watcher's daily cleanup (docs/watcher-scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
+// The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
 // worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
 // goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
 // session scratch folders go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
