@@ -1427,12 +1427,10 @@ async function doctor(json: boolean) {
   const providerChecks = async (resolved: Resolved, local: string[]): Promise<Check[]> => {
     const shown = (r: Resolved) => Object.entries(r.providers ?? {}).map(([c, name]) => `${c} ${name}${r.experimental?.includes(c) ? ' (experimental)' : ''}`).join(', ');
     if (!isObject(resolved.providers)) return [line('providers', false, `providers not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
-    const each = await Promise.all(local.map(async (repo) => {
-      const out = await started(process.execPath, [loaderPath(), '--repo', repo, '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
-      if (out.status !== 0) return line(`providers:${repo}`, false, `${repo}: providers not read: ${out.stderr.split('\n')[0]}`);
-      return line(`providers:${repo}`, true, `${repo}: providers ${shown(JSON.parse(out.stdout) as Resolved)}`);
-    }));
-    return [line('providers', true, `providers: ${shown(resolved)}`), ...each];
+    // The user and local layers alone: providers is a key no project config sets.
+    let each: Map<string, Resolved | Error>;
+    try { each = local.length ? await configsOf(new Map(local.map((repo) => [repo, null]))) : new Map(); } catch (e) { each = new Map(local.map((repo) => [repo, e as Error])); }
+    return [line('providers', true, `providers: ${shown(resolved)}`), ...[...each].map(([repo, cfg]) => (cfg instanceof Error ? line(`providers:${repo}`, false, `${repo}: providers not read: ${cfg.message.split('\n')[0]}`) : line(`providers:${repo}`, true, `${repo}: providers ${shown(cfg)}`)))];
   };
   const usageLines = async (resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];

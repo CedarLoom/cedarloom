@@ -1513,7 +1513,7 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
-// The repositories whose experimental providers this watcher process logged, once each.
+// The experimental provider lines this watcher process logged, once each: a repository and its experimental providers.
 const experimentalLogged = new Set<string>();
 const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 
@@ -1662,10 +1662,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
   if (configRead) poll.unguarded.set(repo.toLowerCase(), unguarded(cfg.providers));
-  if (configRead && cfg.experimental.length && !experimentalLogged.has(repo.toLowerCase())) {
-    log(`${repo}: experimental providers, untested against a live account: ${cfg.experimental.map((c) => `${c} ${cfg.providers[c]}`).join(', ')}`, 'warn');
-    experimentalLogged.add(repo.toLowerCase());
-  }
+  const marked = `${repo}: experimental providers, untested against a live account: ${cfg.experimental.map((c) => `${c} ${cfg.providers[c]}`).join(', ')}`;
+  if (configRead && cfg.experimental.length && !experimentalLogged.has(marked)) { log(marked, 'warn'); experimentalLogged.add(marked); }
   if (cfg.limits) scoped.limits = cfg.limits;
   // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
