@@ -47,7 +47,7 @@ For Antigravity, follow [its rules](references/devcontainer.md#antigravity). For
 
 ## 3. AGENTS.md and CLAUDE.md
 
-Follow [agents-md.md](references/agents-md.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app.
+Follow [agents-md.md](references/agents-md.md), with the project lines of [assets/project.md](assets/project.md) and the issue template [assets/work.md](assets/work.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app.
 
 Releases: where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), offer [release.md](references/release.md).
 
