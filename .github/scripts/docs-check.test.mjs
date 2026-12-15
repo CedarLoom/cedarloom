@@ -42,6 +42,12 @@ test('a backticked repository path that names no tracked file fails with its fil
   assert.match(r.out, /docs\/ci\.md:1: .*\.github\/old\.mjs/);
 });
 
+test('a skill file names its paths from the skill root', () => {
+  const skill = { 'plugins/p/skills/s/SKILL.md': '# S\n', 'plugins/p/skills/s/scripts/run.mts': '', 'docs/guide.md': '# Guide\n\nSee [s](../plugins/p/skills/s/SKILL.md).\n' };
+  assert.equal(check({ ...skill, 'plugins/p/skills/s/references/r.md': 'Run `scripts/run.mts`.\n' }).status, 0);
+  assert.match(check({ ...skill, 'plugins/p/skills/s/references/r.md': 'Run `scripts/gone.mts`.\n' }).out, /references\/r\.md:1: .*scripts\/gone\.mts/);
+});
+
 test('a usage command the README does not list fails with the Commands heading line', () => {
   const r = check({ 'cli/src/cedarloom.mts': USAGE.replace('start | stop', 'start | stop | status') });
   assert.equal(r.status, 1);

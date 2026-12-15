@@ -38,21 +38,22 @@ function filesIn(dir) {
 const markdownFiles = (dir) => filesIn(dir).filter((p) => p.endsWith('.md'));
 
 // The Agent Skills layout (https://agentskills.io/specification#directory-structure): per top-level entry of a skill folder, the
-// files it may hold, null for a file; scripts are TypeScript, the owner's language for plugin code.
+// files it may hold, null for a file; scripts are TypeScript, the owner's language for plugin code. Dot files such as .DS_Store
+// are the file system's, not the skill's.
 const LAYOUT = { 'SKILL.md': null, agents: [/^openai\.yaml$/, 'only openai.yaml'], scripts: [/\.mts$/, 'only .mts scripts'], references: [/\.md$/, 'only Markdown'], assets: [/./, ''] };
 export function layoutErrors(dir) {
-  return readdirSync(dir).sort().flatMap((name) => {
+  return readdirSync(dir).filter((name) => !name.startsWith('.')).sort().flatMap((name) => {
     const p = join(dir, name);
     if (!Object.hasOwn(LAYOUT, name)) return [`${p}: a skill folder holds only SKILL.md, agents/, scripts/, references/ and assets/`];
     const rule = LAYOUT[name];
     if (rule === null || !statSync(p).isDirectory()) return rule === null && !statSync(p).isDirectory() ? [] : [`${p}: must be a ${rule === null ? 'file' : 'folder'}`];
-    return filesIn(p).filter((f) => !rule[0].test(basename(f))).map((f) => `${f}: ${name}/ holds ${rule[1]}`);
+    return filesIn(p).filter((f) => !basename(f).startsWith('.') && !rule[0].test(basename(f))).map((f) => `${f}: ${name}/ holds ${rule[1]}`);
   });
 }
 
 // A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
 // resolves from that folder: the skill's own, or the sibling skill the placeholder names.
-const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w.\/-]*[\w-])/g;
+const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w./-]*[\w-])/g;
 export function placeholderErrors(dir, files) {
   const skills = readdirSync(dirname(dir));
   return files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(PLACEHOLDER_PATH)].flatMap(([whole, holder, path]) => {

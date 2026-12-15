@@ -37,6 +37,7 @@ test('a link with a title or angle brackets and a reference definition are check
 });
 test('a skill folder holds only the Agent Skills layout: .mts scripts, Markdown references, openai.yaml in agents/', () => {
   const dir = skill('a');
+  writeFileSync(join(dir, '.DS_Store'), '');
   assert.deepEqual(lintSkill(dir), []);
   for (const [path, message] of [['notes.md', /holds only SKILL\.md, agents\/, scripts\/, references\/ and assets\//], ['scripts/run.mjs', /scripts\/ holds only \.mts scripts/], ['references/data.json', /references\/ holds only Markdown/], ['agents/claude.yaml', /agents\/ holds only openai\.yaml/]]) {
     const at = skill('a');
