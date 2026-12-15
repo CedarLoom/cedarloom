@@ -40,7 +40,7 @@ test('release.yml creates the tagged label before it marks the release pull requ
 });
 
 // Stub: each gh call lands in calls/<n> as NUL-separated arguments; no Release exists yet.
-test('release.yml creates one Release, CedarLoom v<version> on the tag cedarloom-v<version>, with the changelog section of that version', () => {
+test('release.yml creates one Release on the tag v<version>, with the changelog section of that version', () => {
   const dir = mkdtempSync(join(tmpdir(), 'release-notes-'));
   try {
     writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## [0.14.0](x) (2026-12-05)\n\n### Features\n\n* one\n\n## [0.13.0](x)\n\n* old\n');
@@ -52,8 +52,8 @@ gh() { n=$((n + 1)); printf '%s\\0' "$@" > "calls/$n"; case "$1 $2" in 'release 
     assert.equal(out.status, 0, out.stdout + out.stderr);
     const calls = readdirSync(join(dir, 'calls')).sort((a, b) => a - b).map((f) => readFileSync(join(dir, 'calls', f), 'utf8').split('\0').slice(0, -1));
     assert.deepEqual(calls, [
-      ['release', 'view', 'cedarloom-v0.14.0', '--repo', 'o/r'],
-      ['release', 'create', 'cedarloom-v0.14.0', '--repo', 'o/r', '--target', 'abc', '--title', 'CedarLoom v0.14.0', '--notes', '\n### Features\n\n* one', '--latest'],
+      ['release', 'view', 'v0.14.0', '--repo', 'o/r'],
+      ['release', 'create', 'v0.14.0', '--repo', 'o/r', '--target', 'abc', '--notes', '\n### Features\n\n* one', '--latest'],
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -513,7 +513,7 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho v9.9.0\n', { mode: 0o755 });
   const codex = join(home, 'codex');
   // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
@@ -546,7 +546,7 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho v9.9.0\n', { mode: 0o755 });
   const config = join(home, 'config', 'opencode');
   mkdirSync(config);
   // A path relative to the config file, as OpenCode resolves it.
@@ -566,7 +566,7 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho v9.9.0\n', { mode: 0o755 });
   const out = cli.env({ PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
@@ -619,7 +619,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
 [ -e '${home}/offline' ] && exit 1
 case "$1 $2 $3" in
   "api user "*) [ -e '${home}/logged-out' ] && exit 1; echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo v0.0.0;;
   ${graphqlCase(bin, { 'o/r': [pr(1, 'CLEAN'), pr(2, 'DIRTY'), fork] }, { 11: 'o/r', 12: 'o/r', 13: 'fork/r' })}
   "pr view "*) if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
   "pr merge "*) echo "$@" > '${home}/merge'; exit 1;;
@@ -875,7 +875,7 @@ test('cli: todo names a hold that comes back after the label\'s removal, with th
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$1 $2 $3" in
   "api user "*) echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo v0.0.0;;
   ${graphqlCase(bin, { 'o/r': [
     pr(1, 'CLEAN', ['src/a.ts', '.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']),
     pr(2, 'DIRTY', ['.devcontainer/devcontainer.json']),
@@ -937,7 +937,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$1 $2 $3" in
   "api user "*) echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo v0.0.0;;
   ${graphqlCase(bin, { 'o/r': [livePr], 'o/idle': [] }, { 21: 'o/r' })}
   *) exit 1;;
 esac

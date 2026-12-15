@@ -51,5 +51,5 @@ Each path with what it holds and how it reaches a session.
   - Not linked; a caller runs it with `node`.
 - [plugins/cedarloom/skills/audit/token-budget.mts](../plugins/cedarloom/skills/audit/token-budget.mts): measures tokens and checks a cut plan for `audit fix`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
-- `CHANGELOG.md`: the changelog of the plugin and the command (Releases `cedarloom-v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
+- `CHANGELOG.md`: the changelog of the plugin and the command (Releases `v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
   - Not linked.

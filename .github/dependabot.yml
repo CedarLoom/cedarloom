@@ -11,6 +11,7 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
+    commit-message: { prefix: chore, include: scope }
     directory: /
     open-pull-requests-limit: 10
     schedule:
@@ -24,6 +25,7 @@ updates:
   # @types/node stays on the major of the Node.js runtime floor (22), so a newer Node API fails the type check.
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
   - package-ecosystem: npm
+    commit-message: { prefix: chore, include: scope }
     directory: /
     open-pull-requests-limit: 10
     schedule:

@@ -5,16 +5,16 @@ A release ships the plugin and the `cedarloom` command (`cli/`), which goes to n
 ## Branches and commits
 
 - Pull requests target `main` and are squash-merged. The title is a Conventional Commit (`.github/workflows/pr-title.yml`) and becomes the changelog line.
-- `docs`, `refactor`, `test`, `chore` and `ci` release nothing, nor does a commit that changes only `site/` (`exclude-paths`). Below 1.0, `feat` and breaking changes raise the minor version, `fix` and `perf` the patch. A `release-as` on the package in `release-please-config.json` sets the next version instead, and comes out after the release it names.
+- `refactor`, `test`, `build`, `ci`, `chore` and `style` release nothing, nor does a commit that changes only `site/` (`exclude-paths`); `docs` and `revert` reach the changelog too (the shared `changelog-sections`). Below 1.0, `feat` and breaking changes raise the minor version, `fix`, `perf`, `revert` and `docs` the patch. A `release-as` on the package in `release-please-config.json` sets the next version instead, and comes out after the release it names.
 - The branch `stable` points at the latest release: users add the marketplace at it.
 
 ## Release flow
 
-1. On every push to `main`, after the job `release`, release-please (`.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`) keeps one release pull request open, titled `chore(main): release cedarloom <x.y.z>`, with the new version and changelog.
+1. On every push to `main`, after the job `release`, release-please (`.github/workflows/release.yml`, `release-please-config.json`, `.release-please-manifest.json`) keeps one release pull request open, titled `chore(main): release cedarloom v<x.y.z>`, with the new version and changelog.
    - One package, the repository root with the component `cedarloom`, owns the version of the plugin, of the `cedarloom` command and of the private `@cedarloom/design-tokens` package: release-please sets it in `plugins/cedarloom/.claude-plugin/plugin.json`, `plugins/cedarloom/.codex-plugin/plugin.json`, `plugins/cedarloom/.antigravity-plugin/plugin.json`, `cli/package.json` and `brand/package.json` (`extra-files`).
    - The changes go to the root `CHANGELOG.md`; `plugins/cedarloom/CHANGELOG.md` holds the plugin's changelog up to 0.13.0.
 2. The owner merges the release pull request on GitHub ([GitHub guard](plugins/github.md#github-guard)) once the last `Checks` run on `main` passed: the job `release` waits for no check.
-3. The job `release` creates one Release, `CedarLoom v<x.y.z>` (marked latest), on the new tag `cedarloom-v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. release-please then opens the next release pull request from the commits after the new tag.
+3. The job `release` creates one Release (marked latest) on the new tag `v<x.y.z>` with the version's section of `CHANGELOG.md`, moves `stable` to the tagged commit and labels the release pull request `autorelease: tagged`. The job `finish` names the Release `cedarloom v<x.y.z>` and rewrites its notes as one flat list with the shared `finish-release` action of LandinHaus/workflows ([release process](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0020-release-process.md)). release-please then opens the next release pull request from the commits after the new tag.
 4. The job `npm` then publishes `cli/` of the tagged commit to npm ([npm](#npm)).
 5. A failed step moves nothing after it, and a rerun of the job skips the steps an earlier run did. Until the label changes, release-please opens nothing: "Re-run failed jobs" finishes the release and then runs release-please.
 6. Once the Release workflow completes, the Pages workflow (`.github/workflows/pages.yml`) redeploys the site root from the newest release tag, with its links to repository files at that tag; `/next/` stays on `main`.
