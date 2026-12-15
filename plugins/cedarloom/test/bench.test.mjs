@@ -149,11 +149,11 @@ test('bench: a Codex configuration runs codex exec, reads its tokens from its se
   ]);
 });
 
-test('bench: a Codex or Antigravity configuration takes full or no-review, unpinned', () => {
+test('bench: a Codex or Antigravity configuration takes full, no-review or no-recheck, unpinned', () => {
   const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
   assert.deepEqual(suiteOf({ name: 'core', configurations: [gemini, { ...gemini, variant: 'no-review' }], tasks }, 'suite.json').configurations.map(labelOf), ['antigravity/gemini-4-neon-high/full', 'antigravity/gemini-4-neon-high/no-review']);
-  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'), /antigravity runs the variants full and no-review without a version/);
+  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'), /antigravity runs the variants full, no-review and no-recheck without a version/);
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, gemini], tasks }, 'suite.json');
   assert.deepEqual(compared(suite, 'v1').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@v1', 'antigravity/gemini-4-neon-high/full']);
 });
@@ -184,6 +184,26 @@ test('bench: a variant has one layer off, ponytail, the rules or review, and the
   const noReview = harness('no-review', user, plugins, 'Fix the parser.');
   assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
   assert.ok(noReview.prompt.startsWith(full.prompt) && noReview.prompt.length > full.prompt.length);
+});
+
+test('bench: the no-recheck variant runs the review and no recheck: its prompt skips the recheck alone, and the rest is as full', () => {
+  const user = { features: { judge: true } };
+  const full = harness('full', user, ['ponytail@ponytail'], 'Fix the parser.');
+  const noRecheck = harness('no-recheck', user, ['ponytail@ponytail'], 'Fix the parser.');
+  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['ponytail@ponytail']]);
+  assert.equal(noRecheck.prompt, `${full.prompt}\n\nSkip the recheck of the workflow's fix step: after a fix round, no reviewer reviews the fix diff.`);
+  assert.doesNotMatch(noRecheck.prompt, /Skip the review and fix steps/);
+});
+
+test('bench: a configuration reviewer is the one reviewer of its runs\' user config, and the label names it', () => {
+  const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
+  const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+  const suite = suiteOf({ name: 'core', configurations: [CLAUDE, { ...CLAUDE, review: sonnet }, { ...CLAUDE, variant: 'no-recheck', review: sonnet }], tasks }, 'suite.json');
+  assert.deepEqual(suite.configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full+review:claude/sonnet/medium', 'claude/opus/high/no-recheck+review:claude/sonnet/medium']);
+  const user = { models: { build: 'frontier', review: 'frontier' } };
+  assert.deepEqual(harness('full', user, [], 'Fix the docs.', suite.configurations[1].review).user, { models: { build: 'frontier', review: [[sonnet]] } });
+  assert.equal(harness('full', user, [], 'Fix the docs.').user, user);
+  for (const [wrong, why] of [[{ ...CLAUDE, review: { agent: 'vim', model: 'x' } }, /review: must hold agent/], [{ ...CLAUDE, variant: 'no-review', review: sonnet }, /no-review runs no reviewer/]]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'), why);
 });
 
 test('bench: the matrix of two configurations on three tasks', () => {
