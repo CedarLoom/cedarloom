@@ -48,5 +48,7 @@ test('github links: an issue, pull request or run link names its repository and 
     ['https://github.com/owner/repo/pull/0', undefined],
     ['https://github.com/group/sub/repo/issues/3', undefined],
     ['http://github.com/owner/repo/issues/3', undefined],
+    ['https://evil.example\\.github.com/owner/repo/pull/1', undefined],
+    ['https://evil.example@github.com/owner/repo/pull/1', undefined],
   ]) assert.deepEqual(onHost(host, () => githubLinks.parseWebUrl(url)), found, url);
 });

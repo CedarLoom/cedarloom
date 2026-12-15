@@ -177,7 +177,7 @@ export const githubLinks: RepositoryLinks = {
     return REPO_NAME.test(name) ? name : undefined;
   },
   parseWebUrl: (url) => {
-    const [, at = '', repo = '', path, n, run] = /^https:\/\/([^/?#]+)\/([^/?#]+\/[^/?#]+)\/(?:(issues|pull)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:[/?#]|$))/.exec(url) ?? [];
+    const [, at = '', repo = '', path, n, run] = /^https:\/\/([^/?#\\@]+)\/([^/?#]+\/[^/?#]+)\/(?:(issues|pull)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:[/?#]|$))/.exec(url) ?? [];
     if (!ours(at) || !REPO_NAME.test(repo)) return undefined;
     const found = Number(n ?? run);
     if (!Number.isSafeInteger(found)) return undefined;
