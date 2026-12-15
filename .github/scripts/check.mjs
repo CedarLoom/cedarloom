@@ -41,6 +41,8 @@ const GROUPS = {
     ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
     ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
+    // CI and the dev container install the pnpm that .github/tools/package-lock.json pins by hash; packageManager in package.json, which Dependabot reads, names the same one.
+    ['pnpm version', [node('-e', "const r = p => require('./' + p); if (r('package.json').packageManager !== 'pnpm@' + r('.github/tools/package.json').dependencies.pnpm) { console.error('packageManager in package.json and pnpm in .github/tools/package.json differ'); process.exit(1); }")]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources, the CLI and these
     // scripts by .oxlintrc.json; every plugin script outside the unconverted list is a .mts; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
