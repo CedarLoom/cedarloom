@@ -220,13 +220,16 @@ export const runChild: Judge = (c, text) => {
 };
 
 // The transcript of a Claude Code session id in Claude Code's projects folders (claudeProjects), or undefined. A job's folder is the
-// worker's: one it made unreadable is skipped, and in any folder a link, or a FIFO that would hang the read, is no transcript.
+// worker's: one it made unreadable is skipped, and so is a project folder in it that is a link. In any folder a link, or a FIFO that
+// would hang the read, is no transcript.
 export function transcriptOf(env: Env, id: string): string | undefined {
   if (!SESSION.test(id)) return undefined;
   const [config, ...jobs] = claudeProjects(env);
   for (const projects of [config, ...jobs]) {
     let folders: string[];
-    try { folders = readdirSync(projects); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT' || projects !== config) continue; throw e; }
+    try {
+      folders = projects === config ? readdirSync(projects) : readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT' || projects !== config) continue; throw e; }
     for (const folder of folders) {
       let fd: number;
       try { fd = openSync(join(projects, folder, `${id}.jsonl`), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
