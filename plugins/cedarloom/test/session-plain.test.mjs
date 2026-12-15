@@ -645,9 +645,9 @@ exec sleep 60
   assert.equal(run('status', job2).status, 'failed');
 });
 
-test('plain provider: lingering process after result ends: a worker whose CLI wrote the result file and left a process in its group reads done once the group is gone', async (t) => {
+test('plain provider: lingering process after result ends: a worker whose CLI wrote the result file and left a process in its group reads done while the process waits out the grace, and the group is gone after it', async (t) => {
   const { root, bin, env, start } = withClaude([]);
-  env.CEDARLOOM_LINGER_MS = '300';
+  env.CEDARLOOM_LINGER_MS = '5000';
   const child = join(root, 'child');
   // Writes the result file, leaves a sleep in the job's process group that holds no pipe, and exits.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
@@ -666,8 +666,9 @@ echo $! > '${child}'
   const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
   let out;
   for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
-  for (let i = 0; i < 50 && alive(); i++) await sleep(100);
   assert.equal(out.status, 'done');
+  assert.equal(alive(), true);
+  for (let i = 0; i < 150 && alive(); i++) await sleep(100);
   assert.equal(existsSync(child), true);
   assert.equal(alive(), false);
 });

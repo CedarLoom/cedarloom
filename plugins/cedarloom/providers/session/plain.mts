@@ -616,6 +616,8 @@ const STDERR_GRACE_MS = 2_000;
 // The time processes the CLI left in the job's group get after its end with the result file (endLingering): 60 seconds, or
 // CEDARLOOM_LINGER_MS when it is a positive number of milliseconds, which the tests set to stay fast.
 const LINGER_MS = Number(process.env['CEDARLOOM_LINGER_MS']) > 0 ? Number(process.env['CEDARLOOM_LINGER_MS']) : 60_000;
+// The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
+const GRACE = 'grace';
 // The variables a sandboxed job's run gets, which its sandbox picks from (seatbelt.mts sandboxEnv), and none that changes how Node.js
 // starts, as NODE_OPTIONS does.
 const RUN_ENV = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|GH_HOST|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
@@ -714,25 +716,30 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
       await turn();
     }
   }
-  if (!signalled && existsSync(join(job.worktree, RESULT))) await endLingering(hidden);
+  if (!signalled && existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden);
 }
 
 // A process the CLI left in the job's process group, such as an MCP or dev server, would keep the group alive after the worker's
 // result: LINGER_MS after the CLI's end, SIGTERM to the group, and SIGKILL 10 seconds later to what remains, this process with it,
-// as stop does. A group that empties earlier ends the wait. Each signal adds a line to worker.log.
-async function endLingering(hidden: string[]) {
+// as stop does. A group that empties earlier ends the wait. It first writes GRACE in the job folder (dir), so status reads the result
+// while this process only waits. Each signal, and a group it cannot read, adds a line to worker.log.
+async function endLingering(dir: string, hidden: string[]) {
   const pgid = process.pid;
+  const log = (text: string) => console.error(scrubbed(`${new Date().toISOString()} processes left after the result: ${text}`, hidden));
+  writeFileSync(join(dir, GRACE), '');
   const wait = async (ms: number) => {
     for (const until = Date.now() + ms; othersInGroup(pgid) && Date.now() < until;) await new Promise((done) => setTimeout(done, 500));
     return othersInGroup(pgid);
   };
   const signal = (name: NodeJS.Signals) => {
-    console.error(scrubbed(`${new Date().toISOString()} processes left after the result: ${name} to the group`, hidden));
+    log(`${name} to the group`);
     signalGroup(pgid, name);
   };
-  if (!(await wait(LINGER_MS))) return;
-  signal('SIGTERM');
-  if (await wait(10_000)) signal('SIGKILL');
+  try {
+    if (!(await wait(LINGER_MS))) return;
+    signal('SIGTERM');
+    if (await wait(10_000)) signal('SIGKILL');
+  } catch (e) { log(`group not read, left running: ${(e as Error).message}`); }
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
@@ -937,7 +944,8 @@ function status(id: string) {
 }
 
 function statusOf(id: string, job: Job) {
-  if (running(job)) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
+  // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
+  if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
   // of the commands it runs in the worktree.
   let result: Result | null;
