@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, plainJob } from './git-repo.mjs';
+
+// The staged key's content match, regular-file type and mode, read through one descriptor opened without following a link.
+const stagedKey = (path, key) => {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const st = fstatSync(fd);
+    return [readFileSync(fd, 'utf8') === key, st.isFile(), st.mode & 0o777];
+  } finally { closeSync(fd); }
+};
 
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
@@ -506,11 +515,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
     for (const secret of secrets) assert.equal(text.includes(secret), false, `${where} holds a secret`);
   }
   const staged = join(dir, 'signing', 'key');
-  const staging = openSync(staged, constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    const st = fstatSync(staging);
-    assert.deepEqual([readFileSync(staging, 'utf8') === key, st.isFile(), st.mode & 0o777], [true, true, 0o400]);
-  } finally { closeSync(staging); }
+  assert.deepEqual(stagedKey(staged, key), [true, true, 0o400]);
 
   // Inside, each probe an argv: a commit is signed with the staged key as the owner; the key and its folder cannot change; the real gh,
   // readable inside, gives git the test token. run drops the --plugin-dir options and runs the rest; put appends x to the file $1;
@@ -543,12 +548,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
     assert.notEqual(r.code, 0, argv.join(' '));
     assert.match(r.out, /Operation not permitted/, argv.join(' '));
   }
-  // One descriptor, opened without following a link, for both the check and the read.
-  const fd = openSync(staged, constants.O_RDONLY | constants.O_NOFOLLOW);
-  try {
-    const st = fstatSync(fd);
-    assert.deepEqual([readFileSync(fd, 'utf8') === key, st.isFile(), st.mode & 0o777, readdirSync(signing)], [true, true, 0o400, ['key']]);
-  } finally { closeSync(fd); }
+  assert.deepEqual([...stagedKey(staged, key), readdirSync(signing)], [true, true, 0o400, ['key']]);
   // Its output may hold a token: no assertion message shows it.
   const filled = await inBox([fill]);
   assert.equal(filled.code, 0, 'git credential fill failed inside the sandbox');
