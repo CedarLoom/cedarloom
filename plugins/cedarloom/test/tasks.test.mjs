@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/cedarloom.mts';
-import { closing, fold, medians, score, tokenParts, waits } from '../watcher/tasks.mts';
+import { closing, fold, medians, reverts, score, tokenParts, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -57,7 +57,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
-    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'),
+    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'), reverted: null,
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },
       claimed: { start: t('10:00'), end: t('10:45') },
@@ -240,4 +240,27 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
   const tasks = fold([...task(1, true, day(3, '09:00'), true), ...task(2, false, day(2, '09:00'), false)]);
   // Merged 40, rounds 10, owner touches 10, 1.5 hours to merge 9.79 of 10; CI, tokens and efficiency left out: of 70.
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [100, 100]);
+});
+
+test('tasks: a revert is a commit after the merge that names the merge commit, or whose subject is Revert and the merge subject, squash-merged too; the first one counts', () => {
+  const closed = (pr, mergeCommit) => ({ event: 'closed', at: '2026-11-01T12:00:00.000Z', repo: 'acme/widget', issue: pr - 10, pr, state: 'merged', mergeCommit });
+  const commit = (oid, at, subject, body = '') => ({ oid, at, subject, body });
+  const found = reverts([
+    { closed: closed(11, 'aaa'), subject: 'feat: widgets' },
+    { closed: closed(12, 'bbb'), subject: 'fix: parser' },
+    { closed: closed(13, 'ccc'), subject: '' },
+    { closed: closed(14, 'ddd'), subject: 'docs: readme' },
+    { closed: closed(15, 'eee'), subject: 'feat: menu (#15)' },
+    { closed: closed(16, 'fff'), subject: 'chore: bump deps' },
+  ], [
+    commit('r2', '2026-11-03T00:00:00Z', 'Revert "fix: parser"'),
+    commit('r1b', '2026-11-04T00:00:00Z', 'Revert "feat: widgets" again', 'This reverts commit aaa.'),
+    commit('r1a', '2026-11-02T00:00:00Z', 'Undo widgets', 'This reverts commit aaa.'),
+    commit('x', '2026-11-02T00:00:00Z', 'Revert ""'),
+    commit('y', '2026-11-02T00:00:00Z', 'docs: readme again'),
+    commit('r5', '2026-11-05T00:00:00Z', 'Revert "feat: menu (#15)" (#21)'),
+    // An older revert of an earlier change with the same subject.
+    commit('z', '2026-10-30T00:00:00Z', 'Revert "chore: bump deps"'),
+  ]);
+  assert.deepEqual(found.map((e) => [e.pr, e.merge, e.commit, e.at]), [[11, 'aaa', 'r1a', '2026-11-02T00:00:00.000Z'], [12, 'bbb', 'r2', '2026-11-03T00:00:00.000Z'], [15, 'eee', 'r5', '2026-11-05T00:00:00.000Z']]);
 });

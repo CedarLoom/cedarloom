@@ -1,5 +1,7 @@
 # 0001: A plugin and a CLI only, with no app
 
+The rule that no app ships is superseded by [0011](0011-extensions.md): the optional CedarLoom app is the view layer for the project, the watcher and extensions. The rest of this record holds.
+
 ## Context
 
 CedarLoom runs agent sessions through an issue's whole path: brief, build, review, pull request, follow-up and merge. That work needs a place to run sessions, a place to keep state and a way for you to steer it.

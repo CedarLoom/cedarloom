@@ -130,7 +130,7 @@ export function Lifecycle(): ReactNode {
           text: "Fresh review subagents and the project's checks.",
           outcomes: [
             {kind: 'next', when: 'clean', to: 'Ship'},
-            {kind: 'back', when: 'findings', to: 'Build', note: 'fix, then re\u2011review, two rounds at most'},
+            {kind: 'back', when: 'findings', to: 'Build', note: 'fix, re\u2011reviewed after a Blocking fix; two rounds when critical'},
           ],
         },
         {
@@ -228,7 +228,7 @@ export function ImproveLoop(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review in its build session; in the default flow, each fix gets a re-review by the reviewers that raised its findings, two fix rounds at most; critical changes get a re-check."
+      caption="Every pull request gets a fresh review in its build session; in the default flow, one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one; critical changes get a re-check per round, two at most."
       steps={[
         {icon: 'code', title: 'Build session'},
         {
@@ -281,8 +281,8 @@ const kinds: [IconName, string][] = [
 ];
 
 const riskClasses: [string, string[]][] = [
-  ['routine', ['build', 'one review', 'up to 2 fix rounds']],
-  ['elevated', ['build', 'one review', 'up to 2 fix rounds']],
+  ['routine', ['build', 'one review', 'one fix round']],
+  ['elevated', ['build', 'one review', 'one fix round']],
   ['critical', ['spec', 'completion check', 'review rounds', 'security']],
 ];
 

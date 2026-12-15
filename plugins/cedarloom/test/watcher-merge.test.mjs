@@ -91,7 +91,8 @@ echo "$*" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
   "pr view 7 -R o/r --json number,"*) checks='[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}]'; [ "$head" = bare ] && checks='[]'; [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":'"$checks"',"mergeStateStatus":"CLEAN"}' ;;
-  "pr view 7 -R o/r --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr view 7 -R o/r --json state,autoMergeRequest") [ "$head" = unread ] && exit 1; [ "$head" = armed ] && { echo '{"state":"OPEN","autoMergeRequest":{"enabledAt":"2026-12-08T00:00:00Z"}}'; exit 0; }; echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
   "api repos/o/r/actions/runs/21 "*) echo o/r ;;
   "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
   "api user --jq .login") echo me ;;
@@ -138,6 +139,18 @@ test('watcher merge: a squash merge pinned to the judged head, never with --admi
   assert.equal(result, 'merged abc');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), ['pr merge 7 -R o/r --squash --match-head-commit abc']);
   assert.deepEqual(gh.filter((c) => /--admin|--auto/.test(c)), []);
+});
+
+test('watcher merge: auto-merge may be on after a read again or a turn-off that fails: it is turned off once more and the pull request takes needs-owner', () => {
+  for (const head of ['unread', 'armed']) {
+    writeFileSync(calls, '');
+    writeFileSync(headFile, `${head}\n`);
+    const result = merge('o/r', 7, head, 'main');
+    const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
+    assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled needs-owner$/, head);
+    assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
+    assert.ok(gh.includes('api -X POST repos/o/r/issues/7/labels -f labels[]=needs-owner'), gh.join('\n'));
+  }
 });
 
 test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
@@ -349,10 +362,12 @@ test('watcher merge: after a merge, no other pull request of the repository is j
   assert.deepEqual(gh.filter((c) => c.startsWith('api repos/o/a/pulls/11 ') || c.startsWith('pr merge 11 ')), []);
 });
 
-test('watcher merge: a base that moved after the poll read it holds the pull request until the next poll', () => {
+test('watcher merge: a base that moved after the poll read it holds the pull request until the next poll, and notices no failed step', () => {
   const { lines, gh } = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
   assert.ok(lines.includes('o/a#10: not merged: main moved to fffffff since this poll read it, judged on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+  const notices = join(root, 'state', 'cedarloom', 'watcher', 'notices.json');
+  assert.ok(!existsSync(notices) || !readFileSync(notices, 'utf8').includes('step failed o/a#10'));
 });
 
 test('watcher merge: a minor bot text at merge is listed in the merge comment', () => {

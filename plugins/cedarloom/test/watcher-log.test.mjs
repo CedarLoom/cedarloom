@@ -7,6 +7,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { logger } from '../watcher/log.mts';
+import { conflictedFiles, startedLine } from '../watcher/watch.mts';
+import { initRepo } from './git-repo.mjs';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
@@ -112,4 +114,24 @@ test('logs json: each line with and without a level as an object with the task o
   assert.deepEqual(lines('--level', 'warn'), [all[2], all[3]]);
   assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[4], all[6]]);
   assert.equal(logs('--level', 'off').status, 2);
+});
+
+test('watcher log: conflict log names the files: a conflict follow-up\'s started line names each file git merge-tree left conflicted', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'conflict-log-'));
+  const git = initRepo(repo);
+  for (const f of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(repo, f), '1\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'feature');
+  for (const f of ['a.txt', 'c.txt']) writeFileSync(join(repo, f), 'feature\n');
+  git('commit', '-qam', 'feature');
+  git('checkout', '-q', 'main');
+  for (const f of ['a.txt', 'b.txt', 'c.txt']) writeFileSync(join(repo, f), 'main\n');
+  git('commit', '-qam', 'main');
+  const merged = spawnSync('git', ['-C', repo, 'merge-tree', '--write-tree', '--name-only', '--no-messages', 'feature', 'main'], { encoding: 'utf8' });
+  assert.equal(merged.status, 1, merged.stderr);
+  const files = conflictedFiles(merged.stdout);
+  assert.deepEqual(files, ['a.txt', 'c.txt']);
+  assert.equal(startedLine({ conflict: 'main abc', reasons: ['a merge conflict with main'], failed: [], texts: [] }, files), 'conflict follow-up started: a merge conflict with main; conflicted files: a.txt, c.txt');
+  assert.equal(startedLine({ n: 1, head: 'abc', reasons: ['CI red: lint'], failed: ['lint'], texts: [] }, []), 'follow-up 1 started: CI red: lint');
 });
