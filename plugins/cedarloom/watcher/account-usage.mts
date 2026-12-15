@@ -7,9 +7,6 @@ import type { Account, AgentUsage, Lines, Window, Windows, WorkerAgent } from '.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
-// shortcut: each start of a poll takes a fixed STARTED points off its agent's room for that poll only, so a later poll whose reading
-// does not show the start's use yet can send the next start to the same agent; charge each running worker its measured burn once every agent has one.
-const STARTED = 10;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on an agent, as a role's candidate names it.
@@ -94,13 +91,30 @@ export function roomOf(usage: Usage, { agent, model }: Candidate): number | null
   return used.length ? 100 - Math.max(...used) : null;
 }
 
+// A candidate's urgency at now, in points per hour: the room that would reset unused soonest. Over the accounts a start can reach on
+// its agent (reachable), each one's room left in its 7-day window (the candidate model's own where it has one, as an Antigravity model
+// group does) over the hours to that window's reset, at least one, summed, so an agent with several accounts counts each one's. 0 where
+// the signed-in account has no room left (roomOf), as at its 5-hour line; null while that room, or every such reset, is unknown.
+export function urgencyOf(usage: Usage, c: Candidate, now: number): number | null {
+  const room = roomOf(usage, c);
+  if (room === null || room <= 0) return room;
+  const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === c.agent) : undefined;
+  const per = (reading?.state === 'read' ? reachable(reading.accounts) : []).flatMap((a) => {
+    const w = a.models[c.model.toLowerCase()]?.seven ?? a.seven;
+    return w && w.resetsAt !== null ? [Math.max(0, 100 - w.pct) / Math.max(1, (w.resetsAt - now) / 3_600_000)] : [];
+  });
+  return per.length ? per.reduce((sum, x) => sum + x, 0) : null;
+}
+
 // The order a start tries its candidates in. Critical work takes the first candidate alone, and a strict list keeps its order. A
-// grade's candidates (graded) go by room, most first, less STARTED points per start of this poll on their agent (started), ties in
-// their order, so every agent's room drains at the same pace. A candidate of unknown room keeps its place.
-export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>> }): C[] {
+// grade's candidates (graded) go by urgency (urgencyOf), most first, divided by one plus the starts of this poll on their agent
+// (started), ties in their order, so the room that resets soonest is used first. A candidate of unknown urgency keeps its place.
+// shortcut: a start lowers its agent's rank for its own poll only, so a later poll whose reading does not show the start's use yet can
+// send the next start to the same agent; charge each running worker its measured burn once every agent has one.
+export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started, now }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>>; now: number }): C[] {
   if (critical) return candidates.slice(0, 1);
   if (!graded) return candidates;
-  const room = new Map(candidates.map((c) => { const r = roomOf(usage, c); return [c, r === null ? null : r - STARTED * (started[c.agent] ?? 0)]; }));
+  const room = new Map(candidates.map((c) => { const u = urgencyOf(usage, c, now); return [c, u === null ? null : u / (1 + (started[c.agent] ?? 0))]; }));
   const known = candidates.filter((c) => room.get(c) !== null).sort((x, y) => (room.get(y) as number) - (room.get(x) as number));
   return candidates.map((c) => (room.get(c) === null ? c : (known.shift() as C)));
 }

@@ -86,7 +86,7 @@ node plugins/cedarloom/core/config.mts --schema
 
 Each role takes a grade (balanced) or a candidate list (strict):
 
-- Balanced: a grade is `frontier`, `standard` or `fast`. The grade table below maps it to a model and effort per agent, and the role's candidates are its row on each agent of the user config's `agents`, in that order (`["claude"]` by default). Equal grades on several agents leave the choice of agent to the watcher, which starts a worker on the agent with the most room; equal rooms keep the `agents` order ([Worker cap](../watcher/start-order.md#worker-cap)).
+- Balanced: a grade is `frontier`, `standard` or `fast`. The grade table below maps it to a model and effort per agent, and the role's candidates are its row on each agent of the user config's `agents`, in that order (`["claude"]` by default). Equal grades on several agents leave the choice of agent to the watcher, which starts a worker on the agent whose room resets soonest; equal urgency keeps the `agents` order ([Worker cap](../watcher/start-order.md#worker-cap)).
 - Strict: a candidate list names each model and effort, first one first.
 - `cedarloom setup` shows both proposals and writes balanced, each role only where the user config sets none; write strict's lists with `cedarloom config set`. Balanced proposes each role's grade and the agents found whose model lists hold their grade rows as `agents`. Strict proposes each role as a candidate list: its current candidates, then its grade's row on each such agent it lacks. A list that no grade's Claude row reaches stays a list in both modes.
 

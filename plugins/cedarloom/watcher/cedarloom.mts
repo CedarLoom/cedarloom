@@ -521,7 +521,7 @@ function hostRoom(poll: Poll, role: Role) {
   const now = Date.now();
   const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
   const quiet = (h: WorkerAgent) => poll.noResult?.get(h)?.until ?? 0;
-  const order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone, usage: measured.usage, started: poll.started }), paused, now).filter((c) => quiet(c.agent) <= now);
+  const order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone, usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
   if (!order.length) {
     const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.join(', ')}`, candidate: null, room: null, role };

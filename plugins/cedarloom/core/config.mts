@@ -1075,7 +1075,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   if (!first || !others.length || !(WORKERS as string[]).includes(first.agent)) return first;
   const runnable = [first, ...others] as UsageCandidate[];
   const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
-  const lead = routed(runnable, { graded: true, critical: false, usage, started: {} })[0] as Candidate;
+  const lead = routed(runnable, { graded: true, critical: false, usage, started: {}, now: Date.now() })[0] as Candidate;
   const base = roomOf(usage, first as UsageCandidate);
   return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
 }
