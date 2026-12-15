@@ -30,7 +30,7 @@ export type Reason = { class: 'no result' | 'checks red' | 'out of time' | 'cap'
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call
-// (docs/watcher-start-order.md#active-time).
+// (docs/watcher/start-order.md#active-time).
 export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its

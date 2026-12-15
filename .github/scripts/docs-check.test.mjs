@@ -7,7 +7,7 @@ import { test } from 'node:test';
 
 const script = new URL('./docs-check.mjs', import.meta.url).pathname;
 const USAGE = 'export const USAGE = `usage: cedarloom <command>\\n\\n  start | stop      start or stop\\n  merge on | off <r>\\n  --help | --version`;\n';
-const README = '# cedarloom\n\n| Command | What it does |\n|---|---|\n| `cedarloom start` | x |\n| `cedarloom stop` | x |\n| `cedarloom merge on \\| off <r>` | x |\n';
+const README = '# cedarloom\n\n## Commands\n\n### `cedarloom start`\n\nx\n\n### `cedarloom stop`\n\nx\n\n### `cedarloom merge on | off <r>`\n\nx\n';
 const clean = {
   'cli/src/cedarloom.mts': USAGE,
   'cli/README.md': README,
@@ -42,16 +42,16 @@ test('a backticked repository path that names no tracked file fails with its fil
   assert.match(r.out, /docs\/ci\.md:1: .*\.github\/old\.mjs/);
 });
 
-test('a usage command the README does not list fails with the table line', () => {
+test('a usage command the README does not list fails with the Commands heading line', () => {
   const r = check({ 'cli/src/cedarloom.mts': USAGE.replace('start | stop', 'start | stop | status') });
   assert.equal(r.status, 1);
   assert.match(r.out, /cli\/README\.md:3: .*cedarloom status/);
 });
 
-test('a README row for a command the usage text lacks fails with its line', () => {
-  const r = check({ 'cli/README.md': `${README}| \`cedarloom gone\` | x |\n` });
+test('a README heading for a command the usage text lacks fails with its line', () => {
+  const r = check({ 'cli/README.md': `${README}\n### \`cedarloom gone\`\n` });
   assert.equal(r.status, 1);
-  assert.match(r.out, /cli\/README\.md:8: .*cedarloom gone/);
+  assert.match(r.out, /cli\/README\.md:17: .*cedarloom gone/);
 });
 
 test('a docs page no other page links fails with its file and line', () => {

@@ -2,7 +2,7 @@
 
 A session decides what the code, the docs or a safe default settles, and asks you the rest. While you are here it asks in the terminal; while you are away it keeps working and saves its questions for you. This page states when a session asks, how a question reads, where it goes, and how away mode and the question queue work. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#questions-and-away-mode).
 
-The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom/instructions/global.md), the [away skill](../plugins/cedarloom/skills/away/SKILL.md) and its [question queue](../plugins/cedarloom/skills/away/queue.md). The hook and its state files: [Terminal questions](plugins.md#terminal-questions). The labels: [Owner questions](plugins.md#owner-questions). Away mode and its hook run only on some agents ([Agents](plugins.md#agents)).
+The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom/instructions/global.md), the [away skill](../plugins/cedarloom/skills/away/SKILL.md) and its [question queue](../plugins/cedarloom/skills/away/queue.md). The hook and its state files: [Terminal questions](plugins/questions.md#terminal-questions). The labels: [Owner questions](plugins/questions.md#owner-questions). Away mode and its hook run only on some agents ([Agents](plugins/index.md#agents)).
 
 ## Decide or ask
 
@@ -24,7 +24,7 @@ Each question has four parts:
 | Why now | why the answer is needed at this point |
 | Recommendation | one option first, labeled "(Recommended)", with its reason and a confidence (high, medium or low) |
 
-The `question` kind of the text script builds a question from fields, among them what waits on the answer and what happens if nobody answers ([GitHub texts](plugins.md#github-texts)). It refuses a place and question over 140 characters together, a question that does not end in `?`, a header over 12 characters, an ID in the question or an option label, and a place named by an ID alone.
+The `question` kind of the text script builds a question from fields, among them what waits on the answer and what happens if nobody answers ([GitHub texts](plugins/github.md#github-texts)). It refuses a place and question over 140 characters together, a question that does not end in `?`, a header over 12 characters, an ID in the question or an option label, and a place named by an ID alone.
 
 Example:
 
@@ -37,7 +37,7 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 
 ## Where questions go
 
-1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](providers/session.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `needs-owner` ([Ready issues](watcher-start-order.md#ready-issues)).
+1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](providers/session.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `needs-owner` ([Ready issues](watcher/start-order.md#ready-issues)).
 2. Else, while you answer terminal questions, to you, through the question tool.
 3. Else into one issue per task in the project's tracker.
 4. Else into the session's report.
@@ -50,16 +50,16 @@ An issue labeled `cl:needs-human` joins [the question queue](#the-question-queue
 |---|---|---|
 | here | allowed | asked in the terminal |
 | away | refused | saved where the list above sends them; safe, reversible recommendations taken |
-| nobody answers, where the hook can tell ([Terminal questions](plugins.md#terminal-questions); some agents cannot tell: [Agents](plugins.md#agents)) | refused | as away |
+| nobody answers, where the hook can tell ([Terminal questions](plugins/questions.md#terminal-questions); some agents cannot tell: [Agents](plugins/index.md#agents)) | refused | as away |
 
-- The setting `mode` sets how a session starts: `here` (default) or `away`. Only the user or local config sets it ([Terminal questions](plugins.md#terminal-questions)).
+- The setting `mode` sets how a session starts: `here` (default) or `away`. Only the user or local config sets it ([Terminal questions](plugins/questions.md#terminal-questions)).
 - While away, the hook also asks for no chat-text interviews: no rounds of questions in plain text.
 - `/clear`, compaction and a fork keep the state. A new process or a resumed conversation starts away while an away lasts, else in the mode.
-- `features.away` set to `false` turns the hook off: questions stay allowed and no session goes away ([Features](plugins.md#features)).
+- `features.away` set to `false` turns the hook off: questions stay allowed and no session goes away ([Features](plugins/index.md#features)).
 
 ## The away command
 
-The away command runs only on some agents ([Agents](plugins.md#agents)).
+The away command runs only on some agents ([Agents](plugins/index.md#agents)).
 
 | Command | Does |
 |---|---|
@@ -76,7 +76,7 @@ The away command runs only on some agents ([Agents](plugins.md#agents)).
 - The hook cannot tell a prompt you type from one a host types: an `off` that reaches a worker's prompt ends the machine-wide away too.
 - `off` typed while already here only asks the queued questions.
 
-Fails when: the plugin has no data folder, so the command cannot keep its state, and the hook fails. Some sessions on the same machine do not see the machine-wide away, such as one under another OS user ([Terminal questions](plugins.md#terminal-questions)).
+Fails when: the plugin has no data folder, so the command cannot keep its state, and the hook fails. Some sessions on the same machine do not see the machine-wide away, such as one under another OS user ([Terminal questions](plugins/questions.md#terminal-questions)).
 
 ## The question queue
 
@@ -92,7 +92,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 | Your answer | On the issue |
 |---|---|
 | an option, with or without free text | the comment `Owner answer (<date>): <option>. <free text>`, then `cl:needs-human` (and `cl:deferred`) removed |
-| an option that drops the work | closed as not planned, then the same comment; where the [GitHub guard](plugins.md#removals-need-your-consent) refuses the close for want of `cl:removal-ok`, the comment, `cl:deferred` and the issue listed for you to close; a close that fails otherwise posts no comment and leaves the issue queued |
+| an option that drops the work | closed as not planned, then the same comment; where the [GitHub guard](plugins/github.md#removals-need-your-consent) refuses the close for want of `cl:removal-ok`, the comment, `cl:deferred` and the issue listed for you to close; a close that fails otherwise posts no comment and leaves the issue queued |
 | the free text "defer", with or without a reason | the comment `Deferred by the owner on <date>.` and the reason, then the label `cl:deferred`, created when the repository lacks it |
 | a counter-question ("what", "compare") | answered in chat, then the issue is asked again |
 

@@ -1,7 +1,7 @@
-// The one start order of a poll (docs/watcher-start-order.md#start-order), without I/O: the starts a poll found in all watched repositories go
+// The one start order of a poll (docs/watcher/start-order.md#start-order), without I/O: the starts a poll found in all watched repositories go
 // by work class, then the owner's local queue (queue.mts), then repository priority, then issue priority, then age. Tiers, never a
 // weighted score: the config and the queue alone tell the order. Each start then needs room under the limits of the host, its owner and
-// its repository, a ready issue's also under those of its areas (docs/watcher-start-order.md#limits-per-scope).
+// its repository, a ready issue's also under those of its areas (docs/watcher/start-order.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // a ready issue's build worker, a scheduled run.
@@ -15,7 +15,7 @@ export type Priority = (typeof PRIORITY)[number];
 export const OWNER_ASK = ['strict', 'balanced', 'auto'] as const;
 export type Level = (typeof OWNER_ASK)[number];
 // The level the watcher applies: a repository's, or bypass, which only the user config's top-level ownerAsk sets for every repository:
-// a default in place of every stop the watcher makes on an owner ask (docs/watcher-config.md#owner-asks).
+// a default in place of every stop the watcher makes on an owner ask (docs/watcher/config.md#owner-asks).
 export type OwnerAsk = Level | 'bypass';
 
 // queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its priority

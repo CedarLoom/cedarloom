@@ -1,4 +1,4 @@
-// The watcher's scheduled runs (docs/watcher-scheduled.md#scheduled-runs), with I/O only through the gh it is given: whether a run is on and due, the brief it gets and the
+// The watcher's scheduled runs (docs/watcher/scheduled.md#scheduled-runs), with I/O only through the gh it is given: whether a run is on and due, the brief it gets and the
 // plan it leaves. Each run applies nothing and leaves one plan issue (plan.mts) for the owner, who accepts its items: the maintain run
 // leaves its findings in its result, which the watcher files (PLANS); the backlog run files its proposals itself.
 import type { WorkerAgent } from '../providers/agent/contract.mts';

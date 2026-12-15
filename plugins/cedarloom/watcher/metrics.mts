@@ -1,6 +1,6 @@
-// The usage metrics a job's caps count (docs/watcher-start-order.md#stall-and-usage-cap), without I/O. tokens weighs each token by its
+// The usage metrics a job's caps count (docs/watcher/start-order.md#stall-and-usage-cap), without I/O. tokens weighs each token by its
 // price relative to its model's input price (https://platform.claude.com/docs/en/about-claude/pricing); outputTokens counts output
-// tokens alone; minutes counts the run's active time (docs/watcher-start-order.md#active-time). The user config's caps switches each
+// tokens alone; minutes counts the run's active time (docs/watcher/start-order.md#active-time). The user config's caps switches each
 // one: an off metric stops no job and shows nowhere.
 import type { Event, Tokens } from './tasks.mts';
 
@@ -12,7 +12,7 @@ type TokenMetric = Exclude<Metric, 'minutes'>;
 // Each metric's switch in the user config's caps, by default.
 export const CAPS: Record<Metric, boolean> = { tokens: true, outputTokens: false, minutes: true };
 // The hours of owner, limit and ci waits after which the watcher sets a job aside, the user config's caps.waits by default
-// (docs/watcher-start-order.md#wait-limit).
+// (docs/watcher/start-order.md#wait-limit).
 export const WAIT_HOURS = 24;
 // Each metric as texts name it.
 export const NAMES: Record<Metric, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };

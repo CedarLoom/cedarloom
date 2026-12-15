@@ -1,4 +1,4 @@
-// The watcher's decisions for one open pull request, without I/O (docs/watcher-follow-ups.md): whose text counts, how many follow-ups ran,
+// The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
 import { checkStates, FAILED, type Check } from './merge.mjs';
