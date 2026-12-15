@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
-import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Run } from './contract.mts';
+import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo'; stderrOf?: (text: string) => void };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -264,7 +264,15 @@ export const github = (run: Run): RepositoryProvider => {
 
     repository: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), defaultBranch: (.default_branch // "")}')),
     // The list names each ruleset; its conditions and rules come with the ruleset alone.
-    rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).map((id) => JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`, '--jq', RULESET))),
+    // A ruleset deleted between the list and its read answers 404 and protects nothing; any other failed read throws.
+    rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).flatMap((id): Ruleset[] => {
+      try {
+        return [JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`, '--jq', RULESET))];
+      } catch (error) {
+        if (/HTTP 404/.test((error as { stderr?: string }).stderr ?? '')) return [];
+        throw error;
+      }
+    }),
     ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
     requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]? | select(.reviewer.type == "Team") | {patterns: .file_patterns, team: .reviewer.id}')),
     branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),

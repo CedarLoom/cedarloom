@@ -120,7 +120,7 @@ export type RepositoryProvider = RepositoryLinks & {
   // The core and GraphQL rate limits; GitHub does not count this read.
   rateLimits(): Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
 
-  // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets.
+  // Whether the authenticated user is an admin of repo, and its default branch; and its rulesets, without one deleted while they are read.
   repository(repo: string): { admin: boolean; defaultBranch: string };
   rulesets(repo: string): Ruleset[];
   // The rule types of branch's rulesets, and the required reviewers of their pull request rules.
