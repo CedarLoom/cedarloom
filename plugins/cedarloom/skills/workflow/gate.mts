@@ -1,7 +1,8 @@
 // Usage: node gate.mts --risk routine|elevated|critical [--changed <base>] -- <gate command>
 // Run at the repository's checkout root. First the risk floor: a file changed since the merge base with <base>, deleted, uncommitted
 // and untracked ones too, at or under a path of the config's sensitivePaths makes the floor critical, and a --risk below it exits 1,
-// naming those files, before any command runs. Then runs each preGate command of the project config (cedarloom.json) in order on the files changed
+// naming those files, before any command runs. Then prints `Screenshots: required` with the changed UI files (UI), else
+// `Screenshots: not required`. Then runs each preGate command of the project config (cedarloom.json) in order on the files changed
 // since the merge base with <base> (HEAD without --changed), uncommitted and untracked ones too, deleted ones not, that its files
 // pathspecs match, appended as arguments, and names the files it rewrote, to be committed; a command no changed file matches is
 // skipped. A failed pre-gate command prints its output and ends the call with its exit code, before the gate. Then runs the gate
@@ -22,6 +23,8 @@ const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed 
 const FAILING = /\b(?:errors?|fail(?:s|ed|ing|ures?)?|not ok)\b|\u2716/i;
 const PASSED = /^\s*(?:\u2714|ok \d|PASS\b)/;
 const SHOWN_LINES = 100;
+// The files whose change a user sees in a view, which call for screenshots (screenshots.md).
+const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
 const PRE_GATE_MS = 5 * 60_000;
 const GATE_MS = 60 * 60_000;
 
@@ -70,14 +73,17 @@ function main(): number {
   if (!positionals.length || base.startsWith('-') || !process.argv.includes('--') || !RISKS.includes(risk)) throw new Refused(USAGE);
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
+  const touched = changedFiles(git, base, [], true).map((f) => f.replace(/^\.\//, ''));
   if (risk !== 'critical') {
     const sensitive = resolveConfig({ project: '.' }).sensitivePaths.map((p) => p.replace(/\/$/, ''));
-    const floor = changedFiles(git, base, [], true).map((f) => f.replace(/^\.\//, '')).filter((f) => sensitive.some((p) => f === p || f.startsWith(`${p}/`)));
+    const floor = touched.filter((f) => sensitive.some((p) => f === p || f.startsWith(`${p}/`)));
     if (floor.length) {
       console.log(`gate: risk ${risk} is below the floor critical: the branch changes sensitivePaths ${floor.map(shown).join(', ')}; run the critical flow`);
       return 1;
     }
   }
+  const ui = touched.filter((f) => UI.test(f));
+  console.log(ui.length ? `Screenshots: required: ${ui.map(shown).join(', ')}` : 'Screenshots: not required');
   // shortcut: all of a command's files go in one call; split them once a change passes the system's argument length limit.
   for (const { run, files } of preGateOf('.')) {
     const [name = '', ...args] = run;

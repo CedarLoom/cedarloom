@@ -69,3 +69,13 @@ test('gate risk floor: a change under a sensitive path makes the floor critical,
   // No risk class is a usage error.
   assert.equal(spawnSync(process.execPath, [script, '--', 'node', '-e', ''], { cwd: repo }).status, 2);
 });
+
+test('gate screenshots by ui files: a changed .tsx file prints Screenshots: required with the file, a branch without one Screenshots: not required', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(repo, 'notes.md'), 'n\n');
+  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /^Screenshots: not required$/m);
+  writeFileSync(join(repo, 'View.tsx'), 'export {};\n');
+  assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /^Screenshots: required: View\.tsx$/m);
+});
