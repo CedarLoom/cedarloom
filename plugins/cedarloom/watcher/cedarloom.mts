@@ -29,17 +29,17 @@ import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage 
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { processCwds, readResources, type Resources } from './resources.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
-import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
+import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, hookSettings, type Facts } from '../core/config.mts';
+import { buildFor, configFacts, hookSettings, type Facts, type Reviewer as ConfigReviewer } from '../core/config.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
-import { prober, waker } from './events.mts';
+import { prober, waker, type Pull } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
@@ -51,7 +51,7 @@ import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps,
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, REVERT_DAYS, reverts, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
-import { benchLines, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
+import { benchLines, diffReviewers, ofSplit, userSuite, withinMargin, withModel, type Suite } from '../bench/bench.mts';
 import { judges as judgesOf } from '../monitor/score.mts';
 import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBrief, RUNS, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
@@ -103,7 +103,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -402,7 +402,7 @@ export function ownerStep(step: OwnerStep, repo: string, n: number) {
   all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
   all[id] = new Date().toISOString();
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
-  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} https://github.com/${repo}/issues/${n}`);
+  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} ${repository.webUrl(repo, { kind: 'issue', number: n })}`);
 }
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
@@ -742,7 +742,7 @@ function runHead(repo: string, id: number): string | null {
   } catch { return null; }
 }
 // The checks of rollup repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
-const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id));
+const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id), repository);
 
 // The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
 const CONTEXTS = () => `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
@@ -778,8 +778,8 @@ function ownState(repo: string, oid: string, state: string | null): { state: str
   const [owner = '', name = ''] = repo.split('/');
   try {
     const unread = () => { throw new Error('a run not read'); };
-    const checks = ownChecks(parsed<Context>(repository.graphql(CONTEXTS(), { owner, name, oid }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf), repo, (id) => runHead(repo, id) ?? unread());
-    return headState(checks, prChecks(repo));
+    const checks = ownChecks(parsed<Context>(repository.graphql(CONTEXTS(), { owner, name, oid }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf), repo, (id) => runHead(repo, id) ?? unread(), repository);
+    return headState(checks, prChecks(repo), repository);
   } catch { return { state, pushOnly: null }; }
 }
 
@@ -951,8 +951,9 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
   }
   if (found) return found.number;
   const url = tracker.create(repo, title, [NEEDS_OWNER], agentPost(body));
-  const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
-  if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
+  const created = repository.parseWebUrl(url);
+  if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${url}`);
+  const n = created.number;
   ownerStep(step, repo, n);
   return n;
 }
@@ -979,7 +980,7 @@ function redText(repo: string, oid: string, state: RedState) {
   else what = `A CedarLoom fix worker starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
   return {
     title: `${MAIN_RED} ${oid.slice(0, 7)}`,
-    body: `The newest commit of the default branch, https://github.com/${repo}/commit/${oid}, has a failed check: https://github.com/${repo}/commit/${oid}/checks\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
+    body: `The newest commit of the default branch, ${repository.webUrl(repo, { kind: 'commit', sha: oid })}, has a failed check: ${repository.webUrl(repo, { kind: 'checks', sha: oid })}\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
   };
 }
 
@@ -989,7 +990,7 @@ const GREEN_AGAIN = 'The default branch is green again at';
 function closeRed(repo: string, at: string, oid: string) {
   const listed = tracker.list<{ number: number; title: string; body: string }>(repo, { state: 'open', search: `in:title "${MAIN_RED}" author:@me`, limit: 100 }, 'number,title,body');
   const mine = listed.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && byAgent(i.body));
-  for (const i of mine) tracker.close(repo, i.number, { comment: agentPost(`${GREEN_AGAIN} https://github.com/${repo}/commit/${oid}`) });
+  for (const i of mine) tracker.close(repo, i.number, { comment: agentPost(`${GREEN_AGAIN} ${repository.webUrl(repo, { kind: 'commit', sha: oid })}`) });
   if (mine.length) log(`${at}: green at ${oid.slice(0, 7)}, owner issues closed: ${mine.map((i) => `#${i.number}`).join(', ')}`);
 }
 // Whether the watcher closed issue n as green (closeRed), its last comment: the same commit red again reopens it, as no owner closed it.
@@ -1093,7 +1094,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict' }), { repo, branch, red: oid, issue: n }, base, room, poll);
+      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repository.webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict' }), { repo, branch, red: oid, issue: n }, base, room, poll);
       poll.running.add(live(job));
       mark.fixed = true;
       noteHeld(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`, 'merges');
@@ -1199,7 +1200,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
   const handled = readJson<Handled>(ALERTS, {});
-  const alerts = triage(repo, read);
+  const alerts = triage(repo, read, repository);
   const closed = (n: number) => {
     let state: string | null;
     try { state = issueState(repo, n); } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`, 'warn'); return false; }
@@ -1259,7 +1260,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     issuesLeft--;
     try {
       tracker.reopen(repo, issue);
-      tracker.comment(repo, issue, agentPost(reopenText(repo, alert.key)));
+      tracker.comment(repo, issue, agentPost(reopenText(repo, alert.key, repository)));
       note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
     } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
   }
@@ -1267,7 +1268,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${a.kind} alert #${a.number}`;
     if (i >= issuesLeft) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
-      const issue = ownerIssue(repo, issueText(repo, a.key));
+      const issue = ownerIssue(repo, issueText(repo, a.key, repository));
       done([a], { issue });
       note(poll, at, `owner issue #${issue}`);
     } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
@@ -1376,13 +1377,13 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; unguarded: for
 // each repository whose config this poll read, by its name in lower case, why no worker starts there (unguarded), null where each provider is guarded; started: the starts of this poll per agent, which
 // routed() divides each agent's urgency by.
-// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
+// handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
 type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: string[]; pulls: Map<string, PolledRepo> };
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -1567,10 +1568,11 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
       // Each time: git init leaves a repository as it is and completes one an earlier init left half made.
       git()('init', '--quiet');
       if (fresh) log(`${repo}: clone made at ${dir}`);
-      if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', `https://${process.env['GH_HOST'] || 'github.com'}/${repo}.git`);
+      if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', repository.cloneUrl(repo));
     } catch (e) { throw new Error(`no clone made at ${dir}, tried again next poll: ${message(e)}`); }
   } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
-  const origin = repoOf(git()('remote', 'get-url', 'origin').trim());
+  const origin = repository.parseRepository(git()('remote', 'get-url', 'origin').trim());
+  if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
   if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
 }
@@ -1687,7 +1689,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // A failed push-only run on the newest commit holds no merge and gets no fix worker: it is one owner step (cedarloom todo), said
   // until a read of the newest commit finds none; a read that failed (pushOnly null) changes nothing.
   const pushAt = `${repo} ${base} push-only`;
-  const checksPage = `https://github.com/${repo}/commit/${defaultHead?.oid}/checks`;
+  const checksPage = defaultHead && repository.webUrl(repo, { kind: 'checks', sha: defaultHead.oid });
   if (configRead && pushOnly?.length) note(poll, pushAt, `failed at ${defaultHead?.oid.slice(0, 7)}, merges go on: ${pushOnly.map((p) => `${p.workflow} ${p.url || checksPage}`).join(', ')}`, 'warn', 'owner');
   else if (configRead && pushOnly && poll.seen.has(pushAt)) {
     note(poll, pushAt, `none failed at ${defaultHead?.oid.slice(0, 7)}`);
@@ -1940,13 +1942,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       }
       keep(poll.green, at, wait.green);
-      if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push(pr.url);
+      if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
       if (d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
       // The change probe keeps reading the pull request.
-      poll.handled.push(pr.url);
+      poll.handled.push({ repo, number: pr.number });
       note(poll, at, message(e), 'error');
       // A rate limit pauses the budget, which the next poll waits out.
       if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number);
@@ -2503,7 +2505,9 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
   try {
     const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: budget, now: new Date() });
     // An added item labels the plan issue needs-owner (plan.mts).
-    if (out.added.length && out.plan) ownerStep('needs-owner', job.repo, Number(out.plan.split('/').pop()));
+    const plan = out.added.length && out.plan ? repository.parseWebUrl(out.plan) : undefined;
+    if (plan?.kind === 'issue') ownerStep('needs-owner', job.repo, plan.number);
+    else if (out.added.length) log(`${job.repo}: the plan ${escaped(out.plan ?? '')} names no issue, so no owner step is noticed`, 'warn');
     const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
     return [first, filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
   } catch (e) { return `plan not filed: ${message(e)}`; }
@@ -2565,7 +2569,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
-  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>> }>();
+  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>>; extra: Partial<Record<WorkerAgent, WorkerAgent[]>> }>();
   // A suite's configurations on one agent, Claude's on a waiting model.
   const onAgent = (suite: Suite, a: WorkerAgent): Suite => {
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
@@ -2584,13 +2588,23 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
       if (!entry) skip(`the suite ${name} names no one watched repository in its tasks (repo, else a title owner/repo#n)`);
       else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
-      else suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs });
+      else {
+        let repoCfg: Config;
+        try { repoCfg = loader(['--repo', entry[0]]); } catch (e) { skip(message(e)); continue; }
+        const extra = Object.fromEntries(WORKERS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
+          const { reviewer, judge } = diffReviewers(repoCfg.models, a);
+          const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x): x is WorkerAgent => x !== a && (WORKERS as string[]).includes(x)))] : [];
+          return [a, others];
+        }));
+        suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs, extra });
+      }
     }
   }
-  const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs })) } : null;
+  const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
   const judges = features.judge ? judgesOf() : [];
   const benchAgents = WORKERS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
-  const agents = [...new Set([...benchAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
+  const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
+  const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
   if (!agents.length) return;
   const measured = measure(DIR, agents);
   let samples: ReturnType<typeof parseUsageSamples> = null;
@@ -2600,9 +2614,10 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const workers = Math.min(HARD_MAX, typeof max === 'number' ? max : measured.machine?.cores ?? HARD_MAX);
   const now = Date.now();
   const left = (agent: WorkerAgent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
-  const benchLeft = benchAgents.map((a) => ({ agent: a, left: left(a) }));
-  const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: left(j.agent as WorkerAgent) }));
-  const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites } : null, judgeLeft);
+  const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<WorkerAgent, ReturnType<typeof left>>>;
+  const benchLeft = benchAgents.map((a) => ({ agent: a, left: leftByAgent[a] ?? null }));
+  const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: leftByAgent[j.agent as WorkerAgent] ?? null }));
+  const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites, room: leftByAgent } : null, judgeLeft);
   const chosen = (next?.kind === 'bench' ? benchLeft : judgeLeft).find((j) => j.agent === next?.agent)?.left;
   if (!next || !chosen) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');
   const ran = next.kind === 'bench' ? suites.get(next.suite) : undefined;
@@ -2621,7 +2636,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const out = openSync(LEFTOVER_LOG, 'w');
   let pid: number | undefined;
   try {
-    const child = spawn(process.execPath, [LEFTOVER_RUN, String(chosen.resetsAt), ...args], { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    const child = spawn(process.execPath, [LEFTOVER_RUN, String(next.until), ...args], { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
     child.on('error', (e) => log(`${at}: ${message(e)}`, 'warn'));
     child.unref();
     pid = child.pid;
@@ -2631,7 +2646,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The window and a bench run's suite count as used at the start, so a run that fails does not start again on each poll.
   state = begun(state, next, chosen.resetsAt, now);
   save({ kind: next.kind, suite: next.kind === 'bench' ? next.suite : null, model: next.kind === 'bench' ? next.model : null, pid, started });
-  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite} on ${next.agent}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen.resetsAt).toISOString()}`);
+  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite} on ${next.agent}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(next.until).toISOString()}`);
 }
 
 // Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
@@ -2775,8 +2790,9 @@ function openAfter5xx(job: Job, s: Status): boolean {
     const title = commit.message.split(/\r?\n/)[0]!.trim();
     const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
     const url = repository.createPullRequest(job.repo, job.branch, title, agentPost(body)).trim();
-    const n = Number(/\/pull\/(\d+)$/.exec(url)?.[1]);
-    if (!Number.isInteger(n) || n <= 0) throw new Error(`gh pr create named no pull request: ${url}`);
+    const created = repository.parseWebUrl(url);
+    if (created?.kind !== 'pullRequest') throw new Error(`gh pr create named no pull request: ${url}`);
+    const n = created.number;
     job.pr = n;
     log(`${job.repo}#${n}: worker ${job.job} pushed ${job.branch} without a pull request after a GitHub 5xx, pull request opened`);
     return true;
@@ -2806,7 +2822,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
   const question = job.stopped ? null : s.result?.question ?? (status === 'needs-you' ? s.reason || null : null);
   const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
-  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
+  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', repository, { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
   writeJson(ALERTS, handled);
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;

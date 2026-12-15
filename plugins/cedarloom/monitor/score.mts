@@ -17,7 +17,8 @@ import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
 import { startTime } from '../providers/session/plain.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
-import { originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, runGit, userFolder } from '../core/config.mts';
+import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
+import { REPO_NAME } from '../providers/repository/github.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
 

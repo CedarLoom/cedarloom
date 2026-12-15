@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
-import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
+import { ghProgram, github, githubLinks, runner } from '../../../providers/repository/github.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 import { help } from '../../../core/help.mts';
 
@@ -172,8 +172,7 @@ const doneCount = (rows: number, issue: string) => {
 
 // The sizes of a ready spec; larger work splits into several issues.
 export const SIZES = ['S', 'M'] as const;
-// A GitHub issue form renders each field as a heading with its value on the lines below it
-// (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms),
+// A GitHub issue form renders each field as a heading with its value on the lines below it (GitHub Docs, "Syntax for issue forms"),
 // and an optional field left empty as this text: no value.
 const NO_RESPONSE = '_No response_';
 // The value lines of each `### <name>` field outside code, up to the next heading, without list markers or blank lines; a field that
@@ -347,14 +346,13 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
   }
 }
 
-// The owner of the checkout's GitHub origin, undefined without one: an scp-like remote (git@github.com:owner/repo) or a URL whose
-// host is github.com.
+// The owner of the repository the checkout's origin names, as the repository provider parses it; undefined without one.
 const originOwner = (folder: string) => {
   const git = program('git');
   if (!git) return undefined;
   try {
     const url = execFileSync(git, ['-C', folder, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-    return /^(?:[\w.-]+@github\.com:|(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?github\.com(?::\d+)?\/)([A-Za-z0-9][A-Za-z0-9-]{0,38})\//i.exec(url.trim())?.[1];
+    return githubLinks.parseRepository(url.trim())?.split('/')[0];
   } catch {
     // No repository, or one without an origin.
     return undefined;

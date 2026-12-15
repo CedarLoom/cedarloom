@@ -11,7 +11,7 @@
 // the gate's exit code. With --red-tests, a gate that passed runs once more in a detached worktree of the merge base with <base> that holds
 // the branch's added and changed test files (core/test-files.mts) and nothing else of it, without the preGate commands; when that run
 // passes too, it exits 1 naming those files, as they catch nothing. When it fails, the gate runs once more on the bare merge base, and
-// exits 2 when that fails too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot
+// exits 3 when that fails too: the worktree cannot run the gate (it lacks ignored files such as installed dependencies), so it cannot
 // judge the tests. A branch without such a file runs the gate once. git runs hook-free in the worktree, which goes after the run.
 // Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
@@ -171,7 +171,7 @@ function main(): number {
     const bare = runGate(command, args, tree, join(folder, 'merge-base.log'), false);
     if (bare.code !== 0) {
       console.log(`red tests: the gate fails on the bare merge base ${at.slice(0, 7)} too (${bare.how}), so it cannot judge the branch's test files ${named}`);
-      return 2;
+      return 3;
     }
     console.log(`red tests: the gate fails on the merge base ${at.slice(0, 7)} with the branch's test files ${named} (${red.how}) and passes without them: they catch the change`);
     return 0;

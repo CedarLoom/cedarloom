@@ -84,7 +84,7 @@ test('watcher leftover: bench on expiring room: 40% weekly room 6 hours before i
   // Two build workers at 1 point per worker-hour could use 12 of the 40 points in 6 hours, 144 in 3 days.
   const soon = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
   const suites = [{ name: 'default', runs: { claude: 1 } }];
-  assert.deepEqual(nextRun(kept, { agents: [{ agent: 'claude', left: soon }], suites }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: null, hours: 1.5 });
+  assert.deepEqual(nextRun(kept, { agents: [{ agent: 'claude', left: soon }], suites }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: null, hours: 1.5, until: now + 6 * HOUR });
   assert.equal(nextRun({ ...kept, used: { bench: { claude: now + 6 * HOUR }, judge: {} } }, { agents: [{ agent: 'claude', left: soon }], suites }, []), null);
   assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: leftover(reading(now, 72), 'claude', rate, 2, lines, now) }], suites }, []), null);
 });
@@ -98,7 +98,7 @@ test('watcher leftover: bench on new model: a Claude row models.json gains queue
   assert.deepEqual(first, { seen: ['opus', 'sonnet', 'haiku'], pending: [], used: { bench: {}, judge: {} }, suites: {} });
   const added = withModels(first, claudeModels(grades({ frontier: { model: 'opus' }, next: { model: 'fable' }, standard: { model: 'sonnet' }, fast: { model: 'haiku' } })), true);
   assert.deepEqual(added.pending, ['fable']);
-  assert.deepEqual(nextRun(added, { agents: [{ agent: 'claude', left: leftover(reading(now, 6), 'claude', rate, 2, lines, now) }], suites: [{ name: 'default', runs: { claude: 1 } }] }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: 'fable', hours: 1.5 });
+  assert.deepEqual(nextRun(added, { agents: [{ agent: 'claude', left: leftover(reading(now, 6), 'claude', rate, 2, lines, now) }], suites: [{ name: 'default', runs: { claude: 1 } }] }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: 'fable', hours: 1.5, until: now + 6 * HOUR });
 });
 
 test('watcher leftover: leftover suites in turn: with two suites, two windows run each once, the older first; a suite never run goes first', async () => {
@@ -130,7 +130,7 @@ test('watcher leftover: a scoring batch per judge agent: each agent with room ge
   const judges = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
   let kept = keptOf({ used: { judge: { claude: now + 6 * HOUR } } });
   const next = nextRun(kept, null, judges);
-  assert.deepEqual(next, { kind: 'judge', agent: 'codex', hours: 1 });
+  assert.deepEqual(next, { kind: 'judge', agent: 'codex', hours: 1, until: now + 30 * HOUR });
   kept = begun(kept, next, now + 30 * HOUR, now);
   assert.deepEqual(kept.used, { bench: {}, judge: { claude: now + 6 * HOUR, codex: now + 30 * HOUR } });
   assert.equal(nextRun(kept, null, judges), null);
@@ -144,14 +144,30 @@ test('watcher leftover: a bench run per agent: a suite\'s Codex configurations r
   const suites = [{ name: 'default', runs: { claude: 1, codex: 2 } }];
   let kept = { ...keptOf({}), pending: ['fable'] };
   const first = nextRun(kept, { agents, suites }, []);
-  assert.deepEqual(first, { kind: 'bench', suite: 'default', agent: 'claude', model: 'fable', hours: 1.5 });
+  assert.deepEqual(first, { kind: 'bench', suite: 'default', agent: 'claude', model: 'fable', hours: 1.5, until: now + 6 * HOUR });
   kept = begun(kept, first, room.resetsAt, now);
-  assert.deepEqual(nextRun(kept, { agents, suites }, []), { kind: 'bench', suite: 'default', agent: 'codex', model: null, hours: 3 });
+  assert.deepEqual(nextRun(kept, { agents, suites }, []), { kind: 'bench', suite: 'default', agent: 'codex', model: null, hours: 3, until: now + 30 * HOUR });
   assert.equal(nextRun(kept, { agents: [agents[0]], suites }, []), null);
   // Each agent takes the suites in its own turn: with two suites, Codex runs the one Claude ran last, not the other one each window.
   const two = [{ name: 'web', runs: { claude: 1, codex: 1 } }, { name: 'api', runs: { claude: 1, codex: 1 } }];
   kept = keptOf({ suites: { claude: { web: now - 1 }, codex: { api: now - 1 } } });
   assert.deepEqual([nextRun(kept, { agents, suites: two }, []).suite, nextRun(kept, { agents: [agents[1]], suites: two }, []).suite], ['api', 'web']);
+});
+
+test('watcher leftover: bench checks room on its reviewer and judge agents too and stops at the earliest reset', async () => {
+  const { keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const now = Date.parse('2099-12-01T08:00:00.000Z');
+  const claude = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
+  const kept = keptOf({});
+  const suites = [{ name: 'default', runs: { claude: 1 }, extra: { claude: ['codex'] } }];
+  // Unknown or negative room on the judge/reviewer agent holds the bench run.
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex: null } }, []), null);
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex: { ...claude, points: 0.5 } } }, []), null);
+  // A judge/reviewer reset before the run ends holds it too.
+  assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex: { ...claude, hours: 1, resetsAt: now + HOUR } } }, []), null);
+  // With room on both, it starts and stops at the earlier reset.
+  const codex = { points: 5, hours: 4, resetsAt: now + 4 * HOUR, b7: 1 };
+  assert.deepEqual(nextRun(kept, { agents: [{ agent: 'claude', left: claude }], suites, room: { claude, codex } }, []), { kind: 'bench', suite: 'default', agent: 'claude', model: null, hours: 1.5, until: now + 4 * HOUR });
 });
 
 test('watcher leftover: leftover run stops at its reset: with no watcher running, its process group, a grandchild too, ends at the reset and the log ends with its exit status', async () => {

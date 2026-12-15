@@ -46,6 +46,12 @@ test('review run skip: --skip codex hands a reviewer to its next candidate; a re
   const none = review([[{ agent: 'claude', model: 'opus', effort: 'high' }]], ['--risk', 'routine', '--skip', 'claude']);
   assert.equal(none.status, 2, none.stdout);
   assert.match(none.stderr, /no candidate left past --skip claude/);
+  const codexOnly = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }]], ['--risk', 'routine', '--skip', 'codex']);
+  assert.equal(codexOnly.status, 2, codexOnly.stdout);
+  assert.match(codexOnly.stderr, /no candidate left past --skip codex/);
+  const unrunnable = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }]], ['--risk', 'routine', '--skip', 'codex']);
+  assert.equal(unrunnable.status, 2, unrunnable.stdout);
+  assert.match(unrunnable.stderr, /no candidate left past --skip codex/);
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {
