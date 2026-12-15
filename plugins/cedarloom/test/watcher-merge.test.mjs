@@ -90,8 +90,8 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
-  "pr view 7 -R o/r --json number,"*) checks='[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}]'; [ "$head" = bare ] && checks='[]'; [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":'"$checks"',"mergeStateStatus":"CLEAN"}' ;;
-  "pr view 7 -R o/r --json state,autoMergeRequest") [ "$head" = unread ] && exit 1; [ "$head" = armed ] && { echo '{"state":"OPEN","autoMergeRequest":{"enabledAt":"2026-12-08T00:00:00Z"}}'; exit 0; }; echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr view 7 -R o/r --json number,"*) state=OPEN; auto=null; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; echo '{"number":7,"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  *"-f name=r -f oid="*) case "$head" in bare) ;; fork) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"name":"ci"}}}}' ;; *) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;; esac ;;
   "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
   "api repos/o/r/actions/runs/21 "*) echo o/r ;;
   "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
@@ -106,8 +106,8 @@ case "$*" in
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
-  "pr view 10 -R o/a --json number,"*) echo '{"number":10,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
-  "pr view 10 -R o/a --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; echo '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;

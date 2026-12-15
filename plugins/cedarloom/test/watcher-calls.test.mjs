@@ -115,7 +115,7 @@ test('watcher calls: a poll writes the open pull requests and each repository\'s
   assert.equal(doc.pulls['o/full#1'].updatedAt, '2026-12-13T00:00:00Z');
   assert.equal(doc.pulls['o/full#1'].headRefName, 'x-0');
   // Skipped release-please pull request still populates run-heads.json and keeps raw check status in pulls.json.
-  assert.equal(doc.pulls['o/busy#7'].statusCheckRollup[0].status, 'COMPLETED');
+  assert.equal(doc.pulls['o/busy#7'].checks[0].state, 'completed');
   const heads = JSON.parse(readFileSync(join(state, 'run-heads.json'), 'utf8'));
   assert.equal(heads['77'].repo, 'o/busy');
   // Run 78 was already in run-heads.json before the first poll, so GitHub was not asked for it.

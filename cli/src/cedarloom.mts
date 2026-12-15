@@ -2016,10 +2016,18 @@ const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>) => !labelled(pr, 'cl:se
 const ownersStep = (pr: PrHead) => isOwnersStep({ ...pr, labels: pr.labels.nodes });
 const mergeStep = (pr: PrHead) => isMergeStep({ ...pr, labels: pr.labels.nodes });
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields
-// with updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
+// with updatedAt and its checks. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
+// A check as pulls.json holds it (the plugin's repository contract): workflow null for a commit status, conclusion null while pending.
+type PolledCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
+const isCheck = (c: unknown): c is PolledCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
+  && (c['state'] === 'pending' || c['state'] === 'completed') && (c['conclusion'] === null || typeof c['conclusion'] === 'string')
+  && (c['runId'] === null || Number.isInteger(c['runId'])) && typeof c['startedAt'] === 'string' && typeof c['completedAt'] === 'string' && typeof c['url'] === 'string';
+const checkRun = (c: PolledCheck): CheckRun => (c.workflow === null
+  ? { context: c.name, state: c.state === 'pending' ? 'PENDING' : c.conclusion ?? '', startedAt: c.startedAt }
+  : { name: c.name, workflowName: c.workflow, status: c.state === 'pending' ? 'IN_PROGRESS' : 'COMPLETED', conclusion: c.conclusion ?? '', startedAt: c.startedAt, completedAt: c.completedAt, detailsUrl: c.url, ...(c.runId === null ? {} : { run: c.runId }) });
 const PULLS_TTL = 2 * 3 * 60_000;
 function readPolledPulls(): PolledPulls | null {
   let doc: unknown;
@@ -2056,14 +2064,14 @@ function readPolledPulls(): PolledPulls | null {
     if (!bucket || invalid.has(lower)) continue;
     const n = Number(m[2]);
     const validLabels = isObject(v) && Array.isArray(v['labels']) && v['labels'].every((l) => isObject(l) && typeof l['name'] === 'string');
-    const validRollup = isObject(v) && (v['statusCheckRollup'] === undefined || v['statusCheckRollup'] === null || (Array.isArray(v['statusCheckRollup']) && v['statusCheckRollup'].every(isObject)));
+    const validChecks = isObject(v) && Array.isArray(v['checks']) && v['checks'].every(isCheck);
     const validFiles = isObject(v) && (v['files'] === undefined || (Array.isArray(v['files']) && v['files'].every((f) => isObject(f) && typeof f['path'] === 'string')));
     const validChanged = isObject(v) && (v['changedFiles'] === undefined || (typeof v['changedFiles'] === 'number' && v['changedFiles'] >= 0));
     const validReview = isObject(v) && (v['reviewDecision'] === undefined || v['reviewDecision'] === null || typeof v['reviewDecision'] === 'string');
     const validState = isObject(v) && (v['state'] === undefined || typeof v['state'] === 'string');
     if (!isObject(v) || v['number'] !== n || !Number.isInteger(n) || n <= 0 || typeof v['isDraft'] !== 'boolean' || typeof v['isCrossRepository'] !== 'boolean'
       || typeof v['headRefName'] !== 'string' || typeof v['baseRefName'] !== 'string' || typeof v['headRefOid'] !== 'string'
-      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validRollup || !validFiles || !validChanged || !validReview || !validState) {
+      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validChecks || !validFiles || !validChanged || !validReview || !validState) {
       invalid.add(lower);
       continue;
     }
@@ -2078,7 +2086,7 @@ function readPolledPulls(): PolledPulls | null {
       labels: v['labels'] as { name: string }[],
       mergeStateStatus: v['mergeStateStatus'],
       reviewDecision: (v['reviewDecision'] as string | null | undefined) ?? '',
-      statusCheckRollup: (v['statusCheckRollup'] as CheckRun[] | null | undefined) ?? [],
+      statusCheckRollup: (v['checks'] as PolledCheck[]).map(checkRun),
       headRefOid: v['headRefOid'],
       files,
       changedFiles: (v['changedFiles'] as number | undefined) ?? files.length,

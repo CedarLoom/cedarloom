@@ -86,7 +86,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run, written at its start and after each poll);
   - `owner.json` (why it labelled each pull request `needs-owner`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
   - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days);
-  - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its `gh pr list` fields with `updatedAt`, written after each poll; `cedarloom todo` reads it while younger than two polls);
+  - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its fields as the repository provider lists them, with `checks` in the provider's neutral check shape and `updatedAt`, written after each poll; `cedarloom todo` reads it while younger than two polls);
   - `run-heads.json` (the head repository of each GitHub Actions run by run id, kept 30 days, shared with `cedarloom todo`);
   - `clean-now` (the request of `cedarloom clean`, which the next poll deletes as it reads it);
   - `watcher.json` (its process and its supervisor's with their start times, the log level `start` gave them, when its last poll ended or, until its first, the last of the watcher before it, its last poll's `machine` readings and its end line).

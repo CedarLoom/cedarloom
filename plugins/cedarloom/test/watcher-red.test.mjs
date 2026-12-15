@@ -35,12 +35,12 @@ writeFileSync(issuesFile, '[]');
 writeFileSync(prsFile, '[]');
 // The check contexts of RED, one JSON line each: run 12 is o/r's own, run 13 one a fork pull request started at RED.
 const contextsFile = join(root, 'contexts');
-const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { workflow: { name: 'ci' } } } });
+const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { databaseId: run, workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
 // The checks o/r's recent pull requests report, one JSON line each: ci's lint and unit run on pull requests too.
 const prChecksFile = join(root, 'pr-checks');
-const prCheck = (conclusion) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
+const prCheck = (conclusion) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, status: 'COMPLETED', conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
 writeFileSync(prChecksFile, prCheck('SUCCESS'));
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
 const ownFile = join(root, 'own'), commentFile = join(root, 'comment');

@@ -1,7 +1,7 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkStates, FAILED } from './merge.mjs';
+import { checkKey, checkStates, FAILED } from './merge.mjs';
 import type { Check, OpenPullRequest, OwnedRepository } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
@@ -213,8 +213,8 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
 // Whether the stop of a worker past its usage cap takes the default in place of needs-owner: above strict, on a pull request read as
 // it ends without needs-owner and without a red check; at bypass with a red check too. The usual rules (decide) then hold it: it waits
 // for pending checks, gets follow-ups within their caps, goes to the owner for what is the owner's at its level, and merges once green.
-export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'labels'>) =>
-  ownerAsk !== 'strict' && !labelled(pr) && (ownerAsk === 'bypass' || !checkStates(pr.statusCheckRollup).some((x) => x.state === 'red'));
+export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'checks' | 'labels'>) =>
+  ownerAsk !== 'strict' && !labelled(pr) && (ownerAsk === 'bypass' || !checkStates(pr.checks).some((x) => x.state === 'red'));
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.
@@ -283,7 +283,7 @@ export function sessionEnd(texts: Text[], self: string, labelled: string | null,
 }
 
 // Why the watcher leaves the pull request alone this poll, or null.
-export function skipReason(pr: Pr, running: boolean): string | null {
+export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, running: boolean): string | null {
   const labels = pr.labels.map((l) => l.name.toLowerCase());
   if (labels.includes(SESSION)) return `a session holds it (${SESSION})`;
   if (labels.includes(NEEDS_OWNER)) return `it waits for the owner (${NEEDS_OWNER})`;
@@ -398,13 +398,11 @@ export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || 
 
 // A failed check of a push-only run on the default branch: its workflow's name (the check's own for a status) and its run's page.
 export type PushOnly = { workflow: string; url: string };
-// A check's identity, as checkStates tells runs apart: a status by its context, a check run by its name and workflow.
-export const checkKey = (c: Check) => c.context ?? `${c.name ?? ''}\n${c.workflowName ?? ''}`;
 // The state of the default branch's newest commit from its own checks (own). Only a check the repository's pull requests also report
 // (prChecks, by checkKey) counts: a failed push-only run (release, deploy, pages) holds no merge, as no pull request can fix it. With
 // no pull request check given, every check counts. state: FAILURE for a counted red check, PENDING for a counted pending one, else
 // SUCCESS, null for none; pushOnly: the red checks left out, by their newest run, one per run, whose page links builds.
-export function headState(own: Check[], prChecks: Set<string>, links: RepositoryLinks): { state: string | null; pushOnly: PushOnly[] } {
+export function headState(own: Check[], prChecks: Set<string>, repo: string, links: RepositoryLinks): { state: string | null; pushOnly: PushOnly[] } {
   const groups = new Map<string, Check[]>();
   for (const c of own) groups.set(checkKey(c), [...(groups.get(checkKey(c)) ?? []), c]);
   const counted: string[] = [];
@@ -413,10 +411,9 @@ export function headState(own: Check[], prChecks: Set<string>, links: Repository
     const state = checkStates(group)[0]?.state ?? 'pending';
     if (prChecks.size === 0 || prChecks.has(key)) counted.push(state);
     else if (state === 'red') {
-      const newest = group.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
-      const run = links.parseWebUrl(newest.detailsUrl ?? '');
-      const url = run?.kind === 'run' ? links.webUrl(run.repo, run) : newest.detailsUrl ?? '';
-      if (!pushOnly.has(url)) pushOnly.set(url, { workflow: newest.workflowName || (newest.context ?? newest.name ?? ''), url });
+      const newest = group.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a));
+      const url = newest.runId === null ? newest.url : links.webUrl(repo, { kind: 'run', number: newest.runId });
+      if (!pushOnly.has(url)) pushOnly.set(url, { workflow: newest.workflow || newest.name, url });
     }
   }
   const state = counted.includes('red') ? 'FAILURE' : counted.includes('pending') ? 'PENDING' : counted.length ? 'SUCCESS' : null;
@@ -532,7 +529,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
   const overrules = taken && pressing.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
-  const checks = checkStates(pr.statusCheckRollup);
+  const checks = checkStates(pr.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
   const failed = checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();

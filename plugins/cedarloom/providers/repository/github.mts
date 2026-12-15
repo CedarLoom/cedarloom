@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
-import type { Check, DefaultBranch, OpenPullRequest, OwnedRepository, Page, RepositoryLinks, RepositoryProvider, Run } from './contract.mts';
+import type { Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Run } from './contract.mts';
 type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo'; stderrOf?: (text: string) => void };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -128,14 +128,22 @@ const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: St
 // its last reply where that reply carries the agent line, else null.
 const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then ($r.nodes[0].author.login // null) else null end)}`;
 const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
-// A check context of the GraphQL API, and that check as gh prints it in a statusCheckRollup.
-type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
-const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt targetUrl }';
-const checkOf = (c: Context): Check => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '', detailsUrl: c.targetUrl ?? '' }
-  : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' });
+// A check context of the GraphQL API: a check run, or a commit status (context), and that check in the contract's shape. A status is
+// pending while PENDING or EXPECTED, else completed with its state as conclusion (SUCCESS, FAILURE, ERROR).
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
+const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl }';
+const checkOf = (c: Context): Check => {
+  if (c.context !== undefined) {
+    const pending = ['PENDING', 'EXPECTED'].includes(c.state ?? '');
+    return { name: c.context, workflow: null, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state ?? null, runId: null, startedAt: c.createdAt ?? '', completedAt: '', url: c.targetUrl ?? '' };
+  }
+  const done = c.status === 'COMPLETED';
+  const run = c.checkSuite?.workflowRun;
+  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '' };
+};
 const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
-const PR_CHECKS = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name conclusion checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context } } } } } } } } } } }';
+const PR_CHECKS = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } } } } } }`;
 const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { oid } } } }';
 // An owner's own repositories, paged; ownerAffiliations keeps out a user's repositories of others it collaborates on.
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
@@ -147,15 +155,30 @@ type Branch = Record<string, Blob> & { defaultBranchRef?: { name: string; target
 // The fields of an open pull request, and that pull request as gh pr list prints it: gh names a GitHub App author app/<slug> and an
 // empty review decision "".
 const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
-type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'statusCheckRollup'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'checks'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
 const listedPr = ({ author, labels, reviewDecision, commits, ...pr }: PrNode): OpenPullRequest => ({
   ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
-  statusCheckRollup: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
+  checks: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
 });
 type Heads = Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
 // What a digest compares: head, state, draft, merge conflict, reviews, the last update and the count of check runs and statuses in
 // each state, so a check that completes changes it while the rollup stays pending.
 const DIGEST = 'headRefOid state isDraft mergeable updatedAt reviews { totalCount } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }';
+// The gh pr list fields of ListedPullRequest, and a check as gh prints it in a statusCheckRollup, in the contract's shape: a check
+// run's run comes from its link.
+const PR_LIST = 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt,files,changedFiles';
+type Rollup = { __typename?: string; name?: string; workflowName?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; context?: string; state?: string; targetUrl?: string };
+const rolledUp = (c: Rollup): Check => {
+  if (c.context !== undefined) return checkOf({ context: c.context, state: c.state ?? '', createdAt: c.startedAt ?? '', targetUrl: c.targetUrl ?? '' });
+  const run = githubLinks.parseWebUrl(c.detailsUrl ?? '');
+  return { ...checkOf({ name: c.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' }), workflow: c.workflowName ?? '', runId: run?.kind === 'run' ? run.number : null };
+};
+// Conclusions of an ended check that gh pr checks files under the pending bucket: neither runs again.
+const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
+// The conclusion of a gh pr checks bucket, for a check whose state gh leaves empty.
+const BUCKETS: Record<string, string> = { pass: 'SUCCESS', skipping: 'SKIPPED', cancel: 'CANCELLED', fail: 'FAILURE' };
+// The gh pr view fields of PullRequest.
+const PR_VIEW = 'number,state,author,body,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeStateStatus,autoMergeRequest,createdAt,closedAt,mergedAt,mergeCommit';
 // gh fills {owner} and {repo} from the current folder's repository.
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
@@ -247,8 +270,19 @@ export const github = (run: Run): RepositoryProvider => {
     contents: (repo, path) => JSON.parse(gh('api', `repos/${repo}/contents/${path}`)),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
-    pullRequests: (repo, { state, head, author, limit }, fields) => JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', fields)),
-    pullRequest: (repo, n, fields) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', fields)),
+    pullRequests: (repo, { state, head, author, limit }) => (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
+      .map((pr) => ({ ...pr, labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null })),
+    openPullRequestList: (repo, limit) => (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', PR_LIST)) as (Omit<ListedPullRequest, 'checks' | 'labels'> & { labels: { name: string }[]; statusCheckRollup: Rollup[] | null })[])
+      .map(({ statusCheckRollup, labels, author, ...pr }) => ({ ...pr, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), checks: (statusCheckRollup ?? []).map(rolledUp) })),
+    pullRequest: (repo, n) => {
+      const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_VIEW)) as Omit<PullRequest, 'autoMerge' | 'mergeCommit'> & { autoMergeRequest: unknown; mergeCommit: { oid: string } | null };
+      const { autoMergeRequest, mergeCommit, author, labels, ...rest } = pr;
+      // gh prints a time not yet set as null or as the zero time.
+      const time = (at: string | null) => (at && !at.startsWith('0001-') ? at : null);
+      return { ...rest, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), closedAt: time(rest.closedAt), mergedAt: time(rest.mergedAt), autoMerge: Boolean(autoMergeRequest), mergeCommit: mergeCommit?.oid ?? null };
+    },
+    pullRequestCommits: (repo, n) => listed(gh('pr', 'view', String(n), '-R', repo, '--json', 'commits', '--jq', '.commits[].oid')),
+    closingIssues: (repo, n) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'closingIssuesReferences', '--jq', '[.closingIssuesReferences[] | {repo: "\(.repository.owner.login)/\(.repository.name)", number}]')) as { repo: string; number: number }[],
     pullRequestState: (repo, n) => {
       const [state = '', merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');
       return { state, merged: merged === 'true' };
@@ -263,7 +297,7 @@ export const github = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
-    pullRequestChecks: <T,>(n: string, repo?: string) => {
+    pullRequestChecks: (n, repo) => {
       const args = ['pr', 'checks', n, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'];
       // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
       let out: { status: number | string | null; stdout: string; stderr: string };
@@ -273,10 +307,16 @@ export const github = (run: Run): RepositoryProvider => {
         if (typeof failed.code === 'string') throw new Error(`gh pr checks: ${failed.message}`);
         out = { status: failed.status ?? failed.signal ?? null, stdout: failed.stdout ?? '', stderr: failed.stderr ?? '' };
       }
-      try { return JSON.parse(out.stdout) as T[]; } catch {
+      let checks: { name: string; bucket: string; state: string; link: string; workflow: string }[];
+      try { checks = JSON.parse(out.stdout); } catch {
         if (/no checks reported/.test(out.stderr)) return [];
         throw new Error(`gh pr checks exited ${out.status}: ${escaped(out.stderr.trim())}`);
       }
+      return checks.map((c) => {
+        const pending = c.bucket === 'pending' && !ENDED.has(c.state);
+        const run = githubLinks.parseWebUrl(c.link);
+        return { name: c.name, workflow: c.workflow, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state || (BUCKETS[c.bucket] ?? 'FAILURE'), runId: run?.kind === 'run' ? run.number : null, startedAt: '', completedAt: '', url: c.link };
+      });
     },
 
     requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
@@ -333,8 +373,7 @@ export const github = (run: Run): RepositoryProvider => {
       });
     },
     commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf),
-    recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' }))
-      .map((c) => (c.context !== undefined ? { context: c.context } : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', conclusion: c.conclusion ?? null })),
+    recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     headFiles: (repo, numbers) => {
       // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.
       const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { headRefOid files(first: 100) { nodes { path } } }`).join(' ')} } }`;

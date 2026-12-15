@@ -67,7 +67,7 @@ test("watcher: a build worker's issue keeps cl:session while it runs, and its pu
   assert.doesNotMatch(running, /needs-owner|issue comment/);
 
   // The worker opens a pull request on its branch.
-  writeFileSync(branchPrs, JSON.stringify([{ number: 9, headRefName: 'feat/5-x', isCrossRepository: false, createdAt: new Date().toISOString(), closedAt: null }]));
+  writeFileSync(branchPrs, JSON.stringify([{ number: 9, headRefName: 'feat/5-x', headRefOid: 'c'.repeat(40), isCrossRepository: false, labels: [], createdAt: new Date().toISOString(), closedAt: null }]));
   status('worker5', { status: 'done', branch: 'feat/5-x', result: { pr: 'https://github.com/o/r/pull/9', question: null, reason: null } });
   const ended = run();
   assert.match(ended, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Asession/);

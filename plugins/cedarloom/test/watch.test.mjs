@@ -11,28 +11,28 @@ import { rateGate } from '../providers/repository/github.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
-const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETED', conclusion, startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z' });
-const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
+const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: conclusion ? '2026-12-01T10:05:00Z' : '', url: '' });
+const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
 const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], ...over });
-const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
+const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
 
 test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
-  const check = (name, workflowName, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflowName, status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
+  const check = (name, workflow, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflow, state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
   // Pull requests run ci's build and unit; Pages has a build job too, which runs on pushes only.
-  const prChecks = new Set(['build\nci', 'unit\nci']);
+  const prChecks = new Set(['run\nbuild\nci', 'run\nunit\nci']);
   const pages = check('build', 'Pages', 'FAILURE', 7);
   const release = check('release-please', 'Release', 'FAILURE', 8);
-  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks, githubLinks), {
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks, 'o/r', githubLinks), {
     state: 'SUCCESS',
     pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
   });
-  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks, githubLinks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks, 'o/r', githubLinks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
   // Without a pull request check read, every check counts.
-  assert.equal(headState([release], new Set(), githubLinks).state, 'FAILURE');
+  assert.equal(headState([release], new Set(), 'o/r', githubLinks).state, 'FAILURE');
 });
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -40,8 +40,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   for (const [over, context, action] of [
     [{}, { merge: false }, 'wait'],
     [red, {}, 'follow-up'],
-    [{ statusCheckRollup: [run('checks', 'SUCCESS'), { name: 'slow', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
-    [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
+    [{ checks: [run('checks', 'SUCCESS'), { ...run('slow', null), startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
+    [{ checks: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
@@ -72,9 +72,9 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
 });
 
 test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {
-  assert.equal(decide(pr({ statusCheckRollup: [] }), ctx()).action, 'merge');
+  assert.equal(decide(pr({ checks: [] }), ctx()).action, 'merge');
   const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
-  assert.equal(decide(pr({ statusCheckRollup: [], mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ threads: () => [thread] })).action, 'follow-up');
+  assert.equal(decide(pr({ checks: [], mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ threads: () => [thread] })).action, 'follow-up');
 });
 
 test('watch: a head merges once it was first seen 3 minutes ago, and a new head starts the wait again', () => {
@@ -130,8 +130,8 @@ test('watch: a pull request that would merge waits while the default branch is r
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.statusCheckRollup, ...over });
-  const pending = { statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] };
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
+  const pending = { checks: [{ ...run('checks', null), startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
     pr({ baseRefName: 'develop' }),
@@ -140,7 +140,7 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
     pr({ headRefName: 'release-please--branches--main' }),
     pr({ author: { login: 'app/rabbit' } }),
     pr({ author: { login: 'stranger' } }),
-    pr({ statusCheckRollup: [] }),
+    pr({ checks: [] }),
     pr(pending),
     pr(red),
     pr({ headRefOid: 'd'.repeat(40) }),
@@ -151,7 +151,7 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
   assert.equal(adoptRed([own], opt())?.number, 10);
   assert.equal(adoptRed([owner], opt())?.number, 11);
   // Only the repository's own runs count: a green rollup whose own runs failed is not adopted.
-  assert.equal(adoptRed([own], opt({ own: () => red.statusCheckRollup })), null);
+  assert.equal(adoptRed([own], opt({ own: () => red.checks })), null);
   // Already adopted stays adopted while checks are pending on a head containing the red commit, and drops on failure, draft or close.
   assert.equal(adoptRed([pr({ number: 11, ...pending }), own], opt({ current: 11 }))?.number, 11);
   assert.equal(adoptRed([pr({ number: 11, ...red }), own], opt({ current: 11 }))?.number, 10);
@@ -189,7 +189,7 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
 
 test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request and answered review bot threads; strict asks the owner', () => {
   // A worker stopped at its usage cap: needs-owner at strict, none at balanced and auto while no check is red.
-  const pending = { statusCheckRollup: [{ ...run('checks', null), status: 'IN_PROGRESS' }] };
+  const pending = { checks: [run('checks', null)] };
   assert.equal(capDefault('strict', pr()), false);
   for (const ask of ['balanced', 'auto']) {
     for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over)), true, JSON.stringify({ ask, over }));
@@ -384,7 +384,7 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
 test('watch: a follow-up that left the head, or two in a row on the same failed checks, hands the pull request to the owner', () => {
   const count = (body) => say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at abc: ${body}${AGENT}`, '2026-12-01T10:00:00Z');
   const second = say('me', 'OWNER', `CedarLoom follow-up 2 of 6 at def: CI red: test. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
-  const fails = (head, check) => pr({ headRefOid: head, statusCheckRollup: [run(check, 'FAILURE')] });
+  const fails = (head, check) => pr({ headRefOid: head, checks: [run(check, 'FAILURE')] });
   const stop = (d) => [d.action, d.reason];
   assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] }))), ['needs-owner', 'a follow-up left the head at abc']);
   assert.equal(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).n, 2);
@@ -395,7 +395,7 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   // New trusted text, a cancelled check (rerun first) and a conflict follow-up's head since go on.
   const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T11:00:00Z');
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), asks] })).action, 'follow-up');
-  assert.equal(decide(pr({ headRefOid: 'def', statusCheckRollup: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
+  assert.equal(decide(pr({ headRefOid: 'def', checks: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T10:15:00Z');
   assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged, second] }))), ['needs-owner', '2 follow-ups ran and still CI red: test']);
   // A rerun in place of a worker changed nothing by design.

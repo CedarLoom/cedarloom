@@ -17,20 +17,34 @@ export const REPOSITORY_PROVIDERS: Record<string, ProviderStatus> = { github: { 
 // (dependabot, code-scanning, secret-scanning) and number.
 export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
 
-// A check of a commit: a check run by its name and workflow (name, workflowName) with its status and conclusion, or a commit status
-// by its context with its state. Times are ISO; detailsUrl is the check's page.
-export type Check = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string };
+// A check of a commit: its name and the workflow (pipeline) whose run reports it, '' for a check outside one and null for a commit
+// status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
+// NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
+// that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
 // An open pull request, as the watcher reads it. author: an app's login is app/<slug>, null for a deleted account. mergeable:
 // MERGEABLE, CONFLICTING or UNKNOWN; mergeStateStatus: the provider's merge state (CLEAN, BLOCKED, BEHIND, DIRTY, ...);
-// reviewDecision: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or '' when no review is required. statusCheckRollup: the first 100
-// checks of its head.
+// reviewDecision: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or '' when no review is required. checks: the first 100 checks of
+// its head.
 export type OpenPullRequest = {
   number: number; url: string; title: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
-  labels: { name: string }[]; mergeable: string; mergeStateStatus: string; statusCheckRollup: Check[] | null; createdAt: string; updatedAt: string;
+  labels: { name: string }[]; mergeable: string; mergeStateStatus: string; checks: Check[]; createdAt: string; updatedAt: string;
   reviewDecision: string; author: { login: string } | null;
+};
+
+// An open pull request with the paths of its first 100 files and its count of changed files.
+export type ListedPullRequest = OpenPullRequest & { files: { path: string }[]; changedFiles: number };
+// A pull request found by its state, head or author: closedAt null while open.
+export type PullRequestRef = { number: number; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
+
+// One pull request: state OPEN, CLOSED or MERGED; author as OpenPullRequest's; autoMerge: whether auto-merge is on; closedAt,
+// mergedAt (ISO times) and mergeCommit (its sha) null until then.
+export type PullRequest = {
+  number: number; state: string; author: { login: string } | null; body: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
+  labels: { name: string }[]; mergeStateStatus: string; autoMerge: boolean; createdAt: string; closedAt: string | null; mergedAt: string | null; mergeCommit: string | null;
 };
 
 // A repository an owner owns: its owner/repo name, whether it is archived or a fork, and the authenticated user's permission on it
@@ -102,10 +116,14 @@ export type RepositoryProvider = RepositoryLinks & {
   contents<T>(repo: string, path: string): T;
   rawFile(repo: string, path: string): string;
 
-  // The pull requests of repo in state, newest first, with the gh pr list fields; head and author filter them, limit caps them.
-  pullRequests<T>(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number }, fields: string): T[];
-  // One pull request with the gh pr view fields.
-  pullRequest<T>(repo: string, n: number, fields: string): T;
+  // The pull requests of repo in state, newest first; head and author filter them, limit caps them. And the newest limit open ones in
+  // full.
+  pullRequests(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number }): PullRequestRef[];
+  openPullRequestList(repo: string, limit: number): ListedPullRequest[];
+  // One pull request, its commits' shas, oldest first, and the issues it closes on merge, each by its repository and number.
+  pullRequest(repo: string, n: number): PullRequest;
+  pullRequestCommits(repo: string, n: number): string[];
+  closingIssues(repo: string, n: number): { repo: string; number: number }[];
   // A pull request's state (open, closed) and whether it merged.
   pullRequestState(repo: string, n: number | string): { state: string; merged: boolean };
   // Its head and its test merge commit, '' while GitHub has none.
@@ -119,8 +137,9 @@ export type RepositoryProvider = RepositoryLinks & {
   editPullRequestBody(repo: string, n: number, body: string): void;
   mergePullRequest(repo: string, n: number, head: string): void;
   disableAutoMerge(repo: string, n: number): void;
-  // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported.
-  pullRequestChecks<T>(n: string, repo?: string): T[];
+  // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
+  // is '' for a commit status too, which this read does not tell apart.
+  pullRequestChecks(n: string, repo?: string): Check[];
 
   // The reviewers a pull request has requested, the logins whose approval or change request of head stands, and a review request
   // with gh api fields (reviewers[]=<login>, team_reviewers[]=<slug>).
