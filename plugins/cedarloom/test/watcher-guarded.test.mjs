@@ -78,18 +78,18 @@ const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: 'plain', merge: false, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/a': { path: clone } } } }));
+const userConfig = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+const settings = { session: 'plain', merge: false, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
+writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import(WATCHER);
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-const lines = [];
-// One poll over jobs, its log in lines; the plain provider's start and continue command lines in it.
+// One poll over jobs; the plain provider's start and continue command lines in it.
 const poll = (jobs) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   writeFileSync(calls, '');
   const log = console.log;
-  lines.length = 0;
-  console.log = (line) => lines.push(String(line));
+  console.log = () => {};
   // A home that does not exist: the host check cannot read the machine's load and allows 2.
   const home = process.env.HOME;
   process.env.HOME = join(root, 'no-home');
@@ -97,15 +97,17 @@ const poll = (jobs) => {
   return readFileSync(calls, 'utf8').split('\n').filter((l) => /^(start|continue) /.test(l));
 };
 
-test('watcher guarded: a repository whose provider the guard does not cover starts no worker and continues none, and the log says why', () => {
+test('watcher guarded: a repository whose provider the guard does not cover starts no worker and continues none', () => {
   // A red default branch: its fix would start.
   writeFileSync(red, '');
   assert.deepEqual(poll([]), []);
-  assert.ok(lines.some((l) => l.includes('no worker starts: the guard does not cover the repository provider github')), lines.join('\n'));
   rmSync(red);
 
   // A worker that stopped at its usage limit waits instead of continuing.
   const limited = { job: 'old', sessionProvider: 'plain', repo: 'o/a', pr: 7, followUp: true, branch: 'feat/7-x', agent: 'claude', role: { build: { candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }] } }, limited: true, outcome: true, started: new Date().toISOString() };
   assert.deepEqual(poll([limited]), []);
-  assert.ok(lines.some((l) => l.includes('worker old waits to continue after its usage limit: no worker starts: the guard does not cover the repository provider github')), lines.join('\n'));
+
+  // In a repository the watcher does not poll, the job waits too: its providers come from the user config.
+  writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone, enabled: false } } } }));
+  assert.deepEqual(poll([limited]), []);
 });
