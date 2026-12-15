@@ -4,7 +4,7 @@
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
 import { spawn, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -935,34 +935,19 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
-// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher; without one, the start order.
-export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
-  const at = list.findIndex((e) => same(e, c.issue));
-  if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
-  if (c.name !== 'queue add' && at < 0) throw new Error(`${c.issue} is not queued`);
-  const rest = list.filter((_, i) => i !== at);
-  if (c.name === 'queue remove') return rest;
-  const to = Math.min((c.position ?? rest.length + 1) - 1, rest.length);
-  return [...rest.slice(0, to), c.issue, ...rest.slice(to)];
-}
+// owner/repo#number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
+// and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
+  if (c.name !== 'queue') {
+    const { queue: entries } = watcher<{ queue: string[] }>('queue', c.name.slice('queue '.length), c.issue, ...('position' in c && c.position !== undefined ? [String(c.position)] : []));
+    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+    return wake();
+  }
   const file = join(stateFolder(), 'queue.json');
   let list: unknown = [];
   try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
   if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
-  if (c.name !== 'queue') {
-    list = queued(list, c);
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // Private repository names: the cedarloom state folder is its owner's only, as the watcher's start makes it.
-    chmodSync(join(dirname(file), '..'), 0o700);
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
-    renameSync(`${file}.tmp`, file);
-  }
-  const entries = list as string[];
-  if (c.name !== 'queue') {
-    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
-    return wake();
-  }
+  const entries = list;
   const starts = startOrder();
   const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
@@ -1875,7 +1860,7 @@ function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
@@ -2505,10 +2490,31 @@ async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): P
   }));
   return found.flat();
 }
+// steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
+// it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. One GraphQL
+// query per 50 repositories reads them; a repository not read is named to notRead and its steps count none.
+async function byUnblocked(steps: Step[], notRead: (text: string) => void): Promise<Step[]> {
+  const numbers = new Map<string, Set<number>>();
+  for (const s of steps) {
+    const m = /^(.+)#(\d+)$/.exec(s.target);
+    if (m?.[1] && REPO.test(m[1])) numbers.set(m[1], (numbers.get(m[1]) ?? new Set()).add(Number(m[2])));
+  }
+  type Item = { issueDependenciesSummary?: { blocking: number }; closingIssuesReferences?: { nodes: { issueDependenciesSummary: { blocking: number } }[] } } | null;
+  const blocks = new Map<string, number>();
+  await eachRepository<Record<string, Item>>([...numbers.keys()], (repo) => [...numbers.get(repo) ?? []].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { issueDependenciesSummary { blocking } } ... on PullRequest { closingIssuesReferences(first: 25) { nodes { issueDependenciesSummary { blocking } } } } }`).join(' '), (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: blocked issues not read: ${error}`);
+    for (const n of numbers.get(repo) ?? []) {
+      const item = answer[`n${n}`];
+      blocks.set(`${repo}#${n}`, item?.issueDependenciesSummary?.blocking ?? (item?.closingIssuesReferences?.nodes ?? []).reduce((sum, i) => sum + i.issueDependenciesSummary.blocking, 0));
+    }
+  });
+  const rank = (s: Step) => (s.target ? s.unblocks ?? 0 : Number.MAX_SAFE_INTEGER);
+  return steps.map((s) => { const n = blocks.get(s.target) ?? 0; return n ? { ...s, unblocks: n } : s; }).sort((a, b) => rank(b) - rank(a));
+}
 // A step that cedarloom merge takes, not the script.
 const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefined;
 
-const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
+const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
@@ -2553,7 +2559,7 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await openSteps(warn, c.refresh);
+  const steps = await byUnblocked(await openSteps(warn, c.refresh), warn);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
