@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { escaped } from '../../../watcher/policy.mjs';
+import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';
 const INTERVAL = 30_000;
@@ -57,7 +58,7 @@ async function main(): Promise<number> {
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   main().then((code) => { process.exitCode = code; }, (error: unknown) => {
     const code = (error as { code?: unknown }).code;
     if (!(error instanceof Failed) && code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;

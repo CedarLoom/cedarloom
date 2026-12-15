@@ -18,6 +18,7 @@ import { githubIssues } from '../../../providers/issues/github.mts';
 import { findings, read, since, type Event } from '../../../watcher/tasks.mts';
 import { FROM_IMPROVE, type Text } from '../../../watcher/watch.mts';
 import { resolveConfig } from '../../../core/config.mts';
+import { help } from '../../../core/help.mts';
 
 const PLUGIN = fileURLToPath(new URL('../../..', import.meta.url));
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needs-owner. Labels on a new issue need triage
@@ -245,7 +246,7 @@ function main(args: string[]) {
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try { main(process.argv.slice(2)); } catch (e) {
     console.error(`improve: ${(e as Error).message}`);
     process.exitCode = 1;

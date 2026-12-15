@@ -8,6 +8,7 @@ import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../../audit/scripts/token-budget.mts';
+import { help } from '../../../core/help.mts';
 
 export class Refused extends Error {}
 export class BadInput extends Error {}
@@ -267,7 +268,7 @@ export function run(cwd: string): string {
   return JSON.stringify({ folder, ...parsed, missing: missing(checkout, git(checkout, 'ls-files', '-z').split('\0').filter(Boolean), parsed) }, null, 2);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     console.log(run(process.cwd()));
   } catch (e) {

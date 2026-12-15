@@ -7,6 +7,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ghProgram, runner, type Run } from '../../../providers/repository/github.mts';
 import { githubIssues } from '../../../providers/issues/github.mts';
+import { help } from '../../../core/help.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 const LABELS: [string, string][] = [
@@ -70,7 +71,7 @@ function run(argv: string[]) {
   return 2;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {
