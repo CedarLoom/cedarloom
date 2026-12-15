@@ -6,6 +6,10 @@
 // runner's error, with gh's stderr, on a failed call.
 import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
 
+// One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
+// stdout and stderr. GitHub's is gh.
+export type Run = (args: string[], input?: string) => string;
+
 // gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
 // Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
 export const GH_ENV: ProviderEnv = {
@@ -22,6 +26,36 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = { github: { 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
 // (dependabot, code-scanning, secret-scanning) and number.
 export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
+
+// A check of a commit: a check run by its name and workflow (name, workflowName) with its status and conclusion, or a commit status
+// by its context with its state. Times are ISO; detailsUrl is the check's page.
+export type Check = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string | null; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string };
+// The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
+export type CheckState = string | null;
+
+// An open pull request, as the watcher reads it. author: an app's login is app/<slug>, null for a deleted account. mergeable:
+// MERGEABLE, CONFLICTING or UNKNOWN; mergeStateStatus: the provider's merge state (CLEAN, BLOCKED, BEHIND, DIRTY, ...);
+// reviewDecision: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or '' when no review is required. statusCheckRollup: the first 100
+// checks of its head.
+export type OpenPullRequest = {
+  number: number; url: string; title: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
+  labels: { name: string }[]; mergeable: string; mergeStateStatus: string; statusCheckRollup: Check[] | null; createdAt: string; updatedAt: string;
+  reviewDecision: string; author: { login: string } | null;
+};
+
+// A repository an owner owns: its owner/repo name, whether it is archived or a fork, and the authenticated user's permission on it
+// (ADMIN, MAINTAIN, WRITE, TRIAGE, READ), null where it has none.
+export type OwnedRepository = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+
+// A repository's default branch: its name; its newest commit with the combined state of its checks and its newest 100 commits, newest
+// first, each with whether an app authored it (bot); and the text of each file asked at its head: null for a missing file, false
+// for one that is there but cannot be read as text (binary or too large).
+export type DefaultBranch = { name: string; head: { oid: string; state: CheckState; history: { oid: string; bot: boolean }[] } | null; files: (string | null | false)[] };
+
+// A repository's open pull requests read with its default branch: their count (null where the answer gives none), the newest list
+// of them (null where none was asked or given), and the default branch's newest commit with the combined state of its checks, null
+// for a repository with no commits.
+export type OpenPullRequests = { count: number | null; prs: OpenPullRequest[] | null; head: { oid: string; state: CheckState } | null };
 
 // The provider's links, which need no call: they read the provider's host from the environment at each call.
 export type RepositoryLinks = {
@@ -125,6 +159,26 @@ export type RepositoryProvider = RepositoryLinks & {
   rerunFailed(repo: string, id: number): void;
   // The alerts of repo's alert list at path (cached).
   alerts<T>(repo: string, path: string): T[];
+
+  // The repositories owner owns, without those of others it collaborates on.
+  ownerRepositories(owner: string): OwnedRepository[];
+  // repo's default branch with the files at paths of its head, null for a repository with no commits; and the newest commit of the
+  // default branch alone, null likewise.
+  defaultBranch(repo: string, paths: string[]): DefaultBranch | null;
+  defaultBranchHead(repo: string): string | null;
+  // In one read, for each of asks: the open pull requests of repo, listing the newest list of them where list is above 0, and its
+  // default branch's head; null for a repository the answer lacks. The read fails as a whole.
+  openPullRequests(asks: { repo: string; list: number }[]): (OpenPullRequests | null)[];
+  // The checks of commit sha in repo, all pages.
+  commitChecks(repo: string, sha: string): Check[];
+  // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each: name,
+  // workflowName and conclusion of a check run, context of a status.
+  recentPullRequestChecks(repo: string): Check[];
+  // In one read, the head and the paths of the first 100 files of each of pull requests numbers; one the answer lacks is left out.
+  headFiles(repo: string, numbers: number[]): { number: number; head: string; files: string[] }[];
+  // An opaque digest of pull requests numbers of repo that changes when one's head, state, draft, merge conflict, reviews, last update
+  // or the count of its checks in each state changes. Only a comparison with an earlier digest of the same numbers means anything.
+  pullRequestDigest(repo: string, numbers: number[]): string;
 
   // A GraphQL query of the caller's own shape, gh's output. A number variable goes as JSON (-F), a string as text (-f); paginate
   // follows $endCursor, jq filters the answer.

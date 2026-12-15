@@ -2,8 +2,8 @@
 // and the issues that block one. GitHub, in github.mts beside this file, is the one implementation, which ISSUE_PROVIDERS lists for
 // the registry. A repository is the repository provider's path (providers/repository/contract.mts). GitHub serves a pull request's
 // comments and labels as its issue's: the label, comment, event and timeline operations take a pull request's number too. A GraphQL
-// query of the caller's own shape, issues among its fields, goes through the repository provider's graphql. A <T> operation hands back GitHub's JSON, typed by the caller. One that
-// takes jq shapes GitHub's answer with that gh filter, one JSON value per line. With cached, it reads by a conditional request, which
+// query of the caller's own shape, issues among its fields, goes through the repository provider's graphql. A <T> operation hands
+// back GitHub's JSON, typed by the caller. One that takes jq shapes GitHub's answer with that gh filter, one JSON value per line. With cached, it reads by a conditional request, which
 // a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's stderr, on a failed call.
 import type { HostedProvider } from '../../core/registry.mts';
 import { GH_ENV } from '../repository/contract.mts';
@@ -14,6 +14,11 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider> = { github: { exper
 
 // A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
 export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
+
+// An issue's or pull request's label names and its newest 50 label additions, oldest first, each with the label as it is now
+// (labelUpdatedAt: the label's last change, so a label renamed since shows its new name), when it was added and by whom (null: a
+// deleted account).
+export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
 export type IssueProvider = {
   // The issues of repo in state, newest first, with the gh issue list fields; label and search (GitHub's search syntax) filter them,
@@ -27,6 +32,12 @@ export type IssueProvider = {
   // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
   // moved or no issue.
   closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
+  // Its state, title, body, creation and last update (ISO times), label names and the first 50 pull requests that close it, without
+  // closed ones, each with its state and whether it comes from a fork; null for an issue that is deleted, moved or no issue.
+  issue(repo: string, n: number): { state: string; title: string; body: string; createdAt: string; updatedAt: string; labels: string[]; closedBy: { state: string; isCrossRepository: boolean }[] } | null;
+  // In one read, the label history of each of items; null for an item the answer lacks, as one deleted. The read fails as a whole
+  // only where it gives no answer.
+  labelled(items: { repo: string; number: number }[]): (LabelHistory | null)[];
   // Its REST id, which the dependency calls take, and the body of its last comment, '' with none.
   id(repo: string, n: number): string;
   lastComment(repo: string, n: number): string;

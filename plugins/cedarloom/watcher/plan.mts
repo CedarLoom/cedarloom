@@ -8,9 +8,9 @@ import { parseArgs } from 'node:util';
 import { agentPost, byAgent } from './thread.mjs';
 import { escaped } from './policy.mjs';
 import { trusts, writers } from './precheck.mjs';
-import { github, standalone, type Run } from '../providers/repository/github.mts';
-import { githubIssues } from '../providers/issues/github.mts';
+import type { Run } from '../providers/repository/contract.mts';
 import { resolveConfig } from '../core/config.mts';
+import { hosted, standalone } from '../core/registry.mts';
 import { ready } from '../skills/workflow/scripts/text.mts';
 import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
 
@@ -121,8 +121,11 @@ export function planBody(list: (Stored & { ticked?: boolean })[]): string {
   return agentPost([...head, '', ...shown].join('\n'));
 }
 
+// The repository and issue providers of repo by its config, from the registry, over gh.
+const hostsOf = (repo: string, gh: Run) => hosted(resolveConfig({ project: null, repo }).providers, gh);
+
 // The plans of source in repo, open or closed, newest first. Only a person with triage access labels an issue.
-export const plans = (repo: string, source: string, gh: Run) => githubIssues(gh).list<Listed>(repo, { state: 'all', label: source, limit: 1000 }, 'number,state,title,body,url,labels').filter((p) => p.title.startsWith(PREFIX));
+export const plans = (repo: string, source: string, gh: Run) => hostsOf(repo, gh).issues.list<Listed>(repo, { state: 'all', label: source, limit: 1000 }, 'number,state,title,body,url,labels').filter((p) => p.title.startsWith(PREFIX));
 const isOpen = (p: Listed) => p.state.toLowerCase() === 'open';
 const hasAccepted = (p: Pick<Listed, 'labels'>) => p.labels.some((l) => l.name.toLowerCase() === PLAN_ACCEPTED);
 
@@ -131,7 +134,7 @@ const hasAccepted = (p: Pick<Listed, 'labels'>) => p.labels.some((l) => l.name.t
 // skipped while an open plan of source holds its key, once a closed plan dropped it, so a dropped item stays dropped, and while the
 // issue an accepted one became is open. No new item files nothing. With apply false, a dry run of gh reads.
 export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: string; kind: string; source: string; list: Item[]; gh: Run; now: Date; apply: boolean }) {
-  const tracker = githubIssues(gh);
+  const tracker = hostsOf(repo, gh).issues;
   const found = plans(repo, source, gh);
   // Whether issue n of repo is open; a deleted one is not.
   const issueOpen = (n: number) => {
@@ -198,12 +201,12 @@ const issueBody = (repo: string, plan: number, i: Stored) => [
 // labelled readyLabel when given and its body passes the ready check, else cl:plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { repo: string; n: number; gh: Run; readyLabel: string | null; trustedAuthors?: string[] }) {
-  const tracker = githubIssues(gh);
+  const { repository, issues: tracker } = hostsOf(repo, gh);
   const plan = tracker.view<{ state: string; title: string; body: string; labels: { name: string }[]; createdAt: string }>(repo, n, 'state,title,body,labels,createdAt');
   const labels = plan.labels.map((l) => l.name.toLowerCase());
   if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || !SOURCES.some((s) => labels.includes(s))) throw new Error(`${repo}#${n} is no open plan: its title starts with ${JSON.stringify(PREFIX)} and it carries ${SOURCES.join(' or ')}`);
   if (!labels.includes(PLAN_ACCEPTED)) throw new Error(`${repo}#${n} has no ${PLAN_ACCEPTED} label: the owner accepts a plan by adding it`);
-  const writes = writers((login) => github(gh).permission(repo, login));
+  const writes = writers((login) => repository.permission(repo, login));
   // A person with triage access can label an issue, but only write access marks work ready (watcher ready issues). A label added as
   // the plan was filed (the guard does not read a new issue's labels from gh api --input) is no owner's acceptance.
   const event = tracker.events<{ label: string; login: string; at: string }>(repo, n, '.[] | select(.event == "labeled") | {label: .label.name, login: .actor.login, at: .created_at}', false).findLast((e) => e.label.toLowerCase() === PLAN_ACCEPTED);
@@ -230,7 +233,7 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
     const body = issueBody(repo, n, i);
     const label = readyLabel && !ready(body).length ? readyLabel : PLAN;
     const url = tracker.create(repo, i.title, [label], body);
-    const created = github(gh).parseWebUrl(url);
+    const created = repository.parseWebUrl(url);
     if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);
     i.issue = created.number;
     tracker.edit(repo, n, { body: planBody(list) });
@@ -245,7 +248,7 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
 }
 
 // The open plans of repo that carry PLAN_ACCEPTED.
-export const acceptedPlans = (repo: string, gh: Run) => githubIssues(gh).list<{ number: number; title: string; labels: { name: string }[] }>(repo, { state: 'open', label: PLAN_ACCEPTED, limit: 100 }, 'number,title,labels').filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => SOURCES.includes(l.name.toLowerCase()))).map((p) => p.number);
+export const acceptedPlans = (repo: string, gh: Run) => hostsOf(repo, gh).issues.list<{ number: number; title: string; labels: { name: string }[] }>(repo, { state: 'open', label: PLAN_ACCEPTED, limit: 100 }, 'number,title,labels').filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => SOURCES.includes(l.name.toLowerCase()))).map((p) => p.number);
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
