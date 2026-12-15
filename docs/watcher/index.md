@@ -30,6 +30,7 @@ Run it with the [`cedarloom` command](../../cli/README.md) (`npm install --globa
 cedarloom start
 cedarloom stop
 cedarloom status
+cedarloom resources
 cedarloom list
 cedarloom overview
 cedarloom poll
@@ -55,6 +56,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
 - `end` ends the watcher and its supervisor alone and unloads and removes the service as `stop` does, waiting up to 10 minutes for a poll that runs and never killing the watcher, since a poll killed while it starts a worker leaves that worker out of `jobs.json`. Its workers, scheduled runs and a [leftover run](scheduled.md#leftover-runs) keep running, and the next `start` picks each up from `jobs.json` or `leftover.json`, ending it as it would have. A watcher still in its poll at the limit gets `"watcher": "ending"` and exit 1: it ends after that poll. `cedarloom update` uses it to restart the watcher with a new plugin version.
 - Before an update to a release with a breaking change (`feat!` or `fix!` in its changelog), run `cedarloom stop`: the watcher does not read the state folders of an older version.
 - `status` prints whether the watcher or its supervisor runs, the supervisor's process id, when its last poll ended, before that poll's cleanup (until its first, the last of the watcher before it), the machine-wide readings (`machine`: memory, macOS compressor, load, pressure and disk from `watcher.json`, or read live before the first poll) and its log file. When it does not run but ran before, `status` also prints the end line of its last run, the supervisor's line when it gave up, or `not logged` after a `SIGKILL` of both or a power loss. It also prints when the running watcher started (`started`) and its running supervisor's process id and start (`supervisor`), from `watcher.json`, and `runs`: each run of the last 7 days in the log, from its `started` line to its first end line, the watcher's own or the supervisor's, with its `start`, `end` and the end's `cause`.
+- `resources` prints what CedarLoom uses on this machine now ([Resources](#resources)).
 - When the watcher process ends, it logs one line `ended: <cause> after <how long it ran>, <n> workers alive`; the cause is the signal (`SIGTERM`, `SIGINT` or `SIGHUP`), the uncaught exception or unhandled rejection, or the exit code. When the supervisor ends, it logs `supervisor ended: <signal or exit code> after <how long it ran>, <n> workers alive`. The workers alive are those of `jobs.json` the watcher has not handled, stopped or left waiting after a usage limit, a `plain` worker only while its process runs.
 - `list` prints the workers and scheduled runs of `jobs.json` that the watcher has not handled yet, as its last poll left them:
   - repository, pull request (`followUp` for a follow-up worker), alerts, `red` (the red default branch commit a fix worker fixes), issue (of a build worker, the owner issue a fix worker retries, or a red fix worker's owner issue), session provider and start time;
@@ -89,6 +91,18 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `clean-now` (the request of `cedarloom clean`, which the next poll deletes as it reads it);
   - `watcher.json` (its process and its supervisor's with their start times, the log level `start` gave them, when its last poll ended or, until its first, the last of the watcher before it, its last poll's `machine` readings and its end line).
 - The watcher's own clones go to `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` (`~/.local/share` when the variable is unset or not absolute), in lower case ([Which repositories](config.md#which-repositories)). The work a cleanup salvaged goes to `$XDG_STATE_HOME/cedarloom/salvage/`, one folder per job ([Salvage](scheduled.md#salvage)).
+
+## Resources
+
+`resources` (for `cedarloom resources` and `cedarloom status`) reads one process table (`ps -A -o pid=,ppid=,rss=,%cpu=,command=`, on macOS and Linux), with no model step, and sorts each process into one component: the first in this order that claims it keeps it, with all its descendants not claimed before. A process's working folder comes from `/proc` on Linux and one `lsof -d cwd` run elsewhere, read only while a job has a worktree.
+
+1. `workers`: per job of `jobs.json` the watcher has not handled, each process whose command names the job's id or its worktree, as a `plain` worker's runner names its job folder, or whose working folder is in its worktree, by the path the job records or its real path, as an agent's of the `terminal` or `orca` provider is, with all its descendants: the agent, its tests, builds and language servers. A row per job with a process: `job`, `repo`, `number` (its pull request, else its issue), `agent`, `model` and `started`.
+2. `watcher`: the supervisor and the run process that `watcher.json` names while they run, each alone, then `children`: their other descendants, such as `gh` and `git`.
+3. `app`: the app server, a process that runs `cedarloom-app` or a script of `@cedarloom/app`.
+4. `sandbox`: the sandbox runtime. Podman's machine VM (`vfkit`, `krunkit`, `qemu-system-*` or `gvproxy` with `podman` in its command); on macOS with `vfkit`, also the Virtualization framework's `com.apple.Virtualization.VirtualMachine` process, which holds the VM's memory, while it is the only one; and on Linux the `conmon` of each job's running container, with the container's processes. A job's containers are those whose `devcontainer.local_folder` or `com.docker.compose.project.working_dir` label names its worktree or a folder in it, as the [daily cleanup](scheduled.md#daily-cleanup) finds them. `vmBytes`: the VM's configured memory from its `--memory` or `-m`, else `null`. `shared`: whether another running container of `podman ps` runs beside the jobs'; `null` while no sandbox process runs, without `podman` on `PATH` or when a listing fails.
+5. `other`: any other CedarLoom process: a script of the plugin's own folder, such as a monitor scan or a scheduled run, or the `cedarloom` command.
+
+The process that reads and the one that started it, such as the `cedarloom` command, leave themselves out. Each component has `rssBytes` (resident memory), `cpuPercent` (as `ps` prints it: on macOS a decaying average, on Linux the share since the process started) and `processes`, and its `children`. `total` sums the components. `machine` gives the context: `totalBytes`, `usedBytes` (total less available memory, as the [worker cap](start-order.md#worker-cap) reads it), `compressedBytes` (macOS' compressor, `null` on Linux), `pressure` (macOS' level: `normal`, `warn` or `critical`; `null` on Linux), `load` (1 minute) and `cores`. The JSON is `{ at, machine, total, components }`.
 
 ## Log
 
