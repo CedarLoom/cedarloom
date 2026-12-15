@@ -8,8 +8,8 @@
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { appendFileSync, closeSync, constants, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -18,7 +18,7 @@ import { agent, type Agent } from '../providers/agent/contract.mts';
 import { startTime } from '../providers/session/plain.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, runGit, userFolder } from '../core/config.mts';
-import { stateFolder } from '../core/state.mts';
+import { claudeProjects, stateFolder } from '../core/state.mts';
 import { grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
@@ -40,7 +40,7 @@ export type Candidate = { agent: string; model: string; effort?: string };
 // The tokens of one child run: input without cache reads, output, and cache writes.
 export type Tokens = { input: number; output: number; cacheWrite: number };
 // A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
-type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
+export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 // One graded run: a watcher job (job and repo set) or a local session (both null).
 type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; transcripts: string[] };
 type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate; tokens: Tokens | null };
@@ -49,7 +49,6 @@ type Env = Record<string, string | undefined>;
 type Block = { type?: unknown; text?: unknown; name?: unknown; id?: unknown; input?: Record<string, unknown>; tool_use_id?: unknown; is_error?: unknown; content?: unknown };
 type Line = { type?: unknown; isMeta?: unknown; cwd?: unknown; message?: { content?: unknown } } | null;
 
-const claudeDir = (env: Env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude');
 const cut = (text: string, max = PART) => (text.length > max ? `${text.slice(0, max)} [${text.length - max} more characters]` : text);
 const lineCount = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0);
 const blocksOf = (content: unknown): Block[] => (Array.isArray(content) ? content.filter((b): b is Block => typeof b === 'object' && b !== null) : []);
@@ -220,14 +219,25 @@ export const runChild: Judge = (c, text) => {
   }
 };
 
-// The transcript of a Claude Code session id in the config folder's projects, or undefined.
+// The transcript of a Claude Code session id in Claude Code's projects folders (claudeProjects), or undefined. A job's folder is the
+// worker's: one it made unreadable is skipped, and so is a project folder in it that is a link. In any folder a link, or a FIFO that
+// would hang the read, is no transcript.
 export function transcriptOf(env: Env, id: string): string | undefined {
   if (!SESSION.test(id)) return undefined;
-  const projects = join(claudeDir(env), 'projects');
-  let folders: string[];
-  try { folders = readdirSync(projects); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw e; }
-  for (const folder of folders) {
-    try { return readFileSync(join(projects, folder, `${id}.jsonl`), 'utf8'); } catch (e) { if (!['ENOENT', 'ENOTDIR'].includes(String((e as NodeJS.ErrnoException).code))) throw e; }
+  const [config, ...jobs] = claudeProjects(env);
+  for (const projects of [config, ...jobs]) {
+    let folders: string[];
+    try {
+      folders = projects === config ? readdirSync(projects) : readdirSync(projects, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT' || projects !== config) continue; throw e; }
+    for (const folder of folders) {
+      let fd: number;
+      try { fd = openSync(join(projects, folder, `${id}.jsonl`), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+        if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(String((e as NodeJS.ErrnoException).code)) || projects !== config) continue;
+        throw e;
+      }
+      try { if (fstatSync(fd).isFile()) return readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
+    }
   }
   return undefined;
 }

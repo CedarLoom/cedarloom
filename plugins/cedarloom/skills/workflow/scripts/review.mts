@@ -1,10 +1,13 @@
-// Usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]
-// Run in the repository's checkout. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
+// Usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...
+// Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
+// which FLOW.gates (core/flow.mts) allows per risk class: a round past its fixRounds, or a recheck its recheck rule leaves out (one
+// after a round that fixed no Blocking finding, which --blocking-fixed says it did), is refused with exit 2 before anything runs. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
-// none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each
+// none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates
+// out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
-// error, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
+// error, a round FLOW.gates refuses, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
 // pickReviewer). The reviewers run in the call's process group: stopping the group
 // stops them.
 import { execFileSync, spawn } from 'node:child_process';
@@ -15,10 +18,19 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
 import { AGENTS, type Agent } from '../../../providers/agent/contract.mts';
+import { FLOW, RISKS, type Risk } from '../../../core/flow.mts';
 import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 
-const USAGE = 'usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]';
+const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...';
+
+// Why FLOW.gates refuses the review run of round (0: the review; n: the recheck of fix round n) of a change of risk, or null.
+function refusal(risk: Risk, round: number, blockingFixed: boolean): string | null {
+  const gate = FLOW.gates[risk];
+  if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (FLOW.gates in core/flow.mts): the findings left go to the owner`;
+  if (round > 0 && gate.recheck === 'blocking' && !blockingFixed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding (FLOW.gates in core/flow.mts); --blocking-fixed says it did`;
+  return null;
+}
 
 // One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate) or not (a
 // command's run line, which reads the file itself).
@@ -26,7 +38,7 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 
 // Each reviewer as a run, or as the name of a review agent the session runs as a subagent.
-function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pickReviewer>[2]): { runs: Run[]; agents: string[] } {
+function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pickReviewer>[2], skip: string[]): { runs: Run[]; agents: string[] } {
   const runs: Run[] = [];
   const agents: string[] = [];
   for (const r of reviewers) {
@@ -34,7 +46,10 @@ function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pic
       runs.push({ name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false });
       continue;
     }
-    const c = pickReviewer(r, agent, grades);
+    // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
+    const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
+    const c = pickReviewer({ ...r, candidates: r.candidates.filter((x) => !skip.includes(x.agent)) }, agent, own);
+    if (c === undefined && skip.includes(agent)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
     if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
     if (c?.run && c.agent !== agent) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
     else agents.push(c ? described(c) : `review agent ${defaultModel(agent)}`);
@@ -61,11 +76,14 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] } } });
   const [command, base = '', brief = ''] = positionals;
   const agent = values.agent as Agent;
+  const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
-  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent)) throw new Refused(USAGE);
+  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round) || !values.skip.every((a) => (AGENTS as readonly string[]).includes(a))) throw new Refused(USAGE);
+  const refused = refusal(risk, Number(values.round), values['blocking-fixed']);
+  if (refused) throw new Refused(refused);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
   const git = gitProgram();
@@ -77,7 +95,7 @@ async function main(): Promise<number> {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
   const config = resolveConfig({ project: '.', listAgents: true });
-  const { runs, agents } = plan(config.models.review, agent, config.grades);
+  const { runs, agents } = plan(config.models.review, agent, config.grades, values.skip);
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
