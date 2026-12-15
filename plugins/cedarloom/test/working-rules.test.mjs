@@ -30,28 +30,27 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
-test('working rules hook: adds section 9 after the rules, in Claude Code unless its settings select the output style that carries it', () => {
-  const section9 = /\n## 8\. [\s\S]*\n## 9\. Write for the reader\n/;
+test('working rules hook: adds Write for the reader after the rules, in Claude Code unless its settings select the output style that carries it', () => {
+  const style = /\n## Claims carry evidence\n[\s\S]*\n## Write for the reader\n/;
   const user = mkdtempSync(join(tmpdir(), 'working-rules-claude-'));
   const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
   const env = { CLAUDE_CONFIG_DIR: user, CLAUDE_PROJECT_DIR: project };
-  assert.ok(section9.test(run(SESSION, { env, args: ['--agent', 'codex'] }).additionalContext));
-  assert.ok(section9.test(run(SESSION, { env }).additionalContext));
+  assert.ok(style.test(run(SESSION, { env, args: ['--agent', 'codex'] }).additionalContext));
+  assert.ok(style.test(run(SESSION, { env }).additionalContext));
   writeFileSync(join(user, 'settings.json'), JSON.stringify({ outputStyle: 'cedarloom:CedarLoom' }));
-  assert.ok(!run(SESSION, { env }).additionalContext.includes('## 9. Write for the reader'));
+  assert.ok(!run(SESSION, { env }).additionalContext.includes('## Write for the reader'));
   // The local settings outrank the user's.
   mkdirSync(join(project, '.claude'));
   writeFileSync(join(project, '.claude', 'settings.local.json'), JSON.stringify({ outputStyle: 'Explanatory' }));
-  assert.ok(section9.test(run(SESSION, { env }).additionalContext));
+  assert.ok(style.test(run(SESSION, { env }).additionalContext));
 });
 
-test('working rules hook: gives a subagent sections 7 and 8 alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
+test('working rules hook: gives a subagent Safe by default and Claims carry evidence alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
   const subagent = (agent_type) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
   const out = run(subagent('Explore'), { env: organization('Org rule: none.\n').env });
   assert.equal(out.hookEventName, 'SubagentStart');
-  assert.ok(out.additionalContext.startsWith('## 7. Safe by default\n'));
-  assert.ok(out.additionalContext.includes('\n## 8. Claims carry evidence\n'));
-  assert.ok(!/## [1-69]\.|Organization rules/.test(out.additionalContext), out.additionalContext);
+  assert.ok(out.additionalContext.startsWith('## Safe by default\n'));
+  assert.deepEqual(out.additionalContext.match(/^#+ .*/gm), ['## Safe by default', '## Claims carry evidence']);
   assert.equal(run(subagent('cedarloom:review')), null);
   assert.equal(run(subagent('Explore'), { env: config({ rules: false }) }), null);
 });

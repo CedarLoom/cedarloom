@@ -36,7 +36,7 @@ Each path with what it holds and how it reaches a session.
   - Filled by the watcher for each build worker (`plugins/cedarloom/watcher/ready.mts`); no setup installs it as a rule file.
 - [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins/rules.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
-- [plugins/cedarloom/instructions/style.md](../plugins/cedarloom/instructions/style.md): section 9 of the working rules ([plugins](plugins/rules.md#output-style)).
+- [plugins/cedarloom/instructions/style.md](../plugins/cedarloom/instructions/style.md): the working rules' section Write for the reader ([plugins](plugins/rules.md#output-style)).
   - Linked as the output style the Claude Code manifest names, applied where the `outputStyle` setting selects it; `agent-files.mjs` writes it as Antigravity's `rules/writing.md`, and the rules hook adds it elsewhere.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.

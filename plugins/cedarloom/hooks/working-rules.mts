@@ -1,8 +1,8 @@
 // Usage, as a hook command: node working-rules.mts [--agent claude|codex|antigravity|opencode]
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
-// (rules.extra of the user config), unless the feature rules is off. Their section 9 (instructions/style.md) loads as the plugin's
+// (rules.extra of the user config), unless the feature rules is off. Their section Write for the reader (instructions/style.md) loads as the plugin's
 // rules/writing.md in Antigravity, and in Claude Code as the output style cedarloom:CedarLoom where the settings select it; elsewhere
-// the hook adds it after the rules. At SubagentStart (Claude Code alone) it adds sections 7 and 8 of the rules to each subagent but the plugin's own, which
+// the hook adds it after the rules. At SubagentStart (Claude Code alone) it adds the SUBAGENT_SECTIONS of the rules to each subagent but the plugin's own, which
 // carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,10 +15,12 @@ const subagent = event === 'SubagentStart';
 const { argv } = process;
 const agentName = argv.includes('--agent') ? argv[argv.indexOf('--agent') + 1] : 'claude';
 if (subagent && String(agent).startsWith('cedarloom:')) process.exit(0);
+// The sections of the rules a subagent gets, by heading, in the rules' order: those no request loosens.
+const SUBAGENT_SECTIONS = ['Safe by default', 'Claims carry evidence'];
 
 // Whether Claude Code's settings select the plugin's output style: the outputStyle of the last of the user, project and local settings
-// that sets one. A file that cannot be read sets none, so section 9 comes from the hook then.
-// shortcut: managed settings and --settings go unread, so a style selected only there loads section 9 twice; read them when a launcher sets it there.
+// that sets one. A file that cannot be read sets none, so Write for the reader comes from the hook then.
+// shortcut: managed settings and --settings go unread, so a style selected only there loads Write for the reader twice; read them when a launcher sets it there.
 function styleSelected(): boolean {
   // Claude Code reads the project settings in the folder it started in, which CLAUDE_PROJECT_DIR names; the session may have moved since.
   const project = join(process.env['CLAUDE_PROJECT_DIR'] || cwd || process.cwd(), '.claude');
@@ -42,8 +44,12 @@ const context: string[] = [];
 let file = RULES;
 try {
   const rules = readFileSync(RULES, 'utf8');
-  const text = subagent ? rules.match(/^## 7\. [\s\S]*/m)?.[0].trimEnd() : rules;
-  if (text === undefined) throw new Error('no sections 7 and 8');
+  let text = rules;
+  if (subagent) {
+    const sections = rules.split(/^(?=## )/m).filter((s) => SUBAGENT_SECTIONS.some((name) => s.startsWith(`## ${name}\n`)));
+    if (sections.length !== SUBAGENT_SECTIONS.length) throw new Error(`no sections ${SUBAGENT_SECTIONS.join(' and ')}`);
+    text = sections.map((s) => s.trimEnd()).join('\n\n');
+  }
   file = STYLE;
   const style = subagent || agentName === 'antigravity' || (agentName === 'claude' && styleSelected()) ? [] : [styleBody()];
   context.push(text, ...style);
