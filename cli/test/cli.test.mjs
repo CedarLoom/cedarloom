@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { edit, inProgress, mergeRun, parse, queued } from '../src/cedarloom.mts';
+import { edit, inProgress, mergeRun, parse } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -1852,16 +1852,6 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
   assert.equal(existsSync(join(repo, '.cedarloom')), false);
 });
 
-test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
-  const list = ['o/r#1', 'o/r#2', 'o/lib#3'];
-  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9' }), ['o/r#1', 'o/r#2', 'o/lib#3', 'o/r#9']);
-  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9', position: 1 }), ['o/r#9', 'o/r#1', 'o/r#2', 'o/lib#3']);
-  assert.deepEqual(queued(list, { name: 'queue move', issue: 'O/LIB#3', position: 2 }), ['o/r#1', 'O/LIB#3', 'o/r#2']);
-  assert.deepEqual(queued(list, { name: 'queue move', issue: 'o/r#1', position: 9 }), ['o/r#2', 'o/lib#3', 'o/r#1']);
-  assert.deepEqual(queued(list, { name: 'queue remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
-  assert.throws(() => queued(list, { name: 'queue add', issue: 'o/r#2' }), /queued already, at 2/);
-  assert.throws(() => queued(list, { name: 'queue remove', issue: 'o/r#7' }), /not queued/);
-});
 
 test('cli: watch add and remove keep one entry per repository, under its owner once the owner is watched', () => {
   let doc = { watch: { repos: { 'acme/site': { path: '/srv/site' }, 'me/dots': { path: '/srv/dots' } } } };

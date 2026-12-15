@@ -4,7 +4,7 @@
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
 import { spawn, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -935,34 +935,19 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
-// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher; without one, the start order.
-export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
-  const at = list.findIndex((e) => same(e, c.issue));
-  if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
-  if (c.name !== 'queue add' && at < 0) throw new Error(`${c.issue} is not queued`);
-  const rest = list.filter((_, i) => i !== at);
-  if (c.name === 'queue remove') return rest;
-  const to = Math.min((c.position ?? rest.length + 1) - 1, rest.length);
-  return [...rest.slice(0, to), c.issue, ...rest.slice(to)];
-}
+// owner/repo#number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
+// and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
+  if (c.name !== 'queue') {
+    const { queue: entries } = watcher<{ queue: string[] }>('queue', c.name.slice('queue '.length), c.issue, ...('position' in c && c.position !== undefined ? [String(c.position)] : []));
+    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+    return wake();
+  }
   const file = join(stateFolder(), 'queue.json');
   let list: unknown = [];
   try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
   if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
-  if (c.name !== 'queue') {
-    list = queued(list, c);
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // Private repository names: the cedarloom state folder is its owner's only, as the watcher's start makes it.
-    chmodSync(join(dirname(file), '..'), 0o700);
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
-    renameSync(`${file}.tmp`, file);
-  }
-  const entries = list as string[];
-  if (c.name !== 'queue') {
-    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
-    return wake();
-  }
+  const entries = list;
   const starts = startOrder();
   const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));

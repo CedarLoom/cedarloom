@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { resolve } from '../watcher/queue.mts';
+import { fileURLToPath } from 'node:url';
+import { withLock } from '../core/lock.mts';
+import { queued, resolve } from '../watcher/queue.mts';
+
+const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 
 // Issues by owner/repo#number: open or not, labels, and open blockers.
 const issues = {
@@ -42,4 +50,36 @@ test('queue: a closed entry leaves; needs-owner, an open pull request that close
 
 test('queue: a blocker closed since its issue read it starts nothing', () => {
   assert.deepEqual(resolve(['o/r#14'], read, watched), { start: [], held: [], closed: [] });
+});
+
+test('queue: add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
+  const list = ['o/r#1', 'o/r#2', 'o/lib#3'];
+  assert.deepEqual(queued(list, { verb: 'add', issue: 'o/r#9' }), ['o/r#1', 'o/r#2', 'o/lib#3', 'o/r#9']);
+  assert.deepEqual(queued(list, { verb: 'add', issue: 'o/r#9', position: 1 }), ['o/r#9', 'o/r#1', 'o/r#2', 'o/lib#3']);
+  assert.deepEqual(queued(list, { verb: 'move', issue: 'O/LIB#3', position: 2 }), ['o/r#1', 'O/LIB#3', 'o/r#2']);
+  assert.deepEqual(queued(list, { verb: 'move', issue: 'o/r#1', position: 9 }), ['o/r#2', 'o/lib#3', 'o/r#1']);
+  assert.deepEqual(queued(list, { verb: 'remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
+  assert.throws(() => queued(list, { verb: 'add', issue: 'o/r#2' }), /queued already, at 2/);
+  assert.throws(() => queued(list, { verb: 'remove', issue: 'o/r#7' }), /not queued/);
+});
+
+test('queue: queue edit under lock: an add while the watcher removes a closed entry waits for it, and the queue keeps both', async () => {
+  const state = mkdtempSync(join(tmpdir(), 'queue-lock-'));
+  const dir = join(state, 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'queue.json');
+  writeFileSync(file, JSON.stringify(['o/r#1', 'o/r#2']));
+  let added;
+  // The watcher's removal of o/r#1, closed: read, then written back after the command started its add.
+  withLock(`${file}.lock`, () => {
+    const list = JSON.parse(readFileSync(file, 'utf8'));
+    const child = spawn(process.execPath, [WATCHER, 'queue', 'add', 'o/r#3'], { env: { ...process.env, XDG_STATE_HOME: state }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    added = new Promise((done) => child.on('exit', (code) => done({ code, out })));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+    writeFileSync(file, JSON.stringify(list.filter((e) => e !== 'o/r#1')));
+  });
+  assert.deepEqual(await added, { code: 0, out: `${JSON.stringify({ queue: ['o/r#2', 'o/r#3'] })}\n` });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), ['o/r#2', 'o/r#3']);
 });
