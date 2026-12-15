@@ -32,11 +32,11 @@ function read(repository: RepositoryProvider, pr: string, repo: string | undefin
   return checks.map((c) => (ENDED.has(c.state) ? { ...c, bucket: 'fail' } : c));
 }
 
-// One line per failed or cancelled check; an Actions check gives its run id for gh run view.
-function failedLines(checks: Check[]): string[] {
+// One line per failed or cancelled check; an Actions check gives its run id for gh run view, as the repository provider reads it.
+function failedLines(checks: Check[], repository: RepositoryProvider): string[] {
   return checks.filter((c) => c.bucket === 'fail' || c.bucket === 'cancel').map((c) => {
-    const run = /\/actions\/runs\/(\d+)/.exec(c.link)?.[1];
-    return escaped(`${c.bucket}: ${c.workflow ? `${c.workflow} / ` : ''}${c.name}, ${run ? `run ${run}` : c.link || 'no link'}`);
+    const run = repository.parseWebUrl(c.link);
+    return escaped(`${c.bucket}: ${c.workflow ? `${c.workflow} / ` : ''}${c.name}, ${run?.kind === 'run' ? `run ${run.number}` : c.link || 'no link'}`);
   });
 }
 
@@ -51,7 +51,7 @@ async function main(): Promise<number> {
     const checks = read(repository, pr, values.repo);
     if (!checks.length && ++empty >= EMPTY_READS) throw new Failed(`no checks reported on pull request ${pr}`);
     if (!checks.length || checks.some((c) => c.bucket === 'pending')) continue;
-    const failed = failedLines(checks);
+    const failed = failedLines(checks, repository);
     for (const line of failed) console.log(line);
     return failed.length ? 1 : 0;
   }

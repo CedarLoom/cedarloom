@@ -14,14 +14,15 @@ const FIELDS = 'headRefOid state isDraft mergeable updatedAt reviews { totalCoun
 // One query for the pull requests numbers of one repository.
 const query = (numbers: number[]) => `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${FIELDS} }`).join(' ')} } }`;
 
-// The pull request URLs by repository (owner/name, lower case), each number once.
-export function byRepo(urls: string[]) {
+// A pull request by its repository and number.
+export type Pull = { repo: string; number: number };
+// The pull request numbers by repository (lower case), each number once.
+export function byRepo(pulls: Pull[]) {
   const repos = new Map<string, number[]>();
-  for (const url of urls) {
-    const [owner, name, , n] = new URL(url).pathname.split('/').slice(1);
-    const repo = `${owner}/${name}`.toLowerCase();
+  for (const { repo: name, number } of pulls) {
+    const repo = name.toLowerCase();
     const numbers = repos.get(repo) ?? [];
-    if (!numbers.includes(Number(n))) numbers.push(Number(n));
+    if (!numbers.includes(number)) numbers.push(number);
     repos.set(repo, numbers);
   }
   return repos;
@@ -57,9 +58,9 @@ export function prober(read: (repo: string, query: string) => string, log: (line
     return moved;
   };
   return {
-    // After each poll: the pull requests it handled, those of unread repositories (owner/name, lower case, whose poll failed) kept from
-    // before, then a read that sets what the next probes compare with.
-    watch(handled: string[], unread: string[]) {
+    // After each poll: the pull requests it handled, those of unread repositories (lower case, whose poll failed) kept from before,
+    // then a read that sets what the next probes compare with.
+    watch(handled: Pull[], unread: string[]) {
       const next = byRepo(handled);
       for (const repo of unread) if (watched.has(repo)) next.set(repo, watched.get(repo) as number[]);
       watched = next;

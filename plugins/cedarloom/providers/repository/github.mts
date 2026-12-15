@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
-import type { RepositoryProvider } from './contract.mts';
+import type { Page, RepositoryLinks, RepositoryProvider } from './contract.mts';
 
 // One gh call: its stdout; a failed call throws execFileSync's error, with gh's stderr and stdout.
 export type Run = (args: string[], input?: string) => string;
@@ -137,6 +137,54 @@ const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split
 // The path of a pull request's reviews or review comments.
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 
+// A GitHub repository's name: owner/repo, with no . or .. as the repository.
+export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// A host as gh names it: in lower case, and a subdomain of github.com (www., ssh.) as github.com.
+const normal = (name: string) => { const lower = name.toLowerCase(); return lower.endsWith('.github.com') ? 'github.com' : lower; };
+// The host gh asks: GH_HOST, else github.com.
+const host = () => normal(process.env['GH_HOST'] || 'github.com');
+// Whether a URL's host is the one gh asks, www. aside.
+const ours = (name: string) => normal(name).replace(/^www\./, '') === host().replace(/^www\./, '');
+// A page's path below its repository.
+const path = (page: Page) => {
+  switch (page.kind) {
+    case 'issue': return `issues/${page.number}`;
+    case 'pullRequest': return `pull/${page.number}`;
+    case 'run': return `actions/runs/${page.number}`;
+    case 'commit': return `commit/${page.sha}`;
+    case 'checks': return `commit/${page.sha}/checks`;
+    case 'alert': return `security/${page.alert}/${page.number}`;
+  }
+};
+
+// GitHub's links on gh's host. A repository is owner/repo.
+export const githubLinks: RepositoryLinks = {
+  webUrl: (repo, page) => `https://${host()}/${repo}/${path(page)}`,
+  cloneUrl: (repo) => `https://${host()}/${repo}.git`,
+  // As gh reads a remote: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly owner/repo once the slashes
+  // around it and a .git suffix are dropped. An scp host without a dot, or gh's host with a -suffix, is an ssh alias of it.
+  // ssh.github.com, github.com's ssh endpoint on port 443, is github.com.
+  parseRepository: (url) => {
+    const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]*)(?::\d*)?(\/.*)?$/i.exec(url);
+    const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
+    const named = (scheme?.[1] ?? scp?.[1])?.toLowerCase();
+    const gh = host();
+    const alias = scp !== null && named !== undefined && !(named.startsWith(`${gh}-`) ? named.slice(gh.length) : named).includes('.');
+    if (!(named !== undefined && ours(named)) && !alias) return undefined;
+    const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
+    if (parts?.length !== 2) return undefined;
+    const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
+    return REPO_NAME.test(name) ? name : undefined;
+  },
+  parseWebUrl: (url) => {
+    const [, at = '', repo = '', path, n, run] = /^https:\/\/([^/?#\\@]+)\/([^/?#]+\/[^/?#]+)\/(?:(issues|pull)\/([1-9][0-9]{0,15})$|actions\/runs\/([1-9][0-9]{0,15})(?:[/?#]|$))/.exec(url) ?? [];
+    if (!ours(at) || !REPO_NAME.test(repo)) return undefined;
+    const found = Number(n ?? run);
+    if (!Number.isSafeInteger(found)) return undefined;
+    return { repo, kind: path === 'pull' ? 'pullRequest' : path === 'issues' ? 'issue' : 'run', number: found };
+  },
+};
+
 // The provider over run, a runner or the budget.
 export const github = (run: Run): RepositoryProvider => {
   const gh = (...args: string[]) => run(args);
@@ -144,6 +192,7 @@ export const github = (run: Run): RepositoryProvider => {
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
   return {
+    ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
     permission: (repo, login) => (JSON.parse(gh('api', `repos/${repo}/collaborators/${login}/permission`)) as { permission: string }).permission,
