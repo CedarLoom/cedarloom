@@ -23,6 +23,6 @@ export const NEXT: Record<string, string> = {
   [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}, on GitHub.`,
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
 };
-// The mark the shell reader puts in a word holding query= or "query" that a substitution or a parameter expansion outside single
-// quotes fills in, so a judge counts that query as unread.
+// The mark the shell reader puts at the end of a word holding query= or "query" that a substitution or a parameter expansion
+// outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';

@@ -184,7 +184,8 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       if (op && !target) heredoc(word.slice(operator), strip);
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
-      if (!target) words.push(filled && kept.includes('query') ? kept + FILLED : kept);
+      // Only a query field (query=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
+      if (!target) words.push(filled && /query=|"query"/.test(kept) ? kept + FILLED : kept);
       else if (delimiter) heredoc(word, strip);
       target = false;
     }

@@ -94,7 +94,7 @@ function ghRequest(args: string[]): ApiRequest {
 // them from input.
 export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, whole: Mutations, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
-  const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
+  const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
   if (parts.join('/') === 'graphql') {

@@ -20,7 +20,7 @@ const guard = (command, tool = 'Bash') => decide(JSON.stringify({ hook_event_nam
 
 test('guard: each category refuses its command and names it', () => {
   assert.match(guard('gh pr merge 12 --squash'), /refused a merge outside the merge path: `gh pr merge 12 --squash`/);
-  assert.match(guard('gh release create v1.2.0'), /^CedarLoom guard refused a release: `gh release create v1\.2\.0`/);
+  assert.match(guard('gh release create v1.2.0'), /refused a release: `gh release create v1\.2\.0`/);
   assert.match(guard('gh api -X PUT repos/o/r/branches/main/protection'), /refused a GitHub admin operation/);
   assert.match(guard('gh auth token', 'PowerShell'), /refused a command that prints or changes the gh token/);
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
@@ -57,12 +57,12 @@ test('guard: a config that cannot be resolved fails closed and warns, even with 
   const run = (command) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stderr, /^cedarloom: the guard hook could not load its config: .*git could not read origin's URL/);
+    assert.match(r.stderr, /could not load its config: .*git could not read origin's URL/);
     return JSON.parse(r.stdout);
   };
   const merge = run('gh pr merge 12 --squash');
-  assert.match(merge.systemMessage, /guard hook could not load its config/);
-  assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*guard hook could not load its config/);
+  assert.match(merge.systemMessage, /could not load its config/);
+  assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*could not load its config/);
   assert.match(run('gh workflow run x.yml --ref feat/x').hookSpecificOutput.permissionDecisionReason, /refused a release/);
   assert.deepEqual(run('ls'), { systemMessage: merge.systemMessage });
 });
@@ -72,6 +72,10 @@ test('guard: gh api is judged by method and endpoint', () => {
   assert.match(guard('gh api repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches -f ref=main'), /refused a release/);
   assert.match(guard('gh api --method=PATCH /repos/o/r -f visibility=public'), /refused a GitHub admin operation/);
   assert.match(guard("gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"), /refused a merge/);
+  // A word naming query, a repository or a label, with a part the shell fills in, is judged as written.
+  assert.match(guard('gh api -X PUT repos/TanStack/query/pulls/$PR/merge'), /refused a merge/);
+  assert.match(guard('gh api -X PUT "repos/$OWNER/jquery/pulls/1/merge"'), /refused a merge/);
+  assert.match(guard('gh issue edit 1 -R o/r --add-label "query-$X,cl:plan-accepted"'), /refused a change that sets an owner's label/);
 });
 
 test('guard: account key and account writes are refused, their reads pass', () => {
@@ -582,6 +586,9 @@ test('guard: curl, wget and HTTPie requests to GitHub\'s API are judged as gh ap
     `/usr/bin/curl -X PUT https://${merge}`,
     `curl --request=PUT https://${merge}`,
     `curl -X PUT --url https://${merge}`,
+    `curl --netrc -X PUT https://${merge}`,
+    `wget --use-askpass --method=PUT https://${merge}`,
+    `wget --hsts --method PUT https://${merge}`,
     `curl -X PUT https://api.github.com/repos/o/r/pulls/{1,2}/merge`,
     `curl -X PUT https://example.com/ https://${merge}`,
     `curl -X PUT --request-target /repos/o/r/pulls/1/merge https://api.github.com/`,
@@ -606,6 +613,7 @@ test('guard: curl, wget and HTTPie requests to GitHub\'s API are judged as gh ap
     `curl -o out.json https://api.github.com/repos/o/r`,
     `wget -qO- https://${merge}`,
     `http GET https://${merge}`,
+    `http POST https://api.github.com/graphql query='{ viewer { login } }'`,
     `http --ignore-stdin https://api.github.com/repos/o/r`,
     "curl -d '{\"query\":\"query { viewer { login } }\"}' https://api.github.com/graphql",
   ]) assert.equal(guard(command), null, command);

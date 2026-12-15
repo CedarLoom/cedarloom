@@ -40,20 +40,11 @@ function body(values: Value[]): Pick<Request, 'fields' | 'input' | 'query' | 'ra
   return { fields: members.map(([key, value]) => `${key}=${fieldText(value)}`), input: false, query: typeof query === 'string' ? query : null, raw };
 }
 
-// A long option as the client resolves it: its exact name, else the one known name it abbreviates, else as written.
-const resolveLong = (name: string, known: Iterable<string>) => {
-  const all = [...known];
-  if (all.includes(name)) return name;
-  const matches = all.filter((k) => k.startsWith(name));
-  return matches.length === 1 ? matches[0]! : name;
-};
 
 // curl's options that take a value (curl --help all, 8.7.1): short letters and long names. One left out reads its value as a URL,
 // which refuses at most a call whose value names an API endpoint; a flag listed here would hide the URL after it.
 const CURL_SHORT = new Set('AbcCdDeEFHKmoPQrtTuUwxXyYz');
 const CURL_LONG = new Set(['abstract-unix-socket', 'alt-svc', 'aws-sigv4', 'cacert', 'capath', 'cert', 'cert-type', 'ciphers', 'config', 'connect-timeout', 'connect-to', 'continue-at', 'cookie', 'cookie-jar', 'create-file-mode', 'crlfile', 'curves', 'data', 'data-ascii', 'data-binary', 'data-raw', 'data-urlencode', 'delegation', 'dns-interface', 'dns-ipv4-addr', 'dns-ipv6-addr', 'dns-servers', 'doh-url', 'dump-header', 'egd-file', 'engine', 'etag-compare', 'etag-save', 'expect100-timeout', 'form', 'form-string', 'ftp-account', 'ftp-alternative-to-user', 'ftp-method', 'ftp-port', 'ftp-ssl-ccc-mode', 'happy-eyeballs-timeout-ms', 'haproxy-clientip', 'header', 'hostpubmd5', 'hostpubsha256', 'hsts', 'interface', 'ipfs-gateway', 'json', 'keepalive-time', 'key', 'key-type', 'krb', 'libcurl', 'limit-rate', 'local-port', 'login-options', 'mail-auth', 'mail-from', 'mail-rcpt', 'max-filesize', 'max-redirs', 'max-time', 'netrc-file', 'noproxy', 'oauth2-bearer', 'output', 'output-dir', 'parallel-max', 'pass', 'pinnedpubkey', 'preproxy', 'proto', 'proto-default', 'proto-redir', 'proxy', 'proxy-cacert', 'proxy-capath', 'proxy-cert', 'proxy-cert-type', 'proxy-ciphers', 'proxy-crlfile', 'proxy-header', 'proxy-key', 'proxy-key-type', 'proxy-pass', 'proxy-pinnedpubkey', 'proxy-service-name', 'proxy-tls13-ciphers', 'proxy-tlsauthtype', 'proxy-tlspassword', 'proxy-tlsuser', 'proxy-user', 'proxy1.0', 'pubkey', 'quote', 'random-file', 'range', 'rate', 'referer', 'request', 'request-target', 'resolve', 'retry', 'retry-delay', 'retry-max-time', 'sasl-authzid', 'service-name', 'socks4', 'socks4a', 'socks5', 'socks5-gssapi-service', 'socks5-hostname', 'speed-limit', 'speed-time', 'stderr', 'telnet-option', 'tftp-blksize', 'time-cond', 'tls-max', 'tls13-ciphers', 'tlsauthtype', 'tlspassword', 'tlsuser', 'trace', 'trace-ascii', 'trace-config', 'unix-socket', 'upload-file', 'url', 'url-query', 'user', 'user-agent', 'variable', 'write-out']);
-// curl's flags the judge reads, beside the long names above.
-const CURL_FLAGS = ['get', 'head', 'next'];
 const CURL_SHORT_LONG: Record<string, string> = { X: 'request', d: 'data', F: 'form', T: 'upload-file', G: 'get', I: 'head', ':': 'next' };
 // The data options: the ones that read @file (and @- for stdin), the ones that send their value as is, and the encoded ones.
 const CURL_FILE_DATA = new Set(['data', 'data-ascii', 'data-binary', 'json']);
@@ -102,7 +93,8 @@ function curl(args: string[]): Request[] {
       const eq = a.indexOf('=');
       const written = (eq < 0 ? a : a.slice(0, eq)).slice(2);
       const expanded = written.startsWith('expand-');
-      const name = resolveLong(expanded ? written.slice(7) : written, [...CURL_LONG, ...CURL_FLAGS]);
+      // curl takes no abbreviation of a long name.
+      const name = expanded ? written.slice(7) : written;
       if (CURL_LONG.has(name) || expanded) take(name, eq < 0 ? (args[++i] ?? '') : a.slice(eq + 1), expanded);
       else flag(name);
     } else if (options && a.startsWith('-') && a.length > 1) {
@@ -122,9 +114,14 @@ function curl(args: string[]): Request[] {
   return out;
 }
 
-// wget's options that take a value; wget takes --name=value and --name value, and an abbreviation of a long name.
+// wget's options that take a value; wget takes --name=value and --name value, and an abbreviation of a long name, which the judge
+// reads for the options that set the method or body (REQUEST_OPTIONS) alone: a flag it took for an abbreviation could hide the URL.
 const WGET_SHORT = new Set('oaeiBtOTwQPlARDIXU');
-const WGET_LONG = new Set(['output-file', 'append-output', 'execute', 'input-file', 'base', 'config', 'bind-address', 'bind-dns-address', 'dns-servers', 'tries', 'output-document', 'backups', 'wait', 'waitretry', 'timeout', 'dns-timeout', 'connect-timeout', 'read-timeout', 'limit-rate', 'quota', 'directory-prefix', 'cut-dirs', 'default-page', 'http-user', 'http-password', 'user', 'password', 'header', 'max-redirect', 'proxy-user', 'proxy-password', 'referer', 'save-cookies', 'load-cookies', 'post-data', 'post-file', 'method', 'body-data', 'body-file', 'user-agent', 'secure-protocol', 'certificate', 'certificate-type', 'private-key', 'private-key-type', 'ca-certificate', 'ca-directory', 'crl-file', 'pinnedpubkey', 'random-file', 'egd-file', 'ciphers', 'hsts-file', 'ftp-user', 'ftp-password', 'level', 'accept', 'reject', 'accept-regex', 'reject-regex', 'regex-type', 'domains', 'exclude-domains', 'follow-tags', 'ignore-tags', 'include-directories', 'exclude-directories', 'local-encoding', 'remote-encoding', 'restrict-file-names', 'prefer-family', 'report-speed', 'progress', 'use-askpass', 'compression', 'start-pos', 'retry-on-http-error', 'warc-file', 'warc-header', 'warc-max-size', 'warc-dedup', 'warc-tempdir']);
+const WGET_LONG = new Set(['output-file', 'append-output', 'execute', 'input-file', 'base', 'config', 'bind-address', 'bind-dns-address', 'dns-servers', 'tries', 'output-document', 'backups', 'wait', 'waitretry', 'timeout', 'dns-timeout', 'connect-timeout', 'read-timeout', 'limit-rate', 'quota', 'directory-prefix', 'cut-dirs', 'default-page', 'http-user', 'http-password', 'user', 'password', 'header', 'max-redirect', 'proxy-user', 'proxy-password', 'referer', 'save-cookies', 'load-cookies', 'post-data', 'post-file', 'method', 'body-data', 'body-file', 'user-agent', 'secure-protocol', 'certificate', 'certificate-type', 'private-key', 'private-key-type', 'ca-certificate', 'ca-directory', 'crl-file', 'pinnedpubkey', 'random-file', 'egd-file', 'ciphers', 'hsts-file', 'ftp-user', 'ftp-password', 'level', 'accept', 'reject', 'accept-regex', 'reject-regex', 'regex-type', 'domains', 'exclude-domains', 'follow-tags', 'ignore-tags', 'include-directories', 'exclude-directories', 'local-encoding', 'remote-encoding', 'restrict-file-names', 'prefer-family', 'report-speed', 'progress', 'compression', 'start-pos', 'retry-on-http-error', 'warc-file', 'warc-header', 'warc-max-size', 'warc-dedup', 'warc-tempdir']);
+const REQUEST_OPTIONS = ['method', 'post-data', 'post-file', 'body-data', 'body-file', 'execute'];
+// A wget long name as written, or the request option it abbreviates, the first where it abbreviates two (post-data and post-file
+// both make a POST).
+const wgetName = (name: string) => WGET_LONG.has(name) ? name : REQUEST_OPTIONS.find((o) => o.startsWith(name)) ?? name;
 
 // The requests of a wget call: each URL with --method's method, else POST with --post-data or --post-file, else GET.
 function wget(args: string[]): Request[] {
@@ -149,7 +146,7 @@ function wget(args: string[]): Request[] {
     if (options && a === '--') options = false;
     else if (options && a.startsWith('--')) {
       const eq = a.indexOf('=');
-      const name = resolveLong((eq < 0 ? a : a.slice(0, eq)).slice(2), WGET_LONG);
+      const name = wgetName((eq < 0 ? a : a.slice(0, eq)).slice(2));
       if (eq >= 0) take(name, a.slice(eq + 1));
       else if (WGET_LONG.has(name)) take(name, args[++i] ?? '');
     } else if (options && a.startsWith('-') && a.length > 1) {
@@ -199,6 +196,7 @@ function httpie(args: string[]): Request[] {
   const [url, ...items] = named ? words.slice(1) : words;
   if (url === undefined) return [];
   const fields: string[] = [];
+  let query: string | null = null;
   let data = raw.length > 0;
   let input = false;
   for (const item of items) {
@@ -209,6 +207,7 @@ function httpie(args: string[]): Request[] {
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
     if (separator === '=') fields.push(`${key}=${value}`);
+    if (separator === '=' && key === 'query') query = value;
     else if (separator === ':=') {
       try {
         fields.push(`${key}=${fieldText(JSON.parse(value))}`);
@@ -219,7 +218,7 @@ function httpie(args: string[]): Request[] {
   }
   const stdin = !data && !ignoreStdin;
   const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
-  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query: null, raw: items };
+  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: items };
   return [{ method, url, ...sent }];
 }
 
