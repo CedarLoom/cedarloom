@@ -23,7 +23,7 @@ It leaves a pull request alone when:
 - **Generated files.** A conflict follow-up whose conflicts are all in generated files starts a regenerate job in place of the worker, with no agent ([Regenerate jobs](providers/session.md#regenerate-jobs)). A file is generated when it is a lockfile (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`), a `*.generated.*` file, or in a `__screenshots__` or `screenshots` folder, and it conflicts in its contents alone (a binary file's too): a rename, delete or mode conflict, or any other file, leaves the conflict to the worker. The job also needs each of these, else the worker starts as above:
   - the conflict is the follow-up's only reason, with no reply to resume and no capped run to continue;
   - the base is the default branch, and its rules require no signed commits;
-  - `cedarloom.json` on the default branch sets `regenerate` ([Settings](watcher-config.md#settings));
+  - `cedarloom.json` on the default branch sets `regenerate` ([Keys](watcher-config.md#keys));
   - the default branch's tip holds `.devcontainer/devcontainer.json` or `.devcontainer.json`;
   - the pull request changes no `.devcontainer` folder or file, `.devcontainer.json`, `.env` file, Compose file (`*compose*.yml` or `.yaml`), `Dockerfile*` or `Containerfile*`, at any depth and in any case, renames included;
   - the user config's `session` is `plain` or `terminal` (the job runs through the plain provider either way);
