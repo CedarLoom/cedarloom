@@ -4,12 +4,12 @@
 // Then prints one line per failed or cancelled check: its workflow and name, and its Actions run id, else its link.
 // Exit 0 when every check passed or was skipped, 1 when one failed or was cancelled, 2 on a usage error, a failed gh call, or no
 // check reported 10 minutes after the start.
-import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from '../../core/git.mts';
+import type { RepositoryProvider } from '../../providers/repository/contract.mts';
+import { ghProgram, github, runner } from '../../providers/repository/github.mts';
 import { escaped } from '../../watcher/policy.mjs';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';
@@ -18,8 +18,6 @@ const INTERVAL = 30_000;
 const EMPTY_READS = 20;
 const NUMBER = /^[1-9]\d*$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
-// gh's message when the head has no check yet.
-const NO_CHECKS = /no checks reported/;
 // Conclusions of an ended check that gh files under the pending bucket: neither runs again, so each counts as failed.
 const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
 
@@ -27,15 +25,9 @@ type Check = { name: string; bucket: string; state: string; link: string; workfl
 class Failed extends Error {}
 
 // The checks of pr, or [] while none is reported.
-function read(gh: string, pr: string, repo: string | undefined): Check[] {
-  const r = spawnSync(gh, ['pr', 'checks', pr, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
-  if (r.error) throw new Failed(`gh pr checks: ${r.error.message}`);
-  // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
+function read(repository: RepositoryProvider, pr: string, repo: string | undefined): Check[] {
   let checks: Check[];
-  try { checks = JSON.parse(r.stdout) as Check[]; } catch {
-    if (NO_CHECKS.test(r.stderr)) return [];
-    throw new Failed(`gh pr checks exited ${r.status ?? r.signal}: ${escaped(r.stderr.trim())}`);
-  }
+  try { checks = repository.pullRequestChecks<Check>(pr, repo); } catch (e) { throw new Failed((e as Error).message); }
   return checks.map((c) => (ENDED.has(c.state) ? { ...c, bucket: 'fail' } : c));
 }
 
@@ -51,10 +43,11 @@ async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { repo: { type: 'string', short: 'R' } } });
   const [pr = ''] = positionals;
   if (positionals.length !== 1 || !NUMBER.test(pr) || (values.repo !== undefined && !REPO.test(values.repo))) throw new Failed(USAGE);
-  const gh = program('gh');
+  const gh = ghProgram();
   if (!gh) throw new Failed('gh not found on PATH');
+  const repository = github(runner({ program: gh, maxBuffer: 16 << 20 }));
   for (let empty = 0; ; await sleep(INTERVAL)) {
-    const checks = read(gh, pr, values.repo);
+    const checks = read(repository, pr, values.repo);
     if (!checks.length && ++empty >= EMPTY_READS) throw new Failed(`no checks reported on pull request ${pr}`);
     if (!checks.length || checks.some((c) => c.bucket === 'pending')) continue;
     const failed = failedLines(checks);
