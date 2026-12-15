@@ -238,15 +238,17 @@ const readJobs = () => {
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
-// here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is.
+// here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is. Only a poll
+// that drops a cap takes the lock, and reads the file again under it.
 function pruneCaps(jobs: Job[]) {
   const live = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
-  edited(CAPS, () => {
+  const pruned = () => {
     let caps: Caps;
-    try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch { return; }
+    try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch { return null; }
     const kept = Object.fromEntries(Object.entries(caps).filter(([k]) => live.has(k)));
-    if (Object.keys(kept).length < Object.keys(caps).length) writeJson(CAPS, kept);
-  });
+    return Object.keys(kept).length < Object.keys(caps).length ? kept : null;
+  };
+  if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
 // The owner's caps (caps.mts). An unreadable caps.json applies none, said once per read: each job keeps its own cap.
 function readCaps(say: (line: string, level: Level) => void = log): Caps {
