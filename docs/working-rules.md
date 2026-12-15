@@ -1,6 +1,6 @@
 # Working rules
 
-Every CedarLoom session works by nine working rules. They cover thinking first, risk, asking, simplicity, surgical changes, verification, safety, evidence and writing. Each rule says why it applies, and the whole text stays under 820 words. This page states each rule with what it asks, its limits and an example. The quick tour: [Principles](https://cedarloom.github.io/cedarloom/principles).
+Every CedarLoom session works by nine working rules. They cover thinking first, risk, asking, simplicity, surgical changes, verification, safety, evidence and writing. The loaded text stays within its word budget ([Authoring](authoring.md#budgets)). This page states each rule with why it applies, what it asks, its limits and an example. The quick tour: [Principles](https://cedarloom.github.io/cedarloom/principles).
 
 The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md), and [instructions/style.md](../plugins/cedarloom/instructions/style.md) for section 9. With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Agents](plugins/index.md#agents)). Section 9 is the plugin's output style in Claude Code, where the `outputStyle` setting selects it (`cedarloom setup` names it as your step where none is set), and its `always_on` rule in Antigravity; elsewhere the hook adds it after the rules. In Claude Code a subagent gets sections 7 and 8, except the plugin's own agents, which carry their own lines; on other agents a subagent gets no copy. Every subagent works from its brief ([Working rules](plugins/rules.md#working-rules)). What each agent runs: [Agents](plugins/index.md#agents).
 
@@ -27,13 +27,15 @@ Example: asked for a retry loop, the session notes that the HTTP client already 
 
 ## 2. Classify the risk
 
-The worst outcome of a wrong change sets the care it gets: routine, elevated or critical. The classes, the risk line and the flow each picks: [Risk classes and flows](workflow.md#the-risk-line).
+The worst outcome of a wrong change sets the care it gets (routine, elevated or critical), so effort goes where mistakes cost. The classes, the risk line and the flow each picks: [Risk classes and flows](workflow.md#the-risk-line).
 
 - Text that steers machines takes the class of what it controls. Between two classes, the higher holds.
 
 Example: deleting old rows from a production table is critical: it loses data and cannot be undone.
 
 ## 3. Decide or ask
+
+Guessing costs a rebuild; asking costs the user's time.
 
 Before work on an issue, the session rates its confidence in what done means. When it is low, the session builds nothing and proposes a sharper version of the issue to accept or edit.
 
