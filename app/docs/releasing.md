@@ -21,10 +21,10 @@ How `cedarloom-app` reaches npm, so that other projects can pin its version. A m
 | `packages/ui`        | none             | no        | bundled by Vite into `app`'s `dist/ui`; `app` takes it as built files, never as an import |
 | root                 | none             | no        | the workspace                                                                             |
 
-- One release for all packages ([release-please-config.json](../release-please-config.json)): one release-please package at the root, `release-type: node`, with `extra-files` that set the version in the `package.json` of `app`. The root and `app` always carry the same version; only release-please changes it. `core` and `use-cases` stay private at `0.0.0`: its build inlines them into `app` of the same commit.
+- One release for all packages ([release-please-config.json](../release-please-config.json)): one release-please package at the root, `release-type: node`, with `extra-files` that set the version in the `package.json` of every package under `packages/`. The root and every package always carry the same version; only release-please changes it. `core`, `ui` and `use-cases` stay private: the build inlines them into `app` of the same commit.
 - `core` and `use-cases` reach users only inside `app`, so the published package depends on no other CedarLoom package on the registry. Third-party dependencies are exact (`savePrefix: ""` and the catalog): a security fix in a dependency reaches users only through a new CedarLoom release.
 - The first version is 0.1.0 (`initial-version` with the empty manifest [.release-please-manifest.json](../.release-please-manifest.json)). `bump-minor-pre-major`: before 1.0.0 a breaking change bumps the minor version.
-- The tag is `v<x.y.z>`; release-please creates it and the GitHub Release itself. The release pull request title is `chore(main): release <x.y.z>`.
+- The tag is `v<x.y.z>`; release-please creates it and the GitHub Release itself. The release pull request title is `chore(main): release app v<x.y.z>`. The job `finish` names the Release `app v<x.y.z>` and rewrites its notes as one flat list ([LandinHaus/handbook decision 0020](https://github.com/LandinHaus/handbook/blob/main/docs/decisions/0020-release-process.md)).
 
 ## The release workflow
 
@@ -35,6 +35,7 @@ How `cedarloom-app` reaches npm, so that other projects can pin its version. A m
 | `release-please` | every push to `main`                      | `contents`, `pull-requests`, `issues`: write; environment `release` | opens or updates the release pull request with a token of the release App (repository variable `RELEASE_APP_CLIENT_ID`, secret `RELEASE_APP_PRIVATE_KEY` of the environment `release`), else `GITHUB_TOKEN`; on the merge of one, creates the tag and the GitHub Release |
 | `publish`        | after `release-please` created a release  | `id-token: write`, `contents: read`; environment `npm`              | calls the shared workflow with the release tag, Node.js 26, `pnpm run build` and the environment `npm`: it checks out the tag, installs, builds and runs `pnpm publish -r --provenance`, which skips versions already on npm                                             |
 | `smoke`          | after `publish` succeeded; Linux, Windows | none                                                                | in an empty folder, waits up to 10 minutes until `npm view` finds the version, then runs `cedarloom-app --version` through `npx` from the registry, up to 5 times, and expects the version                                                                               |
+| `finish`         | after `release-please` created a release  | `contents: write`                                                   | names the GitHub Release `app v<x.y.z>` and rewrites its notes as one flat list with the shared `finish-release` action of LandinHaus/workflows                                                                                                                          |
 
 - The shared workflow takes pnpm from `packageManager` in the root `package.json`, which `pnpm run check` holds at the version of [tools/pnpm/package.json](../tools/pnpm/package.json): a pnpm update changes both files and `pnpm-lock.yaml`.
 - GitHub keeps one pending `release-please` job. When a later push replaces the one of the release merge, the later run creates the release and publishes the tagged commit, and the provenance names the later commit.
@@ -57,7 +58,7 @@ A failed `publish` or `smoke` is repeated with "Re-run failed jobs" on the run t
 
 ## Repository setup
 
-Done once: the environments `release` and `npm` (deployment branch `main`, no required reviewer), the release App on `CedarLoom/app` with the variable `RELEASE_APP_CLIENT_ID` and, in `release`, the secret `RELEASE_APP_PRIVATE_KEY`, the tag ruleset on `refs/tags/v*` with the release App as its only bypass actor, and in the Actions allowlist `LandinHaus/workflows/.github/workflows/*@*` and `pnpm/action-setup@*`. A release then needs nothing but the merge of the release pull request.
+Done once: the environments `release` and `npm` (deployment branch `main`, no required reviewer), the release App on `CedarLoom/app` with the variable `RELEASE_APP_CLIENT_ID` and, in `release`, the secret `RELEASE_APP_PRIVATE_KEY`, the tag ruleset on `refs/tags/v*` with the release App as its only bypass actor, and in the Actions allowlist `LandinHaus/workflows/.github/workflows/*@*`, `LandinHaus/workflows/actions/*@*` and `pnpm/action-setup@*`. A release then needs nothing but the merge of the release pull request.
 
 ## One-time setup for a new package
 

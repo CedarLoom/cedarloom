@@ -2,7 +2,7 @@ name: Release
 
 # This workflow releases nothing until a maintainer merges the release pull request (docs/releasing.md). release-please
 # keeps one release pull request open from the Conventional Commits on main (release-please-config.json: one version for
-# the root and app). On the merge of that pull request it creates the tag v<x.y.z> and the GitHub Release; then
+# the root and every package). On the merge of that pull request it creates the tag v<x.y.z> and the GitHub Release; then
 # `publish` puts @cedarloom/app of that tag on npm with provenance through npm trusted publishing (no npm token), and
 # `smoke` runs the published command on Linux and Windows.
 #
@@ -112,3 +112,17 @@ jobs:
             done
           }
           expect_version "@cedarloom/app@$VERSION"
+
+  # Names the release "<repository> v<version>" and rewrites its notes as one flat list (LandinHaus/handbook decision
+  # 0020). A job of its own, so a failed rename reruns alone and holds back nothing else.
+  finish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.released == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: LandinHaus/workflows/actions/finish-release@6fe14e791cbdc68042392a4b56dddb51f34a96ba # v0.10.0
+        with:
+          tag: ${{ needs.release-please.outputs.tag }}
