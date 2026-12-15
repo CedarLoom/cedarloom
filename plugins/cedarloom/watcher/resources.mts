@@ -1,8 +1,8 @@
 // What CedarLoom uses on this machine (docs/watcher/index.md#resources): one process-table read, each process counted once in the most
 // specific component that claims it, with the machine's memory and load around it.
 import { readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, sep } from 'node:path';
-import { DEFAULTS, machineOf, parseHost, PRESSURE, psRows, readings, system, type HostConfig, type Readings } from './capacity.mts';
+import { isAbsolute, sep } from 'node:path';
+import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
 import { engine, jobContainers } from '../providers/session/plain.mts';
 
@@ -19,7 +19,7 @@ type Component =
 // The jobs' running containers and whether another container runs beside them, from the container engine.
 type Containers = { ids: string[]; shared: boolean };
 export type Holds = { compressedBytes: number; freeBytes: number };
-export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number }; holds: Holds; total: Use; components: Component[] };
+export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number }; holds: Holds | null; total: Use; components: Component[] };
 
 export const parseProcesses = (text: string): Row[] => psRows(text).map(({ rest, ...row }) => {
   const found = /^(\d+(?:\.\d+)?)\s+(\S.*)$/.exec(rest);
@@ -130,17 +130,9 @@ function podmanContainers(worktrees: string[]): Containers | null {
   } catch { return null; }
 }
 
-const hostOf = (folder: string | undefined): HostConfig => {
-  if (!folder) return DEFAULTS;
-  try {
-    let text: string | null = null;
-    try { text = readFileSync(join(folder, 'host.json'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-    return parseHost(text);
-  } catch { return DEFAULTS; }
-};
-
-// The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds and, while a Podman VM or a container monitor runs, the
-// jobs' containers. self defaults to the reading process and the one that started it; the watcher's own reading passes none.
+// The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds (null when host.json
+// is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
+// process and the one that started it; the watcher's own reading passes none.
 export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
@@ -149,11 +141,11 @@ export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 
   const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
   const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
   const m = machineOf(read());
-  const host = hostOf(c.folder);
+  const host = c.folder ? readHost(c.folder) : DEFAULTS;
   return {
     at: new Date().toISOString(),
     machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: m.compressor, freeBytes: m.free, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores },
-    holds: { compressedBytes: Math.round((host.compressorPct / 100) * m.total), freeBytes: host.minFreeMiB * 2 ** 20 },
+    holds: host ? { compressedBytes: Math.round((host.compressorPct / 100) * m.total), freeBytes: host.minFreeMiB * 2 ** 20 } : null,
     total: total(components),
     components,
   };

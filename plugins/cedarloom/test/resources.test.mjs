@@ -107,6 +107,10 @@ test('resources report the hold thresholds from host.json or defaults alongside 
   writeFileSync(join(folder, 'host.json'), JSON.stringify({ memory: { compressorPct: 30, minFreeMiB: 128 } }));
   const custom = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
   assert.deepEqual(custom.holds, { compressedBytes: Math.round(0.3 * 32 * 2 ** 30), freeBytes: 128 * MiB });
+
+  writeFileSync(join(folder, 'host.json'), '{bad json');
+  const invalid = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
+  assert.equal(invalid.holds, null);
 });
 
 test('readings keep the compressor and free memory, and lines without them still read', () => {

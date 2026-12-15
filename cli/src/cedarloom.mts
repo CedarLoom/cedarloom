@@ -1043,7 +1043,7 @@ function storedLine(): boolean {
 type Use = { rssBytes: number; cpuPercent: number; processes: number };
 type Resources = {
   machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes?: number; pressure: string | null; load: number; cores: number };
-  holds?: { compressedBytes: number; freeBytes: number };
+  holds?: { compressedBytes: number; freeBytes: number } | null;
   total: Use;
   components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
 };
@@ -2797,8 +2797,8 @@ function overview(since: number) {
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
   let permissions: string | undefined;
   const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
-  const probed = run(process.execPath, [join(pluginFolder(), 'providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent]);
-  if (probed.status !== 0) warn(`session provider capabilities not read: ${probed.stderr.split('\n')[0] || `exit status ${probed.status}`}`);
+  const probed = run(process.execPath, [join(pluginFolder(), 'providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
+  if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
   else {
     try {
       const caps = JSON.parse(probed.stdout) as { permissionMode?: unknown };

@@ -963,19 +963,25 @@ export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 function sessionOf(id: string, job: Job): SessionLink | null {
   if ('script' in job || job.agent === 'antigravity') return null;
   let output = '';
-  try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { return null; }
+  try {
+    output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
   if (job.agent === 'claude') {
     const sid = runsOf(output).findLast((r) => r.session !== null)?.session ?? null;
     return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && claude --resume ${sid}` } : null;
   }
   if (job.agent === 'codex') {
-    let tid: string | null = null;
     for (const line of output.split('\n')) {
       let v: { type?: unknown; thread_id?: unknown } | null;
       try { v = JSON.parse(line) as { type?: unknown; thread_id?: unknown } | null; } catch { continue; }
-      if (v?.type === 'thread.started' && typeof v.thread_id === 'string' && JOB_ID.test(v.thread_id)) tid = v.thread_id;
+      if (v?.type === 'thread.started' && typeof v.thread_id === 'string' && JOB_ID.test(v.thread_id)) {
+        return { id: v.thread_id, open: `cd ${quoted(job.worktree)} && codex resume ${v.thread_id}` };
+      }
     }
-    return tid ? { id: tid, open: `cd ${quoted(job.worktree)} && codex resume ${tid}` } : null;
+    return null;
   }
   return null;
 }
