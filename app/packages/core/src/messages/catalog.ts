@@ -44,6 +44,7 @@ export const MESSAGE_IDS = [
   'command.shape',
   'command.stopped',
   'command.unreadable',
+  'config.feature',
   'config.refused',
   'config.scope',
   'node.version-unsupported',
@@ -73,6 +74,9 @@ export const MESSAGE_IDS = [
   'session.host',
   'session.origin',
   'session.token',
+  'setting.file',
+  'setting.size',
+  'setting.unknown',
   'store.locked',
   'store.unreadable',
   'store.version-unsupported',
@@ -125,6 +129,7 @@ export interface MessagePlaceholders {
   'command.shape': 'app' | 'command' | 'field' | 'program' | 'version';
   'command.stopped': 'command';
   'command.unreadable': 'command';
+  'config.feature': 'key';
   'config.refused': 'key' | 'reason';
   'config.scope': 'key' | 'layer' | 'reason' | 'scope';
   'node.version-unsupported': 'found' | 'required';
@@ -154,6 +159,9 @@ export interface MessagePlaceholders {
   'session.host': never;
   'session.origin': never;
   'session.token': never;
+  'setting.file': 'path' | 'reason';
+  'setting.size': 'key' | 'max';
+  'setting.unknown': 'key';
   'store.locked': 'path';
   'store.unreadable': 'path';
   'store.version-unsupported': 'found' | 'supported';

@@ -704,61 +704,92 @@ export const Report = z.strictObject({
 });
 export type Report = z.infer<typeof Report>;
 
-const FeatureState = z.strictObject({ on: z.boolean(), layer: ConfigLayer });
+/** A feature switch's name, the key segment after `features.` that `cedarloom config set` writes. */
+export const FeatureName = z.string().regex(/^[a-z][A-Za-z]{0,31}$/);
+
+/** What a change of a setting affects beyond itself, as cedarloom's config schema marks it. */
+export const SettingEffect = z.enum(['security', 'merging']);
+export type SettingEffect = z.infer<typeof SettingEffect>;
+
+// A feature: whether it is on, its default, the config layer that set it, whether it calls a model, spending usage, and what
+// a change of it affects.
+const FeatureStateSchema = z.strictObject({
+  on: z.boolean(),
+  default: z.boolean(),
+  layer: ConfigLayer,
+  model: z.boolean(),
+  effects: z.array(SettingEffect),
+});
 
 /**
- * Whether each feature a view shows is on and the config layer that set it, the path of the user config and the repository
- * here, whose local config `--scope local` writes (null outside one); these features are the only ones the app turns on.
+ * Each feature switch cedarloom knows, with its state, the path of the user config and the repository here, whose local
+ * config `--scope local` writes (null outside one).
  */
 export const FeatureStates = z.strictObject({
   user: z.string(),
   repo: z.string().nullable(),
-  features: z.strictObject({ bench: FeatureState }),
+  features: z.record(FeatureName, FeatureStateSchema),
 });
 export type FeatureStates = z.infer<typeof FeatureStates>;
+type FeatureState = z.infer<typeof FeatureStateSchema>;
 
-/** A feature a view shows. */
-export const ShownFeature = FeatureStates.shape.features.keyof();
+/** A feature a view shows a notice for while it is off. */
+export const ShownFeature = z.enum(['bench']);
 export type ShownFeature = z.infer<typeof ShownFeature>;
 
+// The features cedarloom's loader takes from the user config alone: kaizen files issues from this machine's usage.
+const USER_ONLY_FEATURES: ReadonlySet<string> = new Set(['kaizen']);
+
 /**
- * The features a view shows from `cedarloom config show --json`, which prints each feature's value and, under sources, the
- * layer that set it, and the repository of the local layer.
+ * The features of `cedarloom config show --json` (cedarloom 0.39.0 and later), whose featureDetails gives each feature's
+ * value, default, the layer that set it and whether it calls a model, and the repository of the local layer.
  */
 export const ConfigFeatures = z
   .object({
     files: z.object({ user: z.string() }),
-    features: z.object({ bench: z.boolean() }),
-    sources: z.object({ 'features.bench': ConfigLayer }),
+    featureDetails: z.record(
+      FeatureName,
+      z.object({ value: z.boolean(), default: z.boolean(), layer: ConfigLayer, model: z.boolean() }),
+    ),
     repo: z.string().nullable(),
   })
-  .transform(
-    ({ files, features, sources, repo }): FeatureStates => ({
-      user: files.user,
-      repo,
-      features: { bench: { on: features.bench, layer: sources['features.bench'] } },
-    }),
-  );
+  .transform(({ files, featureDetails, repo }) => ({
+    user: files.user,
+    repo,
+    features: Object.fromEntries(
+      Object.entries(featureDetails).map(([name, { value, ...state }]) => [name, { on: value, ...state }]),
+    ),
+  }));
 
-/** Turns a feature a view shows on in a config scope. */
-export const FeatureEnable = z.strictObject({ feature: ShownFeature, scope: ConfigScope });
-export type FeatureEnable = z.infer<typeof FeatureEnable>;
+/** Turns a feature on or off in a config scope. */
+export const FeatureSwitch = z.strictObject({ feature: FeatureName, scope: ConfigScope, on: z.boolean() });
+export type FeatureSwitch = z.infer<typeof FeatureSwitch>;
 
-// The scopes cedarloom's loader refuses for a feature, by reason: a project config may not set one that spends this machine's usage.
-const REFUSED: Record<ShownFeature, Partial<Record<ConfigScope, 'spends'>>> = { bench: { project: 'spends' } };
+// The reason the loader refuses a feature, its state `state`, changed to `on` in a scope, else null.
+const loaderReason = (feature: string, { model }: FeatureState, scope: ConfigScope, on: boolean): string | null => {
+  if (scope !== 'user' && USER_ONLY_FEATURES.has(feature)) return 'user_only';
+  if (scope === 'project' && model) return 'spends';
+  if (scope === 'project' && !on) return 'on_only';
+  return null;
+};
 
 /**
- * Why a feature may not change in a scope, or null: the loader refuses the key there, a layer over the scope sets it, or a
- * local config without a repository here.
+ * Why a feature may not change to `on` in a scope, or null, as cedarloom's loader rules: a project config, which a merged pull
+ * request can change, only turns a feature on and never sets one that calls a model; kaizen only in the user config; a layer
+ * over the scope sets it; a local config needs a repository here.
  */
 export const scopeRefusal = (
   { repo, features }: FeatureStates,
-  feature: ShownFeature,
+  feature: string,
   scope: ConfigScope,
+  on: boolean,
 ): Refusal | null => {
-  const { layer } = features[feature];
+  // An own key only: a name such as constructor is no feature.
+  const state = Object.hasOwn(features, feature) ? features[feature] : undefined;
+  if (state === undefined) return { code: 'config.feature', params: { key: `features.${feature}` } };
+  const { layer } = state;
   const reason =
-    REFUSED[feature][scope] ??
+    loaderReason(feature, state, scope, on) ??
     (ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null) ??
     (scope === 'local' && repo === null ? 'no_repo' : null);
   return reason === null
@@ -766,9 +797,9 @@ export const scopeRefusal = (
     : { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer } };
 };
 
-/** The features after a change turned one on, with a warning when the watcher was not woken to read it. */
-export const FeatureEnabled = FeatureStates.extend({ findings: z.array(Finding) });
-export type FeatureEnabled = z.infer<typeof FeatureEnabled>;
+/** The features after a change switched one, with a warning when the watcher was not woken to read it. */
+export const FeatureSwitched = FeatureStates.extend({ findings: z.array(Finding) });
+export type FeatureSwitched = z.infer<typeof FeatureSwitched>;
 
 const Window = z.object({ since: z.iso.datetime(), until: z.iso.datetime() });
 

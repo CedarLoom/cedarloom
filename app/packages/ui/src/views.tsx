@@ -14,9 +14,9 @@ import {
   useSearch,
 } from '@tanstack/react-router';
 import {
-  Bot,
   ChartColumn,
   ChartPie,
+  Cog,
   Coins,
   FlaskConical,
   Gauge,
@@ -27,7 +27,6 @@ import {
   SquareKanban,
   ListOrdered,
   ListTodo,
-  SlidersHorizontal,
   TrendingUp,
   Zap,
 } from 'lucide-react';
@@ -37,6 +36,7 @@ import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
+import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
 import { benchSearch, changesSearch, choicesSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
@@ -59,8 +59,7 @@ const VIEWS = [
   { to: '/health', view: 'health', group: 'monitor', filtered: 'logs', icon: <HeartPulse size={16} aria-hidden /> },
   { to: '/kaizen', view: 'kaizen', group: 'monitor', filtered: 'mishaps', icon: <TrendingUp size={16} aria-hidden /> },
   { to: '/choices', view: 'choices', group: 'monitor', filtered: true, icon: <Hand size={16} aria-hidden /> },
-  { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
-  { to: '/agents', view: 'agents', group: 'setup', icon: <Bot size={16} aria-hidden /> },
+  { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
   { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
 ] as const;
 
@@ -266,15 +265,29 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/config' }).lazy(() =>
-    import('./config.tsx').then(({ Config }) =>
-      createLazyRoute('/config')({ component: () => <Config client={useClient()} /> }),
-    ),
+  // Its tabs but the first as ?tab=features, agents or config, where /features, /agents and /config lead.
+  createRoute({
+    getParentRoute: () => root,
+    path: '/settings',
+    validateSearch: (search: Record<string, unknown>): { tab?: SettingsTab } => ({
+      tab: isSettingsTab(search['tab']) ? search['tab'] : undefined,
+    }),
+  }).lazy(() =>
+    import('./settings.tsx').then(({ Settings }) => {
+      const route = createLazyRoute('/settings')({
+        component: () => <Settings client={useClient()} tab={route.useSearch({ select: ({ tab }) => tab })} />,
+      });
+      return route;
+    }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/agents' }).lazy(() =>
-    import('./agents.tsx').then(({ Agents }) =>
-      createLazyRoute('/agents')({ component: () => <Agents client={useClient()} /> }),
-    ),
+  ...(['features', 'agents', 'config'] as const).map((tab) =>
+    createRoute({
+      getParentRoute: () => root,
+      path: `/${tab}`,
+      beforeLoad: ({ search }) => {
+        throw redirect({ to: '/settings', search: { ...search, tab }, hash: true, replace: true });
+      },
+    }),
   ),
   createRoute({ getParentRoute: () => root, path: '/steps' }).lazy(() =>
     import('./owner-steps.tsx').then(({ OwnerSteps }) =>

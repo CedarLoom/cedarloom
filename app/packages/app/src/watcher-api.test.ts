@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Exec, Executed } from '@cedarloom/use-cases';
@@ -45,7 +45,12 @@ const served = async (
     return { exitCode: answer === '' ? 1 : 0, stdout: answer, stderr: '' };
   };
   let time = 0;
-  const machine = { exec, bench: BENCH, read, now: () => time, version: '0.9.0' };
+  // A config file of `files` as its JSON, none where it holds none.
+  const config = async (path: string) => ({
+    ok: true as const,
+    value: path in files ? JSON.parse(files[path] ?? '') : null,
+  });
+  const machine = { exec, bench: BENCH, read, config, projectHere: true, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession(machine, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -775,37 +780,69 @@ describe('the bench form reads', () => {
 
 const SET = 'cedarloom config set --scope user features.bench true';
 const SHOW = 'cedarloom config show --json';
+const SCHEMA = 'cedarloom config schema --json';
+// The config schema, which marks the guard as affecting security.
+const schemaOf = JSON.stringify({ properties: { features: { properties: { guard: { 'x-effect': ['security'] } } } } });
 const USER = '/home/me/.config/cedarloom/cedarloom.json';
-// What config show prints of the user config, the repository here and the features, with bench on or off in a layer.
+// What config show prints of the user config, the repository here and the features: bench on or off in a layer, scores and
+// the guard on by default, and nightly, a feature the app knows nothing of.
 const shownFeatures = (bench: boolean, layer: string, repo: string | null = 'acme/app') =>
   JSON.stringify({
     files: { user: USER },
-    sources: { 'features.bench': layer, 'features.judge': 'default' },
-    features: { bench, judge: false },
+    featureDetails: {
+      guard: { value: true, default: true, layer: 'default', model: false },
+      scores: { value: true, default: true, layer: 'default', model: false },
+      bench: { value: bench, default: false, layer, model: true },
+      nightly: { value: false, default: false, layer: 'default', model: true },
+    },
     repo,
   });
+// The features as the app answers them for shownFeatures.
+const answered = (bench: boolean, layer: string) => ({
+  user: USER,
+  repo: 'acme/app',
+  features: {
+    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
+    scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
+    bench: { on: bench, default: false, layer, model: true, effects: [] },
+    nightly: { on: false, default: false, layer: 'default', model: true, effects: [] },
+  },
+});
 
 describe('the feature routes', () => {
-  it('answers whether each feature a view shows is on, the layer that set it, the user config and the repository here', async () => {
-    const { send } = await served({ [SHOW]: shownFeatures(false, 'default') });
-    expect(await send('GET', '/api/features')).toEqual([
-      200,
-      { user: USER, repo: 'acme/app', features: { bench: { on: false, layer: 'default' } } },
-    ]);
+  it('features list: each feature switch with its state, default, the layer that set it, its model use and its effects from the schema', async () => {
+    const { send } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default') });
+    expect(await send('GET', '/api/features')).toEqual([200, answered(false, 'default')]);
   });
 
   it('turns a feature on with config set in the user scope, wakes the watcher, then answers the features', async () => {
     const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
       [SHOW]: [shownFeatures(false, 'default'), shownFeatures(true, 'user')],
       [SET]: 'written\n',
       'cedarloom poll': 'watcher: polled\n',
     });
-    expect(await send('POST', '/api/features/enable', { feature: 'bench', scope: 'user' })).toEqual([
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'user', on: true })).toEqual([
       200,
-      { user: USER, repo: 'acme/app', features: { bench: { on: true, layer: 'user' } }, findings: [] },
+      { ...answered(true, 'user'), findings: [] },
     ]);
-    expect(ran).toEqual([SHOW, SET, 'cedarloom poll', SHOW]);
+    expect(ran).toEqual([SHOW, SCHEMA, SET, 'cedarloom poll', SHOW, SCHEMA]);
   });
+
+  it.each(['scores', 'guard'])(
+    'feature toggle: turns %s off with config set false in the chosen scope',
+    async (feature) => {
+      const off = `cedarloom config set --scope user features.${feature} false`;
+      const { send, ran } = await served({
+        [SCHEMA]: schemaOf,
+        [SHOW]: shownFeatures(false, 'default'),
+        [off]: 'written\n',
+        'cedarloom poll': 'watcher: polled\n',
+      });
+      expect((await send('POST', '/api/features/switch', { feature, scope: 'user', on: false }))[0]).toBe(200);
+      expect(ran).toEqual([SHOW, SCHEMA, off, 'cedarloom poll', SHOW, SCHEMA]);
+    },
+  );
 
   const stopped = Promise.reject(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' }));
   // Handled here too, as a change awaits it only once its request arrives.
@@ -815,18 +852,14 @@ describe('the feature routes', () => {
     ['is stopped at its timeout', stopped, { code: 'command.stopped', params: { command: 'cedarloom poll' } }],
   ])('answers the features after a change it wrote, with a warning when the wake %s', async (_, poll, finding) => {
     const { send } = await served({
+      [SCHEMA]: schemaOf,
       [SHOW]: [shownFeatures(false, 'default'), shownFeatures(true, 'user')],
       [SET]: 'written\n',
       'cedarloom poll': poll,
     });
-    expect(await send('POST', '/api/features/enable', { feature: 'bench', scope: 'user' })).toEqual([
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'user', on: true })).toEqual([
       200,
-      {
-        user: USER,
-        repo: 'acme/app',
-        features: { bench: { on: true, layer: 'user' } },
-        findings: [{ ...finding, severity: 'warning' }],
-      },
+      { ...answered(true, 'user'), findings: [{ ...finding, severity: 'warning' }] },
     ]);
   });
 });
@@ -835,30 +868,33 @@ describe('the scope picker of a feature change', () => {
   it('scope picker: turns a feature on with config set in the chosen scope', async () => {
     const local = 'cedarloom config set --scope local features.bench true';
     const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
       [SHOW]: [shownFeatures(false, 'local'), shownFeatures(true, 'local')],
       [local]: 'written\n',
       'cedarloom poll': 'watcher: polled\n',
     });
-    expect(await send('POST', '/api/features/enable', { feature: 'bench', scope: 'local' })).toEqual([
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'local', on: true })).toEqual([
       200,
-      { user: USER, repo: 'acme/app', features: { bench: { on: true, layer: 'local' } }, findings: [] },
+      { ...answered(true, 'local'), findings: [] },
     ]);
-    expect(ran).toEqual([SHOW, local, 'cedarloom poll', SHOW]);
+    expect(ran).toEqual([SHOW, SCHEMA, local, 'cedarloom poll', SHOW, SCHEMA]);
   });
 
   it.each([
-    ['project', 'default', 'acme/app', 'spends'],
-    ['user', 'local', 'acme/app', 'overridden'],
-    ['local', 'default', null, 'no_repo'],
+    { feature: 'bench', on: true, scope: 'project', layer: 'default', repo: 'acme/app', reason: 'spends' },
+    { feature: 'scores', on: false, scope: 'project', layer: 'default', repo: 'acme/app', reason: 'on_only' },
+    { feature: 'bench', on: true, scope: 'user', layer: 'local', repo: 'acme/app', reason: 'overridden' },
+    { feature: 'bench', on: true, scope: 'local', layer: 'default', repo: null, reason: 'no_repo' },
   ])(
-    'scope picker: answers 409 and runs no config set for the %s scope where the %s layer set bench in %s',
-    async (scope, layer, repo, reason) => {
-      const { send, ran } = await served({ [SHOW]: shownFeatures(false, layer, repo) });
-      expect(await send('POST', '/api/features/enable', { feature: 'bench', scope })).toEqual([
+    'scope picker: answers 409 and runs no config set to switch $feature to $on in the $scope scope where bench is set by $layer',
+    async ({ feature, on, scope, layer, repo, reason }) => {
+      const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, layer, repo) });
+      const set = feature === 'bench' ? layer : 'default';
+      expect(await send('POST', '/api/features/switch', { feature, scope, on })).toEqual([
         409,
-        { code: 'config.scope', params: { key: 'features.bench', scope, reason, layer } },
+        { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer: set } },
       ]);
-      expect(ran).toEqual([SHOW]);
+      expect(ran).toEqual([SHOW, SCHEMA]);
     },
   );
 });
@@ -867,31 +903,53 @@ describe('the refused feature changes', () => {
   it('answers 409 with the reason config set printed when its loader refuses the change, and runs nothing after it', async () => {
     const reason = 'not written: the loader refuses the result:\nfeatures.bench: not allowed here';
     const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
       [SHOW]: shownFeatures(false, 'default'),
       [SET]: { exitCode: 1, stdout: '', stderr: `${reason}\n` },
     });
-    expect(await send('POST', '/api/features/enable', { feature: 'bench', scope: 'user' })).toEqual([
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'user', on: true })).toEqual([
       409,
       { code: 'config.refused', params: { key: 'features.bench', reason } },
     ]);
-    expect(ran).toEqual([SHOW, SET]);
+    expect(ran).toEqual([SHOW, SCHEMA, SET]);
   });
+});
 
+describe('the features config show does not list', () => {
+  it.each(['judge', 'constructor'])(
+    'feature toggle: refuses %s, a feature config show does not list, and runs no config set',
+    async (feature) => {
+      const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default') });
+      expect(await send('POST', '/api/features/switch', { feature, scope: 'user', on: true })).toEqual([
+        409,
+        { code: 'config.feature', params: { key: `features.${feature}` } },
+      ]);
+      expect(ran).toEqual([SHOW, SCHEMA]);
+    },
+  );
+});
+
+describe('the fields of a feature change', () => {
   it.each([
-    [{ feature: 'guard', scope: 'user' }, 'feature'],
-    [{ feature: 'bench --scope project', scope: 'user' }, 'feature'],
-    [{ scope: 'user' }, 'feature'],
-    [{ feature: 'bench', scope: '--help' }, 'scope'],
-    [{ feature: 'bench', scope: 'default' }, 'scope'],
-    [{ feature: 'bench' }, 'scope'],
-  ])('runs nothing for a feature no view shows or a scope config set does not take: %j', async (payload, field) => {
-    const { send, ran } = await served({});
-    expect(await send('POST', '/api/features/enable', payload)).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: [field] } },
-    ]);
-    expect(ran).toEqual([]);
-  });
+    [{ feature: 'bench --scope project', scope: 'user', on: true }, 'feature'],
+    [{ feature: 'Bench', scope: 'user', on: true }, 'feature'],
+    [{ scope: 'user', on: true }, 'feature'],
+    [{ feature: 'bench', scope: '--help', on: true }, 'scope'],
+    [{ feature: 'bench', scope: 'default', on: true }, 'scope'],
+    [{ feature: 'bench', on: true }, 'scope'],
+    [{ feature: 'bench', scope: 'user', on: 'true' }, 'on'],
+    [{ feature: 'bench', scope: 'user' }, 'on'],
+  ])(
+    'runs nothing for a feature that is no switch name, a scope config set does not take or no boolean: %j',
+    async (payload, field) => {
+      const { send, ran } = await served({});
+      expect(await send('POST', '/api/features/switch', payload)).toEqual([
+        400,
+        { code: 'api.bad-fields', params: { issues: [field] } },
+      ]);
+      expect(ran).toEqual([]);
+    },
+  );
 });
 
 describe('the usage route', () => {
@@ -927,5 +985,121 @@ describe('the usage route', () => {
       { agent: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
     ]);
     expect(body.agents[0].accounts[0].fiveHour).toEqual({ pct: 30, resetsAt: null });
+  });
+});
+
+// cedarloom's config schema as config schema --json prints it, and what config show prints of the files and layers.
+const SETTINGS_SCHEMA = readFileSync(
+  new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url),
+  'utf8',
+);
+const PROJECT = '/work/acme/app/cedarloom.json';
+const shownFiles = (files: object) => JSON.stringify({ files, repo: 'acme/app', sources: { merge: 'user' } });
+const NTFY = 'https://ntfy.example/secret-topic';
+const configs = {
+  [USER]: JSON.stringify({
+    merge: false,
+    notify: { ntfy: NTFY },
+    watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
+    repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
+  }),
+  [PROJECT]: JSON.stringify({ merge: true }),
+};
+const settingsAnswers = (files: object = { user: USER, project: PROJECT }) => ({
+  [SCHEMA]: SETTINGS_SCHEMA,
+  [SHOW]: shownFiles(files),
+});
+
+describe('settings apply', () => {
+  it('reads each scope from the files config show names, the local scope as the user config entry of the repository here, without secrets', async () => {
+    const { send } = await served(settingsAnswers(), configs);
+    const [status, body] = await send('GET', '/api/settings');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      values: {
+        user: { merge: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
+        local: { daysKept: 14 },
+        project: { merge: true },
+      },
+      hidden: { user: ['notify.ntfy'], local: [], project: [] },
+      sources: { merge: 'user' },
+      repo: 'acme/app',
+      projectHere: true,
+    });
+    expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);
+    expect(JSON.stringify(body)).not.toContain(NTFY);
+  });
+
+  it('reads a config file config show does not name as an empty scope', async () => {
+    const { send } = await served(settingsAnswers({ user: USER }), configs);
+    expect((await send('GET', '/api/settings'))[1].values.project).toEqual({});
+  });
+
+  it.each([
+    [
+      { path: ['rules', 'extra'], scope: 'user', value: 'true' },
+      'cedarloom config set --scope user rules.extra "true"',
+    ],
+    [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
+    [{ path: ['merge'], scope: 'project', value: false }, 'cedarloom config set --scope project merge false'],
+    [
+      { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
+      'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
+    ],
+  ])('sets %j with config set and its value as JSON, then answers the settings read again', async (payload, line) => {
+    const { send, ran } = await served({ ...settingsAnswers(), [line]: 'written\n' }, configs);
+    const [status, body] = await send('POST', '/api/settings', payload);
+    expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
+    expect(JSON.stringify(body)).not.toContain(NTFY);
+    expect(ran).toEqual([SCHEMA, SHOW, line, SCHEMA, SHOW]);
+  });
+});
+
+describe('settings apply refusals', () => {
+  it('answers 409 with the reason config set printed when it refuses, and reads nothing after it', async () => {
+    const line = 'cedarloom config set --scope user watch.logDays 0';
+    const reason = 'not written: watch.logDays: must be at least 1';
+    const { send, ran } = await served(
+      { ...settingsAnswers(), [line]: { exitCode: 1, stdout: '', stderr: `${reason}\n` } },
+      configs,
+    );
+    expect(await send('POST', '/api/settings', { path: ['watch', 'logDays'], scope: 'user', value: 0 })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'watch.logDays', reason } },
+    ]);
+    expect(ran).toEqual([SCHEMA, SHOW, line]);
+  });
+
+  it.each([
+    [['features', 'guard'], 'user'],
+    [['repos', 'other/repo', 'daysKept'], 'user'],
+    [['watch', 'repos', 'acme/new', 'priority'], 'user'],
+  ])('answers 409 and runs no config set for %j, which is no field of the %s scope', async (path, scope) => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    expect(await send('POST', '/api/settings', { path, scope, value: false })).toEqual([
+      409,
+      { code: 'setting.unknown', params: { key: path.join('.') } },
+    ]);
+    expect(ran).toEqual([SCHEMA, SHOW]);
+  });
+
+  it.each([
+    { path: [], scope: 'user', value: 1 },
+    { path: ['merge'], scope: 'default', value: true },
+    { path: ['merge'], scope: 'user' },
+  ])('runs nothing for a body that is no setting change: %j', async (payload) => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    expect((await send('POST', '/api/settings', payload))[0]).toBe(400);
+    expect(ran).toEqual([]);
+  });
+
+  it('refuses a value longer than a setting takes with 409 and runs nothing', async () => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    const payload = { path: ['rules', 'extra'], scope: 'user', value: 'x'.repeat(8191) };
+    expect(await send('POST', '/api/settings', payload)).toEqual([
+      409,
+      { code: 'setting.size', params: { key: 'rules.extra', max: 8192 } },
+    ]);
+    expect(ran).toEqual([]);
   });
 });

@@ -464,7 +464,9 @@
     "ui.feature.change": [
       "This sets ",
       ["key"],
-      " to true in ",
+      " to ",
+      ["value"],
+      " in ",
       [
         "scope",
         "select",
@@ -476,7 +478,7 @@
       ],
       " and wakes the watcher so it reads the change."
     ],
-    "ui.feature.confirm": ["Turn it on"],
+    "ui.feature.confirm": [["on", "select", { "true": ["Turn it on"], "other": ["Turn it off"] }]],
     "ui.feature.details": ["What this does"],
     "ui.feature.does": [
       [
@@ -492,7 +494,7 @@
     ],
     "ui.feature.enable": ["Enable"],
     "ui.feature.off": ["The ", ["feature"], " feature is off"],
-    "ui.feature.on": ["The ", ["feature"], " feature is on."],
+    "ui.feature.on": ["The ", ["feature"], " feature is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
     "ui.feature.scope": [
       [
         "scope",
@@ -504,7 +506,7 @@
         }
       ]
     ],
-    "ui.feature.scopes": ["Where to turn it on"],
+    "ui.feature.scopes": [["on", "select", { "true": ["Where to turn it on"], "other": ["Where to turn it off"] }]],
     "ui.feature.source": [
       [
         "layer",
@@ -948,6 +950,106 @@
         }
       ]
     ],
+    "ui.settings.all": [
+      "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
+    ],
+    "ui.settings.ask": [
+      [
+        "removed",
+        "select",
+        { "true": ["This removes ", ["key"], " from"], "other": ["This sets ", ["key"], " to ", ["value"], " in"] }
+      ],
+      " ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["your user config."],
+          "local": ["the entry of the repository here in your user config."],
+          "other": ["the repository's cedarloom.json."]
+        }
+      ],
+      " ",
+      [
+        "effects",
+        "select",
+        {
+          "security": ["It affects security."],
+          "merging": ["It affects merging."],
+          "other": ["It affects security and merging."]
+        }
+      ]
+    ],
+    "ui.settings.ask.label": ["Confirm the change"],
+    "ui.settings.confirm": ["Make the change"],
+    "ui.settings.decided": [
+      ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config decides it."] }]
+    ],
+    "ui.settings.default": ["Default: ", ["value"], "."],
+    "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
+    "ui.settings.held": [
+      [
+        "held",
+        "select",
+        {
+          "set": ["Set in this config."],
+          "hidden": ["Set in this config; its value is a secret and stays hidden."],
+          "other": ["Not set in this config."]
+        }
+      ]
+    ],
+    "ui.settings.intro": [
+      "Each CedarLoom feature switch, its default and the config that decides it. A change runs cedarloom config set in the config you pick, then wakes the watcher."
+    ],
+    "ui.settings.model": ["Calls a model"],
+    "ui.settings.none": ["Not set"],
+    "ui.settings.remove": ["Remove"],
+    "ui.settings.save": ["Save"],
+    "ui.settings.saved": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Removed ", ["key"], " from the ", ["scope"], " config."],
+          "other": ["Saved ", ["key"], " in the ", ["scope"], " config."]
+        }
+      ]
+    ],
+    "ui.settings.scopes": ["The config to show and change"],
+    "ui.settings.source": [
+      ["default", "select", { "true": ["On"], "other": ["Off"] }],
+      " by default. ",
+      ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config sets it."] }]
+    ],
+    "ui.settings.state": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
+    "ui.settings.switch": [
+      ["on", "select", { "true": ["Turn ", ["feature"], " on"], "other": ["Turn ", ["feature"], " off"] }]
+    ],
+    "ui.settings.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "settings": ["All settings"],
+          "features": ["Features"],
+          "agents": ["Agents"],
+          "config": ["Config"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.settings.unavailable": [
+      [
+        "reason",
+        "select",
+        {
+          "no_repo": ["The app runs outside a repository with an origin, so there is no entry of the repository here."],
+          "other": [
+            "The app runs outside the repository's top folder, where its cedarloom.json is. Start it there to change it."
+          ]
+        }
+      ]
+    ],
     "ui.shortcuts.command": [
       ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
     ],
@@ -1204,7 +1306,6 @@
         "select",
         {
           "changes": ["Changes"],
-          "config": ["Config"],
           "steps": ["Owner steps"],
           "board": ["Board"],
           "shortcuts": ["Shortcuts"],
@@ -1214,10 +1315,10 @@
           "cost": ["Cost"],
           "flow": ["Flow"],
           "bench": ["Bench"],
-          "agents": ["Agents"],
           "health": ["Health"],
           "kaizen": ["Kaizen"],
           "usage": ["Usage report"],
+          "settings": ["Settings"],
           "choices": ["Choices made for you"],
           "other": [["view"]]
         }

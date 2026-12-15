@@ -175,6 +175,26 @@ export const MESSAGE_IDS = [
   'ui.queue.order',
   'ui.queue.unreached',
   'ui.reading',
+  'ui.settings.all',
+  'ui.settings.ask',
+  'ui.settings.ask.label',
+  'ui.settings.confirm',
+  'ui.settings.decided',
+  'ui.settings.default',
+  'ui.settings.effect',
+  'ui.settings.held',
+  'ui.settings.intro',
+  'ui.settings.model',
+  'ui.settings.none',
+  'ui.settings.remove',
+  'ui.settings.save',
+  'ui.settings.saved',
+  'ui.settings.scopes',
+  'ui.settings.source',
+  'ui.settings.state',
+  'ui.settings.switch',
+  'ui.settings.tab',
+  'ui.settings.unavailable',
   'ui.shortcuts.command',
   'ui.shortcuts.command-repo',
   'ui.shortcuts.list',
@@ -337,15 +357,15 @@ export interface MessagePlaceholders {
   'ui.doctor.status': 'status';
   'ui.empty': never;
   'ui.feature.cancel': never;
-  'ui.feature.change': 'file' | 'key' | 'scope';
-  'ui.feature.confirm': never;
+  'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
+  'ui.feature.confirm': 'on';
   'ui.feature.details': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
   'ui.feature.off': 'feature';
-  'ui.feature.on': 'feature';
+  'ui.feature.on': 'feature' | 'on';
   'ui.feature.scope': 'scope';
-  'ui.feature.scopes': never;
+  'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
   'ui.filter': never;
   'ui.filter.all': 'filter';
@@ -420,6 +440,26 @@ export interface MessagePlaceholders {
   'ui.queue.order': never;
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
+  'ui.settings.all': never;
+  'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
+  'ui.settings.ask.label': never;
+  'ui.settings.confirm': never;
+  'ui.settings.decided': 'layer';
+  'ui.settings.default': 'value';
+  'ui.settings.effect': 'effect';
+  'ui.settings.held': 'held';
+  'ui.settings.intro': never;
+  'ui.settings.model': never;
+  'ui.settings.none': never;
+  'ui.settings.remove': never;
+  'ui.settings.save': never;
+  'ui.settings.saved': 'key' | 'removed' | 'scope';
+  'ui.settings.scopes': never;
+  'ui.settings.source': 'default' | 'layer';
+  'ui.settings.state': 'on';
+  'ui.settings.switch': 'feature' | 'on';
+  'ui.settings.tab': 'tab';
+  'ui.settings.unavailable': 'reason';
   'ui.shortcuts.command': 'command';
   'ui.shortcuts.command-repo': 'command' | 'repo';
   'ui.shortcuts.list': never;

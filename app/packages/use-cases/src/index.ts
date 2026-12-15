@@ -9,9 +9,10 @@ export {
   capTask,
   choicesMade,
   configCompare,
+  type ConfigRead,
   costReport,
-  featureEnable,
   featureStates,
+  featureSwitch,
   flow,
   improvements,
   mishapLog,
@@ -22,6 +23,8 @@ export {
   queueMove,
   report,
   rubricScores,
+  settingSet,
+  settingsRead,
   setupChecks,
   startQueue,
   taskList,
@@ -35,6 +38,7 @@ export {
 } from './cedarloom.ts';
 export { changeRoots, rootOf } from './change-roots.ts';
 export { type Exec, type Executed, execIn } from './command-runner.ts';
+export { type ConfigFileRead, readConfigFile } from './config-file.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { originRepo } from './origin-repo.ts';
 export { projectRoot } from './project-root.ts';

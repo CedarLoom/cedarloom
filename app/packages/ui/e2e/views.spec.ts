@@ -238,11 +238,11 @@ test('All changes that fails shows an alert that takes the focus', async ({ page
 });
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
-  await page.route('**/assets/agents-*.js', (route) => route.abort());
+  await page.route('**/assets/settings-*.js', (route) => route.abort());
   await changesWith(page, {});
-  await viewLink(page, 'Agents').click();
+  await viewLink(page, 'Settings').click();
   await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
-  await expect(viewLink(page, 'Agents')).toHaveAttribute('aria-current', 'page');
+  await expect(viewLink(page, 'Settings')).toHaveAttribute('aria-current', 'page');
 });
 
 test('a change opened by URL stays on reload, and its list link focuses the change it left', async ({ page }) => {
@@ -1473,10 +1473,19 @@ const benchRuns = readFileSync(new URL('../src/fixtures/bench.jsonl', import.met
 
 // The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
 const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
+// The features as GET /api/features answers them: bench on or off in a layer, the guard and rules on by default and
+// affecting security, scores off by the local config, and judge on by the user.
 const featuresOf = (on: boolean, layer: string) => ({
-  user: USER_CONFIG,
   repo: 'acme/app',
-  features: { bench: { on, layer } },
+  user: USER_CONFIG,
+  features: {
+    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
+    rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
+    scores: { on: false, default: true, layer: 'local', model: false, effects: [] },
+    judge: { on: true, default: false, layer: 'user', model: true, effects: [] },
+    bench: { on, default: false, layer, model: true, effects: [] },
+    kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'] },
+  },
 });
 
 test('the bench view names its picks or says the top two are not separable, plots each configuration on the chosen axes and shows another suite', async ({
@@ -1609,7 +1618,7 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
     {
       'GET /api/bench': () => [200, { runs: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
-      'POST /api/features/enable': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
+      'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
     },
     '/bench',
   );
@@ -1635,7 +1644,7 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   await notice.getByRole('button', { name: 'Turn it on' }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByRole('main').locator(':focus')).toBeVisible();
-  expect(sent).toEqual({ feature: 'bench', scope: 'local' });
+  expect(sent).toEqual({ feature: 'bench', scope: 'local', on: true });
 });
 
 test('a feature is off notice shows the reason of a refused change, and disables a scope another layer would undo', async ({
@@ -1648,7 +1657,7 @@ test('a feature is off notice shows the reason of a refused change, and disables
     {
       'GET /api/bench': () => [200, { runs: [] }],
       'GET /api/features': () => [200, features],
-      'POST /api/features/enable': () => [409, { code: 'config.refused', params: { key: 'features.bench', reason } }],
+      'POST /api/features/switch': () => [409, { code: 'config.refused', params: { key: 'features.bench', reason } }],
     },
     '/bench',
   );
@@ -1667,6 +1676,148 @@ test('a feature is off notice shows the reason of a refused change, and disables
   await expect(user).toHaveAccessibleDescription(/features\.bench.+user.+local/);
   await expect(notice.getByRole('radio', { name: /^Local/ })).toBeChecked();
   await accessible(page);
+});
+
+test('the features tab of Settings offers each switch, the guard too, and turns one off in the picked scope once confirmed', async ({
+  page,
+}) => {
+  let sent: unknown;
+  const before = featuresOf(false, 'default');
+  const after = { ...before, features: { ...before.features, judge: { ...before.features.judge, on: false } } };
+  await changesWith(
+    page,
+    {
+      'GET /api/features': () => [200, before],
+      'POST /api/features/switch': () => [200, { ...after, findings: [] }],
+    },
+    '/features',
+  );
+  await expect(page).toHaveURL(/\/settings\?tab=features/);
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent = request.postDataJSON();
+  });
+  await expect(
+    page.getByRole('group', { name: 'guard' }).getByRole('button', { name: 'Turn guard off' }),
+  ).toBeVisible();
+  await expect(page.getByRole('group', { name: 'bench' }).getByRole('button', { name: 'Turn bench on' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'rules' }).getByText('Affects security')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'kaizen' }).getByText('Affects security')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'judge' }).getByText('Affects security')).toHaveCount(0);
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  const judge = page.getByRole('group', { name: 'judge' });
+  await judge.getByRole('button', { name: 'Turn judge off' }).click();
+  await expect(judge.getByRole('radio', { name: /^User/ })).toBeChecked();
+  await expect(judge.getByRole('radio', { name: /^Project/ })).toBeDisabled();
+  await judge.getByText('What this does').click();
+  await expect(judge.getByText('cedarloom config set --scope user features.judge false')).toBeVisible();
+  await accessible(page);
+  expect(sent).toBeUndefined();
+  await judge.getByRole('button', { name: 'Turn it off' }).click();
+  await expect(judge.getByRole('button', { name: 'Turn judge on' })).toBeVisible();
+  await expect(judge.locator(':focus')).toBeVisible();
+  expect(sent).toEqual({ feature: 'judge', scope: 'user', on: false });
+});
+
+// The settings as GET /api/settings answers them, from cedarloom's config schema: the app runs outside the top folder.
+const settingsSchema = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
+) as unknown;
+const settingsRead = {
+  schema: settingsSchema,
+  repo: 'acme/app',
+  projectHere: false,
+  sources: { merge: 'user' },
+  values: {
+    user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
+    local: { mode: 'away' },
+    project: { merge: true },
+  },
+  hidden: { user: ['notify.ntfy'], local: [], project: [] },
+};
+
+test('settings: All settings shows the settings of a scope, with the config that decides each and its secrets hidden', async ({
+  page,
+}) => {
+  await changesWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
+  await expect(page.getByRole('tab')).toHaveText(['All settings', 'Features', 'Agents', 'Config']);
+  await expect(page.getByRole('radio', { name: /^Project/ })).toBeDisabled();
+  await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
+    'its value is a secret and stays hidden',
+  );
+  await expect(page.getByRole('group', { name: 'merge', exact: true }).last()).toContainText(
+    'Your user config decides it.',
+  );
+  await accessibleInBoth(page);
+});
+
+// The settings view with each POST answered by the next of `answers`, and the bodies of the POSTs it sent.
+const settingsWith = async (page: Page, answers: Reply[]): Promise<unknown[]> => {
+  const sent: unknown[] = [];
+  const post = (): Reply => answers.shift() ?? [500, {}];
+  await changesWith(page, { 'GET /api/settings': () => [200, settingsRead], 'POST /api/settings': post }, '/settings');
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(request.postDataJSON());
+  });
+  return sent;
+};
+
+test('settings: a refused Save or Remove keeps the text entered, after asking as the setting affects merging', async ({
+  page,
+}) => {
+  const reason = 'watch.logDays: must be at least 1';
+  const refused: Reply = [409, { code: 'config.refused', params: { key: 'watch.logDays', reason } }];
+  const sent = await settingsWith(page, [refused, refused]);
+  const logDays = page.getByRole('group', { name: 'watch.logDays' });
+  await logDays.getByLabel('watch.logDays').fill('0');
+  await logDays.getByRole('button', { name: 'Save' }).click();
+  await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText('It affects merging.');
+  await expect(logDays.getByLabel('watch.logDays')).toBeDisabled();
+  await logDays.getByRole('button', { name: 'Make the change' }).click();
+  await expect(logDays.getByRole('alert')).toContainText(reason);
+  await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
+  await logDays.getByRole('button', { name: 'Remove' }).click();
+  await expect(logDays.getByRole('group', { name: 'Confirm the change' })).toContainText('This removes watch.logDays');
+  await logDays.getByRole('button', { name: 'Make the change' }).click();
+  await expect(logDays.getByRole('alert')).toContainText(reason);
+  await expect(logDays.getByLabel('watch.logDays')).toHaveValue('0');
+  expect(sent).toEqual([
+    { path: ['watch', 'logDays'], scope: 'user', value: 0 },
+    { path: ['watch', 'logDays'], scope: 'user', value: null },
+  ]);
+});
+
+test('settings: a change that affects security asks first, then says it is saved', async ({ page }) => {
+  const user = { ...settingsRead.values.user, workerPermissionMode: 'dontAsk' };
+  const sent = await settingsWith(page, [[200, { ...settingsRead, values: { ...settingsRead.values, user } }]]);
+  const mode = page.getByRole('group', { name: 'workerPermissionMode', exact: true }).last();
+  await mode.getByLabel('workerPermissionMode').selectOption('dontAsk');
+  await mode.getByRole('button', { name: 'Save' }).click();
+  await expect(mode.getByRole('group', { name: 'Confirm the change' })).toContainText(
+    'This sets workerPermissionMode to "dontAsk" in your user config. It affects security.',
+  );
+  await accessible(page);
+  await mode.getByRole('button', { name: 'Make the change' }).click();
+  await expect(mode.getByRole('status')).toHaveText('Saved workerPermissionMode in the user config.');
+  expect(sent).toEqual([{ path: ['workerPermissionMode'], scope: 'user', value: 'dontAsk' }]);
+});
+
+test('settings: /config and /agents lead to their tabs of Settings', async ({ page }) => {
+  await changesWith(
+    page,
+    { 'GET /api/config': () => [200, compared], 'GET /api/agents': () => [200, agents] },
+    '/config',
+  );
+  await expect(page).toHaveURL(/\/settings\?tab=config/);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Config');
+  await expect(page.getByRole('main').getByRole('table').first()).toBeVisible();
+  await accessibleInBoth(page);
+  await page.goto(new URL('/agents', url).href);
+  await expect(page).toHaveURL(/\/settings\?tab=agents/);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Agents');
+  await expect(page.getByRole('main').getByRole('table').first()).toBeVisible();
+  await accessibleInBoth(page);
 });
 
 // The flow of the 7 days to 2026-12-03 12:00 UTC, as the use case reads it from the fixtures of cedarloom measures and tasks.
@@ -2289,11 +2440,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Kaizen',
     'Choices made for you',
   ]);
-  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([
-    'Config',
-    'Agents',
-    'Shortcuts',
-  ]);
+  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText(['Settings', 'Shortcuts']);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');

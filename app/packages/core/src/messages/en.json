@@ -160,7 +160,8 @@
       ["command"],
       " printed output this app cannot read. Update that command, then load this page again."
     ],
-    "config.refused": ["cedarloom config set did not turn on ", ["key"], ": ", ["reason"]],
+    "config.feature": ["cedarloom config show lists no feature ", ["key"]],
+    "config.refused": ["cedarloom config set did not change ", ["key"], ": ", ["reason"]],
     "config.scope": [
       ["key"],
       " cannot be set in the ",
@@ -171,9 +172,15 @@
         "select",
         {
           "spends": ["a project config may not set it, as it spends this machine's usage"],
+          "on_only": ["a project config only turns a feature on, never off"],
+          "user_only": ["only the user config sets it"],
           "overridden": ["your ", ["layer"], " config sets it and overrides that one"],
           "no_repo": [
             "the local config is the user config's entry of the repository here, and the app runs outside a repository with an origin"
+          ],
+          "schema": ["cedarloom's config schema does not allow it there"],
+          "not_top": [
+            "the project config is the cedarloom.json of the repository's top folder, and the app runs in another folder; start it there"
           ],
           "other": [["reason"]]
         }
@@ -284,6 +291,34 @@
     "session.host": ["This server answers only at 127.0.0.1."],
     "session.origin": ["Requests from other sites are refused."],
     "session.token": ["This link was already used or has expired. Run cedarloom-app again for a new one."],
+    "setting.file": [
+      "The config file ",
+      ["path"],
+      " cannot be read: ",
+      [
+        "reason",
+        "select",
+        {
+          "name": ["it is no absolute path to a cedarloom.json"],
+          "kind": ["it is no regular file"],
+          "link": ["the project config is a link, which cedarloom does not read"],
+          "size": ["it is larger than 1,000,000 bytes"],
+          "json": ["it holds no JSON object"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "setting.size": [
+      "The value of ",
+      ["key"],
+      " takes more than ",
+      ["max"],
+      " characters as JSON, more than a setting takes"
+    ],
+    "setting.unknown": [
+      ["key"],
+      " is no setting the Settings view can change in this config: cedarloom's config schema does not name it there, or it names an entry that config does not hold"
+    ],
     "store.locked": [
       "The CedarLoom state store ",
       ["path"],

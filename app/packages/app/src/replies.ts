@@ -4,12 +4,16 @@ import type { FastifyReply } from 'fastify';
 import type { Kept } from './last-answer.ts';
 
 // A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
-// loader refuses, or in a scope the feature may not use, conflicts with the config.
+// loader refuses, in a scope the feature may not use, of a feature the config lacks, or a value longer than a setting takes,
+// conflicts with the config.
 const STATUS: Partial<Record<Code, number>> = {
   'api.internal': 500,
   'command.missing': 503,
+  'config.feature': 409,
   'config.refused': 409,
   'config.scope': 409,
+  'setting.unknown': 409,
+  'setting.size': 409,
 };
 
 /** The replies of the routes over the cedarloom command; a refusal of a command's output shape names this app's version beside the command's. */

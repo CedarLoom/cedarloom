@@ -10,9 +10,9 @@ import {
   ConfigCompare,
   CostReport,
   CostWindow,
-  FeatureEnable,
-  FeatureEnabled,
   FeatureStates,
+  FeatureSwitch,
+  FeatureSwitched,
   Flow,
   Improvements,
   ChoiceQuery,
@@ -20,6 +20,8 @@ import {
   LogQuery,
   LogRead,
   OwnerAskBypass,
+  SettingSet,
+  SettingsRead,
   MeasureScope,
   MeasureWindow,
   MishapLog,
@@ -50,8 +52,10 @@ import {
   capTask,
   configCompare,
   costReport,
-  featureEnable,
   featureStates,
+  featureSwitch,
+  settingSet,
+  settingsRead,
   flow,
   improvements,
   mishapLog,
@@ -75,6 +79,7 @@ import {
   watcherOverview,
   watcherRuns,
   watcherState,
+  type ConfigRead,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -90,6 +95,10 @@ export interface Machine {
   bench: string;
   /** A file's text. */
   read: (path: string) => Promise<string>;
+  /** Reads a cedarloom.json that cedarloom config show names, read only. */
+  config: ConfigRead;
+  /** Whether the app runs in the top folder of its repository, whose cedarloom.json the project config scope writes. */
+  projectHere: boolean;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
   /** This app's version, which a refusal of a command's output shape names. */
@@ -121,8 +130,10 @@ const BODIES = {
   candidate: BenchCandidate.meta({ id: 'BenchCandidate' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
   features: FeatureStates.meta({ id: 'FeatureStates' }),
-  enable: FeatureEnable.meta({ id: 'FeatureEnable' }),
-  enabled: FeatureEnabled.meta({ id: 'FeatureEnabled' }),
+  settings: SettingsRead.meta({ id: 'SettingsRead' }),
+  set: SettingSet.meta({ id: 'SettingSet' }),
+  switch: FeatureSwitch.meta({ id: 'FeatureSwitch' }),
+  switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
@@ -169,15 +180,29 @@ const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
 };
 
-// GET /api/features: whether each feature a view shows is on. POST /api/features/enable: turns one on in a config scope.
+// GET /api/features: each feature switch and its state. POST /api/features/switch: turns one on or off in a config scope.
 const featureRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/features', read(BODIES.features), async (_req, reply) => answer(reply, await featureStates(exec)));
-  // Only a name of the fixed list and a scope of config set reach the command line, always with the value true.
-  const enable = { schema: { body: BODIES.enable, response: { 200: BODIES.enabled, ...ERRORS } } };
-  routes.post('/api/features/enable', enable, async ({ body }, reply) =>
-    answer(reply, await featureEnable(exec, body)),
+  // Only a feature config show lists, a scope of config set and true or false reach the command line.
+  const change = { schema: { body: BODIES.switch, response: { 200: BODIES.switched, ...ERRORS } } };
+  routes.post('/api/features/switch', change, async ({ body }, reply) =>
+    answer(reply, await featureSwitch(exec, body)),
+  );
+};
+
+// GET /api/settings: cedarloom's config schema and each scope's settings. POST /api/settings: sets or removes one in a scope.
+const settingsRoutes = (app: FastifyInstance, { exec, config, projectHere, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/settings', read(BODIES.settings), async (_req, reply) =>
+    answer(reply, await settingsRead(exec, config, projectHere)),
+  );
+  // Only a key the schema names as a field of the scope, an entry the scope holds and a JSON value reach the command line.
+  const set = { schema: { body: BODIES.set, response: { 200: BODIES.settings, ...ERRORS } } };
+  routes.post('/api/settings', set, async ({ body }, reply) =>
+    answer(reply, await settingSet(exec, config, projectHere, body)),
   );
 };
 
@@ -323,8 +348,8 @@ const shortcutRoutes = (
  * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/features/enable: turns a
- * feature on in a config scope.
+ * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/features/switch: turns a
+ * feature on or off in a config scope.
  */
 export const watcherRoutes = (
   app: FastifyInstance,
@@ -357,6 +382,7 @@ export const watcherRoutes = (
   kaizenRoutes(app, machine);
   benchRoutes(app, machine);
   featureRoutes(app, machine);
+  settingsRoutes(app, machine);
   usageRoutes(app, machine);
   choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.

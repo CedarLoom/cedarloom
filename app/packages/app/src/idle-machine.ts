@@ -5,6 +5,8 @@ export const idleMachine: Machine = {
   exec: async () => null,
   bench: '',
   read: async () => '',
+  config: async () => ({ ok: true, value: null }),
+  projectHere: false,
   now: () => 0,
   version: '',
 };

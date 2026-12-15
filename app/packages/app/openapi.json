@@ -65,6 +65,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -94,6 +95,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -494,6 +498,7 @@
                             "command.shape",
                             "command.stopped",
                             "command.unreadable",
+                            "config.feature",
                             "config.refused",
                             "config.scope",
                             "node.version-unsupported",
@@ -523,6 +528,9 @@
                             "session.host",
                             "session.origin",
                             "session.token",
+                            "setting.file",
+                            "setting.size",
+                            "setting.unknown",
                             "store.locked",
                             "store.unreadable",
                             "store.version-unsupported",
@@ -607,6 +615,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -636,6 +645,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -712,6 +724,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -741,6 +754,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -877,6 +893,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -906,6 +923,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -990,6 +1010,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -1019,6 +1040,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -1098,6 +1122,7 @@
               "command.shape",
               "command.stopped",
               "command.unreadable",
+              "config.feature",
               "config.refused",
               "config.scope",
               "node.version-unsupported",
@@ -1127,6 +1152,9 @@
               "session.host",
               "session.origin",
               "session.token",
+              "setting.file",
+              "setting.size",
+              "setting.unknown",
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
@@ -1200,6 +1228,7 @@
               "command.shape",
               "command.stopped",
               "command.unreadable",
+              "config.feature",
               "config.refused",
               "config.scope",
               "node.version-unsupported",
@@ -1229,6 +1258,9 @@
               "session.host",
               "session.origin",
               "session.token",
+              "setting.file",
+              "setting.size",
+              "setting.unknown",
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
@@ -1408,6 +1440,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -1437,6 +1470,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -1554,6 +1590,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -1583,6 +1620,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -2015,6 +2055,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -2044,6 +2085,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -2160,6 +2204,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -2189,6 +2234,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -3603,6 +3651,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -3632,6 +3681,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -3697,53 +3749,105 @@
           "repo": { "type": ["string", "null"] },
           "features": {
             "type": "object",
-            "properties": {
-              "bench": {
-                "type": "object",
-                "properties": {
-                  "on": { "type": "boolean" },
-                  "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
-                },
-                "required": ["on", "layer"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["bench"],
-            "additionalProperties": false
+            "propertyNames": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "on": { "type": "boolean" },
+                "default": { "type": "boolean" },
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "model": { "type": "boolean" },
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+              },
+              "required": ["on", "default", "layer", "model", "effects"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["user", "repo", "features"],
         "additionalProperties": false
       },
-      "FeatureEnableInput": {
+      "SettingsReadInput": {
         "type": "object",
         "properties": {
-          "feature": { "type": "string", "enum": ["bench"] },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] }
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+          "values": {
+            "type": "object",
+            "properties": { "user": {}, "local": {}, "project": {} },
+            "required": ["user", "local", "project"],
+            "additionalProperties": false
+          },
+          "hidden": {
+            "type": "object",
+            "properties": {
+              "user": { "type": "array", "items": { "type": "string" } },
+              "local": { "type": "array", "items": { "type": "string" } },
+              "project": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["user", "local", "project"],
+            "additionalProperties": false
+          },
+          "sources": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string", "enum": ["default", "user", "local", "project"] }
+          },
+          "repo": { "type": ["string", "null"] },
+          "projectHere": { "type": "boolean" }
         },
-        "required": ["feature", "scope"],
+        "required": ["schema", "values", "hidden", "sources", "repo", "projectHere"],
         "additionalProperties": false
       },
-      "FeatureEnabledInput": {
+      "SettingSetInput": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+            }
+          },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "value": {}
+        },
+        "required": ["path", "scope", "value"],
+        "additionalProperties": false
+      },
+      "FeatureSwitchInput": {
+        "type": "object",
+        "properties": {
+          "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "on": { "type": "boolean" }
+        },
+        "required": ["feature", "scope", "on"],
+        "additionalProperties": false
+      },
+      "FeatureSwitchedInput": {
         "type": "object",
         "properties": {
           "user": { "type": "string" },
           "repo": { "type": ["string", "null"] },
           "features": {
             "type": "object",
-            "properties": {
-              "bench": {
-                "type": "object",
-                "properties": {
-                  "on": { "type": "boolean" },
-                  "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
-                },
-                "required": ["on", "layer"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["bench"],
-            "additionalProperties": false
+            "propertyNames": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "on": { "type": "boolean" },
+                "default": { "type": "boolean" },
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "model": { "type": "boolean" },
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+              },
+              "required": ["on", "default", "layer", "model", "effects"],
+              "additionalProperties": false
+            }
           },
           "findings": {
             "type": "array",
@@ -3792,6 +3896,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -3821,6 +3926,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -4083,6 +4191,87 @@
         "required": ["csrf"],
         "additionalProperties": false
       },
+      "__shared": {
+        "$defs": {
+          "schema0": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+              }
+            ]
+          },
+          "schema1": {
+            "type": "object",
+            "properties": {
+              "type": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+              "enum": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
+              "properties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+              },
+              "patternProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+              },
+              "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
+              "default": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+              "description": { "type": "string" },
+              "oneOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+              "anyOf": { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema1" } },
+              "$ref": { "type": "string" },
+              "$defs": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+              },
+              "x-scopes": { "type": "array", "items": { "type": "string", "enum": ["user", "local", "project"] } },
+              "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
+              "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
+              "x-on-only": { "type": "boolean" },
+              "minimum": { "type": "number" },
+              "maximum": { "type": "number" }
+            },
+            "additionalProperties": false
+          },
+          "schema2": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              }
+            ]
+          },
+          "schema3": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema3" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string", "not": { "const": "__proto__" } },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+              }
+            ]
+          }
+        }
+      },
       "DoctorResult": {
         "type": "object",
         "properties": {
@@ -4145,6 +4334,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -4174,6 +4364,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -4574,6 +4767,7 @@
                             "command.shape",
                             "command.stopped",
                             "command.unreadable",
+                            "config.feature",
                             "config.refused",
                             "config.scope",
                             "node.version-unsupported",
@@ -4603,6 +4797,9 @@
                             "session.host",
                             "session.origin",
                             "session.token",
+                            "setting.file",
+                            "setting.size",
+                            "setting.unknown",
                             "store.locked",
                             "store.unreadable",
                             "store.version-unsupported",
@@ -4687,6 +4884,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -4716,6 +4914,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -4792,6 +4993,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -4821,6 +5023,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -4957,6 +5162,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -4986,6 +5192,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -5070,6 +5279,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -5099,6 +5309,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -5178,6 +5391,7 @@
               "command.shape",
               "command.stopped",
               "command.unreadable",
+              "config.feature",
               "config.refused",
               "config.scope",
               "node.version-unsupported",
@@ -5207,6 +5421,9 @@
               "session.host",
               "session.origin",
               "session.token",
+              "setting.file",
+              "setting.size",
+              "setting.unknown",
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
@@ -5280,6 +5497,7 @@
               "command.shape",
               "command.stopped",
               "command.unreadable",
+              "config.feature",
               "config.refused",
               "config.scope",
               "node.version-unsupported",
@@ -5309,6 +5527,9 @@
               "session.host",
               "session.origin",
               "session.token",
+              "setting.file",
+              "setting.size",
+              "setting.unknown",
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
@@ -5492,6 +5713,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -5521,6 +5743,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -5639,6 +5864,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -5668,6 +5894,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -6112,6 +6341,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -6141,6 +6371,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -6259,6 +6492,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -6288,6 +6522,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -7767,6 +8004,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -7796,6 +8034,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -7861,53 +8102,121 @@
           "repo": { "type": ["string", "null"] },
           "features": {
             "type": "object",
-            "properties": {
-              "bench": {
-                "type": "object",
-                "properties": {
-                  "on": { "type": "boolean" },
-                  "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
-                },
-                "required": ["on", "layer"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["bench"],
-            "additionalProperties": false
+            "propertyNames": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "on": { "type": "boolean" },
+                "default": { "type": "boolean" },
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "model": { "type": "boolean" },
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+              },
+              "required": ["on", "default", "layer", "model", "effects"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["user", "repo", "features"],
         "additionalProperties": false
       },
-      "FeatureEnable": {
+      "SettingsRead": {
         "type": "object",
         "properties": {
-          "feature": { "type": "string", "enum": ["bench"] },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] }
+          "schema": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
+          "values": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "local": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              },
+              "project": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+              }
+            },
+            "required": ["user", "local", "project"],
+            "additionalProperties": false
+          },
+          "hidden": {
+            "type": "object",
+            "properties": {
+              "user": { "type": "array", "items": { "type": "string" } },
+              "local": { "type": "array", "items": { "type": "string" } },
+              "project": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["user", "local", "project"],
+            "additionalProperties": false
+          },
+          "sources": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string", "enum": ["default", "user", "local", "project"] }
+          },
+          "repo": { "type": ["string", "null"] },
+          "projectHere": { "type": "boolean" }
         },
-        "required": ["feature", "scope"],
+        "required": ["schema", "values", "hidden", "sources", "repo", "projectHere"],
         "additionalProperties": false
       },
-      "FeatureEnabled": {
+      "SettingSet": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+            }
+          },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "value": { "$ref": "#/components/schemas/__shared/$defs/schema3" }
+        },
+        "required": ["path", "scope", "value"],
+        "additionalProperties": false
+      },
+      "FeatureSwitch": {
+        "type": "object",
+        "properties": {
+          "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "on": { "type": "boolean" }
+        },
+        "required": ["feature", "scope", "on"],
+        "additionalProperties": false
+      },
+      "FeatureSwitched": {
         "type": "object",
         "properties": {
           "user": { "type": "string" },
           "repo": { "type": ["string", "null"] },
           "features": {
             "type": "object",
-            "properties": {
-              "bench": {
-                "type": "object",
-                "properties": {
-                  "on": { "type": "boolean" },
-                  "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
-                },
-                "required": ["on", "layer"],
-                "additionalProperties": false
-              }
-            },
-            "required": ["bench"],
-            "additionalProperties": false
+            "propertyNames": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "on": { "type": "boolean" },
+                "default": { "type": "boolean" },
+                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "model": { "type": "boolean" },
+                "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } }
+              },
+              "required": ["on", "default", "layer", "model", "effects"],
+              "additionalProperties": false
+            }
           },
           "findings": {
             "type": "array",
@@ -7956,6 +8265,7 @@
                     "command.shape",
                     "command.stopped",
                     "command.unreadable",
+                    "config.feature",
                     "config.refused",
                     "config.scope",
                     "node.version-unsupported",
@@ -7985,6 +8295,9 @@
                     "session.host",
                     "session.origin",
                     "session.token",
+                    "setting.file",
+                    "setting.size",
+                    "setting.unknown",
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
@@ -8256,24 +8569,6 @@
         "properties": { "csrf": { "type": "string" } },
         "required": ["csrf"],
         "additionalProperties": false
-      },
-      "__shared": {
-        "$defs": {
-          "schema0": {
-            "anyOf": [
-              { "type": "string" },
-              { "type": "number" },
-              { "type": "boolean" },
-              { "type": "null" },
-              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" } },
-              {
-                "type": "object",
-                "propertyNames": { "type": "string" },
-                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
-              }
-            ]
-          }
-        }
       }
     }
   },
@@ -9220,16 +9515,54 @@
         }
       }
     },
-    "/api/features/enable": {
+    "/api/features/switch": {
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeatureEnableInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeatureSwitchInput" } } }
         },
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeatureEnabled" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FeatureSwitched" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingsRead" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingSetInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SettingsRead" } } }
           },
           "4XX": {
             "description": "Default Response",

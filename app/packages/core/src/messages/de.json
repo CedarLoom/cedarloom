@@ -196,7 +196,8 @@
       ["command"],
       " hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
     ],
-    "config.refused": ["cedarloom config set hat ", ["key"], " nicht eingeschaltet: ", ["reason"]],
+    "config.feature": ["cedarloom config show nennt kein Feature ", ["key"]],
+    "config.refused": ["cedarloom config set hat ", ["key"], " nicht geändert: ", ["reason"]],
     "config.scope": [
       ["key"],
       " kann nicht in der ",
@@ -207,9 +208,15 @@
         "select",
         {
           "spends": ["Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht"],
+          "on_only": ["Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus"],
+          "user_only": ["nur die Benutzerkonfiguration setzt es"],
           "overridden": ["Ihre ", ["layer"], "-Konfiguration setzt es und überschreibt jene"],
           "no_repo": [
             "Die lokale Konfiguration ist der Eintrag des Repositorys hier in der Benutzerkonfiguration, und die App läuft außerhalb eines Repositorys mit origin"
+          ],
+          "schema": ["cedarlooms Konfigurationsschema erlaubt es dort nicht"],
+          "not_top": [
+            "Die Projektkonfiguration ist die cedarloom.json im obersten Ordner des Repositorys, und die App läuft in einem anderen Ordner; starten Sie sie dort"
           ],
           "other": [["reason"]]
         }
@@ -323,6 +330,34 @@
     "session.origin": ["Anfragen von anderen Websites werden abgelehnt."],
     "session.token": [
       "Dieser Link wurde bereits verwendet oder ist abgelaufen. Starten Sie cedarloom-app erneut für einen neuen Link."
+    ],
+    "setting.file": [
+      "Die Konfigurationsdatei ",
+      ["path"],
+      " ist nicht lesbar: ",
+      [
+        "reason",
+        "select",
+        {
+          "name": ["sie ist kein absoluter Pfad zu einer cedarloom.json"],
+          "kind": ["sie ist keine reguläre Datei"],
+          "link": ["die Projektkonfiguration ist ein Link, den cedarloom nicht liest"],
+          "size": ["sie ist größer als 1.000.000 Bytes"],
+          "json": ["sie enthält kein JSON-Objekt"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "setting.size": [
+      "Der Wert von ",
+      ["key"],
+      " braucht als JSON mehr als ",
+      ["max"],
+      " Zeichen, mehr als eine Einstellung nimmt"
+    ],
+    "setting.unknown": [
+      ["key"],
+      " ist keine Einstellung, die die Einstellungsansicht in dieser Konfiguration ändern kann: cedarlooms Konfigurationsschema nennt sie dort nicht, oder sie nennt einen Eintrag, den diese Konfiguration nicht hat"
     ],
     "store.locked": [
       "Der CedarLoom-Zustandsspeicher ",

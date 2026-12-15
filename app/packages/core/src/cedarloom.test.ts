@@ -53,26 +53,49 @@ describe('the cedarloom JSON', () => {
   });
 });
 
-// The features with bench off as the layer set it, in the repository repo or outside one.
-const benchOff = (layer: FeatureStates['features']['bench']['layer'], repo: string | null): FeatureStates => ({
+// The features with bench off as the layer set it and scores on by default, in the repository repo or outside one.
+const featuresIn = (layer: FeatureStates['features'][string]['layer'], repo: string | null): FeatureStates => ({
   user: '/home/me/.config/cedarloom/cedarloom.json',
   repo,
-  features: { bench: { on: false, layer } },
+  features: {
+    bench: { on: false, default: false, layer, model: true, effects: [] },
+    scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
+    judge: { on: false, default: false, layer: 'default', model: true, effects: [] },
+    kaizen: { on: false, default: false, layer: 'default', model: true, effects: [] },
+  },
 });
 
 describe('the scopes a feature change may use', () => {
-  it('scope picker: refuses the project scope for bench, a scope under the layer that set it, and local outside a repository', () => {
-    const refusal = (layer: 'default' | 'local', repo: string | null, scope: 'user' | 'local' | 'project') =>
-      scopeRefusal(benchOff(layer, repo), 'bench', scope)?.params['reason'] ?? null;
-    expect(refusal('default', 'acme/app', 'user')).toBeNull();
-    expect(refusal('default', 'acme/app', 'local')).toBeNull();
-    expect(refusal('default', 'acme/app', 'project')).toBe('spends');
-    expect(refusal('local', 'acme/app', 'user')).toBe('overridden');
-    expect(refusal('local', 'acme/app', 'local')).toBeNull();
-    expect(refusal('default', null, 'local')).toBe('no_repo');
-    expect(scopeRefusal(benchOff('local', 'acme/app'), 'bench', 'user')).toEqual({
+  it('scope picker: refuses the project scope for a feature that calls a model or to turn one off, kaizen outside the user config, a scope under the layer that set it, local outside a repository, and a name no feature has', () => {
+    type Change = { layer?: 'default' | 'local'; repo?: string | null; feature?: string; on?: boolean };
+    const refusal = (scope: 'user' | 'local' | 'project', change: Change = {}) => {
+      const { layer = 'default', repo = 'acme/app', feature = 'bench', on = true } = change;
+      return scopeRefusal(featuresIn(layer, repo), feature, scope, on)?.params['reason'] ?? null;
+    };
+    expect(refusal('user')).toBeNull();
+    expect(refusal('local')).toBeNull();
+    expect(refusal('project')).toBe('spends');
+    expect(refusal('project', { feature: 'judge' })).toBe('spends');
+    expect(refusal('local', { feature: 'kaizen' })).toBe('user_only');
+    expect(refusal('project', { feature: 'kaizen' })).toBe('user_only');
+    expect(refusal('user', { feature: 'kaizen' })).toBeNull();
+    expect(refusal('project', { feature: 'scores' })).toBeNull();
+    expect(refusal('project', { feature: 'scores', on: false })).toBe('on_only');
+    expect(refusal('user', { feature: 'scores', on: false })).toBeNull();
+    expect(refusal('user', { layer: 'local' })).toBe('overridden');
+    expect(refusal('local', { layer: 'local' })).toBeNull();
+    expect(refusal('local', { repo: null })).toBe('no_repo');
+    expect(scopeRefusal(featuresIn('local', 'acme/app'), 'bench', 'user', true)).toEqual({
       code: 'config.scope',
       params: { key: 'features.bench', scope: 'user', reason: 'overridden', layer: 'local' },
+    });
+    expect(scopeRefusal(featuresIn('default', 'acme/app'), 'nightly', 'user', true)).toEqual({
+      code: 'config.feature',
+      params: { key: 'features.nightly' },
+    });
+    expect(scopeRefusal(featuresIn('default', 'acme/app'), 'constructor', 'user', true)).toEqual({
+      code: 'config.feature',
+      params: { key: 'features.constructor' },
     });
   });
 });

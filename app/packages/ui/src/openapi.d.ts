@@ -2060,7 +2060,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/features/enable': {
+  '/api/features/switch': {
     parameters: {
       query?: never;
       header?: never;
@@ -2078,7 +2078,7 @@ export interface paths {
       };
       requestBody: {
         content: {
-          'application/json': components['schemas']['FeatureEnableInput'];
+          'application/json': components['schemas']['FeatureSwitchInput'];
         };
       };
       responses: {
@@ -2088,7 +2088,101 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['FeatureEnabled'];
+            'application/json': components['schemas']['FeatureSwitched'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SettingsRead'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['SettingSetInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SettingsRead'];
           };
         };
         /** @description Default Response */
@@ -2441,6 +2535,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -2470,6 +2565,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -2689,6 +2787,7 @@ export interface components {
             | 'command.shape'
             | 'command.stopped'
             | 'command.unreadable'
+            | 'config.feature'
             | 'config.refused'
             | 'config.scope'
             | 'node.version-unsupported'
@@ -2718,6 +2817,9 @@ export interface components {
             | 'session.host'
             | 'session.origin'
             | 'session.token'
+            | 'setting.file'
+            | 'setting.size'
+            | 'setting.unknown'
             | 'store.locked'
             | 'store.unreadable'
             | 'store.version-unsupported'
@@ -2776,6 +2878,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -2805,6 +2908,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -2860,6 +2966,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -2889,6 +2996,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -2975,6 +3085,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -3004,6 +3115,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -3063,6 +3177,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -3092,6 +3207,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -3150,6 +3268,7 @@ export interface components {
         | 'command.shape'
         | 'command.stopped'
         | 'command.unreadable'
+        | 'config.feature'
         | 'config.refused'
         | 'config.scope'
         | 'node.version-unsupported'
@@ -3179,6 +3298,9 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
+        | 'setting.file'
+        | 'setting.size'
+        | 'setting.unknown'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -3234,6 +3356,7 @@ export interface components {
         | 'command.shape'
         | 'command.stopped'
         | 'command.unreadable'
+        | 'config.feature'
         | 'config.refused'
         | 'config.scope'
         | 'node.version-unsupported'
@@ -3263,6 +3386,9 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
+        | 'setting.file'
+        | 'setting.size'
+        | 'setting.unknown'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -3368,6 +3494,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -3397,6 +3524,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -3470,6 +3600,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -3499,6 +3630,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -3686,6 +3820,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -3715,6 +3850,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -3784,6 +3922,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -3813,6 +3952,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -4288,6 +4430,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -4317,6 +4460,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -4349,27 +4495,57 @@ export interface components {
       user: string;
       repo: string | null;
       features: {
-        bench: {
+        [key: string]: {
           on: boolean;
+          default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'local' | 'project';
+          model: boolean;
+          effects: ('security' | 'merging')[];
         };
       };
     };
-    FeatureEnableInput: {
-      /** @enum {string} */
-      feature: 'bench';
+    SettingsReadInput: {
+      schema: components['schemas']['__shared']['$defs']['schema0'];
+      values: {
+        user: unknown;
+        local: unknown;
+        project: unknown;
+      };
+      hidden: {
+        user: string[];
+        local: string[];
+        project: string[];
+      };
+      sources: {
+        [key: string]: 'default' | 'user' | 'local' | 'project';
+      };
+      repo: string | null;
+      projectHere: boolean;
+    };
+    SettingSetInput: {
+      path: string[];
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
+      value: unknown;
     };
-    FeatureEnabledInput: {
+    FeatureSwitchInput: {
+      feature: string;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      on: boolean;
+    };
+    FeatureSwitchedInput: {
       user: string;
       repo: string | null;
       features: {
-        bench: {
+        [key: string]: {
           on: boolean;
+          default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'local' | 'project';
+          model: boolean;
+          effects: ('security' | 'merging')[];
         };
       };
       findings: {
@@ -4414,6 +4590,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -4443,6 +4620,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -4540,6 +4720,62 @@ export interface components {
     SessionCsrfInput: {
       csrf: string;
     };
+    __shared: {
+      $defs: {
+        schema0:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema0'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema0'];
+            };
+        schema1: {
+          type?: string | string[];
+          enum?: components['schemas']['__shared']['$defs']['schema0'][];
+          properties?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          };
+          patternProperties?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          };
+          items?: components['schemas']['__shared']['$defs']['schema1'];
+          default?: components['schemas']['__shared']['$defs']['schema0'];
+          description?: string;
+          oneOf?: components['schemas']['__shared']['$defs']['schema1'][];
+          anyOf?: components['schemas']['__shared']['$defs']['schema1'][];
+          $ref?: string;
+          $defs?: {
+            [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+          };
+          'x-scopes'?: ('user' | 'local' | 'project')[];
+          'x-effect'?: ('security' | 'merging')[];
+          'x-project'?: components['schemas']['__shared']['$defs']['schema1'];
+          'x-on-only'?: boolean;
+          minimum?: number;
+          maximum?: number;
+        };
+        schema2:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema2'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+            };
+        schema3:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema3'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema3'];
+            };
+      };
+    };
     DoctorResult: {
       checks: {
         /** @enum {string} */
@@ -4589,6 +4825,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -4618,6 +4855,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -4837,6 +5077,7 @@ export interface components {
             | 'command.shape'
             | 'command.stopped'
             | 'command.unreadable'
+            | 'config.feature'
             | 'config.refused'
             | 'config.scope'
             | 'node.version-unsupported'
@@ -4866,6 +5107,9 @@ export interface components {
             | 'session.host'
             | 'session.origin'
             | 'session.token'
+            | 'setting.file'
+            | 'setting.size'
+            | 'setting.unknown'
             | 'store.locked'
             | 'store.unreadable'
             | 'store.version-unsupported'
@@ -4924,6 +5168,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -4953,6 +5198,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5008,6 +5256,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5037,6 +5286,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5123,6 +5375,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5152,6 +5405,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5211,6 +5467,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5240,6 +5497,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5298,6 +5558,7 @@ export interface components {
         | 'command.shape'
         | 'command.stopped'
         | 'command.unreadable'
+        | 'config.feature'
         | 'config.refused'
         | 'config.scope'
         | 'node.version-unsupported'
@@ -5327,6 +5588,9 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
+        | 'setting.file'
+        | 'setting.size'
+        | 'setting.unknown'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -5382,6 +5646,7 @@ export interface components {
         | 'command.shape'
         | 'command.stopped'
         | 'command.unreadable'
+        | 'config.feature'
         | 'config.refused'
         | 'config.scope'
         | 'node.version-unsupported'
@@ -5411,6 +5676,9 @@ export interface components {
         | 'session.host'
         | 'session.origin'
         | 'session.token'
+        | 'setting.file'
+        | 'setting.size'
+        | 'setting.unknown'
         | 'store.locked'
         | 'store.unreadable'
         | 'store.version-unsupported'
@@ -5516,6 +5784,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5545,6 +5814,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5618,6 +5890,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5647,6 +5920,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5834,6 +6110,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5863,6 +6140,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -5932,6 +6212,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -5961,6 +6242,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -6436,6 +6720,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -6465,6 +6750,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -6497,27 +6785,63 @@ export interface components {
       user: string;
       repo: string | null;
       features: {
-        bench: {
+        [key: string]: {
           on: boolean;
+          default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'local' | 'project';
+          model: boolean;
+          effects: ('security' | 'merging')[];
         };
       };
     };
-    FeatureEnable: {
-      /** @enum {string} */
-      feature: 'bench';
+    SettingsRead: {
+      schema: components['schemas']['__shared']['$defs']['schema1'];
+      values: {
+        user: {
+          [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        };
+        local: {
+          [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        };
+        project: {
+          [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+        };
+      };
+      hidden: {
+        user: string[];
+        local: string[];
+        project: string[];
+      };
+      sources: {
+        [key: string]: 'default' | 'user' | 'local' | 'project';
+      };
+      repo: string | null;
+      projectHere: boolean;
+    };
+    SettingSet: {
+      path: string[];
       /** @enum {string} */
       scope: 'user' | 'local' | 'project';
+      value: components['schemas']['__shared']['$defs']['schema3'];
     };
-    FeatureEnabled: {
+    FeatureSwitch: {
+      feature: string;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      on: boolean;
+    };
+    FeatureSwitched: {
       user: string;
       repo: string | null;
       features: {
-        bench: {
+        [key: string]: {
           on: boolean;
+          default: boolean;
           /** @enum {string} */
           layer: 'default' | 'user' | 'local' | 'project';
+          model: boolean;
+          effects: ('security' | 'merging')[];
         };
       };
       findings: {
@@ -6562,6 +6886,7 @@ export interface components {
           | 'command.shape'
           | 'command.stopped'
           | 'command.unreadable'
+          | 'config.feature'
           | 'config.refused'
           | 'config.scope'
           | 'node.version-unsupported'
@@ -6591,6 +6916,9 @@ export interface components {
           | 'session.host'
           | 'session.origin'
           | 'session.token'
+          | 'setting.file'
+          | 'setting.size'
+          | 'setting.unknown'
           | 'store.locked'
           | 'store.unreadable'
           | 'store.version-unsupported'
@@ -6687,19 +7015,6 @@ export interface components {
     };
     SessionCsrf: {
       csrf: string;
-    };
-    __shared: {
-      $defs: {
-        schema0:
-          | string
-          | number
-          | boolean
-          | null
-          | components['schemas']['__shared']['$defs']['schema0'][]
-          | {
-              [key: string]: components['schemas']['__shared']['$defs']['schema0'];
-            };
-      };
     };
   };
   responses: never;

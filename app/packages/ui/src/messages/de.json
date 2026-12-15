@@ -488,9 +488,11 @@
           "other": ["in der cedarloom.json des Repositorys"]
         }
       ],
-      " auf true und weckt den Watcher, damit er die Änderung liest."
+      " auf ",
+      ["value"],
+      " und weckt den Watcher, damit er die Änderung liest."
     ],
-    "ui.feature.confirm": ["Einschalten"],
+    "ui.feature.confirm": [["on", "select", { "true": ["Einschalten"], "other": ["Ausschalten"] }]],
     "ui.feature.details": ["Was dies tut"],
     "ui.feature.does": [
       [
@@ -506,7 +508,13 @@
     ],
     "ui.feature.enable": ["Aktivieren"],
     "ui.feature.off": ["Die Funktion ", ["feature"], " ist aus"],
-    "ui.feature.on": ["Die Funktion ", ["feature"], " ist an."],
+    "ui.feature.on": [
+      "Das Feature ",
+      ["feature"],
+      " ist ",
+      ["on", "select", { "true": ["eingeschaltet"], "other": ["ausgeschaltet"] }],
+      "."
+    ],
     "ui.feature.scope": [
       [
         "scope",
@@ -520,7 +528,9 @@
         }
       ]
     ],
-    "ui.feature.scopes": ["Wo sie eingeschaltet wird"],
+    "ui.feature.scopes": [
+      ["on", "select", { "true": ["Wo es eingeschaltet wird"], "other": ["Wo es ausgeschaltet wird"] }]
+    ],
     "ui.feature.source": [
       [
         "layer",
@@ -983,6 +993,119 @@
         }
       ]
     ],
+    "ui.settings.all": [
+      "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
+    ],
+    "ui.settings.ask": [
+      [
+        "removed",
+        "select",
+        { "true": ["Dies entfernt ", ["key"], " aus"], "other": ["Dies setzt ", ["key"], " auf ", ["value"], " in"] }
+      ],
+      " ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Ihrer Benutzerkonfiguration."],
+          "local": ["dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration."],
+          "other": ["der cedarloom.json des Repositorys."]
+        }
+      ],
+      " ",
+      [
+        "effects",
+        "select",
+        {
+          "security": ["Es betrifft die Sicherheit."],
+          "merging": ["Es betrifft das Mergen."],
+          "other": ["Es betrifft die Sicherheit und das Mergen."]
+        }
+      ]
+    ],
+    "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.confirm": ["Änderung ausführen"],
+    "ui.settings.decided": [
+      [
+        "layer",
+        "select",
+        { "default": ["Keine Konfiguration setzt sie."], "other": ["Ihre ", ["layer"], "-Konfiguration bestimmt sie."] }
+      ]
+    ],
+    "ui.settings.default": ["Standard: ", ["value"], "."],
+    "ui.settings.effect": [
+      ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
+    ],
+    "ui.settings.held": [
+      [
+        "held",
+        "select",
+        {
+          "set": ["In dieser Konfiguration gesetzt."],
+          "hidden": ["In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen."],
+          "other": ["In dieser Konfiguration nicht gesetzt."]
+        }
+      ]
+    ],
+    "ui.settings.intro": [
+      "Jeder Feature-Schalter von CedarLoom, sein Standard und die Konfiguration, die ihn bestimmt. Eine Änderung führt cedarloom config set in der gewählten Konfiguration aus und weckt dann den Watcher."
+    ],
+    "ui.settings.model": ["Ruft ein Modell auf"],
+    "ui.settings.none": ["Nicht gesetzt"],
+    "ui.settings.remove": ["Entfernen"],
+    "ui.settings.save": ["Speichern"],
+    "ui.settings.saved": [
+      [
+        "removed",
+        "select",
+        {
+          "true": [["key"], " aus der ", ["scope"], "-Konfiguration entfernt."],
+          "other": [["key"], " in der ", ["scope"], "-Konfiguration gespeichert."]
+        }
+      ]
+    ],
+    "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
+    "ui.settings.source": [
+      "Standard: ",
+      ["default", "select", { "true": ["an"], "other": ["aus"] }],
+      ". ",
+      [
+        "layer",
+        "select",
+        { "default": ["Keine Konfiguration setzt es."], "other": ["Ihre ", ["layer"], "-Konfiguration setzt es."] }
+      ]
+    ],
+    "ui.settings.state": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
+    "ui.settings.switch": [
+      ["on", "select", { "true": [["feature"], " einschalten"], "other": [["feature"], " ausschalten"] }]
+    ],
+    "ui.settings.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "settings": ["Alle Einstellungen"],
+          "features": ["Features"],
+          "agents": ["Agenten"],
+          "config": ["Konfiguration"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.settings.unavailable": [
+      [
+        "reason",
+        "select",
+        {
+          "no_repo": [
+            "Die App läuft außerhalb eines Repositorys mit origin, also gibt es keinen Eintrag des Repositorys hier."
+          ],
+          "other": [
+            "Die App läuft außerhalb des obersten Ordners des Repositorys, in dem seine cedarloom.json liegt. Starten Sie sie dort, um sie zu ändern."
+          ]
+        }
+      ]
+    ],
     "ui.shortcuts.command": [
       [
         "command",
@@ -1260,7 +1383,6 @@
         "select",
         {
           "changes": ["Änderungen"],
-          "config": ["Konfiguration"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],
           "shortcuts": ["Kurzwege"],
@@ -1270,10 +1392,10 @@
           "cost": ["Kosten"],
           "flow": ["Fluss"],
           "bench": ["Bench"],
-          "agents": ["Agenten"],
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],
           "usage": ["Nutzungsbericht"],
+          "settings": ["Einstellungen"],
           "choices": ["Für Sie getroffene Entscheidungen"],
           "other": [["view"]]
         }

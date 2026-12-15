@@ -13,7 +13,7 @@ import {
 } from '@cedarloom/core';
 import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
-import { type Exec, projectRoot, resolvedStoreDir, type StoreClock } from '@cedarloom/use-cases';
+import { type ConfigRead, type Exec, projectRoot, resolvedStoreDir, type StoreClock } from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
@@ -48,6 +48,8 @@ export interface AppIo extends SessionSource {
   /** The path of CedarLoom's bench runs, and a file's text. */
   bench: string;
   read: (path: string) => Promise<string>;
+  /** Reads a cedarloom.json that cedarloom config show names. */
+  config: ConfigRead;
   platform: NodeJS.Platform;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
@@ -185,10 +187,12 @@ export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Prom
   );
 
 // What the watcher and bench routes act on: the commands run in the project folder, and CedarLoom's files.
-const machineOf = (io: AppIo, cwd: string): Machine => ({
+const machineOf = (io: AppIo, cwd: string, projectHere: boolean): Machine => ({
   exec: io.exec(cwd),
   bench: io.bench,
   read: io.read,
+  config: io.config,
+  projectHere,
   now: io.now,
   version: io.version,
 });
@@ -267,7 +271,8 @@ export const start = async (io: AppIo): Promise<Started> => {
   };
   const session = new Session(io, removePage);
   const project = { tree, storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required, cwd };
-  const app = await buildServer({ session, log: io.stderr, project, machine: machineOf(io, cwd), ui: io.uiDir });
+  const machine = machineOf(io, cwd, tree?.root === cwd);
+  const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
   } catch (error) {

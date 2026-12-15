@@ -61,6 +61,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     exec: () => async () => null,
     bench: join(state, 'bench.jsonl'),
     read: async () => '',
+    config: async () => ({ ok: true, value: null }),
     platform: process.platform,
     stdout: (text) => out.push(text),
     stderr: (text) => errors.push(text),

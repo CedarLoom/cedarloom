@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} agents {Agenten} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} choices {Für Sie getroffene Entscheidungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} settings {Einstellungen} choices {Für Sie getroffene Entscheidungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -880,6 +880,86 @@ msgid "ui.health.reason"
 msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet nach einem anderen Issue} overlap {Ändert Dateien, die ein laufender Worker ändert} red_branch {Wartet auf einen roten Standardzweig} rate_limit {GitHub-Ratenlimit} paused {Pausiert} conflict_follow_up {Eine Konflikt-Nacharbeit läuft} machine {Speicher, Last oder Platte der Maschine} usage {Nutzungsspielraum} worker_cap {Worker-Obergrenze} limit {Eine andere Grenze} other {{reason}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.tab"
+msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.all"
+msgstr "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scopes"
+msgstr "Die Konfiguration, die angezeigt und geändert wird"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.unavailable"
+msgstr "{reason, select, no_repo {Die App läuft außerhalb eines Repositorys mit origin, also gibt es keinen Eintrag des Repositorys hier.} other {Die App läuft außerhalb des obersten Ordners des Repositorys, in dem seine cedarloom.json liegt. Starten Sie sie dort, um sie zu ändern.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.none"
+msgstr "Nicht gesetzt"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.held"
+msgstr "{held, select, set {In dieser Konfiguration gesetzt.} hidden {In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen.} other {In dieser Konfiguration nicht gesetzt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.decided"
+msgstr "{layer, select, default {Keine Konfiguration setzt sie.} other {Ihre {layer}-Konfiguration bestimmt sie.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.default"
+msgstr "Standard: {value}."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask.label"
+msgstr "Die Änderung bestätigen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask"
+msgstr "{removed, select, true {Dies entfernt {key} aus} other {Dies setzt {key} auf {value} in}} {scope, select, user {Ihrer Benutzerkonfiguration.} local {dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration.} other {der cedarloom.json des Repositorys.}} {effects, select, security {Es betrifft die Sicherheit.} merging {Es betrifft das Mergen.} other {Es betrifft die Sicherheit und das Mergen.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.confirm"
+msgstr "Änderung ausführen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.save"
+msgstr "Speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.remove"
+msgstr "Entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.saved"
+msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} other {{key} in der {scope}-Konfiguration gespeichert.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.intro"
+msgstr "Jeder Feature-Schalter von CedarLoom, sein Standard und die Konfiguration, die ihn bestimmt. Eine Änderung führt cedarloom config set in der gewählten Konfiguration aus und weckt dann den Watcher."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.state"
+msgstr "{on, select, true {An} other {Aus}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.model"
+msgstr "Ruft ein Modell auf"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.source"
+msgstr "Standard: {default, select, true {an} other {aus}}. {layer, select, default {Keine Konfiguration setzt es.} other {Ihre {layer}-Konfiguration setzt es.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.effect"
+msgstr "{effect, select, security {Betrifft die Sicherheit} other {Betrifft das Mergen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.switch"
+msgstr "{on, select, true {{feature} einschalten} other {{feature} ausschalten}}"
+
+#. js-lingui-explicit-id
 msgid "ui.feature.off"
 msgstr "Die Funktion {feature} ist aus"
 
@@ -893,7 +973,7 @@ msgstr "{layer, select, default {Die Voreinstellung von CedarLoom schaltet sie a
 
 #. js-lingui-explicit-id
 msgid "ui.feature.scopes"
-msgstr "Wo sie eingeschaltet wird"
+msgstr "{on, select, true {Wo es eingeschaltet wird} other {Wo es ausgeschaltet wird}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.scope"
@@ -905,7 +985,7 @@ msgstr "Aktivieren"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf true und weckt den Watcher, damit er die Änderung liest."
+msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.details"
@@ -913,7 +993,7 @@ msgstr "Was dies tut"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.confirm"
-msgstr "Einschalten"
+msgstr "{on, select, true {Einschalten} other {Ausschalten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.cancel"
@@ -921,7 +1001,7 @@ msgstr "Abbrechen"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.on"
-msgstr "Die Funktion {feature} ist an."
+msgstr "Das Feature {feature} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
 
 #. js-lingui-explicit-id
 msgid "ui.tiles"

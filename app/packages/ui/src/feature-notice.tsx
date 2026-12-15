@@ -1,7 +1,7 @@
 import {
   ConfigScope,
-  type FeatureEnabled,
   type FeatureStates,
+  type FeatureSwitched,
   type Refusal,
   type ShownFeature,
   scopeRefusal,
@@ -16,7 +16,7 @@ import { text } from './message.ts';
 
 type Step = 'off' | 'asked' | 'sending' | { failed: string };
 
-type Change = { client: Api; feature: ShownFeature; changed: (states: FeatureEnabled) => void };
+type Change = { client: Api; feature: string; changed: (states: FeatureSwitched) => void };
 
 type Refusals = { scope: ConfigScope; refusal: Refusal | null }[];
 
@@ -26,13 +26,15 @@ const Scopes = ({
   scope,
   pick,
   sending,
+  on,
 }: {
   refusals: Refusals;
   scope: ConfigScope | null;
   pick: (scope: ConfigScope) => void;
   sending: boolean;
+  on: boolean;
 }): ReactNode => (
-  <Radio.Group<ConfigScope> label={text('ui.feature.scopes')} value={scope} onChange={pick}>
+  <Radio.Group<ConfigScope> label={text('ui.feature.scopes', { on: String(on) })} value={scope} onChange={pick}>
     <Stack gap="xs" mt="xs">
       {refusals.map(({ scope: option, refusal }) => (
         <Radio
@@ -47,76 +49,120 @@ const Scopes = ({
   </Radio.Group>
 );
 
-// The change in `scope`, whose user config is at `user`, and the commands that make it.
-const Planned = ({ feature, scope, user }: { feature: ShownFeature; scope: ConfigScope; user: string }): ReactNode => {
+// The change to `on` in `scope`, whose user config is at `user`, and the commands that make it.
+const Planned = ({
+  feature,
+  on,
+  scope,
+  user,
+}: {
+  feature: string;
+  on: boolean;
+  scope: ConfigScope;
+  user: string;
+}): ReactNode => {
   const key = `features.${feature}`;
   return (
     <>
-      <Text>{text('ui.feature.change', { key, scope, file: user })}</Text>
+      <Text>{text('ui.feature.change', { key, value: String(on), scope, file: user })}</Text>
       <details>
         <summary>{text('ui.feature.details')}</summary>
-        <Code block>{`cedarloom config set --scope ${scope} ${key} true\ncedarloom poll`}</Code>
+        <Code block>{`cedarloom config set --scope ${scope} ${key} ${String(on)}\ncedarloom poll`}</Code>
       </details>
     </>
   );
 };
 
-// Enable, which lets the owner pick the scope, the first one the feature may use at first, and shows the change and the
-// commands that make it, then makes it once confirmed.
-const Enable = ({ client, feature, changed, states }: Change & { states: FeatureStates }): ReactNode => {
+// The confirm button, which makes the change once ready, and Cancel.
+const Confirm = ({
+  on,
+  sending,
+  ready,
+  send,
+  cancel,
+}: {
+  on: boolean;
+  sending: boolean;
+  ready: boolean;
+  send: () => void;
+  cancel: () => void;
+}): ReactNode => (
+  <Group>
+    <Button loading={sending} disabled={!ready} onClick={send}>
+      {text('ui.feature.confirm', { on: String(on) })}
+    </Button>
+    <Button variant="default" disabled={sending} onClick={cancel}>
+      {text('ui.feature.cancel')}
+    </Button>
+  </Group>
+);
+
+// Sends the change to `on` in a scope, stepping `step` through it; the features it answers replace the read of them.
+const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (step: Step) => void) => {
   const queries = useQueryClient();
-  const [step, setStep] = useState<Step>('off');
-  const refusals = ConfigScope.options.map((scope) => ({ scope, refusal: scopeRefusal(states, feature, scope) }));
-  const [scope, setScope] = useState(refusals.find(({ refusal }) => refusal === null)?.scope ?? null);
-  const send = async (to: ConfigScope): Promise<void> => {
-    setStep('sending');
+  return async (scope: ConfigScope): Promise<void> => {
+    step('sending');
     try {
-      const { data, error, response } = await client.POST('/api/features/enable', { body: { feature, scope: to } });
+      const { data, error, response } = await client.POST('/api/features/switch', { body: { feature, scope, on } });
       if (data === undefined) {
-        setStep({ failed: refusalText(error) });
+        step({ failed: refusalText(error) });
         return;
       }
-      setStep('off');
+      step('off');
       changed(data);
+      // A read that started before the change would answer with the features before it.
+      await queries.cancelQueries({ queryKey: ['features'] });
       queries.setQueryData<Received<FeatureStates>>(['features'], { answer: { data, response }, kept: null });
     } catch (error) {
-      setStep({ failed: refusalText(undefined) });
+      step({ failed: refusalText(undefined) });
       throw error;
     }
   };
+};
+
+/**
+ * A button named `label` that lets the owner pick the scope in which to turn a feature on or off (`on`), the first one the
+ * change may use at first, shows the change and the commands that make it, then makes it once confirmed.
+ */
+export const FeatureChange = ({
+  client,
+  feature,
+  on,
+  label,
+  changed,
+  states,
+}: Change & { on: boolean; label: string; states: FeatureStates }): ReactNode => {
+  const [step, setStep] = useState<Step>('off');
+  const send = useSwitch({ client, feature, changed }, on, setStep);
+  const refusals = ConfigScope.options.map((scope) => ({ scope, refusal: scopeRefusal(states, feature, scope, on) }));
+  const [scope, setScope] = useState(refusals.find(({ refusal }) => refusal === null)?.scope ?? null);
   if (step === 'off') {
     return (
       <Button variant="default" onClick={() => setStep('asked')}>
-        {text('ui.feature.enable')}
+        {label}
       </Button>
     );
   }
   return (
     <>
-      <Scopes refusals={refusals} scope={scope} pick={setScope} sending={step === 'sending'} />
-      {scope !== null && <Planned feature={feature} scope={scope} user={states.user} />}
-      <Group>
-        <Button
-          loading={step === 'sending'}
-          disabled={scope === null}
-          onClick={() => scope !== null && void send(scope)}
-        >
-          {text('ui.feature.confirm')}
-        </Button>
-        <Button variant="default" disabled={step === 'sending'} onClick={() => setStep('off')}>
-          {text('ui.feature.cancel')}
-        </Button>
-      </Group>
+      <Scopes refusals={refusals} scope={scope} pick={setScope} sending={step === 'sending'} on={on} />
+      {scope !== null && <Planned feature={feature} on={on} scope={scope} user={states.user} />}
+      <Confirm
+        on={on}
+        sending={step === 'sending'}
+        ready={scope !== null}
+        send={() => scope !== null && void send(scope)}
+        cancel={() => setStep('off')}
+      />
       {typeof step === 'object' && <Failed message={step.failed} focus />}
     </>
   );
 };
 
 // The off feature: what it does, the layer that turns it off, and Enable.
-const Off = ({ states, ...change }: Change & { states: FeatureStates }): ReactNode => {
+const Off = ({ states, layer, ...change }: Change & { states: FeatureStates; layer: string }): ReactNode => {
   const { feature } = change;
   const id = `feature-${feature}`;
-  const { layer } = states.features[feature];
   return (
     <Paper withBorder radius="md" p="md" mb="xl" role="group" aria-labelledby={id}>
       <Stack gap="xs" align="flex-start">
@@ -125,7 +171,7 @@ const Off = ({ states, ...change }: Change & { states: FeatureStates }): ReactNo
         </Title>
         <Text>{text('ui.feature.does', { feature })}</Text>
         <Text>{text('ui.feature.source', { layer })}</Text>
-        <Enable {...change} states={states} />
+        <FeatureChange {...change} on label={text('ui.feature.enable')} states={states} />
       </Stack>
     </Paper>
   );
@@ -134,16 +180,19 @@ const Off = ({ states, ...change }: Change & { states: FeatureStates }): ReactNo
 // Nothing while the feature is on; once the change turned it on, a line that says so and takes the focus from the gone button,
 // and the warning of a watcher that was not woken.
 const Notice = ({ client, feature, read }: { client: Api; feature: ShownFeature; read: FeatureStates }): ReactNode => {
-  const [changed, setChanged] = useState<FeatureEnabled | null>(null);
+  const [changed, setChanged] = useState<FeatureSwitched | null>(null);
   const states = changed ?? read;
-  if (!states.features[feature].on)
-    return <Off client={client} feature={feature} states={states} changed={setChanged} />;
+  // A cedarloom that lists no such feature has nothing to turn on.
+  const state = states.features[feature];
+  if (state === undefined) return null;
+  if (!state.on)
+    return <Off client={client} feature={feature} layer={state.layer} states={states} changed={setChanged} />;
   return (
     changed !== null && (
       <Box mb="xl">
         <WithFindings findings={changed.findings}>
           <Text tabIndex={-1} ref={focused}>
-            {text('ui.feature.on', { feature })}
+            {text('ui.feature.on', { feature, on: 'true' })}
           </Text>
         </WithFindings>
       </Box>

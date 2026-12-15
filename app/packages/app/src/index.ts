@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
-import { cedarloomState, execIn, storeDir } from '@cedarloom/use-cases';
+import { cedarloomState, execIn, readConfigFile, storeDir } from '@cedarloom/use-cases';
 import { opener } from './opener.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
@@ -80,6 +80,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     exec: execIn,
     bench: join(cedarloom, 'bench.jsonl'),
     read: (path) => readFile(path, 'utf8'),
+    config: readConfigFile,
     platform: process.platform,
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),

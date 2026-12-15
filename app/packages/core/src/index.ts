@@ -40,9 +40,10 @@ export {
   ConfigThresholds,
   CostReport,
   CostWindow,
-  FeatureEnable,
-  FeatureEnabled,
+  FeatureName,
   FeatureStates,
+  FeatureSwitch,
+  FeatureSwitched,
   Flow,
   Improvements,
   IssueRef,
@@ -69,6 +70,7 @@ export {
   ReportData,
   RubricScores,
   SetupChecks,
+  SettingEffect,
   ShownFeature,
   scopeRefusal,
   StartQueue,
@@ -108,3 +110,18 @@ export { flowWaits } from './flow-waits.ts';
 export { type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
+export {
+  ConfigFiles,
+  featureEffects,
+  SchemaNode,
+  type SettingField,
+  settingFields,
+  SettingPath,
+  settingRefusal,
+  valueRefusal,
+  settingSection,
+  SettingSet,
+  SettingsRead,
+  SettingValues,
+  withoutSecrets,
+} from './settings.ts';

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   AttentionThresholds,
   ChoicesMade,
@@ -12,6 +13,7 @@ import {
   Change,
   ChangeDiff,
   ChangeList,
+  SettingsRead,
   SetupChecks,
   StartQueueResult,
   TaskList,
@@ -1029,7 +1031,30 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',
     repo: 'acme/app',
-    features: { bench: { on: true, layer: 'user' } },
+    features: {
+      rules: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
+      guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
+      away: { on: true, default: true, layer: 'default', model: false, effects: [] },
+      scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
+      judge: { on: true, default: false, layer: 'user', model: true, effects: [] },
+      bench: { on: true, default: false, layer: 'user', model: true, effects: [] },
+      kaizen: { on: false, default: false, layer: 'default', model: true, effects: ['security'] },
+    },
+  }),
+  // The settings of cedarloom's config schema, the fixture the fake cedarloom answers with, in the user config.
+  'GET /api/settings': SettingsRead.parse({
+    schema: JSON.parse(
+      readFileSync(new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url), 'utf8'),
+    ),
+    values: {
+      user: { merge: true, mode: 'away', maxWorkers: 3, workerPermissionMode: 'auto', watch: { logLevel: 'info' } },
+      local: { daysKept: 14 },
+      project: { merge: true, priority: 'high' },
+    },
+    hidden: { user: ['notify.ntfy'], local: [], project: [] },
+    sources: { merge: 'user', mode: 'user', maxWorkers: 'user', workerPermissionMode: 'user' },
+    repo: APP,
+    projectHere: true,
   }),
   'GET /api/changes': ChangeList.parse({ changes, repo: APP }),
   [`GET /api/changes/${CHANGE}`]: Change.parse(change),
