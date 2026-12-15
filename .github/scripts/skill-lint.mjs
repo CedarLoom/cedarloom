@@ -81,15 +81,17 @@ const yamlErrors = (yaml, text, user) => [
 // References one level deep (https://agentskills.io/specification#file-references): SKILL.md links each file of references/ and
 // assets/, and a reference or asset links no Markdown file but SKILL.md, so the model reads each one whole instead of following a
 // chain. A reference over 1,000 words opens with a contents line, so a partial read still shows what it holds.
-const targetsOf = (file) => links(readFileSync(file, 'utf8')).map(([line, target]) => [line, target.replace(/[#?].*$/, '')]).filter(([, target]) => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target));
-export function depthErrors(dir) {
-  const own = ['references', 'assets'].flatMap((sub) => (existsSync(join(dir, sub)) ? filesIn(join(dir, sub)) : [])).filter((f) => !basename(f).startsWith('.'));
+// A link target without its anchor or query, percent-decoded as the dead-link check reads it.
+const decoded = (target) => { try { return decodeURIComponent(target); } catch { return target; } };
+const targetsOf = (file) => links(readFileSync(file, 'utf8')).map(([line, target]) => [line, decoded(target.replace(/[#?].*$/, ''))]).filter(([, target]) => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target));
+function depthErrors(dir) {
+  const own = ['references', 'assets'].flatMap((sub) => (existsSync(join(dir, sub)) && statSync(join(dir, sub)).isDirectory() ? filesIn(join(dir, sub)) : [])).filter((f) => !basename(f).startsWith('.'));
   const linked = new Set(targetsOf(join(dir, 'SKILL.md')).map(([, target]) => join(dir, target)));
   return own.flatMap((file) => [
     ...(linked.has(file) ? [] : [`${file}: SKILL.md links no ${relative(dir, file)}: link it there, with when to read it`]),
-    ...(file.endsWith('.md') ? targetsOf(file).filter(([, target]) => target.endsWith('.md') && join(dirname(file), target) !== join(dir, 'SKILL.md'))
+    ...(file.endsWith('.md') ? targetsOf(file).filter(([, target]) => target.endsWith('.md') && ![join(dir, 'SKILL.md'), file].includes(join(dirname(file), target)))
       .map(([line, target]) => `${file}:${line}: links ${target}; a reference links only SKILL.md, which links the others`) : []),
-    ...(file.includes(`${sep}references${sep}`) && words(file) > 1000 && !linesOf(readFileSync(file, 'utf8')).slice(0, 5).some((l) => /^Contents: \[/.test(l))
+    ...(relative(dir, file).startsWith(`references${sep}`) && words(file) > 1000 && !linesOf(readFileSync(file, 'utf8')).slice(0, 5).some((l) => /^Contents: \[/.test(l))
       ? [`${file}: ${words(file)} words without a "Contents: [...](#...)" line in its first 5 lines`] : []),
   ]);
 }

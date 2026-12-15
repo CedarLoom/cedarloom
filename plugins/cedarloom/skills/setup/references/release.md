@@ -2,11 +2,11 @@
 
 Contents: [config](#release-config), [workflow](#release-workflow), [npm](#npm), [Pages](#pages).
 
-A release needs only the merge of the release pull request: CI tags, creates the GitHub Release, attaches its assets, publishes to npm and deploys Pages. Each section applies only to a channel the repository uses. The whole file is one offer the user accepts or declines.
+A release needs only the merge of the release pull request: CI tags, creates the GitHub Release, attaches its assets, publishes to npm and deploys Pages. Each section applies only to a channel the repository already uses. The whole file is one offer, accepted or declined.
 
 A repository that already releases with another tool (semantic-release, Changesets, a release script): ask, recommending the first: keep that tool, and the setup writes none of this file's changes, or switch to release-please, which replaces that tool's workflow and config in the same plan.
 
-The agent writes the workflow and config changes as plan items after approval; the owner merges that pull request. Every repository, environment and npm setting is one owner step with its settings link. Owner steps are listed in the plan and the report and never run by the agent: no `npm publish` or `npm stage publish`, no variable, secret, environment or npm setting change. The owner merges the release pull request; the agent never merges it, enables auto-merge or adds a workflow that does.
+The agent writes the workflow and config changes as plan items after approval; the owner merges that pull request. Every repository, environment and npm setting is one owner step with its settings link. Owner steps are listed in the plan and report, never run by the agent: no `npm publish` or `npm stage publish`, no variable, secret, environment or npm setting change. The owner merges the release pull request; the agent never merges it, enables auto-merge on it or adds a workflow that does.
 
 ## Release config
 
