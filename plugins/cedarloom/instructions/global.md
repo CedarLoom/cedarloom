@@ -38,4 +38,4 @@ Confirm a step that is hard to undo or reaches others (deleting or overwriting w
 
 ## 8. Claims carry evidence
 
-Readers act on claims, so each shows how far it holds. Give each finding, estimate and unverified claim a confidence: high, medium or low. Back external claims with an official source URL, else mark them "unverified"; codebase claims with file and line; current-state claims (a pull request, run or deployment) with this session's reads.
+Readers act on claims, so each shows how far it holds. Give each finding, estimate and unverified claim a confidence: high, medium or low. Back external claims with an official source URL, else mark them "unverified". Back codebase claims with file and line, and current-state claims (a pull request, run or deployment) with this session's reads.

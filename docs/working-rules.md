@@ -27,7 +27,7 @@ Example: asked for a retry loop, the session notes that the HTTP client already 
 
 ## 2. Classify the risk
 
-The worst outcome of a wrong change sets the care it gets, so effort goes where mistakes cost: routine, elevated or critical. The classes, the risk line and the flow each picks: [Risk classes and flows](workflow.md#the-risk-line).
+The worst outcome of a wrong change sets the care it gets (routine, elevated or critical), so effort goes where mistakes cost. The classes, the risk line and the flow each picks: [Risk classes and flows](workflow.md#the-risk-line).
 
 - Text that steers machines takes the class of what it controls. Between two classes, the higher holds.
 
