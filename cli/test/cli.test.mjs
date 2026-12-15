@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { edit, inProgress, mergeRun, parse, queued } from '../src/cedarloom.mts';
+import { edit, inProgress, mergeRun, parse } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -891,6 +891,24 @@ esac
 `, { mode: 0o755 });
   const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
+});
+
+test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: `b${n}`, baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/o/r/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
+  // #1 closes two issues that block 2 open issues between them; #2 and #3 close none.
+  const blocks = { data: { r0: { n1: { closingIssuesReferences: { nodes: [{ issueDependenciesSummary: { blocking: 1 } }, { issueDependenciesSummary: { blocking: 1 } }] } }, n2: { closingIssuesReferences: { nodes: [] } }, n3: { closingIssuesReferences: { nodes: [] } } } } };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3 $4" in
+  "api graphql -f "*issueOrPullRequest*) echo '${JSON.stringify(blocks)}';;
+  ${graphqlCase(bin, { 'o/r': [pr(3, 'CLEAN'), pr(2, 'DIRTY'), pr(1, 'DIRTY')] }, { 1: 'o/r', 2: 'o/r', 3: 'o/r' }).replace('"api graphql -f")', '"api graphql -f "*)')}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-owner', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-owner', 'o/r#2', undefined]]);
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
@@ -1887,16 +1905,6 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
   assert.equal(existsSync(join(repo, '.cedarloom')), false);
 });
 
-test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
-  const list = ['o/r#1', 'o/r#2', 'o/lib#3'];
-  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9' }), ['o/r#1', 'o/r#2', 'o/lib#3', 'o/r#9']);
-  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9', position: 1 }), ['o/r#9', 'o/r#1', 'o/r#2', 'o/lib#3']);
-  assert.deepEqual(queued(list, { name: 'queue move', issue: 'O/LIB#3', position: 2 }), ['o/r#1', 'O/LIB#3', 'o/r#2']);
-  assert.deepEqual(queued(list, { name: 'queue move', issue: 'o/r#1', position: 9 }), ['o/r#2', 'o/lib#3', 'o/r#1']);
-  assert.deepEqual(queued(list, { name: 'queue remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
-  assert.throws(() => queued(list, { name: 'queue add', issue: 'o/r#2' }), /queued already, at 2/);
-  assert.throws(() => queued(list, { name: 'queue remove', issue: 'o/r#7' }), /not queued/);
-});
 
 test('cli: watch add and remove keep one entry per repository, under its owner once the owner is watched', () => {
   let doc = { watch: { repos: { 'acme/site': { path: '/srv/site' }, 'me/dots': { path: '/srv/dots' } } } };

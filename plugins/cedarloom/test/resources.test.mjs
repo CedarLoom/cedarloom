@@ -123,3 +123,15 @@ test('readings keep the compressor and free memory, and lines without them still
   assert.deepEqual(past[0].machine, { usedBytes: 8 * 2 ** 30, pressure: 'normal' });
   assert.deepEqual(past[1].machine, { usedBytes: 32 * 2 ** 30 - 1750 * 16384, compressedBytes: 3000 * 16384, freeBytes: 750 * 16384, pressure: 'normal' });
 });
+
+test('resources: a job whose worktree is slot 1 does not claim a process that names slot 10', () => {
+  const ps = `
+  1     0  1000  0.0 /sbin/launchd
+600     1  2000  0.0 /usr/bin/node /p/providers/session/plain.mts run /s/slots/repo-0123456789ab/10/x
+601     1  3000  0.0 /usr/bin/node /p/providers/session/plain.mts run /s/slots/repo-0123456789ab/1/x
+`;
+  const job = (id, n) => ({ job: id, repo: 'o/r', number: null, agent: null, model: null, started: '2026-12-15T00:00:00Z', worktree: `/s/slots/repo-0123456789ab/${n}` });
+  const [a, b] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b'];
+  const [workers] = attribute(parseProcesses(ps), { jobs: [job(a, 1), job(b, 10)], supervisor: null, run: null, plugin: '/p', self: [], cwd: new Map(), containers: null });
+  assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes]), [[a, 3000 * KiB], [b, 2000 * KiB]]);
+});

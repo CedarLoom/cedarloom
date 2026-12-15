@@ -324,9 +324,21 @@ function foreignGit(worktree: string) {
 // carries none.
 const credentialed = (url: string) => /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i.test(url) && (/^https?:/i.test(url) || /^[a-z][a-z0-9+.-]*:\/\/[^/?#@]*:[^/?#]*@/i.test(url));
 
-// A job's agent-free part: fetches from, adds the job's detached worktree at it in a new folder under root, or with beside at
-// <repo>.worktrees/<job> beside a new job folder under root, with merge merges that commit in (mergeInto), adds excluded (paths in the
-// worktree) to its info/exclude, then runs launch. With clone the worktree is a clone of its own that borrows the clone's objects
+// The lowest free slot of parent: the folder slot(n) names that this call makes, so two starts never take one. A slot frees when its
+// worktree is removed (dropWorktree), so a later job gets the same path and the compile caches keyed by it hit.
+function claimSlot(parent: string, slot: (n: number) => string) {
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
+  for (let n = 1; ; n++) {
+    try {
+      mkdirSync(join(parent, slot(n)), { mode: 0o700 });
+      return join(parent, slot(n));
+    } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  }
+}
+
+// A job's agent-free part: fetches from, adds the job's detached worktree at it in the lowest free slot of the clone, slots/<clone>/<n>
+// under root (the clone's folder name and a hash of its path), or with beside <repo>.worktrees/slot-<n>, beside a new job folder under
+// root, with merge merges that commit in (mergeInto), adds excluded (paths in the worktree) to its info/exclude, then runs launch. With clone the worktree is a clone of its own that borrows the clone's objects
 // (--shared), with origin's URL and the clone's remote-tracking refs: what the worker writes, objects and refs included, stays in its
 // own git folder, and the clone is never written. Otherwise it is a linked worktree, which shares the clone's git folder. launch gets
 // the worktree's git folder, read before anything runs in it, for job.json's gitDir (salvage.mts Checkout). A launch that throws takes
@@ -337,19 +349,25 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
 
   const job = randomUUID();
   const dir = join(root, job);
-  // Beside the checkout's top folder as git resolves it, never inside a checkout --repo names a subfolder of; git makes the folders up to the worktree.
-  const worktree = beside ? join(`${git(repo, 'rev-parse', '--show-toplevel')}.worktrees`, job) : join(dir, 'worktree');
   // The job's own clone takes origin's URL into its config, which its worker reads: one that carries a credential is refused.
   const origin = clone ? git(repo, 'remote', 'get-url', 'origin') : '';
   if (credentialed(origin)) throw refusal('refused start: the origin URL of the clone carries a user name or password, which the sandboxed worker would read: remove it from the URL');
-  // The job folder first, private, before git makes anything in it.
+  // The checkout's top folder as git resolves it, never a subfolder --repo may name.
+  const top = git(repo, 'rev-parse', '--show-toplevel');
+  // The job folder first, private, before git makes anything in it; then the slot, which git takes as the empty folder it is.
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  let worktree: string;
+  try {
+    worktree = beside ? claimSlot(`${top}.worktrees`, (n) => `slot-${n}`) : claimSlot(join(root, 'slots', `${basename(top)}-${createHash('sha256').update(top).digest('hex').slice(0, 12)}`), String);
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
   try {
     if (!clone) git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
     if (clone) {
       const head = git(repo, 'rev-parse', '--verify', `refs/remotes/origin/${from}^{commit}`);
       // From the clone's top: git clone takes no subfolder of a checkout, which --repo may name.
-      const top = git(repo, 'rev-parse', '--show-toplevel');
       git(repo, 'clone', '--quiet', '--shared', '--no-checkout', top, worktree);
       git(worktree, 'remote', 'set-url', 'origin', origin);
       // git clone names the clone's local branches origin/*: the clone's own remote-tracking refs take their place.
@@ -394,9 +412,14 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
   } catch (e) {
     // A launch whose provider may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
     if ((e as { keepJob?: unknown }).keepJob) throw e;
-    // No job.json means no later call can reach this job: undo it here.
-    dropWorktree(repo, worktree, clone);
-    rmSync(dir, { recursive: true, force: true });
+    // No job.json means no later call can reach this job: undo it here. Nothing ran in the worktree yet, and the slot may be an empty
+    // folder git never took: it goes as a folder, and git forgets a linked worktree it added.
+    try {
+      rmSync(worktree, { recursive: true, force: true });
+      if (!clone) git(repo, 'worktree', 'prune');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     throw e;
   }
   return { job, worktree };
@@ -869,10 +892,10 @@ export function continuedBrief(file: string | undefined, copy: string) {
 }
 
 // A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap: the new job
-// takes over the worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder
-// goes, so no later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The containers of the old
-// worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
-// back, so the old job keeps it; nothing here removes a worktree. An old folder that cannot go stays, named in left.
+// takes over the worktree in its slot and the branch as they are, uncommitted edits included, and the old job's folder goes, so no
+// later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The
+// containers of the old job go first, as a cleanup removes them. A launch that fails leaves the old job as it was; nothing here
+// removes a worktree. An old folder that cannot go stays, named in left.
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if ('script' in old) throw new Error('a regenerate job runs no agent to continue');
@@ -892,23 +915,16 @@ function continueJob(id: string, argv: string[]) {
   refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
+  // The old job's folder goes below, with anything in it.
+  if (inside(resolve(old.worktree), join(jobsDir(), id))) throw new Error('the job\'s worktree lies in its job folder, which continue removes: start a new worker');
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.
-  const worktree = old.worktree === join(jobsDir(), id, 'worktree') ? join(dir, 'worktree') : join(dirname(old.worktree), job);
-  agent(worker.agent).refuseBranchHooks(old.worktree, mainCheckout(old.repo));
-  const containers = removeContainers(jobContainers([old.worktree]));
+  const worktree = old.worktree;
+  agent(worker.agent).refuseBranchHooks(worktree, mainCheckout(old.repo));
+  const containers = removeContainers(jobContainers([worktree], undefined, () => id));
   mkdirSync(dir, { mode: 0o700 });
-  // A clone of its own moves as a folder, a linked worktree through git.
-  const move = (from: string, to: string) => (clone ? renameSync(from, to) : void git(old.repo, 'worktree', 'move', from, to));
   // The old run's brief and result files moved aside for the launch.
   const aside: string[] = [];
-  try {
-    move(old.worktree, worktree);
-  } catch (e) {
-    rmSync(dir, { recursive: true, force: true });
-    throw e;
-  }
   try {
     // Only inside a .cedarloom folder: a link there must not send the move elsewhere. writeBrief refuses any other .cedarloom.
     // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's: the old
@@ -922,14 +938,12 @@ function continueJob(id: string, argv: string[]) {
     }
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
-    // A linked worktree keeps its git folder through a move; a clone of its own carries it along.
+    // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
     launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, plugins, boxed);
   } catch (e) {
     // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
     try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
     for (const file of aside) renameSync(join(worktree, `${file}${ASIDE}`), join(worktree, file));
-    // A move back that fails throws here and leaves the new folder, with the worktree, in place.
-    move(worktree, old.worktree);
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
@@ -1045,7 +1059,8 @@ const stopOne = (c: Containers['containers'][number]) => engine(c.engine, ['stop
 // The containers of engines (Podman and Docker by default) a worker started from one of folders: those whose label folder is such a folder or inside it, by its
 // path and, while it exists, its real path, running ones included; read before the worktree goes. An engine whose listing fails holds
 // nothing back: one installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
-export function jobContainers(folders: string[], engines: string[] = ['podman', 'docker']): Containers {
+// jobOf: the id of the job whose worktree holds a label folder, where known, for the images built for its containers (builtFor).
+export function jobContainers(folders: string[], engines: string[] = ['podman', 'docker'], jobOf: (folder: string) => string | undefined = () => undefined): Containers {
   const found: Containers = { containers: [], kept: [] };
   const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
   const dirs = folders.filter((folder) => isAbsolute(folder) && resolve(folder) !== sep).flatMap(real);
@@ -1068,7 +1083,7 @@ export function jobContainers(folders: string[], engines: string[] = ['podman', 
         const folder = FOLDER_LABELS.map((label) => labels[label]).find(ours);
         if (seen.has(c.Id) || folder === undefined) continue;
         seen.add(c.Id);
-        found.containers.push({ engine: file, id: c.Id, name: `${name} ${c.Name.replace(/^\//, '')}`, folder, running: !!(c.State?.Running || c.State?.Paused || c.State?.Restarting), ended: Math.max(Date.parse(c.Created ?? ''), Date.parse(c.State?.FinishedAt ?? '')), built: builtFor(labels, ours, folder) });
+        found.containers.push({ engine: file, id: c.Id, name: `${name} ${c.Name.replace(/^\//, '')}`, folder, running: !!(c.State?.Running || c.State?.Paused || c.State?.Restarting), ended: Math.max(Date.parse(c.Created ?? ''), Date.parse(c.State?.FinishedAt ?? '')), built: builtFor(labels, ours, jobOf(folder)) });
       }
     } catch (e) { found.kept.push(`${name} containers not read: ${firstLine(e)}`); }
   }
@@ -1077,12 +1092,12 @@ export function jobContainers(folders: string[], engines: string[] = ['podman', 
 
 // The image repositories built for a container, by its labels: Compose names its build <project>_<service> (podman-compose) or
 // <project>-<service> (Docker Compose), the dev container CLI vsc-<folder name>-<sha256 of the folder>, with -features and -uid builds on top.
-// Only the labels whose folder ours accepts count. A Compose project counts only when it ends with the first 8 characters of the job id
-// in matched, the label folder that matched, as composeProject names it (the dev container CLI drops - and _ for an older Compose):
-// without COMPOSE_PROJECT_NAME, the project is the compose file's name, which the repository's own clone shares.
-const builtFor = (labels: Record<string, string>, ours: (folder: string | undefined) => boolean, matched: string) => {
+// Only the labels whose folder ours accepts count. A Compose project counts only when it ends with the first 8 characters of id, the
+// job whose worktree holds the label folder that matched, as composeProject names it (the dev container CLI drops - and _ for an older
+// Compose): without COMPOSE_PROJECT_NAME, the project is the compose file's name, which the repository's own clone shares.
+const builtFor = (labels: Record<string, string>, ours: (folder: string | undefined) => boolean, id: string | undefined) => {
   const project = labels['com.docker.compose.project'], service = labels['com.docker.compose.service'], folder = labels['devcontainer.local_folder'];
-  const job = matched.split(sep).find((part) => JOB_ID.test(part))?.slice(0, 8);
+  const job = id?.slice(0, 8);
   const compose = project && service && job && project.replace(/[-_]/g, '').endsWith(job) ? [`${project}_${service}`, `${project}-${service}`] : [];
   const vsc = folder !== undefined && ours(folder) ? new RegExp(`^vsc-[^/]*-${createHash('sha256').update(folder).digest('hex')}(-features)?(-uid)?$`) : null;
   return (repository: string) => compose.includes(repository) || !!vsc?.test(repository);
@@ -1204,16 +1219,37 @@ export function stopContainers(found: Containers) {
   return { stopped, kept };
 }
 
+// Another job folder under root whose job.json names worktree, by its path or its real path; one whose job.json is unreadable names none.
+function otherHolder(root: string, id: string, worktree: string) {
+  const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+  const paths = new Set([resolve(worktree), real(worktree)]);
+  return readdirSync(root).find((name) => {
+    if (name === id || !JOB_ID.test(name)) return false;
+    try {
+      const other = readJob<{ worktree?: unknown }>(root, name).worktree;
+      return typeof other === 'string' && (paths.has(resolve(other)) || paths.has(real(other)));
+    } catch { return false; }
+  });
+}
+
 // Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
 // worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
 // A sandboxed job's clone of its own goes as a folder after the same checks. Its git folder is the worker's: one that is no real folder
 // <worktree>/.git, or whose work tree or common git folder is elsewhere (core.worktree, commondir), keeps the job, as the checks and the salvage would read that place.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string }, mode: Mode = {}) {
+  // A slot is reused, and a continue whose old folder stayed leaves a second job.json for its worktree: the worktree is that job's.
+  const holder = otherHolder(root, id, job.worktree);
+  if (holder) {
+    const worktree = `kept: job ${holder} holds it`;
+    if (mode.dryRun) return { job: id, removed: false as const, dryRun: true as const, wouldRemove: true as const, worktree };
+    rmSync(join(root, id), { recursive: true, force: true });
+    return { job: id, removed: true, worktree };
+  }
   const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
   if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };
   // Read before the checks, so the removal follows them at once; a dry run removes none.
-  const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree]);
+  const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree], undefined, () => id);
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   dropWorktree(job.repo, job.worktree, cloned(job));
