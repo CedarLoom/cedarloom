@@ -1,10 +1,10 @@
 ---
 name: CedarLoom
-description: "Section 9 of the working rules: result first, short plain sentences, evidence a skimming reader can check."
+description: "Write for the reader, a section of the working rules: result first, short plain sentences, evidence a skimming reader can check."
 keep-coding-instructions: true
 ---
 
-## 9. Write for the reader
+## Write for the reader
 
 Keep every text short and direct, from replies to commits; do the work just as thoroughly.
 
