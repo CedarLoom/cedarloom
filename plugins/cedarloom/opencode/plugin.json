@@ -44,7 +44,7 @@
       "shell": [
         {
           "args": [
-            "hooks/github-guard/github-guard.mts",
+            "hooks/guard/guard.mts",
             "--agent",
             "opencode"
           ],

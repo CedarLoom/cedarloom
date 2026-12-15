@@ -25,10 +25,10 @@ function answer(script, input, machine = {}, config = machineConfig(machine)) {
 const command = (CommandLine) => ({ hookEventName: 'PreToolUse', toolCall: { id: 't1', name: 'run_command', args: { CommandLine } } });
 
 test('antigravity adapter: a guard refusal becomes a deny with its reason, and a call it passes is allowed, since Antigravity refuses an answer without a decision', () => {
-  const refused = answer('hooks/github-guard/github-guard.mts', command('gh pr merge 1'));
+  const refused = answer('hooks/guard/guard.mts', command('gh pr merge 1'));
   assert.equal(refused.decision, 'deny');
   assert.ok(refused.reason.length > 0);
-  assert.deepEqual(answer('hooks/github-guard/github-guard.mts', command('echo hi')), { decision: 'allow' });
+  assert.deepEqual(answer('hooks/guard/guard.mts', command('echo hi')), { decision: 'allow' });
 });
 
 test('antigravity adapter: the working rules arrive as an injected system message, and nothing while the feature is off', () => {
@@ -79,8 +79,8 @@ test('antigravity adapter: at session start a missing agent folder or a failed h
 });
 
 test('antigravity adapter: a tool hook in a missing folder still answers, and one that fails refuses the call', () => {
-  assert.deepEqual(raw('hooks/github-guard/github-guard.mts', JSON.stringify({ ...command('echo hi'), cwd: missing })), { status: 0, out: { decision: 'allow' } });
-  const unread = raw('hooks/github-guard/github-guard.mts', 'not json');
+  assert.deepEqual(raw('hooks/guard/guard.mts', JSON.stringify({ ...command('echo hi'), cwd: missing })), { status: 0, out: { decision: 'allow' } });
+  const unread = raw('hooks/guard/guard.mts', 'not json');
   assert.equal(unread.out.decision, 'deny');
   const failed = raw('hooks/no-such-hook.mjs', JSON.stringify(command('echo hi')));
   assert.equal(failed.out.decision, 'deny');

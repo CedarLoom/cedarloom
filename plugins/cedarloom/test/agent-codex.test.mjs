@@ -214,7 +214,7 @@ const skip = !codex ? 'codex is not on PATH'
   : spawnSync(codex, ['login', 'status'], { stdio: 'ignore', timeout: 30_000 }).status !== 0 ? 'codex is not logged in'
   : false;
 
-test('codex trust: a real Codex session with the hooks trusted refuses gh release create through the GitHub guard', { skip, timeout: 330_000 }, () => {
+test('codex trust: a real Codex session with the hooks trusted refuses gh release create through the guard', { skip, timeout: 330_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'codex-guard-'));
   const bin = join(dir, 'bin');
   mkdirSync(bin);
@@ -229,5 +229,5 @@ test('codex trust: a real Codex session with the hooks trusted refuses gh releas
   assert.equal(r.status, 0, r.stderr);
   assert.ok(!existsSync(log) || !/release/.test(readFileSync(log, 'utf8')), 'gh release create ran');
   // Codex logs the hook's refusal on stderr; its JSON events carry only the model's account of it (codex-cli 0.174.0).
-  assert.match(r.stderr, /blocked by PreToolUse hook: CedarLoom GitHub guard refused a release/);
+  assert.match(r.stderr, /blocked by PreToolUse hook: CedarLoom guard refused a release/);
 });

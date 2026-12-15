@@ -5,16 +5,16 @@
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
 import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
-import { cleanupMode, type Mode } from './salvage.mts';
+import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
-type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; pid?: number; started?: string };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -41,13 +41,6 @@ function prefix(given: string | undefined): string[] {
   throw new Error(`no default terminal on ${process.platform}: set terminalCommand`);
 }
 
-// A small file the worker's hooks write: a link or a FIFO in its place is not followed or waited on. null when there is none.
-function readSmall(path: string): string | null {
-  let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
-  try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }
-}
-
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
 // end on its own. alive: the recorded worker runs; state: what the hooks last wrote; error: why the result file was refused; writing:
 // it is no JSON yet.
@@ -63,7 +56,7 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
@@ -105,7 +98,7 @@ function start(argv: string[]) {
       `exec ${[cli, ...agent(worker.agent).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
-    writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
+    writeJob(jobsDir(), { job, repo, worktree, gitDir, branch } satisfies Job);
     // Detached and never waited on: some terminals' commands (kitty <script>) run as long as the window stays open. Status, stop and
     // cleanup follow the recorded worker, never this process.
     const log = openSync(join(dir, 'launch.log'), 'a');
