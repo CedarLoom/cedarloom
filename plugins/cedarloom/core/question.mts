@@ -49,7 +49,7 @@ export const quote = (text: string) => text.split(/\r\n?|\n/).map((line) => `> $
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-// Parses and validates a worker's result.question object; refuses the removed string form and any invalid option or recommendation.
+// Parses and validates a worker's result.question object; refuses strings and any invalid option or recommendation.
 export function parseQuestion(raw: unknown): Question {
   if (!isObject(raw)) throw new Error('question must be an object with text, options, recommended and why');
   const rawText = raw['text'];
@@ -60,7 +60,7 @@ export function parseQuestion(raw: unknown): Question {
   const [least, most] = OPTION_LIMITS;
   if (keys.length < least || keys.length > most) throw new Error(`question.options must have ${least} to ${most} options keyed A to D`);
   const expected = LETTERS.slice(0, keys.length);
-  if (!expected.every((letter) => Object.hasOwn(rawOptions, letter))) throw new Error(`question.options must be keyed ${expected.join(', ')}`);
+  if (!expected.every((letter) => keys.includes(letter))) throw new Error(`question.options must be keyed ${expected.join(', ')}`);
 
   const parsed: Partial<Record<Letter, QuestionOption>> = {};
   for (const letter of expected) {

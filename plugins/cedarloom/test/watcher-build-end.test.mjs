@@ -85,7 +85,7 @@ test('watcher: a build worker that failed or asked without a pull request gives 
 
   status('worker6', { status: 'failed', branch: 'feat/6-x', result: { question: null, reason: 'The tests do not build.' } });
   status('worker7', { status: 'done', branch: 'feat/7-x', result: { question: { text: 'Which port?', options: { A: { label: 'Port 8080' }, B: { label: 'Read PORT env' } }, recommended: 'B', why: 'Avoids port clashes.' }, reason: null } });
-  // A custom provider returning the removed string form of result.question fails cleanly instead of posting it.
+  // A custom provider returning a string result.question fails cleanly instead of posting it.
   status('worker9', { status: 'done', branch: 'feat/9-x', result: { question: 'Old string?', reason: null } });
   const after = run();
   for (const n of [6, 7, 9]) {
