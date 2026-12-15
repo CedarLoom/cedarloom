@@ -46,10 +46,11 @@ function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pic
       runs.push({ name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false });
       continue;
     }
+    const left = r.candidates.filter((x) => !skip.includes(x.agent));
     // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
     const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
-    const c = pickReviewer({ ...r, candidates: r.candidates.filter((x) => !skip.includes(x.agent)) }, agent, own);
-    if (c === undefined && skip.includes(agent)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
+    const c = pickReviewer({ ...r, candidates: left }, agent, own);
+    if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
     if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
     if (c?.run && c.agent !== agent) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
     else agents.push(c ? described(c) : `review agent ${defaultModel(agent)}`);

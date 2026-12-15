@@ -338,6 +338,14 @@ function listIn(answer: string, key: string): unknown[] | undefined {
   return undefined;
 }
 
+// The reviewer and judge of a run's final diff on builder: the first review candidate a judge call can run, and the judge role's first
+// candidate on another vendor than builder (else its first). findingsLeft runs neither unless both exist.
+export function diffReviewers(models: { review: ({ candidates: Candidate[] } | { command: string })[]; judge: { candidates: Candidate[] } }, builder: WorkerAgent): { reviewer: Candidate | undefined; judge: Candidate | undefined } {
+  const reviewer = judgeOf({ candidates: models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])) }, null);
+  const judge = judgeOf(models.judge, builder);
+  return { reviewer, judge };
+}
+
 // The valid findings left in a run's final diff: reviewer reviews the diff against the task, and judge keeps the findings it confirms;
 // null without a reviewer or a judge, or where an answer holds no list. A failed call throws.
 export function findingsLeft(task: string, diff: string, reviewer: Candidate | undefined, judge: Candidate | undefined, call: Judge = runChild): number | null {
@@ -752,9 +760,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
   const refs = preflight(suite, repo, origin, config, env, user);
-  // The reviewer of each run's final diff: the user config's first review candidate a judge call can run.
-  const reviewer = judgeOf({ candidates: config.models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])) }, null);
-  // The tokens of those reviews and their judges, which count toward maxTokens with the runs'.
+  // The tokens of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
   let reviewed = 0;
   const counted: Judge = (c, prompt) => {
     const answer = runChild(c, prompt);
@@ -798,7 +804,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
       const loaded = pinned === undefined ? { version: c.agent === 'claude' ? installed : null } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt, c.review);
-      const judge = judgeOf(config.models.judge, c.agent);
+      const { reviewer, judge } = diffReviewers(config.models, c.agent);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
         const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
