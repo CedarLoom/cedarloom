@@ -594,11 +594,13 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
+const PROBE_MS = 20_000;
 // A sandbox's run of /usr/bin/true for job, with run's environment and the worker's folder, before the worker starts: srt's exit code
 // tells none of its own failures from the worker's. A proxied job's probe gets a proxy of its own for that time, in a thread that
 // serves while spawnSync blocks. One retry, as srt may abort once at startup. A wrap that throws or a run that does not exit 0 throws
 // a refusal with srt's output, each token replaced. The caller's catch rolls the worktree back: prepareJob removes it with the job
-// folder, and continueJob moves it back to the old job.
+// folder, and continueJob moves it back to the old job. Each run gets PROBE_MS: with srt's 10-second version check, a start stays well
+// under the watcher's 120 seconds, so a hung srt still reaches that rollback.
 function probe(box: SandboxProvider, boxJob: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
   let proxy: ReturnType<typeof proxyThread> | null = null;
   try { proxy = box.proxied?.(boxJob) ? proxyThread() : null; } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
@@ -609,7 +611,7 @@ function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: N
   for (let tries = 0; tries < 2; tries++) {
     let c: ReturnType<SandboxProvider['wrap']>;
     try { c = box.wrap({ file: '/usr/bin/true', args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
-    const ran = spawnSync(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    const ran = spawnSync(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: PROBE_MS, killSignal: 'SIGKILL', windowsHide: true });
     if (ran.status === 0) return;
     const out = `${ran.stderr ?? ''}${ran.stdout ?? ''}`.trim();
     why = `${ran.error ? ran.error.message : ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`}${out ? `: ${out.slice(-1000)}` : ''}`;

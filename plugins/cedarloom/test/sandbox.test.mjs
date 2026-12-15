@@ -231,7 +231,7 @@ const settingsFile = (path) => {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try { return [fstatSync(fd).mode & 0o777, JSON.parse(readFileSync(fd, 'utf8'))]; } finally { closeSync(fd); }
 };
-const SYSTEM_ROOTS = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/private/etc', '/private/var/db', '/private/var/select'];
+const SYSTEM_ROOTS = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/opt/local', '/private/etc', '/private/var/db', '/private/var/select'];
 
 test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\'s settings file, the plugin folders and an env allowlist', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
@@ -244,7 +244,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const gh = join(root, 'tools', 'gh'), cli = join(root, 'tools', 'claude');
   for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
   const other = realpathSync(mkdtempSync(join(tmpdir(), 'plugin-')));
-  const host = { PATH: '/usr/bin', LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p', NODE_OPTIONS: '--inspect' };
+  const host = { PATH: join(root, 'tools'), LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p', NODE_OPTIONS: '--inspect' };
   // A user config whose organization rules file lies beside it, in the config folder.
   const configHome = join(root, 'config');
   const config = join(configHome, 'cedarloom', 'cedarloom.json'), rules = join(configHome, 'cedarloom', 'organization.md');
@@ -260,7 +260,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   const gitSettings = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   assert.deepEqual(wrapped.env, {
-    LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:/usr/bin`, HOME: home, TMPDIR: join(dir, 'srt'), CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'),
+    LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:${join(root, 'tools')}`, HOME: home, TMPDIR: join(dir, 'srt'), CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'),
     CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, NODE_USE_ENV_PROXY: '1',
     CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'), GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Owner Name', GIT_AUTHOR_EMAIL: 'owner@example.com', GIT_COMMITTER_NAME: 'Owner Name', GIT_COMMITTER_EMAIL: 'owner@example.com',
@@ -307,7 +307,7 @@ test('sandbox: the srt settings refuse an allow that holds the home or job folde
   for (const port of [undefined, 0, 65536, 1.5]) assert.throws(() => srtSettings({ ...layout, domains: [], port }), /needs the port/, String(port));
 });
 
-test('sandbox: srt\'s reach holds the system roots and the install folders of Claude Code, gh and Node.js, as the credential check needs them', () => {
+test('sandbox: srt\'s reach holds the system roots, the install folders of Claude Code, gh and Node.js, and those a PATH tool links to, as the credential check needs them', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const claude = join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
   const gh = join(root, 'Cellar', 'gh', '2.0', 'bin', 'gh');
@@ -315,8 +315,14 @@ test('sandbox: srt\'s reach holds the system roots and the install folders of Cl
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
   }
-  const reach = srt.reach({ PATH: '/usr/bin' }, [claude, gh], join(root, 'config'));
-  for (const folder of [...SYSTEM_ROOTS, join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code'), join(root, 'Cellar', 'gh', '2.0', 'bin'), dirname(realpathSync(process.execPath))]) assert.ok(reach.includes(folder), folder);
+  // nvm's layout: bin/npm links to ../lib/node_modules/npm/bin/npm-cli.js.
+  const npm = join(root, 'nvm', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  mkdirSync(dirname(npm), { recursive: true });
+  writeFileSync(npm, '#!/usr/bin/env node\n', { mode: 0o755 });
+  mkdirSync(join(root, 'nvm', 'bin'));
+  symlinkSync('../lib/node_modules/npm/bin/npm-cli.js', join(root, 'nvm', 'bin', 'npm'));
+  const reach = srt.reach({ PATH: join(root, 'nvm', 'bin') }, [claude, gh], join(root, 'config'));
+  for (const folder of [...SYSTEM_ROOTS, join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code'), join(root, 'Cellar', 'gh', '2.0', 'bin'), dirname(realpathSync(process.execPath)), join(root, 'nvm', 'bin'), join(root, 'nvm', 'lib', 'node_modules', 'npm')]) assert.ok(reach.includes(folder), folder);
 });
 
 test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile git config names', () => {

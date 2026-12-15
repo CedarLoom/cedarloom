@@ -11,8 +11,9 @@ import { startProxy } from '../providers/sandbox/proxy.mts';
 
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-// Nothing refused: the test's own servers listen on loopback.
+// Nothing refused, and a host with no interfaces: the test's own servers listen on loopback.
 const OPEN = new BlockList();
+const NO_INTERFACES = () => ({});
 
 // A server on 127.0.0.1 that echoes what it gets, or with reset destroys each socket at its first bytes; its port and close.
 async function echo(t, reset = false) {
@@ -64,9 +65,9 @@ const opens = (host, port) => new Promise((resolve) => {
 });
 
 test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT tunnels and plain HTTP without the hop-by-hop headers', async (t) => {
-  const proxy = await startProxy({ blocked: OPEN });
+  const proxy = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
-  const other = await startProxy({ blocked: OPEN });
+  const other = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
   other.close();
   assert.ok(proxy.port > 0 && proxy.port !== other.port);
   assert.deepEqual([await opens('127.0.0.1', proxy.port), await opens('::1', proxy.port)], [true, false]);
@@ -104,10 +105,22 @@ test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destination
   assert.equal((await get(proxy.port, 'http://example.com/', { connection: 'upgrade', upgrade: 'websocket' })).status, 501);
 });
 
+test('proxy: it refuses this host\'s own public addresses and the neighbours on their links', async (t) => {
+  // A host with a public IPv4 address on a /28 and a global IPv6 address on a /64, as a Mac with SLAAC has.
+  const interfaces = () => ({ en0: [{ address: '81.2.69.161', netmask: '255.255.255.240', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '81.2.69.161/28' }, { address: '2a01:4f8:1:2::abcd', netmask: 'ffff:ffff:ffff:ffff::', family: 'IPv6', mac: '00:00:00:00:00:00', internal: false, cidr: '2a01:4f8:1:2::abcd/64', scopeid: 0 }] });
+  const proxy = await startProxy({ interfaces });
+  t.after(() => proxy.close());
+  for (const target of ['81.2.69.161:22', '81.2.69.174:443', '[2a01:4f8:1:2::abcd]:22', '[2a01:4f8:1:2::1]:443']) {
+    const { status, socket } = await tunnel(proxy.port, target);
+    socket.destroy();
+    assert.equal(status, 'HTTP/1.1 403 Forbidden', target);
+  }
+});
+
 test('proxy: it connects to the address it checked, and survives an upstream reset and a client reset in the middle of a tunnel', async (t) => {
   // A name real DNS does not know: a tunnel to it opens only at the address the proxy's own lookup gave.
   const lookup = (host, options, done) => done(null, [{ address: '127.0.0.1', family: 4 }]);
-  const proxy = await startProxy({ lookup, blocked: OPEN });
+  const proxy = await startProxy({ lookup, blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   const port = await echo(t), resetting = await echo(t, true);
   const upstream = await tunnel(proxy.port, `checked.invalid:${resetting}`);

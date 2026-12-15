@@ -5,7 +5,7 @@
 // hosts (sandboxDomains, else SANDBOX_DOMAINS) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
@@ -22,8 +22,8 @@ export const SANDBOX_DOMAINS: string[] = [];
 // one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
 export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-// What every worker reads: the system's programs, libraries and settings, and Homebrew's prefix, whose tools load from there.
-const SYSTEM = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/private/etc', '/private/var/db', '/private/var/select'];
+// What every worker reads: the system's programs, libraries and settings, and Homebrew's and MacPorts' prefixes, whose tools load from there.
+const SYSTEM = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/opt/local', '/private/etc', '/private/var/db', '/private/var/select'];
 // The top-level links themselves, which programs resolve paths through: srt reads each as the link alone, and none opens
 // /private/tmp or /private/var/folders behind it, as their real paths would.
 const LINKS = ['/var', '/tmp', '/etc'];
@@ -35,14 +35,13 @@ const SECRET_PATHS = ['/private/tmp/podman', '/private/var/run/docker.sock'];
 // The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
 
-// Apple's mktemp ignores TMPDIR and makes its file in the per-user temp folder, which the sandbox denies, when given -t or no template.
-// This one, first on the worker's PATH, gives it -p "$TMPDIR" then; a template or a -p of the caller's runs as given.
+// Apple's mktemp ignores TMPDIR and makes its file in the per-user temp folder, which the sandbox denies, when given no template, with
+// or without -t. This one, first on the worker's PATH, gives it -p "$TMPDIR" then; a template or a -p of the caller's runs as given.
 const MKTEMP = `#!/bin/sh
-prefix=
 while getopts dp:qt:u opt 2>/dev/null; do
-  case $opt in p) exec /usr/bin/mktemp "$@" ;; t) prefix=1 ;; esac
+  case $opt in p) exec /usr/bin/mktemp "$@" ;; esac
 done
-if [ -n "$prefix" ] || [ "$OPTIND" -gt "$#" ]; then exec /usr/bin/mktemp -p "\${TMPDIR:?}" "$@"; fi
+if [ "$OPTIND" -gt "$#" ]; then exec /usr/bin/mktemp -p "\${TMPDIR:?}" "$@"; fi
 exec /usr/bin/mktemp "$@"
 `;
 
@@ -110,12 +109,23 @@ function developerFolder() {
   return developer;
 }
 
+// The install folder of each tool a PATH folder links to, as nvm's npm links to ../lib/node_modules/npm, outside the system roots: none
+// that holds one of out, or lies in or holds a secret folder of home.
+function linkedInstalls(dir: string, home: string, out: string[]) {
+  let names: string[] = [];
+  try { names = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isSymbolicLink()).map((e) => e.name); } catch { return []; }
+  const secret = SECRET_HOME.map((name) => join(home, name));
+  return names.map((name) => real(join(dir, name))).filter((file): file is string => file !== null).map(installOf)
+    .filter((install) => !SYSTEM.some((root) => within(install, root)) && !out.some((o) => within(o, install)) && !secret.some((s) => within(install, s) || within(s, install)));
+}
+
 // The folders a worker reads beside the system roots for the PATH of env and the programs it runs, Node.js always, as real paths: each
-// program's install folder, the active developer folder, and each PATH entry outside the system roots. Also the PATH entries it keeps:
-// every absolute one that resolves and holds none of out.
-function reachOf(env: NodeJS.ProcessEnv, programs: string[], out: string[]) {
-  const entries = [...new Set((env['PATH'] ?? '').split(':').filter((entry) => entry.startsWith('/')).map(real).filter((dir): dir is string => dir !== null && !out.some((o) => within(o, dir))))];
-  const read = [...[...programs, process.execPath].map((file) => installOf(must(file))), ...developerFolder(), ...entries.filter((dir) => !SYSTEM.some((root) => within(dir, root)))];
+// program's install folder, the active developer folder, each PATH entry outside the system roots and the installs its links lead to.
+// Also the PATH entries it keeps: every absolute one that resolves and holds neither home nor any of out.
+function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string, out: string[] = []) {
+  const shut = [home, ...out];
+  const entries = [...new Set((env['PATH'] ?? '').split(':').filter((entry) => entry.startsWith('/')).map(real).filter((dir): dir is string => dir !== null && !shut.some((o) => within(o, dir))))];
+  const read = [...[...programs, process.execPath].map((file) => installOf(must(file))), ...developerFolder(), ...entries.filter((dir) => !SYSTEM.some((root) => within(dir, root))), ...entries.flatMap((dir) => linkedInstalls(dir, home, shut))];
   return { read: [...new Set(read)], entries };
 }
 
@@ -201,12 +211,14 @@ function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
 
 // The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
 // .config/gh (gh's GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; the
-// temp folder; srt's own temp folder; and bin, with the mktemp shim.
+// temp folder; srt's own temp folder; and bin, with the mktemp shim. srt lets the worker remove or move the home and temp folder: one
+// it replaced with a link or a file refuses the run, so the settings never name a folder the worker chose.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
   if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
   for (const sub of ['tmp', 'srt', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
+  for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`srt: ${join(dir, sub)} is no folder: the worker replaced it`);
   writeFileSync(join(dir, 'bin', 'mktemp'), MKTEMP, { mode: 0o755 });
 }
 
@@ -234,7 +246,7 @@ export const srt: SandboxProvider = {
       const folder = overlap(path, shut);
       if (folder !== undefined) return { refused: `srt's ${path} overlaps ${folder}, which a worker can write: install srt outside it, as with ${INSTALL}` };
     }
-    const ran = spawnSync(process.execPath, [file, '--version'], { env: {}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL' });
+    const ran = spawnSync(process.execPath, [file, '--version'], { env: {}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL' });
     const version = ran.status === 0 ? ran.stdout.trim() : null;
     if (version !== SRT_VERSION) return { refused: `srt --version ${version === null ? `failed (${ran.error?.message ?? (ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`)})` : `prints ${version.slice(0, 100)}`}, and CedarLoom runs srt ${SRT_VERSION} only: ${INSTALL}` };
     if (process.platform !== 'darwin') return { refused: `srt runs workers on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440` };
@@ -258,7 +270,7 @@ export const srt: SandboxProvider = {
     if (!file) throw new Error(`srt: the signing key ${key} is no file`);
     prepare(dir);
     const hostHome = must(homedir());
-    const reach = reachOf(command.env, [command.file, gh], [hostHome, dir]);
+    const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, read, domains: domainsOf(job), port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
@@ -269,6 +281,6 @@ export const srt: SandboxProvider = {
   proxied: (job) => domainsOf(job).length === 0,
   reach(env, programs, configHome) {
     const hostHome = must(homedir());
-    return [...SYSTEM, ...reachOf(env, programs, [hostHome]).read, ...configReads(configHome)];
+    return [...SYSTEM, ...reachOf(env, programs, hostHome).read, ...configReads(configHome)];
   },
 };

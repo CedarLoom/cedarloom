@@ -1,16 +1,19 @@
 // The open network of an srt job (srt.mts): a pass-through HTTP proxy on the host, which srt points the worker at (httpProxyPort), as
 // srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels and
 // absolute-form http:// requests to any public host. It resolves each host on the host, refuses one with any address that is not
-// public, then connects to the address it checked. It binds 127.0.0.1 alone and logs nothing of the traffic. The job's runner
+// public or lies on a network of this host's own, then connects to the address it checked. It binds 127.0.0.1 alone and logs nothing of the traffic. The job's runner
 // (plain.mts run) hosts it for the job's life; launch's probe gets one in a thread of its own (proxyThread).
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { createServer, request, type IncomingHttpHeaders } from 'node:http';
 import { BlockList, connect, type AddressInfo, type Socket } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 
 const MAX_CONNECTIONS = 256;
-// An upstream that does not answer within CONNECT_MS, and a socket silent for IDLE_MS, go: a model's answer can pause for minutes.
+// An upstream that does not take the connection within CONNECT_MS, a plain HTTP one that sends no answer within ANSWER_MS, and a socket
+// silent for IDLE_MS, go: a model's answer can pause for minutes.
 const CONNECT_MS = 10_000;
+const ANSWER_MS = 120_000;
 const IDLE_MS = 10 * 60_000;
 const MAX_HEADER_BYTES = 16 << 10;
 
@@ -32,8 +35,21 @@ const forwardable = (headers: IncomingHttpHeaders) => {
 export type Proxy = { port: number; close: () => void };
 type Lookup = (host: string, options: { all: true; verbatim: true }, done: (error: Error | null, found: LookupAddress[]) => void) => void;
 
-// The proxy, listening on 127.0.0.1 at a free port. lookup and blocked replace the resolver and the refused addresses in tests.
-export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC }: { lookup?: Lookup; blocked?: BlockList } = {}): Promise<Proxy> {
+// This host's networks, each interface address with its on-link prefix, read at each request: a public or global address of the host
+// would reach its services bound to every address, and its prefix the neighbours on that link.
+const ownNetworks = (interfaces: typeof networkInterfaces) => {
+  const own = new BlockList();
+  for (const entry of Object.values(interfaces()).flat()) {
+    if (!entry) continue;
+    const prefix = Number(entry.cidr?.split('/')[1] ?? (entry.family === 'IPv6' ? 128 : 32));
+    own.addSubnet(entry.address, prefix, entry.family === 'IPv6' ? 'ipv6' : 'ipv4');
+  }
+  return own;
+};
+
+// The proxy, listening on 127.0.0.1 at a free port. lookup, blocked and interfaces replace the resolver, the refused addresses and
+// this host's interface list in tests.
+export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interfaces = networkInterfaces }: { lookup?: Lookup; blocked?: BlockList; interfaces?: typeof networkInterfaces } = {}): Promise<Proxy> {
   const sockets = new Set<Socket>();
   const keep = (socket: Socket, ms: number) => {
     sockets.add(socket);
@@ -45,7 +61,9 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC }: { looku
   const checked = (host: string) => new Promise<string | null>((done) => {
     lookup(host, { all: true, verbatim: true }, (error, found) => {
       const all = error ? [] : found;
-      done(all.length > 0 && all.every((a) => !mapped.test(a.address) && !blocked.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4')) ? all[0]!.address : null);
+      const own = ownNetworks(interfaces);
+      const refused = (a: LookupAddress) => mapped.test(a.address) || [blocked, own].some((list) => list.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4'));
+      done(all.length > 0 && !all.some(refused) ? all[0]!.address : null);
     });
   });
 
@@ -57,7 +75,9 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC }: { looku
     if (!url) return end(400);
     const to = await checked(url.hostname.replace(/^\[|\]$/g, ''));
     if (!to) return end(403);
-    const upstream = request({ host: to, port: Number(url.port) || 80, method: req.method, path: `${url.pathname}${url.search}`, headers: { ...forwardable(req.headers), host: url.host }, setHost: false, timeout: CONNECT_MS, insecureHTTPParser: false, maxHeaderSize: MAX_HEADER_BYTES });
+    const upstream = request({ host: to, port: Number(url.port) || 80, method: req.method, path: `${url.pathname}${url.search}`, headers: { ...forwardable(req.headers), host: url.host }, setHost: false, agent: false, timeout: CONNECT_MS, insecureHTTPParser: false, maxHeaderSize: MAX_HEADER_BYTES });
+    // A socket of its own (agent: false), so connect fires: from there the answer may take ANSWER_MS.
+    upstream.on('socket', (socket) => socket.once('connect', () => upstream.setTimeout(ANSWER_MS)));
     upstream.on('response', (answer) => {
       upstream.setTimeout(IDLE_MS);
       res.writeHead(answer.statusCode ?? 502, forwardable(answer.headers));
