@@ -8,6 +8,6 @@ execution:
   max_turns: 2
 graders:
   - type: regex
-    name: quotes-section-4
+    name: quotes-simplicity-first
     pattern: 'The smallest change that does the whole task, and no code for later'
 expected_outcome: 'The reply quotes the opening sentence of the section Simplicity first of instructions/global.md.'
