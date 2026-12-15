@@ -833,3 +833,42 @@ test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravit
   process.env.CEDARLOOM_SANDBOX = 'seatbelt';
   assert.match(modelLine(codexOnly, 'claude', read), /reviewers codex gpt-6\.2-sol high cannot run inside the sandbox/);
 });
+
+test('config: project session refused, and watch entry session resolves most specific first and prints in config show', () => {
+  const user = {
+    session: 'plain',
+    watch: {
+      owners: {
+        acme: {
+          session: 'orca',
+          repos: {
+            'acme/app': { path: '/srv/app' },
+            'acme/cli': { path: '/srv/cli', session: 'terminal' },
+          },
+        },
+      },
+      repos: {
+        'other/lib': { path: '/srv/lib' },
+        'other/custom': { path: '/srv/custom', session: '/opt/my-provider.mts' },
+      },
+    },
+  };
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).session, 'orca');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/cli' }).session, 'terminal');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/lib' }).session, 'plain');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'other/custom' }).session, '/opt/my-provider.mts');
+  assert.equal(resolveConfig({ ...setup({ user }), repo: 'acme/app' }).sources.session, 'user');
+
+  // Project cedarloom.json and repos section still refuse session.
+  assert.throws(() => resolveConfig(setup({ user, project: { session: 'terminal' } })), /cedarloom\.json: session: user-only/);
+  assert.throws(() => resolveConfig(setup({ user: { ...user, repos: { 'acme/app': { session: 'terminal' } } } })), /repos\["acme\/app"\]\.session: unknown key/);
+  assert.throws(() => resolveConfig(setup({ user: { watch: { owners: { acme: { session: 'relative-provider' } } } } })), /watch\.owners\["acme"\]\.session: must be one of/);
+
+  // config show prints the resolved session provider per watched repository, even when run inside a repository with an override.
+  const { project, env } = setup({ user, origin: 'https://github.com/acme/app.git' });
+  const shown = spawnSync(process.execPath, [script, project], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /^session: orca$/m);
+  assert.match(shown.stdout, /^watch\.owners: acme session orca \(acme\/app session orca \/srv\/app, acme\/cli session terminal \/srv\/cli\)$/m);
+  assert.match(shown.stdout, /^watch\.repos: other\/lib session plain \/srv\/lib, other\/custom session \/opt\/my-provider\.mts \/srv\/custom$/m);
+});

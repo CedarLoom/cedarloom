@@ -42,7 +42,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths,
 import { prober, waker, type Pull } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
-import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
+import { areasOf, enabledOf, limitsOf, priorityOf, sessionOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
 import { criticalIssue, filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
 import { runsOf, supervise, took } from './supervisor.mts';
@@ -692,7 +692,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
-    let sessionProvider = poll.cfg.session;
+    let sessionProvider = sessionOf(poll.cfg.watch, job.repo, poll.cfg.session);
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
@@ -875,7 +875,7 @@ const REGENERATE_MINUTES = 60;
 // its default branch's tip holds a dev container config, the head changes no SANDBOX file, the session provider is plain or terminal,
 // and no regenerate job ran at this head and base tip. Returns its job, else null; a start that fails throws.
 function startRegenerate(repo: string, clone: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>, cfg: Config, poll: Poll, defaultBranch: string, signed: boolean): Job | null {
-  if (!cfg.regenerate || !REGENERATING.includes(cfg.session) || signed || pr.baseRefName !== defaultBranch) return null;
+  if (!cfg.regenerate || !REGENERATING.includes(sessionOf(poll.cfg.watch, repo, poll.cfg.session)) || signed || pr.baseRefName !== defaultBranch) return null;
   if (f.reasons.length !== 1 || !conflicted(f.reasons) || f.resume || cappedRun(poll.jobs, repo, pr.number)) return null;
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone);

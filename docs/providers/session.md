@@ -8,7 +8,7 @@ The plugin ships two providers that need no app of their own: [the plain provide
 
 ## Choose a provider
 
-The user config's `session` key ([Config](../watcher/config.md#keys)) picks the provider of every worker the watcher starts. A project config (`cedarloom.json`) and a `repos` section cannot set it.
+The user config's `session` key ([Config](../watcher/config.md#keys)) picks the default provider of every worker the watcher starts. A watch entry can override it for an owner (`watch.owners.<login>.session`) or a repository (`watch.owners.<login>.repos.<repo>.session`, `watch.repos.<repo>.session`); the most specific wins, and top-level `session` is the default. `terminalCommand` stays global. A project config (`cedarloom.json`) and a `repos` section cannot set `session`. `cedarloom config show` prints the resolved provider per watched repository.
 
 | `session` | Command | Workers |
 |---|---|---|

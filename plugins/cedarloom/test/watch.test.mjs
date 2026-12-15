@@ -910,3 +910,89 @@ console.log(JSON.stringify({ job: 'should-not-start' }));`,
   assert.equal(malformed.calls.some((c) => c[0] === 'start'), false);
   assert.match(malformed.log, /did not answer capabilities for claude/);
 });
+
+test('watcher: session per repository: starts each repository with its watch entry session provider and keeps top-level session as default', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-session-repo-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const makeClone = (repo) => {
+    const dir = join(root, repo.replace('/', '-'));
+    mkdirSync(dir, { recursive: true });
+    initRepo(dir)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
+    return dir;
+  };
+  const makeProvider = (name) => {
+    const script = join(root, `${name}.mjs`);
+    writeFileSync(script, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
+`);
+    return script;
+  };
+  const defaultProvider = makeProvider('def');
+  const ownerProvider = makeProvider('own');
+  const repoProvider = makeProvider('rep');
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 4,
+    session: defaultProvider,
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: {
+      owners: {
+        acme: {
+          session: ownerProvider,
+          repos: {
+            'acme/a': { path: makeClone('acme/a') },
+            'acme/b': { path: makeClone('acme/b'), session: repoProvider },
+          },
+        },
+      },
+      repos: {
+        'other/c': { path: makeClone('other/c') },
+      },
+    },
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = (n) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
+  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: `https://api.github.com/repos/${repo}`, user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/${repo}/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"users/acme/repos"*|*"orgs/acme/repos"*) echo '[]' ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}},"r2":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R acme/a"*) printf '%s\\n' '${JSON.stringify(listed(1)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R acme/b"*) printf '%s\\n' '${JSON.stringify(listed(2)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R other/c"*) printf '%s\\n' '${JSON.stringify(listed(3)).replaceAll("'", "'\\''")}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/acme/a/issues/1") printf '%s\\n' '${JSON.stringify(full('acme/a', 1)).replaceAll("'", "'\\''")}' ;;
+  "api repos/acme/b/issues/2") printf '%s\\n' '${JSON.stringify(full('acme/b', 2)).replaceAll("'", "'\\''")}' ;;
+  "api repos/other/c/issues/3") printf '%s\\n' '${JSON.stringify(full('other/c', 3)).replaceAll("'", "'\\''")}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobs = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'jobs.json'), 'utf8'));
+  const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
+  assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
+});
