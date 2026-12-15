@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -91,7 +91,7 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   const { dir, worktree } = cloneJob(join(root, 'state'), clone);
   const other = mkdtempSync(join(tmpdir(), 'plugin-'));
   const host = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p' };
-  const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome: process.env.XDG_CONFIG_HOME });
+  const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome: join(root, 'config') });
   assert.equal(wrapped.file, '/usr/bin/sandbox-exec');
   const p = wrapped.args.indexOf('-p');
   const pairs = wrapped.args.slice(0, p);
@@ -100,7 +100,7 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   assert.equal(wrapped.args[p + 1].includes(root), false);
   assert.deepEqual(wrapped.args.slice(p + 2), ['--', '/bin/echo', '--plugin-dir', PLUGIN, '--plugin-dir', realpathSync(other), '-p', 'brief']);
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
-  assert.deepEqual(wrapped.env, { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, CEDARLOOM_SANDBOX: 'seatbelt' });
+  assert.deepEqual(wrapped.env, { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: join(root, 'config'), CEDARLOOM_SANDBOX: 'seatbelt' });
 });
 
 test('sandbox: the seatbelt profile denies by default, writes only the job\'s own clone, home and temp folder, and reads the shared git folder', () => {
@@ -181,7 +181,11 @@ case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]
 mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}\\n' > .cedarloom/result.json
 `, { mode: 0o755 });
   writeFileSync(join(root, 'brief.md'), 'do it');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CLAUDE_CODE_OAUTH_TOKEN: 'token' };
+  // The test's own environment and config folder, no variable of the caller's: system programs only, and the fake CLI first.
+  const config = join(root, 'config');
+  mkdirSync(config);
+  const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin';
+  const env = { PATH: `${bin}${delimiter}${SYSTEM}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config, CLAUDE_CODE_OAUTH_TOKEN: 'token' };
   const plain = (...args) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
   const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);
@@ -192,46 +196,53 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   assert.ok(statSync(join(worktree, '.git')).isDirectory());
   assert.equal(readFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), 'utf8').trim(), join(git, 'objects'));
   assert.equal(gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
-  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, commonDir: git, plugin: PLUGIN, plugins: [], read: [], configHome: process.env.XDG_CONFIG_HOME };
+  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, commonDir: git, plugin: PLUGIN, plugins: [], read: [], configHome: config };
 
-  // The command it runs drops the --plugin-dir options wrap gives the CLI.
-  mkdirSync(join(root, 'sh'));
-  writeFileSync(join(root, 'sh', 'run'), '#!/bin/sh\nwhile [ "$1" = --plugin-dir ]; do shift 2; done\nexec /bin/sh -c "$1"\n', { mode: 0o755 });
-  const sandboxed = { ...job, read: [join(root, 'origin.git')] };
-  const ran = (c) => new Promise((resolve) => {
-    const child = spawn(c.file, c.args, { cwd: worktree, env: c.env });
+  // Each probe is an argv: run drops the --plugin-dir options wrap gives the CLI and runs the rest; put writes x to the file $1, after
+  // making its folder; open opens the file $1 for reading; forge plants a forged object under origin's next tip in the job's own git.
+  const sh = join(root, 'sh');
+  mkdirSync(sh);
+  const script = (name, text) => { writeFileSync(join(sh, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 }); return join(sh, name); };
+  const run = script('run', 'while [ "$1" = --plugin-dir ]; do shift 2; done\nexec "$@"');
+  const put = script('put', 'mkdir -p "$(dirname "$1")" && printf x >> "$1"');
+  const open = script('open', 'exec 3< "$1"');
+  const forge = script('forge', `T=$(/usr/bin/git ls-remote origin refs/heads/main | cut -f1); D=$(echo $T | cut -c1-2); F=$(echo $T | cut -c3-)
+mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress::Zlib -0777 -ne 'print compress($_)' > .git/objects/$D/$F && echo planted $T`);
+  const sandboxed = { ...job, read: [join(root, 'origin.git'), sh] };
+  const ran = (c, cwd = worktree) => new Promise((resolve) => {
+    const child = spawn(c.file, c.args, { cwd, env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (b) => { out += b; });
     child.stderr.on('data', (b) => { out += b; });
     child.on('close', (code) => resolve({ code, out }));
   });
-  const inBox = (command) => ran(seatbelt.wrap({ file: join(root, 'sh', 'run'), args: [command], env: process.env }, sandboxed));
-  const denied = async (command) => {
-    const r = await inBox(command);
-    assert.notEqual(r.code, 0, command);
-    assert.match(r.out, /Operation not permitted/, command);
+  const inBox = (argv, cwd) => ran(seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, sandboxed), cwd);
+  const denied = async (...argv) => {
+    const r = await inBox(argv);
+    assert.notEqual(r.code, 0, argv.join(' '));
+    assert.match(r.out, /Operation not permitted/, argv.join(' '));
   };
-  const ssh = join(homedir(), '.ssh');
-  if (existsSync(ssh)) await denied(`ls '${ssh}'`);
+  const ssh = join(userInfo().homedir, '.ssh');
+  if (existsSync(ssh)) await denied('/bin/ls', ssh);
   assert.equal(readFileSync(join(root, 'seed', 'README.md'), 'utf8'), '# P\n');
-  await denied(`cat '${join(root, 'seed', 'README.md')}'`);
-  await denied(`echo x > '${join(job.dir, 'job.json')}'`);
+  await denied('/bin/cat', join(root, 'seed', 'README.md'));
+  await denied(put, join(job.dir, 'job.json'));
   const tty = readdirSync('/dev').find((name) => /^ttys\d+$/.test(name));
-  if (tty) await denied(`: < /dev/${tty}`);
+  if (tty) await denied(open, join('/dev', tty));
 
   // The shared git folder is read-only: its objects, refs, config and hooks.
-  const config = readFileSync(join(git, 'config'), 'utf8');
-  await denied(`echo x >> '${join(git, 'config')}'`);
-  await denied(`mv '${join(git, 'config')}' '${join(git, 'config2')}'`);
-  assert.equal(readFileSync(join(git, 'config'), 'utf8'), config);
-  await denied(`echo x > '${join(git, 'hooks', 'pre-commit')}'`);
-  await denied(`echo x > '${join(git, 'refs', 'heads', 'evil')}'`);
-  await denied(`echo x > '${join(git, 'refs', 'remotes', 'origin', 'evil')}'`);
-  await denied(`echo x > '${join(git, 'packed-refs')}'`);
-  await denied(`mkdir -p '${join(git, 'objects', 'ab')}' && echo x > '${join(git, 'objects', 'ab', 'cd')}'`);
+  const before = readFileSync(join(git, 'config'), 'utf8');
+  await denied(put, join(git, 'config'));
+  await denied('/bin/mv', join(git, 'config'), join(git, 'config2'));
+  assert.equal(readFileSync(join(git, 'config'), 'utf8'), before);
+  await denied(put, join(git, 'hooks', 'pre-commit'));
+  await denied(put, join(git, 'refs', 'heads', 'evil'));
+  await denied(put, join(git, 'refs', 'remotes', 'origin', 'evil'));
+  await denied(put, join(git, 'packed-refs'));
+  await denied(put, join(git, 'objects', 'ab', 'cd'));
   const pack = readdirSync(join(git, 'objects', 'pack')).find((name) => name.endsWith('.pack'));
-  await denied(`rm '${join(git, 'objects', 'pack', pack)}'`);
-  await denied(`echo /tmp > '${join(git, 'objects', 'info', 'alternates')}'`);
+  await denied('/bin/rm', join(git, 'objects', 'pack', pack));
+  await denied(put, join(git, 'objects', 'info', 'alternates'));
   assert.equal(existsSync(join(git, 'hooks', 'pre-commit')), false);
 
   // A socket in the private home, by a path relative to it: its full path is past the 104 bytes a unix socket path has room for.
@@ -240,11 +251,11 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   t.after(() => server.kill());
   for (let i = 0; i < 100 && !existsSync(join(home, 's.sock')); i++) await new Promise((done) => setTimeout(done, 50));
   const accepted = () => { try { return readFileSync(join(home, 'accepted'), 'utf8').length; } catch { return 0; } };
-  const nc = `cd '${home}' && /usr/bin/nc -U s.sock < /dev/null`;
-  assert.equal((await ran({ file: '/bin/sh', args: ['-c', nc], env: process.env })).code, 0);
+  const nc = ['/usr/bin/nc', '-U', 's.sock'];
+  assert.equal((await ran({ file: nc[0], args: nc.slice(1), env: { PATH: SYSTEM } }, home)).code, 0);
   for (let i = 0; i < 100 && accepted() < 1; i++) await new Promise((done) => setTimeout(done, 50));
   assert.equal(accepted(), 1);
-  assert.notEqual((await inBox(nc)).code, 0);
+  assert.notEqual((await inBox(nc, home)).code, 0);
   assert.equal(accepted(), 1);
 
   // A commit, a fetch of 120 new files and a push run in the job's own git folder.
@@ -252,10 +263,10 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   gitAt(join(root, 'seed'))('add', '-A');
   gitAt(join(root, 'seed'))('commit', '-qm', 'many');
   gitAt(join(root, 'seed'))('push', '-q', join(root, 'origin.git'), 'main');
-  const id8 = '-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false';
-  for (const command of ['echo x > x.txt && git add x.txt', `git ${id8} commit -qm x`, 'git fetch -q origin && git cat-file -e origin/main:f119', 'git push -q --dry-run origin HEAD:refs/heads/feat']) {
-    const r = await inBox(command);
-    assert.equal(r.code, 0, `${command}: ${r.out}`);
+  const g = (...args) => ['/usr/bin/git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args];
+  for (const argv of [[put, join(worktree, 'x.txt')], g('add', 'x.txt'), g('commit', '-qm', 'x'), g('fetch', '-q', 'origin'), g('cat-file', '-e', 'origin/main:f119'), g('push', '-q', '--dry-run', 'origin', 'HEAD:refs/heads/feat')]) {
+    const r = await inBox(argv);
+    assert.equal(r.code, 0, `${argv.join(' ')}: ${r.out}`);
   }
   assert.match(gitAt(worktree)('log', '-1', '--format=%s').toString(), /^x\n$/);
 
@@ -263,23 +274,22 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   writeFileSync(join(root, 'seed', 'f119'), 'next\n');
   gitAt(join(root, 'seed'))('commit', '-qam', 'next');
   gitAt(join(root, 'seed'))('push', '-q', join(root, 'origin.git'), 'main');
-  const forge = `T=$(git ls-remote origin refs/heads/main | cut -f1); D=$(echo $T | cut -c1-2); F=$(echo $T | cut -c3-)
-mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress::Zlib -0777 -ne 'print compress($_)' > .git/objects/$D/$F && echo planted $T`;
-  const planted = await inBox(forge);
+  const planted = await inBox([forge]);
   assert.match(planted.out, /^planted [0-9a-f]{40}$/m, planted.out);
   const tip = /^planted ([0-9a-f]{40})$/m.exec(planted.out)[1];
-  await denied(`mkdir -p '${join(git, 'objects', tip.slice(0, 2))}' && cp .git/objects/${tip.slice(0, 2)}/${tip.slice(2)} '${join(git, 'objects', tip.slice(0, 2), tip.slice(2))}'`);
+  await denied('/bin/mkdir', join(git, 'objects', tip.slice(0, 2)));
+  await denied('/bin/cp', join(worktree, '.git', 'objects', tip.slice(0, 2), tip.slice(2)), join(git, 'objects', 'pack', tip));
   assert.throws(() => gitAt(clone)('cat-file', '-e', tip));
   gitAt(clone)('fetch', '-q', 'origin');
   assert.equal(gitAt(clone)('show', 'origin/main:f119').toString(), 'next\n');
   gitAt(clone)('worktree', 'add', '-q', '--detach', join(root, 'check'), 'origin/main');
   assert.equal(readFileSync(join(root, 'check', 'f119'), 'utf8'), 'next\n');
 
-  // The real Claude Code on the test's own PATH, which the start's fake is not on.
-  const claude = (process.env.PATH ?? '').split(delimiter).map((folder) => join(folder, 'claude')).find((file) => existsSync(file));
+  // The real Claude Code where its installers put it, which the start's fake is not.
+  const claude = [join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find((file) => existsSync(file));
   await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && 'claude is not on PATH' }, () => {
     // No token: the run stops before any model call.
-    const c = seatbelt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: '' } }, job);
+    const c = seatbelt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, job);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });
     const init = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
     assert.ok(init?.plugins?.some((p) => p.name === 'cedarloom' && p.path === PLUGIN), r.stdout.slice(0, 2000) + r.stderr);
