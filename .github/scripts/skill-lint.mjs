@@ -2,7 +2,9 @@
 // repository gets, as errors, and CedarLoom's own rules.
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
 // or description budget, it warns.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
@@ -50,6 +52,28 @@ export function layoutErrors(dir) {
     if (rule === null || !statSync(p).isDirectory()) return rule === null && !statSync(p).isDirectory() ? [] : [`${p}: must be a ${rule === null ? 'file' : 'folder'}`];
     return filesIn(p).filter((f) => !basename(f).startsWith('.') && !rule[0].test(basename(f))).map((f) => `${f}: ${name}/ holds ${rule[1]}`);
   });
+}
+
+// Each script that reads its arguments answers --help with its usage and exit 0 (https://agentskills.io/skill-creation/using-scripts).
+// It runs in an empty folder without the GIT_* variables a hook sets, so one that ignores the flag finds no repository there.
+const HELP_MS = 20_000;
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function helpErrors(dir) {
+  const folder = join(dir, 'scripts');
+  const reads = (name) => /process\.argv|parseArgs\(/.test(readFileSync(join(folder, name), 'utf8'));
+  const scripts = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.mts') && statSync(join(folder, name)).isFile() && reads(name)).sort() : [];
+  if (!scripts.length) return [];
+  const cwd = mkdtempSync(join(tmpdir(), 'skill-help-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  try {
+    return scripts.flatMap((name) => {
+      const r = spawnSync(process.execPath, [resolve(folder, name), '--help'], { cwd, env, encoding: 'utf8', timeout: HELP_MS });
+      const usage = new RegExp(`\\bUsage\\b[^\\n]*\\bnode (?:\\S*/)?${escaped(name)}(?![\\w.-])`, 'i');
+      return r.status === 0 && usage.test(r.stdout) ? [] : [`${join(folder, name)}: --help must print a usage line naming node ${name} and exit 0 (exit ${r.status ?? r.signal})`];
+    });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 // A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
@@ -118,7 +142,7 @@ export function lintSkill(dir) {
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
-  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files), ...depthErrors(dir));
+  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files), ...depthErrors(dir), ...helpErrors(dir));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
   else errors.push(...yamlErrors(yaml, readFileSync(yaml, 'utf8'), fm.fields['disable-model-invocation'] === 'true'));

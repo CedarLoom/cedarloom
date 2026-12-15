@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, helpErrors, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
 const YAML = (implicit) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
@@ -24,6 +24,17 @@ test('a valid skill passes', () => {
   mkdirSync(join(dir, 'references'));
   writeFileSync(join(dir, 'references', 'ref.md'), '# X\n');
   assert.deepEqual(lintSkill(dir), []);
+});
+test('a script that reads its arguments answers --help with a usage line and exit 0', () => {
+  const dir = skill('a');
+  mkdirSync(join(dir, 'scripts'));
+  const script = (name, text) => writeFileSync(join(dir, 'scripts', name), text);
+  script('lib.mts', 'export const x = 1;\n');
+  script('good.mts', "if (process.argv.includes('--help')) console.log('Usage: node good.mts <x>');\n");
+  script('silent.mts', 'process.exitCode = process.argv.length > 9 ? 0 : 2;\n');
+  script('vague.mts', "if (process.argv.includes('--help')) console.log('Runs a.');\n");
+  script('other.mts', "if (process.argv.includes('--help')) console.log('Usage: node pre-other.mts');\n");
+  assert.deepEqual(helpErrors(dir).map((e) => e.split(':')[0].split(sep).pop()), ['other.mts', 'silent.mts', 'vague.mts']);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
 test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));

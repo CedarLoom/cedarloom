@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
+import { help } from '../../../core/help.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
 const SAME_WORDS = 6;
@@ -448,7 +449,7 @@ const write = (to: string, text: string) => {
 };
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--issue');
   const issueFile = at === -1 ? undefined : args.splice(at, 2)[1];

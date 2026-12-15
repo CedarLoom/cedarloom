@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { help } from '../../../core/help.mts';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
   measure [files...] [--json]        lines, bytes, estimated, always-loaded and listed tokens and sha256 per file
@@ -795,7 +796,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
   return 2;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2), USAGE)) {
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {

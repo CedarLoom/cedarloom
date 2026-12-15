@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { programOf } from '../../backlog/scripts/backlog.mts';
 import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
+import { help } from '../../../core/help.mts';
 
 type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
@@ -89,7 +90,7 @@ export function gather(repo: string, tag: string | undefined, repository: Reposi
   return { facts: { repo, admin: meta.permissions?.admin === true, defaultBranch: meta.default_branch ?? '', rulesets, stable, tag }, failed };
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   const [repo, tag, ...rest] = process.argv.slice(2);
   const program = ghProgram();
   if (!repo || !REPO.test(repo) || rest.length || !program) {
