@@ -5,10 +5,14 @@
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they
 # can name a newer release.
+# Each group takes minor and patch updates only: a major opens its own pull request per dependency, so it gets its own
+# review and a failing major does not hold back the patches. Each ecosystem allows up to 10 open pull requests so open
+# majors leave room for the weekly minor and patch group.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
     cooldown:
@@ -16,10 +20,12 @@ updates:
     groups:
       actions:
         patterns: ['*']
+        update-types: [minor, patch]
   # @types/node stays on the major of the Node.js runtime floor (22), so a newer Node API fails the type check.
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
   - package-ecosystem: npm
     directory: /
+    open-pull-requests-limit: 10
     schedule:
       interval: weekly
     cooldown:
@@ -31,3 +37,4 @@ updates:
       all:
         patterns:
           - '*'
+        update-types: [minor, patch]
