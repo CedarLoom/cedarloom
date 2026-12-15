@@ -493,13 +493,19 @@ const COMPARED_FILES = 300;
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
 // (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
-function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
-  const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
-  if (head !== pr.headRefOid) return `the head moved to ${head}`;
-  if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
-  const parents = repositoryOf(repo).commitParents(repo, merge);
-  if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
-  const files = repositoryOf(repo).comparedFiles<ComparedFile>(repo, baseTip, merge);
+// queue: the base requires a merge queue, which lands the head's own changes on the tip and tests them there in its merge group: GitHub's
+// three-dot compare of the tip and the head, so a head behind the tip needs no merge of the base first.
+function landedFiles(repo: string, pr: Pr, baseTip: string, queue: boolean): ComparedFile[] | string {
+  let landed = pr.headRefOid;
+  if (!queue) {
+    const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
+    if (head !== pr.headRefOid) return `the head moved to ${head}`;
+    if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
+    const parents = repositoryOf(repo).commitParents(repo, merge);
+    if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
+    landed = merge;
+  }
+  const files = repositoryOf(repo).comparedFiles<ComparedFile>(repo, baseTip, landed);
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return files;
@@ -520,8 +526,9 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
   return tree.links.map(([path, sha]) => [path, () => repositoryOf(repo).blobText(repo, sha)]);
 }
 
-// Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string): string {
+// Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
+// pinned to that head, and the queue merges it later by its own merge method. Returns what happened.
+export function merge(repo: string, n: number, head: string, base: string, queue = false): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
   const now = repositoryOf(repo).pullRequest<Pr>(repo, n, 'number,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus');
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -533,7 +540,14 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
   if (checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
   let failed = '';
-  try { repositoryOf(repo).mergePullRequest(repo, n, head); } catch (e) { failed = message(e); }
+  // The head the queue entry holds, null for none.
+  let queued: string | null = null;
+  try {
+    if (queue) {
+      queued = repositoryOf(repo).enqueuePullRequest(repo, n, head);
+      if (queued === null) failed = 'the merge queue gave no entry';
+    } else repositoryOf(repo).mergePullRequest(repo, n, head);
+  } catch (e) { failed = message(e); }
   // The merge command may turn auto-merge on in place of a merge, which would merge later without the gate.
   let after: { state: string; autoMergeRequest: unknown };
   try {
@@ -552,6 +566,15 @@ export function merge(repo: string, n: number, head: string, base: string): stri
     return line;
   }
   if (after.state === 'MERGED') return `merged ${head}`;
+  // Queued: merging, which the queue finishes or takes back; GitHub reports its merge state UNKNOWN meanwhile, so decide waits.
+  if (queued === head) return `queued ${head}`;
+  if (queued !== null) {
+    let out = 'taken out again';
+    try { repositoryOf(repo).dequeuePullRequest(repo, n); } catch (e) { out = `not taken out (${message(e)}): check the queue`; }
+    const line = `not queued: the merge queue holds ${queued}, not the judged ${head}; ${out}; labelled ${NEEDS_OWNER}`;
+    ownerLabel(repo, n, line);
+    return line;
+  }
   if (!failed) return `not merged (${after.state})`;
   const line = `not merged (${after.state}): ${failed}; labelled ${NEEDS_OWNER}`;
   // A merge GitHub refused (a method the repository forbids, say) would fail on every poll: the owner takes it.
@@ -1289,7 +1312,8 @@ function countJob(job: Job, jobs: Job[]) {
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
 // default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
 // to it, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
-// reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); prFiles: the files each open pull request
+// reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
+// enqueued of each pull request whose base requires a merge queue, by key(repo, n); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
 // and the default branch's head they were read at; scoped: each watched repository at its last read, by its name in lower case:
 // the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
@@ -1298,7 +1322,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 // The label that lifts the usage caps of its task when a writer adds it (uncapped).
 const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [FROM_MAINTAIN, "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
@@ -1898,14 +1922,21 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const tip = baseTipOf(repo, base);
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
+        // A base that requires a merge queue: the queue builds each merge on its own tip, so no base is merged in first. A head the
+        // watcher enqueued that is back (the queue or a person took it out) is not enqueued again: the owner looks.
+        const queue = repositoryOf(repo).mergeQueueRequired(repo, pr.number);
+        const enqueued = (poll.enqueued ??= new Map());
         // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
-        const pushed = holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
-        if (pushed !== undefined) {
+        const pushed = queue || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
+        if (queue && enqueued.get(at) === pr.headRefOid) {
+          line = `not queued again, labelled ${NEEDS_OWNER}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged`;
+          ownerTakes(pr, line);
+        } else if (pushed !== undefined) {
           line = Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`
             : `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
         } else {
-          const landed = landedFiles(repo, pr, tip);
+          const landed = landedFiles(repo, pr, tip, queue);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof links === 'string' ? links : landed;
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
@@ -1915,10 +1946,15 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           } else {
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue);
+            // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
+            const queued = line.startsWith('queued ');
+            if (queued) enqueued.set(at, pr.headRefOid);
             if (line.startsWith('merged ')) {
               mergedNumbers.add(pr.number);
               scoped.mine = scoped.mine.filter((p) => p !== pr);
+            }
+            if (line.startsWith('merged ') || queued) {
               // The minor review bot text no follow-up answered goes to the owner; the merge stands when the post fails.
               const said = mergeComment(d.minor);
               if (said) try { comment(repo, pr.number, said); } catch (e) { note(poll, `${at} merge comment`, `not posted: ${message(e)}`, 'warn'); }
@@ -2041,6 +2077,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
   // A fork's pull request on the same branch name is not the worker's.
   const heads = new Set(prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName));
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
+  for (const at of poll.enqueued?.keys() ?? []) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.enqueued?.delete(at);
   // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
   const linked = new Set<Job>();
   for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && (j.ready !== undefined || j.limited) && j.pr === undefined && !heads.has(j.branch))) {

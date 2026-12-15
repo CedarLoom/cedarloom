@@ -60,7 +60,8 @@ mkdirSync(join(root, 'a'));
 git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
-// gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
+// gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; at a head
+// starting with queue its base requires a merge queue, whose entry holds that head (another one at queue-other) and leaves it open; o/a's open pull requests are
 // those in the file prs, and the inline comments of #10 of o/a are the lines of the file comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -90,8 +91,11 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
+  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac ;;
+  *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
+  "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
   "pr view 7 -R o/r --json number,"*) checks='[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}]'; [ "$head" = bare ] && checks='[]'; [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":'"$checks"',"mergeStateStatus":"CLEAN"}' ;;
-  "pr view 7 -R o/r --json state,autoMergeRequest") [ "$head" = unread ] && exit 1; [ "$head" = armed ] && { echo '{"state":"OPEN","autoMergeRequest":{"enabledAt":"2026-12-08T00:00:00Z"}}'; exit 0; }; echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr view 7 -R o/r --json state,autoMergeRequest") case "$head" in queue*) echo '{"state":"OPEN","autoMergeRequest":null}'; exit 0 ;; esac; [ "$head" = unread ] && exit 1; [ "$head" = armed ] && { echo '{"state":"OPEN","autoMergeRequest":{"enabledAt":"2026-12-08T00:00:00Z"}}'; exit 0; }; echo '{"state":"MERGED","autoMergeRequest":null}' ;;
   "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
   "api repos/o/r/actions/runs/21 "*) echo o/r ;;
   "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
@@ -126,11 +130,11 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
 const { cycle, merge } = await import('../watcher/cedarloom.mts');
-// The result of merging #7 at head abc while GitHub reads the head as current, and the gh calls it made.
-const run = (current) => {
+// The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
+const run = (current, queue = false) => {
   writeFileSync(calls, '');
   writeFileSync(headFile, `${current}\n`);
-  const result = merge('o/r', 7, 'abc', 'main');
+  const result = merge('o/r', 7, queue ? current : 'abc', 'main', queue);
   return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 
@@ -139,6 +143,17 @@ test('watcher merge: a squash merge pinned to the judged head, never with --admi
   assert.equal(result, 'merged abc');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), ['pr merge 7 -R o/r --squash --match-head-commit abc']);
   assert.deepEqual(gh.filter((c) => /--admin|--auto/.test(c)), []);
+});
+
+test('watcher merge: merge queue enqueue: a base that requires a merge queue gets the pull request enqueued at the judged head, never merged, and counted as merging', () => {
+  const { result, gh } = run('queue', true);
+  assert.equal(result, 'queued queue');
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge') || c.includes('labels[]=needs-owner')), []);
+  assert.deepEqual(gh.filter((c) => c.includes('enqueuePullRequest')).map((c) => [c.includes('id=PR_7'), c.includes('head=queue')]), [[true, true]]);
+  // An entry at another head is taken out again, and the owner takes it.
+  const other = run('queue-other', true);
+  assert.match(other.result, /^not queued: /);
+  assert.equal(other.gh.filter((c) => c.includes('dequeuePullRequest') || c.includes('labels[]=needs-owner')).length, 2, other.gh.join('\n'));
 });
 
 test('watcher merge: auto-merge may be on after a read again or a turn-off that fails: it is turned off once more and the pull request takes needs-owner', () => {
