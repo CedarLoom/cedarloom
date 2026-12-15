@@ -23,7 +23,7 @@ import { budget, calls, github, onRateLimit, parsed } from '../providers/reposit
 import { githubIssues } from '../providers/issues/github.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { provider as registered } from '../core/registry.mts';
-import { stateFolder } from '../core/state.mts';
+import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
@@ -284,7 +284,8 @@ const named = (name: string) => (NAME.test(name) ? name : 'other');
 function exitOf(job: Job): string | null {
   if (!job.worktree || (job.agent ?? 'claude') !== 'claude' || job.outOfTime) return null;
   let at: number | null;
-  try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
+  // Beside each config folder's, the projects folders of the jobs' private homes, where a seatbelt worker's sessions land.
+  try { at = lastWrite(job.worktree, [...configDirs().map((dir) => join(dir, 'projects')), ...claudeProjects().slice(1)]); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
 // The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task. closed:
@@ -2992,13 +2993,13 @@ function newestFile(root: string): number {
   return newest;
 }
 
-// The newest write of a Claude Code transcript of worktree in any config folder of dirs, its sessions' and their subagents'
-// (projects/<folder>/<session>.jsonl and <session>/subagents/*.jsonl, the folder named as scan.mts's folderOf names it); null without one.
+// The newest write of a Claude Code transcript of worktree in any projects folder of dirs, its sessions' and their subagents'
+// (<folder>/<session>.jsonl and <session>/subagents/*.jsonl, the folder named as scan.mts's folderOf names it); null without one.
 // shortcut: Codex and Antigravity transcripts are not read, so their exit time is null; read them once it is needed.
 function lastWrite(worktree: string, dirs: string[]): number | null {
   let newest: number | null = null;
   for (const dir of dirs) {
-    const folder = join(dir, 'projects', worktree.replace(/[^a-zA-Z0-9]/g, '-'));
+    const folder = join(dir, worktree.replace(/[^a-zA-Z0-9]/g, '-'));
     let names: string[];
     try { names = readdirSync(folder, { encoding: 'utf8', recursive: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
     for (const name of names) {

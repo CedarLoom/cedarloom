@@ -1,6 +1,18 @@
-# CedarLoom sandbox credentials
+# CedarLoom sandbox
 
-A worker in the `seatbelt` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token.
+A worker in the `seatbelt` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token. This page names the backends, the credentials and the [limits](#limits).
+
+## Backends
+
+The user config's `sandbox` picks the backend for every worker. Only one runs today:
+
+| Session provider | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| plain | `seatbelt` on macOS; `bwrap` on Linux not yet ([#1440](https://github.com/CedarLoom/cedarloom/issues/1440)) | not yet: Seatbelt refuses it, as Codex starts a sandbox of its own; a container backend is planned ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) | not yet: Seatbelt refuses it, and no backend is planned, as it runs in no container ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) |
+| terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
+| orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
+
+The loader refuses a `sandbox` other than `"none"` with another session provider than `plain` ([config](../watcher/config.md)).
 
 ## The keys
 
@@ -88,3 +100,19 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 - A worker that runs git itself can change its settings, as where it pushes, and use the credentials it holds there.
 - The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token.
 - The signing key is not narrow. Anyone who holds it can sign commits that GitHub shows as Verified for you, in any repository. Keep it for the sandbox alone, and revoke it at once if it leaks.
+
+## Limits
+
+Seatbelt narrows what a worker reads, writes and connects to. These hold under it:
+
+- **The shared kernel.** The worker runs as your user, on your kernel, and shares its CPU, memory and disk with no quota. A bug in the kernel or in Seatbelt lets it out.
+- **The Keychain.** The sandbox denies `~/Library/Keychains`, so a search of your login keychain inside finds nothing. It still reaches the Security services that check TLS certificates. A tool that keeps its login in the Keychain has none inside, so the worker runs on the [configured tokens](#the-keys).
+- **Processes it detaches.** A child process stays in the sandbox, under the same rules, and can outlive the worker. `stop` signals the job's process group. A process that left the group keeps running until it ends or you kill it.
+- **Localhost and the network.** The network stays open, localhost and your local network included. The worker reaches each server listening there, such as a dev server, a database or an admin page, and any host on the internet.
+- **File metadata.** Any path's metadata stays readable. The worker can test whether a path exists and read its size, mode and times, also in a folder it cannot list.
+- **`sandbox-exec` is deprecated.** Apple's manual page marks it deprecated. Should a macOS release drop it, `start` refuses the worker with exit 3 instead of running it outside the sandbox.
+- **Runs outside the sandbox.** The bench ([bench.mts](../../plugins/cedarloom/bench/bench.mts)) starts its worker CLIs itself. The judge of `cedarloom score` runs its agent CLI on your account, Claude Code with no tools and Codex in its read-only sandbox. The weekly analysis is a worker, sandboxed as any other.
+- **Its own usage records.** The worker writes the transcripts in its home. Its task's tokens, CI waits, judge score and exit time come from them, so it can change them. Trust `output.jsonl` in the job folder, which it cannot write: it holds each run's usage as the CLI reported it. Cleanup removes the job folder, so later reports no longer count those sessions.
+- **The per-job clone.** Each job's checkout is a clone of its own, not a linked worktree. `git worktree list` in your clone does not show it. Its branches, stashes and commits not pushed live only there, until cleanup salvages or removes them.
+- **Its refs are a copy.** At the start the job clone gets a copy of your clone's remote-tracking refs, with the base fetched just before. They do not follow later fetches in your clone: the worker runs `git fetch origin` for newer ones.
+- **`git fetch --prune` and gc in your clone.** The job clone borrows your clone's objects, and no ref there holds them for it. Once `git fetch --prune` or a force push drops a branch, its commits can lose their last ref. `git gc` then deletes such objects older than two weeks, and git starts it by itself after a fetch ([git clone --shared](https://git-scm.com/docs/git-clone#Documentation/git-clone.txt---shared)). A job clone kept past that loses the commits it read from there. Salvage or remove a kept job soon.
