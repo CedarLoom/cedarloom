@@ -92,14 +92,14 @@ test('watch: a head merges once it was first seen 3 minutes ago, and a new head 
 
 test('watch: a removed or renamed test file, an added .skip(, a test file without a patch and one renamed from no test weaken tests, an added test and a removed source file do not', () => {
   const files = [
-    { filename: 'src/old.mjs', status: 'removed', additions: 0, patch: '@@ -1 +0,0 @@\n-x' },
-    { filename: 'test/a.test.mjs', status: 'modified', additions: 2, patch: "@@ -1,0 +2,2 @@ it('a', () => {});\n+it.skip('b', () => {});\n+it('c', () => {});" },
-    { filename: 'test/gone.test.mjs', status: 'removed', additions: 0 },
-    { filename: 'src/moved.mjs', previous_filename: 'test/moved.test.mjs', status: 'renamed', additions: 0 },
-    { filename: 'test/bin.test.mjs', status: 'modified', additions: 0 },
-    { filename: 'test/x.test.mjs', previous_filename: 'src/x.mjs', status: 'renamed', additions: 0, patch: '@@ -1 +1 @@\n-a\n+b' },
-    { filename: 'test/new.test.mjs', status: 'added', additions: 1, patch: "@@ -0,0 +1 @@\n+it('d', () => {});" },
-  ];
+    { path: 'src/old.mjs', status: 'removed', additions: 0, patch: '@@ -1 +0,0 @@\n-x' },
+    { path: 'test/a.test.mjs', status: 'modified', additions: 2, patch: "@@ -1,0 +2,2 @@ it('a', () => {});\n+it.skip('b', () => {});\n+it('c', () => {});" },
+    { path: 'test/gone.test.mjs', status: 'removed', additions: 0 },
+    { path: 'src/moved.mjs', previousPath: 'test/moved.test.mjs', status: 'renamed', additions: 0 },
+    { path: 'test/bin.test.mjs', status: 'modified', additions: 0 },
+    { path: 'test/x.test.mjs', previousPath: 'src/x.mjs', status: 'renamed', additions: 0, patch: '@@ -1 +1 @@\n-a\n+b' },
+    { path: 'test/new.test.mjs', status: 'added', additions: 1, patch: "@@ -0,0 +1 @@\n+it('d', () => {});" },
+  ].map((f) => ({ previousPath: null, patch: null, ...f }));
   assert.deepEqual(weakenedTests(files), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/moved.test.mjs deleted', 'test/bin.test.mjs has no patch on GitHub', 'test/x.test.mjs renamed from src/x.mjs']);
 });
 
@@ -253,7 +253,7 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   // A capped worker's pull request takes the default with a red check too, never over needs-owner.
   assert.deepEqual([capDefault('bypass', pr(red)), capDefault('auto', pr(red)), capDefault('bypass', pr({ labels: [{ name: 'needs-owner' }] }))], [true, false, false]);
   // The config's sensitive paths and weakened tests merge at bypass; the built-in owner-only paths and an unread comparison do not.
-  const file = (filename, over = {}) => ({ filename, status: 'modified', additions: 1, patch: '+x', ...over });
+  const file = (path, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
   const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
   assert.deepEqual(mergeHold(billing, [], ['src/billing'], 'auto'), { owner: 'sensitive paths src/billing/pay.ts', taken: null });
   assert.deepEqual(mergeHold(billing, [], ['src/billing'], 'bypass'), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(' });
@@ -424,7 +424,7 @@ test('watch: a pull request that waits for a review asks the owners of its chang
   assert.deepEqual(changedOwners(text, ['docs/a.md']), { logins: ['mdowner'], teams: [] });
   assert.deepEqual(changedOwners(text, ['docs/sub/a.md', 'src/x.js']), { logins: ['writer', 'js'], teams: [['acme', 'web']] });
   assert.deepEqual(changedOwners(text, ['build/logs/x.txt', 'a/build/logs/y', 'none/z']), { logins: ['logs', 'all'], teams: [] });
-  const team = (id, ...file_patterns) => ({ file_patterns, minimum_approvals: 1, reviewer: { id, type: 'Team' } });
+  const team = (id, ...patterns) => ({ patterns, team: id });
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md'), team(3, 'other/*')], ['src/a/b.js', 'README.md']), [1, 2]);
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md')], ['src/b.js', 'docs/x.md']), [1]);
   assert.deepEqual(rulesetTeams([team(1, '/src/*.js')], ['src/a.js']), [1]);
@@ -684,10 +684,10 @@ test('watch: a live process keeps cl:session past sessionHours', () => {
 });
 
 test('watch: a run that lost a runner is rerun in place of a worker, a code failure brings its step log to the brief', () => {
-  const job = (name, conclusion, started_at, completed_at, steps = []) => ({ id: 1, name, conclusion, started_at, completed_at, steps });
-  const step = (name, conclusion, started_at, completed_at) => ({ name, conclusion, started_at, completed_at });
+  const job = (name, conclusion, startedAt, completedAt, steps = []) => ({ id: 1, name, conclusion, startedAt, completedAt, steps });
+  const step = (name, conclusion, startedAt, completedAt) => ({ name, conclusion, startedAt, completedAt });
   const gate = job('checks', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:36Z', [step('Every needed job passed', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:34Z')]);
-  const lost = { id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
+  const lost = { id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
   const unit = job('unit', 'failure', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z', [step('Test', 'failure', '2026-12-07T15:53:40Z', '2026-12-07T15:53:59Z')]);
   // fail-fast: the code failure started before the cancelled sibling ended.
   const failFast = { ...lost, jobs: [unit, job('mac', 'cancelled', '2026-12-07T15:53:31Z', '2026-12-07T15:54:01Z')] };
@@ -698,18 +698,18 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.equal(infrastructure({ ...lost, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z', [step('Test', 'cancelled', '2026-12-07T15:53:40Z', '2026-12-07T16:08:29Z')]), gate] }), false);
   const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
   assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
-  assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
+  assert.deepEqual(reruns(d, [{ ...lost, attempt: 2 }]), []);
   // A red default branch: a run whose only failed job lost its runner is rerun once; a failed step or a second attempt is not.
   assert.deepEqual(infraReruns([lost]).map((r) => r.id), [9]);
   assert.deepEqual(infraReruns([lost, { ...failFast, id: 8 }]), []);
-  assert.deepEqual(infraReruns([{ ...lost, run_attempt: 2 }]), []);
+  assert.deepEqual(infraReruns([{ ...lost, attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
   // A rerun would count as the follow-up that answered the minor bot text it carries.
   assert.deepEqual(reruns({ ...d, texts: [minorText] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
   // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
   assert.deepEqual(reruns(d, [lost, { ...failFast, id: 8 }]), []);
-  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', run_attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
+  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
   // A job that passed in the lost run does not cover a failed check of the same name elsewhere.
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'unit'] }, [{ ...lost, jobs: [...lost.jobs, job('unit', 'success', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z')] }]), []);
   const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
@@ -720,9 +720,9 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
 });
 
 test('watch: a failed job whose runner log says no runner took it is rerun in place of a follow-up worker', () => {
-  const steps = [{ name: 'Test', conclusion: 'failure', started_at: '2026-12-07T15:53:40Z', completed_at: '2026-12-07T15:53:59Z' }];
-  const job = (log) => ({ id: 1, name: 'unit', conclusion: 'failure', started_at: '2026-12-07T15:53:31Z', completed_at: '2026-12-07T15:54:00Z', steps, log });
-  const run = (log) => ({ id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job(log)] });
+  const steps = [{ name: 'Test', conclusion: 'failure', startedAt: '2026-12-07T15:53:40Z', completedAt: '2026-12-07T15:53:59Z' }];
+  const job = (log) => ({ id: 1, name: 'unit', conclusion: 'failure', startedAt: '2026-12-07T15:53:31Z', completedAt: '2026-12-07T15:54:00Z', steps, log });
+  const run = (log) => ({ id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job(log)] });
   const d = { n: 1, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts')]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);

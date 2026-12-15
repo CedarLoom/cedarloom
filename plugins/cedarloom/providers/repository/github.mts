@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
-import type { Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Run } from './contract.mts';
+import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Run } from './contract.mts';
 type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo'; stderrOf?: (text: string) => void };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
@@ -184,6 +184,11 @@ const PR_VIEW = 'number,state,author,body,headRefName,headRefOid,baseRefName,isD
 // gh fills {owner} and {repo} from the current folder's repository.
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
+// A REST ruleset as a Ruleset, and a REST workflow run as a CiRun.
+const RULESET = '{target: (.target // "branch"), active: (.enforcement == "active"), bypassed: (.current_user_can_bypass == "always" or .current_user_can_bypass == "exempt"), include: (.conditions.ref_name.include // []), exclude: (.conditions.ref_name.exclude // []), rules: [.rules[]?.type]}';
+const RUN = '{id, name, path, workflowId: .workflow_id, event, status, conclusion, attempt: .run_attempt, headSha: .head_sha, headRepository: (.head_repository.full_name // null), createdAt: .created_at, updatedAt: .updated_at, url: .html_url}';
+// Each alert kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
+const ALERTS: Record<AlertKind, string> = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' };
 // A REST review or review comment as a Post, its time from at.
 const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments.
@@ -254,24 +259,22 @@ export const github = (run: Run): RepositoryProvider => {
     ownerAccount: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number },
     rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
 
-    repository: (repo) => JSON.parse(gh('api', `repos/${repo}`)),
-    // --slurp: one array of the pages.
-    rulesets: (repo) => JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/rulesets`)),
-    ruleset: (repo, id) => JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`)),
-    branch: (repo, name) => JSON.parse(gh('api', `repos/${repo}/branches/${name}`)),
+    repository: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), defaultBranch: (.default_branch // "")}')),
+    // The list names each ruleset; its conditions and rules come with the ruleset alone.
+    rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).map((id) => JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`, '--jq', RULESET))),
     ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
-    requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?')),
+    requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]? | select(.reviewer.type == "Team") | {patterns: .file_patterns, team: .reviewer.id}')),
     branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
     branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
-    commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`)),
+    commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '{message: .commit.message, date: (.commit.committer.date // null)}')),
     commitDate: (repo, sha) => gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim(),
     commitParents: (repo, sha) => listed(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.parents[].sha')),
     compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${base}...${head}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
-    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files')),
+    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files | if . == null then null else map({path: .filename, previousPath: .previous_filename, status, additions, patch}) end')),
     treeFiles: (repo, ref) => listed(gh('api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path')),
     treeLinks: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] },
     blobText: (repo, sha) => Buffer.from(gh('api', `repos/${repo}/git/blobs/${sha}`, '--jq', '.content'), 'base64').toString(),
-    contents: (repo, path) => JSON.parse(gh('api', `repos/${repo}/contents/${path}`)),
+    folderFiles: (repo, path) => listed(gh('api', `repos/${repo}/contents/${path}`, '--jq', 'if type == "array" then .[] | select(.type == "file") | .name else empty end')),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
     pullRequests: (repo, { state, head, author, limit }) => (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
@@ -336,14 +339,14 @@ export const github = (run: Run): RepositoryProvider => {
     resolveThread: (id) => { graphql(RESOLVE, { id }); },
 
     runHeadRepository: (repo, id) => gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim(),
-    headRuns: (repo, head) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')),
-    branchRuns: (repo, branch, jq) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=100`, '--jq', jq)),
-    completedRuns: (repo, branch) => conditional(run, `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed`, '.workflow_runs[]'),
+    headRuns: (repo, head) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', `.workflow_runs[] | ${RUN}`)),
+    branchRuns: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=100`, '--jq', `.workflow_runs[] | ${RUN}`)),
+    completedRuns: (repo, branch) => conditional(run, `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed`, `.workflow_runs[] | ${RUN}`),
     activeWorkflows: (repo) => conditional<number>(run, `repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'),
-    runJobs: (repo, id) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[]')),
+    runJobs: (repo, id) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', `.jobs[] | {id, name, conclusion, startedAt: .started_at, completedAt: .completed_at, steps: [.steps[]? | {name, conclusion, startedAt: .started_at, completedAt: .completed_at}]}`)),
     jobLog: (repo, id) => gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${id}/logs`),
     rerunFailed: (repo, id) => { gh('run', 'rerun', String(id), '--failed', '-R', repo); },
-    alerts: (repo, path) => conditional(run, `repos/${repo}/${path}`, '.[]'),
+    alerts: (repo, kind) => conditional(run, `repos/${repo}/${ALERTS[kind]}`, `.[] | {number, severity: ${kind === 'dependabot' ? '.security_advisory.severity' : '.rule.security_severity_level'}, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, patched: .security_vulnerability.first_patched_version.identifier}`),
 
     ownerRepositories: (owner) => parsed<OwnedRepository>(graphql(DISCOVER, { owner }, { paginate: true, jq: '.data.repositoryOwner.repositories.nodes[]' })),
     defaultBranch: (repo, paths) => {

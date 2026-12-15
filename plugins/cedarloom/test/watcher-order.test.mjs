@@ -136,7 +136,7 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
-  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, security_advisory: { severity: 'critical' }, dependency: { package: { ecosystem: 'npm', name: 'lodash' }, manifest_path: 'package.json' }, security_vulnerability: { first_patched_version: { identifier: '4.17.21' } } })}\n`);
+  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);
   const worker = { job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
   try {
     const { lines, started } = run([worker]);

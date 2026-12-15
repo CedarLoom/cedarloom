@@ -69,7 +69,7 @@ const headFile = join(root, 'head.txt');
 const prs = join(root, 'prs');
 // GitHub's compare of MAIN with MERGE (.files) and the links of MAIN's tree, as the watcher's --jq filters print them.
 const compared = join(root, 'compared');
-const WORKFLOW = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
+const WORKFLOW = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"path":".github/workflows/ci.yml","previousPath":null,"status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
 writeFileSync(compared, WORKFLOW);
 const treeFile = join(root, 'tree');
 // The tip of o/a's main as GitHub gives it when a merge is decided.
@@ -103,7 +103,7 @@ case "$*" in
   "api repos/o/a/git/ref/heads/main --jq .object.sha") read -r base < '${baseFile}'; echo "$base" ;;
   "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
-  "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
+  "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; echo '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
@@ -291,7 +291,7 @@ test('watcher merge: the changed files come from GitHub\'s test merge of the jud
 
 test('watcher merge: a file a sensitive link of the default branch leads to, read from GitHub, takes needs-owner, and so does a tree GitHub truncates', () => {
   // MAIN's .github/workflows is a link to ../ci; its blob comes base64 with a line break, as GitHub sends it.
-  const files = '[{"filename":"ci/x.yml","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const files = '[{"path":"ci/x.yml","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const linked = gate([10], { files, tree: '{"truncated":false,"links":[[".github/workflows","b1"]]}' });
   assert.ok(linked.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths ci/x.yml'), linked.lines.join('\n'));
   assert.deepEqual(linked.gh.filter((c) => c.startsWith('pr merge')), []);
@@ -301,7 +301,7 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
 });
 
 test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes needs-owner', () => {
-  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const held = gate([10], { files, config: { sensitivePaths: ['a.txt'] } });
   assert.ok(held.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths a.txt'), held.lines.join('\n'));
   const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], ownerAsk: 'bypass' } });
@@ -317,7 +317,7 @@ test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comm
 });
 
 test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix, and another pull request of its branch is not', () => {
-  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   // The ended fix job of a red commit of main, which turned green before its pull request (pr) merged, on #10's branch.
   const fixJob = (pr) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: 'f'.repeat(40), pr, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
@@ -336,7 +336,7 @@ test('watcher merge: at ownerAsk bypass the pull request of a red fix job that m
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {
-  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const m = memory();
   m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
   assert.ok(gate([10], { files, conclusion: '', m }).lines.includes('o/a#10: wait: checks not green: checks pending'));
@@ -344,7 +344,7 @@ test('watcher merge: a head seen with pending checks 3 minutes before it turns g
 });
 
 test('watcher merge: stale base: a green head behind the default branch gets it merged in and waits, and one that holds it merges', () => {
-  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const behind = tip('feat/9-x');
   const { lines, gh } = gate([12], { files });
   const pushed = tip('feat/9-x');
@@ -356,14 +356,14 @@ test('watcher merge: stale base: a green head behind the default branch gets it 
 });
 
 test('watcher merge: after a merge, no other pull request of the repository is judged in the same poll, as its base moved', () => {
-  const { lines, gh } = gate([10, 11], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' });
+  const { lines, gh } = gate([10, 11], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' });
   assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
   assert.ok(lines.includes('o/a#11: wait: green, a merge of this repository ran this poll, judged against its base on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('api repos/o/a/pulls/11 ') || c.startsWith('pr merge 11 ')), []);
 });
 
 test('watcher merge: a base that moved after the poll read it holds the pull request until the next poll, and notices no failed step', () => {
-  const { lines, gh } = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
+  const { lines, gh } = gate([10], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
   assert.ok(lines.includes('o/a#10: not merged: main moved to fffffff since this poll read it, judged on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
   const notices = join(root, 'state', 'cedarloom', 'watcher', 'notices.json');
@@ -374,7 +374,7 @@ test('watcher merge: a minor bot text at merge is listed in the merge comment', 
   // #10 of o/a carries one inline review bot comment tagged Minor.
   writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '**<picture><img alt=""></picture> Minor** · **Functional Correctness**\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/10#discussion_r1' })}\n`);
   let result;
-  try { result = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' }); } finally { writeFileSync(comments, ''); }
+  try { result = gate([10], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' }); } finally { writeFileSync(comments, ''); }
   const { lines, gh } = result;
   assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
   const posted = gh.findIndex((c) => c === 'pr comment 10 -R o/a --body-file -');

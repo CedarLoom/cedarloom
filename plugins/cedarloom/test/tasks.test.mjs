@@ -14,7 +14,7 @@ const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
   const tokens = [{ agent: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', subagent: false, input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
-  const run = (sha, created, updated, conclusion, status = 'completed') => ({ head_sha: sha, created_at: `2026-12-01T${created}:00Z`, updated_at: `2026-12-01T${updated}:00Z`, status, conclusion });
+  const run = (sha, created, updated, conclusion, status = 'completed') => ({ headSha: sha, createdAt: `2026-12-01T${created}:00Z`, updatedAt: `2026-12-01T${updated}:00Z`, status, conclusion });
   const text = (kind, at, body, state) => ({ kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
   const label = (event, name, at) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
   const closed = closing({
@@ -205,7 +205,7 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
   const closed = closing({
     repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: at('12:00'), at: at('15:00'),
-    runs: [{ head_sha: 'a', created_at: at('12:00'), updated_at: at('12:30'), status: 'completed', conclusion: 'failure' }, { head_sha: 'b', created_at: at('13:00'), updated_at: at('13:20'), status: 'completed', conclusion: 'success' }],
+    runs: [{ headSha: 'a', createdAt: at('12:00'), updatedAt: at('12:30'), status: 'completed', conclusion: 'failure' }, { headSha: 'b', createdAt: at('13:00'), updatedAt: at('13:20'), status: 'completed', conclusion: 'success' }],
     texts: [],
     labels: [{ event: 'labeled', label: 'needs-owner', at: at('11:00') }, { event: 'unlabeled', label: 'needs-owner', at: at('11:30') }, { event: 'labeled', label: 'needs-owner', at: at('14:00') }],
   });
@@ -236,7 +236,7 @@ test('tasks: owner wait overlap: a job\'s owner wait counts in full where a need
 test('tasks: score waits once: a job\'s owner wait during a CI round leaves that hour out of the time to merge once', () => {
   // Claimed 09:00, merged 14:00; the worker waited for the owner from 10:00 to 11:00, without the label, while CI ran.
   const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 3, pr: 6, job: 'b3', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 210, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  const closed = closing({ repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ head_sha: 'a', created_at: t('10:00'), updated_at: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
+  const closed = closing({ repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ headSha: 'a', createdAt: t('10:00'), updatedAt: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, ended, closed]);
   // Merged 40, first CI green 10, rounds 10, owner touches 10, 4 hours to merge 8.75 of 10; tokens and efficiency left out: of 80.
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [98]);

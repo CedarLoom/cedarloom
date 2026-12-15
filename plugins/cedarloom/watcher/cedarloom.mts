@@ -20,7 +20,7 @@ import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/
 import { PROVIDERS } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import type { LabelHistory, Post } from '../providers/issues/contract.mts';
-import type { Check, OwnedRepository, PullRequest } from '../providers/repository/contract.mts';
+import { ALERT_KINDS, type AlertKind, type Check, type CiRun, type ComparedFile, type OwnedRepository, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, parseQuestion, quote, type Question } from '../core/question.mts';
 import { budget, calls, hosted, onRateLimit, provider as registered, unguarded, type Hosted } from '../core/registry.mts';
@@ -37,7 +37,7 @@ import { buildFor, configFacts, hookSettings, type Facts, type Reviewer as Confi
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
-import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker, type Pull } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
@@ -57,7 +57,7 @@ import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBri
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -473,7 +473,7 @@ function texts(repo: string, n: number): Text[] {
 }
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
-const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unresolvedThreads<Thread>(repo, n);
+const reviewThreads = (repo: string, n: number) => repositoryOf(repo).unresolvedThreads(repo, n);
 
 // Whether the rules of a branch (rulesets, not classic branch protection) require signed commits.
 const signedOnly = (repo: string, branch: string) => repositoryOf(repo).ruleTypes(repo, branch).includes('required_signatures');
@@ -499,7 +499,7 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | st
   if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
   const parents = repositoryOf(repo).commitParents(repo, merge);
   if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
-  const files = repositoryOf(repo).comparedFiles<ComparedFile>(repo, baseTip, merge);
+  const files = repositoryOf(repo).comparedFiles(repo, baseTip, merge);
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return files;
@@ -785,22 +785,21 @@ function ownState(repo: string, oid: string, state: string | null): { state: str
   } catch { return { state, pushOnly: null }; }
 }
 
-// The GitHub Actions runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
-type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string; status: string; head_repository?: { full_name: string } | null };
-function newestRuns(repo: string, head: string): Listing[] {
-  const newest = new Map<string, Listing>();
-  for (const r of repositoryOf(repo).headRuns<Listing>(repo, head)) {
-    if (r.head_repository?.full_name.toLowerCase() !== repo.toLowerCase()) continue;
-    const k = `${r.workflow_id} ${r.event}`;
-    if (!newest.has(k) || (newest.get(k)?.created_at ?? '') < r.created_at) newest.set(k, r);
+// The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
+function newestRuns(repo: string, head: string): CiRun[] {
+  const newest = new Map<string, CiRun>();
+  for (const r of repositoryOf(repo).headRuns(repo, head)) {
+    if (r.headRepository?.toLowerCase() !== repo.toLowerCase()) continue;
+    const k = `${r.workflowId} ${r.event}`;
+    if (!newest.has(k) || (newest.get(k)?.createdAt ?? '') < r.createdAt) newest.set(k, r);
   }
   return [...newest.values()];
 }
 
 // The runs of newest that did not pass, with their jobs.
-function failedRuns(repo: string, newest: Listing[]): WorkflowRun[] {
+function failedRuns(repo: string, newest: CiRun[]): WorkflowRun[] {
   return newest.filter((r) => NOT_PASSED.includes(r.conclusion ?? ''))
-    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: repositoryOf(repo).runJobs<RunJob>(repo, r.id) }));
+    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, attempt: r.attempt, jobs: repositoryOf(repo).runJobs(repo, r.id) }));
 }
 
 // runs with the log of each job with a failed step, or why it was not read (expired, say); a log read before stays.
@@ -809,7 +808,7 @@ const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => runs.map(
   try { return { ...j, log: repositoryOf(repo).jobLog(repo, j.id) }; } catch (e) { return { ...j, unread: message(e) }; }
 }) }));
 // runs with the logs that can decide a rerun (a lost runner): read only while each run is on its first attempt, as infraReruns needs.
-const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.run_attempt === 1) ? withLogs(repo, runs) : runs);
+const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.attempt === 1) ? withLogs(repo, runs) : runs);
 
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
 function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string): WorkflowRun[] {
@@ -823,7 +822,7 @@ function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>,
 }
 
 // The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line.
-const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure')
+const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => j.steps.filter((s) => s.conclusion === 'failure')
   .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts.
@@ -1027,7 +1026,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     let rerunning = false;
     try {
       const newest = newestRuns(repo, oid);
-      rerunning = newest.some((r) => r.run_attempt > 1 && r.status !== 'completed');
+      rerunning = newest.some((r) => r.attempt > 1 && r.status !== 'completed');
       if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at);
     } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
     if (rerunning) { noteHeld(poll, at, `${red}, a rerun runs`, 'merges'); return null; }
@@ -1123,7 +1122,7 @@ function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pi
   if (cause) {
     const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
     try {
-      const runs = newestOid(job.repo) === job.red ? failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.run_attempt === 1) : null;
+      const runs = newestOid(job.repo) === job.red ? failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.attempt === 1) : null;
       if (runs === null) note(memory, `${at} rerun`, 'not run: the default branch has a newer commit', 'warn');
       else if (!runs.length) note(memory, `${at} rerun`, 'not run: no failed run is on its first attempt', 'warn');
       else reran = rerunAll(job.repo, runs, memory, at).map((r) => `${r.name} (${r.id})`);
@@ -1142,15 +1141,13 @@ const OFF_HEAD = ['schedule', 'workflow_dispatch', 'repository_dispatch', 'deplo
 const RUN_FAILED = ['failure', 'timed_out', 'startup_failure'];
 const WORKFLOW_FAILED = 'Workflow failed';
 const QUOTED_STEPS = 5;
-type BranchRun = Listing & { path: string; html_url: string };
-
 // The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs), each fenced.
-function workflowText(run: BranchRun, logs: StepLog[]) {
+function workflowText(run: CiRun, logs: StepLog[]) {
   const more = logs.length - QUOTED_STEPS;
   return {
     title: `${WORKFLOW_FAILED}: ${run.path}`,
     body: [
-      `The newest ${run.event} run of \`${run.path}\` on the default branch failed (${run.conclusion}): ${run.html_url}`,
+      `The newest ${run.event} run of \`${run.path}\` on the default branch failed (${run.conclusion}): ${run.url}`,
       '',
       'No push runs it, so the default branch stays green. The CedarLoom watcher updates this issue on each newer failed run and closes it once one passes.',
       ...(logs.length ? logs.slice(0, QUOTED_STEPS).flatMap((l) => ['', `${l.job} / ${l.step}, the last lines:`, '', fenced(l.lines.join('\n').slice(-4000))]) : ['', 'No step failed with a log: the run page shows the cause.']),
@@ -1164,9 +1161,9 @@ function workflowText(run: BranchRun, logs: StepLog[]) {
 // on it stays closed); a passing one closes it.
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
 function pollWorkflows(repo: string, base: string, poll: Poll) {
-  const newest = new Map<number, BranchRun>();
-  for (const r of repositoryOf(repo).completedRuns<BranchRun>(repo, base)) {
-    if (OFF_HEAD.includes(r.event) && (newest.get(r.workflow_id)?.created_at ?? '') < r.created_at) newest.set(r.workflow_id, r);
+  const newest = new Map<number, CiRun>();
+  for (const r of repositoryOf(repo).completedRuns(repo, base)) {
+    if (OFF_HEAD.includes(r.event) && (newest.get(r.workflowId)?.createdAt ?? '') < r.createdAt) newest.set(r.workflowId, r);
   }
   if (!newest.size) return;
   // shortcut: the first 100 workflows only (one conditional page); page further once a watched repository has more.
@@ -1178,9 +1175,9 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
     const at = `${repo} ${run.path}`;
     const found = listed.find((i) => i.title === `${WORKFLOW_FAILED}: ${run.path}`);
     if (run.conclusion === 'success' && found?.state === 'OPEN') {
-      trackerOf(repo).close(repo, found.number, { comment: agentPost(`The newest ${run.event} run passed: ${run.html_url}`) });
+      trackerOf(repo).close(repo, found.number, { comment: agentPost(`The newest ${run.event} run passed: ${run.url}`) });
       note(poll, at, `passed, owner issue #${found.number} closed`);
-    } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.html_url)) {
+    } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.url)) {
       note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(withLogs(repo, failedRuns(repo, [run])))), true, found?.number)}`);
     }
   }
@@ -1190,10 +1187,10 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
 // an owner issue for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
 // the issue of its failed fix job (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
 function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean) {
-  const read: Partial<Record<Kind, RawAlert[]>> = {};
-  for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
+  const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
+  for (const kind of ALERT_KINDS) {
     try {
-      read[kind] = repositoryOf(repo).alerts<RawAlert>(repo, path);
+      read[kind] = repositoryOf(repo).alerts(repo, kind);
       note(poll, `${repo} ${kind} alerts`, 'read');
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
@@ -1334,7 +1331,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   const ownerAccount = () => (account ??= repositoryOf(repo).ownerAccount(repo));
   // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
   let required: RequiredReviewer[] = [];
-  try { required = repositoryOf(repo).requiredReviewers<RequiredReviewer>(repo, pr.baseRefName); } catch (e) {
+  try { required = repositoryOf(repo).requiredReviewers(repo, pr.baseRefName); } catch (e) {
     note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`, 'warn');
   }
   // A team that cannot be read is left out and logged, as in ownersOf.
@@ -2020,9 +2017,9 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
   const pr = repositoryOf(repo).pullRequest(repo, n);
   const oids = new Set(repositoryOf(repo).pullRequestCommits(repo, n));
   // Runs that cannot be read (a token without Actions access, Actions off) leave the task without CI rounds, logged.
-  let runs: { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null }[] = [];
+  let runs: CiRun[] = [];
   if (BRANCH.test(pr.headRefName)) {
-    try { runs = repositoryOf(repo).branchRuns<(typeof runs)[number]>(repo, pr.headRefName, '.workflow_runs[] | {head_sha, created_at, updated_at, status, conclusion}').filter((r) => oids.has(r.head_sha)); } catch (e) {
+    try { runs = repositoryOf(repo).branchRuns(repo, pr.headRefName).filter((r) => oids.has(r.headSha)); } catch (e) {
       log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
@@ -2767,8 +2764,8 @@ function openAfter5xx(job: Job, s: Status): boolean {
   if (job.stopped || job.prTried || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
   const sha = headOf(job);
   if (sha === null) return false;
-  const { commit } = repositoryOf(job.repo).commit<{ commit: { message: string; committer: { date: string } | null } }>(job.repo, sha);
-  if (!commit.committer || Date.parse(commit.committer.date) < Date.parse(job.started) - 10 * 60_000) return false;
+  const commit = repositoryOf(job.repo).commit(job.repo, sha);
+  if (commit.date === null || Date.parse(commit.date) < Date.parse(job.started) - 10 * 60_000) return false;
   // Kept in jobs.json, written after the loop also when this end fails part-way.
   job.prTried = true;
   try {
