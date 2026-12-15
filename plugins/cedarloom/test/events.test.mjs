@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { byRepo, prober, waker } from '../watcher/events.mts';
 
-test('events: pull request URLs group by repository in lower case, each number once', () => {
-  const repos = byRepo(['https://github.com/O/R/pull/1', 'https://github.com/o/r/pull/2', 'https://github.com/o/r/pull/1', 'https://github.com/o/s/pull/7']);
+test('events: pull requests group by repository in lower case, each number once', () => {
+  const repos = byRepo([{ repo: 'O/R', number: 1 }, { repo: 'o/r', number: 2 }, { repo: 'o/r', number: 1 }, { repo: 'o/s', number: 7 }]);
   assert.deepEqual([...repos], [['o/r', [1, 2]], ['o/s', [7]]]);
 });
 
@@ -25,7 +25,7 @@ test('events: a probe reads each watched repository once, wakes on a change, and
   const state = { 'o/r': 'a', 'o/s': 'x' };
   const reads = [], logs = [];
   const p = prober((repo) => { reads.push(repo); if (failing.has(repo)) throw new Error('HTTP 502'); return state[repo]; }, (line) => logs.push(line), () => paused, () => clock);
-  p.watch(['https://github.com/o/r/pull/1', 'https://github.com/o/r/pull/2', 'https://github.com/o/s/pull/3'], []);
+  p.watch([{ repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2 }, { repo: 'o/s', number: 3 }], []);
   assert.deepEqual(reads, ['o/r', 'o/s']);
   assert.equal(p.changed(), false);
   state['o/s'] = 'y';
@@ -51,7 +51,7 @@ test('events: a probe reads each watched repository once, wakes on a change, and
   // A repository whose poll failed keeps its pull requests; one no longer handled is not read.
   paused = false;
   failing.clear();
-  p.watch(['https://github.com/o/s/pull/3'], ['o/r']);
+  p.watch([{ repo: 'o/s', number: 3 }], ['o/r']);
   assert.deepEqual(reads, ['o/s', 'o/r']);
   reads.length = 0;
   p.watch([], []);

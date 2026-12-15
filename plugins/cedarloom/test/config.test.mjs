@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, modelLine, pickReviewer, repoOfUrl, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -587,27 +587,6 @@ test('config: ownerAsk bypass only global: the user config\'s top level sets it 
   assert.throws(() => resolved({ watch: { owners: { owner: { ownerAsk: 'bypass' } } } }), /watch\.owners\["owner"\]\.ownerAsk: "bypass" is set only/);
   assert.throws(() => resolved({ repos: { 'owner/repo': { ownerAsk: 'bypass' } } }), /repos\["owner\/repo"\]\.ownerAsk: unknown key/);
   assert.throws(() => resolved(undefined, { ownerAsk: 'bypass' }), /cedarloom\.json: ownerAsk: "bypass" is set only/);
-});
-
-test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
-  for (const [url, repo, host] of [
-    ['https://github.com/owner/repo.git', 'owner/repo'],
-    ['https://user:token@www.github.com:443/owner/repo/', 'owner/repo'],
-    ['ssh://git@github.com/owner/repo', 'owner/repo'],
-    ['git+https://github.com/owner/repo', 'owner/repo'],
-    ['git@github.com:owner/repo.git', 'owner/repo'],
-    ['github.com-work:owner/re.po', 'owner/re.po'],
-    ['git@github.com:/owner/repo', 'owner/repo'],
-    ['https://ghe.example.com/owner/repo', 'owner/repo', 'ghe.example.com'],
-    ['https://ghe.example.com/owner/repo', undefined],
-    ['git@gitlab.com:owner/repo.git', undefined],
-    ['https://evil.example#@github.com/owner/repo', undefined],
-    ['https://github.com/group/sub/repo.git', undefined],
-    ['/srv/git/owner/repo.git', undefined],
-    ['file:///srv/owner/repo', undefined],
-    ['C:\\git\\owner\\repo', undefined],
-    ['https://github.com/owner', undefined],
-  ]) assert.equal(repoOfUrl(url, host), repo, url);
 });
 
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {

@@ -31,10 +31,7 @@ printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/resu
 
 const CODEX_HOME = codexHome();
 
-test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
-  const ghHost = process.env.GH_HOST;
-  t.after(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
-  delete process.env.GH_HOST;
+test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', () => {
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));
   mkdirSync(join(worktree, '.cedarloom'));
   const read = (pr) => {
