@@ -103,8 +103,9 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
-// they run only where a session runs that gate, which is the repository's code already.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+// they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
+// files only is regenerated and gated by, only there too: they run only in the repository's dev container.
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -229,6 +230,8 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
+  // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
+  regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
@@ -880,7 +883,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -901,6 +904,22 @@ function preGateErrors(value: unknown, ignored: string[]): string[] {
 }
 
 type PreGate = { run: string[]; files?: string[] }[];
+
+// A command line of regenerate, which the plain provider's regenerate command checks again.
+const REGENERATE_LENGTH = 500;
+export const regenerateLine = (v: unknown) => typeof v === 'string' && v.length <= REGENERATE_LENGTH && COMMAND.test(v);
+// The errors of regenerate: { commands, gate }, 1 to 10 command lines and one.
+function regenerateErrors(value: unknown, ignored: string[]): string[] {
+  if (value === undefined) return [];
+  const bad = unknownKeys(value, 'regenerate', ['commands', 'gate'], ignored);
+  if (bad.length || !isObject(value)) return bad;
+  const rule = `a command line of 1 to ${REGENERATE_LENGTH} characters, not only spaces, without a control character`;
+  const { commands, gate } = value;
+  return [
+    ...(Array.isArray(commands) && commands.length >= 1 && commands.length <= 10 && commands.every(regenerateLine) ? [] : [`regenerate.commands: must be a list of 1 to 10 items, each ${rule}`]),
+    ...(regenerateLine(gate) ? [] : [`regenerate.gate: must be ${rule}`]),
+  ];
+}
 
 // The preGate of the project config in project, checked alone, none without the file: a refusal of another key, which a session only
 // warns of, leaves the repository's gate to run.
@@ -1079,7 +1098,7 @@ const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command :
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1262,6 +1281,8 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
   const bypass = user['ownerAsk'] === 'bypass';
   const askSource: [string, Layer][] = bypass ? [['ownerAsk', 'user']] : repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
   const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
+  // Its two fields alone: a comment key goes.
+  const regenerate = repoFile?.settings['regenerate'] as Partial<NonNullable<Resolved['regenerate']>> | undefined;
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,
@@ -1302,6 +1323,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
+    regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
     bench,
@@ -1529,6 +1551,7 @@ function main() {
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
+  console.log(`regenerate, the project config's: ${result.regenerate ? `${result.regenerate.commands.map(shown).join(', ')}, gate ${shown(result.regenerate.gate)}` : 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
@@ -1564,6 +1587,7 @@ const EFFECTS: Record<string, Effect[]> = {
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
   preGate: ['security'],
+  regenerate: ['security'],
   trustedAuthors: ['security', 'merging'],
   merge: ['merging'],
   ownerAsk: ['merging'],

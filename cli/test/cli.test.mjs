@@ -163,7 +163,8 @@ test('cli: config schema matches config set: each key and feature takes a value 
     if (form.default !== undefined) return form.default;
     if (form.enum) return form.enum[0];
     if (form.anyOf) return sample(form.anyOf[0]);
-    return { object: {}, array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
+    // An object holds its required properties, each of its own form.
+    return { object: Object.fromEntries((form.required ?? []).map((k) => [k, sample(form.properties[k])])), array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
   };
   const SCOPES = ['user', 'local', 'project'];
   const cases = [
