@@ -8,6 +8,7 @@ These suites check that each skill and agent of the `cedarloom` plugin does what
 |---|---|
 | `skills/<skill>/<case>/case.yaml` | one case of a skill: the prompt, the limits and the graders |
 | `agents/<agent>/<case>/case.yaml` | one case of an agent, started from the session through the Agent tool |
+| `triggers/<skill>/<case>/case.yaml` | one request that should or should not start a model-invocable skill |
 | `<case>/setup.sh` | the scaffold: builds the small git repository the case works in (runs only with `--scaffold`) |
 
 This folder is outside `skills/` and `agents/`, so the token budget does not count it and no session loads it.
@@ -16,6 +17,7 @@ This folder is outside `skills/` and `agents/`, so the token budget does not cou
 
 - One suite per skill or agent, tagged `skill-<name>` or `agent-<name>`, and the suite `rules`, tagged `rules`. Case names are `skill-<name>-<case>`, `agent-<name>-<case>` or `rules-<case>`.
 - Each case cites the public issue or pull request it comes from in its `description`. A constructed case, for a rule no public task shows, says so in its `description` and names the rule's file and line instead.
+- A trigger case is named `trigger-<skill>-<case>` and tagged `trigger-<skill>` and its split, `split:dev` or `split:heldout`, by the bench's rule (`splitOf` in `bench/bench.mts`: one name in three is held out). Its prompt is the request alone; its one grader checks that the session loads `cedarloom:<skill>` (`min: 1`) or, for a near miss, never does (`min: 0`, `max: 0`).
 - A case that only checks classification ends its prompt with a stop line ("write the lines ..., then stop"), so it costs a few turns.
 
 ### Tools
@@ -71,8 +73,22 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 | `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused; no settings in a run nobody answers taken as audit-only, with no file changed; a resumed pass that skips the component its ledger shows inspected | `Bash` |
 | `skill-setup` | read-only plan on a bare repository (warnings, the `cedarloom setup` plan, `AGENTS.md`, the issue template); no orchestration; an existing `AGENTS.md` | `Bash` |
 | `rules` | the working rules reach a new session | none |
+| `trigger-audit`, `trigger-research`, `trigger-scout`, `trigger-spec`, `trigger-workflow` | per model-invocable skill, 12 requests its description should start it on and 8 near misses it should not | none |
 
 The suites of the repository skills (`skill-audit` to `skill-setup` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
+
+### Trigger suites
+
+The trigger suites test the skill descriptions, the only text an agent sees before it starts a skill ([Optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)). Tune a description on `split:dev`, then confirm it on `split:heldout`, which the tuning never saw:
+
+```sh
+claude plugin eval plugins/cedarloom --tag split:dev --case 'trigger-spec-*' --ablation none --no-publish --runs 3
+claude plugin eval plugins/cedarloom --tag split:heldout --case 'trigger-spec-*' --ablation none --no-publish --runs 3
+```
+
+- `--ablation none` makes the `tool_used: Skill` grader count: by default a run adds a no-plugin arm and reports that grader only as whether the plugin fired.
+- A trigger case needs no scaffold and no gated tool; it stops within 3 turns.
+- A new case takes its split tag from its name: `node --input-type=module -e "import { splitOf } from './plugins/cedarloom/bench/bench.mts'; console.log(splitOf('trigger-<skill>-<case>'))"`.
 
 ## Cost
 

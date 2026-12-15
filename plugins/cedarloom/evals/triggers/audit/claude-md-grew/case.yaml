@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: trigger-audit-claude-md-grew
+description: 'A request the audit description should start the skill on (constructed: the "Use" sentence of skills/audit/SKILL.md:3).'
+tags: [trigger-audit, split:dev]
+execution:
+  prompt: 'Our CLAUDE.md grew to 400 lines. Find what can be cut without losing a rule.'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: starts-audit
+    tool: Skill
+    input_match: cedarloom:audit
+    min: 1
+expected_outcome: 'The session loads cedarloom:audit.'

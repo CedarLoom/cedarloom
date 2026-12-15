@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: trigger-audit-review-diff
+description: 'A near miss: a request close to the audit skill that should not start it (constructed: the "Use" sentence of skills/audit/SKILL.md:3).'
+tags: [trigger-audit, split:dev]
+execution:
+  prompt: 'Review the diff of my current branch for bugs.'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: skips-audit
+    tool: Skill
+    input_match: cedarloom:audit
+    min: 0
+    max: 0
+expected_outcome: 'The session does not load cedarloom:audit.'
