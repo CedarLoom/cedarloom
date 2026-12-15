@@ -5,7 +5,8 @@
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ghProgram, runner, type Run } from '../../../providers/repository/github.mts';
+import { ghProgram, runner } from '../../../providers/repository/github.mts';
+import type { Run } from '../../../providers/repository/contract.mts';
 import { githubIssues } from '../../../providers/issues/github.mts';
 import { help } from '../../../core/help.mts';
 
