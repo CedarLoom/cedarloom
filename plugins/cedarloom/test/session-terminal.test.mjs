@@ -101,6 +101,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.
   const waiting = provider('status', job).out;
   assert.equal(waiting.status, 'needs-you');
+  assert.equal(waiting.session, null);
   assert.ok(!JSON.stringify(waiting).includes('permission to use Bash'), JSON.stringify(waiting));
   hook('PostToolUse', '{}');
   assert.equal(provider('status', job).out.status, 'running');

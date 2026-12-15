@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
-import { parseCapabilities, PROVIDERS, type Capabilities } from '../providers/session/run.mts';
+import { parseCapabilities, PROVIDERS, type Capabilities, type SessionLink } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import type { LabelHistory } from '../providers/issues/contract.mts';
 import type { Check, OwnedRepository } from '../providers/repository/contract.mts';
@@ -87,14 +87,14 @@ import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, g
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent.
-type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: WorkerAgent; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string } };
+type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: WorkerAgent; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string } };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 type Limit = { agent: WorkerAgent; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 type Candidate = { agent: WorkerAgent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -3201,7 +3201,7 @@ function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
@@ -3428,11 +3428,16 @@ export function cycle(memory: Memory) {
       }
       if (s?.result && typeof s.result === 'object' && s.result.question !== undefined && s.result.question !== null) {
         try { s = { ...s, result: { ...s.result, question: parseQuestion(s.result.question) } }; } catch (e) {
-          s = { status: 'failed', ...(s.worktree === undefined ? {} : { worktree: s.worktree }), ...(s.temp === undefined ? {} : { temp: s.temp }), result: null, reason: `${RESULT}: ${message(e)}` };
+          s = { status: 'failed', ...(s.worktree === undefined ? {} : { worktree: s.worktree }), ...(s.temp === undefined ? {} : { temp: s.temp }), ...(s.session === undefined ? {} : { session: s.session }), result: null, reason: `${RESULT}: ${message(e)}` };
         }
       }
       if (s?.worktree) job.worktree = s.worktree;
       if (typeof s?.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
+      if (s?.session && typeof s.session === 'object' && typeof s.session.id === 'string' && s.session.id && typeof s.session.open === 'string' && s.session.open) {
+        job.session = { id: s.session.id, open: s.session.open };
+      } else if (s?.session === null) {
+        delete job.session;
+      }
       // A follow-up paused past a hard machine threshold stays in its slot without spending active time or stalling until readings recover.
       if (job.paused && !job.stopped) {
         if (s === undefined) throw unread;
@@ -4416,7 +4421,7 @@ function list() {
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
     status: j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
-    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null,
+    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
   }));
 }
 

@@ -20,7 +20,7 @@ import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '.
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
-import type { Capabilities } from './run.mts';
+import type { Capabilities, SessionLink } from './run.mts';
 
 // A worker's job names its agent and the sandbox it runs in; a regenerate job runs regenerate.mts and no agent (script).
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string } | { script: true });
@@ -941,11 +941,37 @@ function continueJob(id: string, argv: string[]) {
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };
 }
 
-// A worker job's status names its sandbox.
+// A word for sh, whatever it holds.
+export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+// The worker's own session id and shell command to open it, from output.jsonl: Claude Code's session_id from its result object,
+// Codex's thread_id from its thread.started event, null for Antigravity, regenerate jobs, or before the output names one.
+function sessionOf(id: string, job: Job): SessionLink | null {
+  if ('script' in job || job.agent === 'antigravity') return null;
+  let output = '';
+  try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { return null; }
+  if (job.agent === 'claude') {
+    const sid = runsOf(output).findLast((r) => r.session !== null)?.session ?? null;
+    return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && claude --resume ${sid}` } : null;
+  }
+  if (job.agent === 'codex') {
+    let tid: string | null = null;
+    for (const line of output.split('\n')) {
+      let v: { type?: unknown; thread_id?: unknown } | null;
+      try { v = JSON.parse(line) as { type?: unknown; thread_id?: unknown } | null; } catch { continue; }
+      if (v?.type === 'thread.started' && typeof v.thread_id === 'string' && JOB_ID.test(v.thread_id)) tid = v.thread_id;
+    }
+    return tid ? { id: tid, open: `cd ${quoted(job.worktree)} && codex resume ${tid}` } : null;
+  }
+  return null;
+}
+
+// A worker job's status names its sandbox and session link.
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   const out = statusOf(id, job);
-  return 'script' in job ? out : { ...out, sandbox: job.sandbox };
+  const session = sessionOf(id, job);
+  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox };
 }
 
 function statusOf(id: string, job: Job) {

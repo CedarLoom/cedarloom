@@ -12,6 +12,9 @@ export const PROVIDERS = ['plain', 'terminal', 'orca'];
 export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link'] as const;
 export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean>;
 
+// A worker's own session link in a provider's status: the tool's session id and a shell command that shows it.
+export type SessionLink = { id: string; open: string };
+
 // Parses a provider's capabilities JSON object; throws if any key is missing or not a boolean.
 export function parseCapabilities(raw: unknown): Capabilities {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('capabilities printed no JSON object');

@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
-import { BRIEF, capabilitiesAgent, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, capabilitiesAgent, composeProject, git, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
@@ -25,9 +25,6 @@ const jobsDir = () => stateDir('session/terminal');
 
 // The variables that choose the plugins Claude Code loads.
 const CLAUDE_VARS = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CLAUDE_CODE_PLUGIN_DIRS'];
-
-// A word for sh, whatever it holds.
-const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The launch prefix: --terminal-command, else the platform's own terminal. The script path goes last.
 function prefix(given: string | undefined): string[] {
@@ -135,7 +132,7 @@ function status(id: string) {
   let writing = false;
   try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
   const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), result, error, writing });
-  return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
+  return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, session: null, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 
 // SIGTERM to the worker, SIGKILL after 10 seconds if the same process still runs. Processes it started may outlive it.

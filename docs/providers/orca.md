@@ -26,13 +26,13 @@ $ node providers/session/orca.mts start --repo /work/app --base main --branch fi
 {"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login"}
 ```
 
-`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it. It only reads. A worker at its prompt without a result file that had no nudge yet reads `needs-you` with `"nudge": true`.
+`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it, and `session` (`{"id", "open"}` with the agent's Orca session id and `orca terminal switch --terminal <handle>` while both exist, else `null`). It only reads. A worker at its prompt without a result file that had no nudge yet reads `needs-you` with `"nudge": true`.
 
 `nudge` gives such a worker its one nudge ([Command](session.md#command)): it records the nudge in the job's `job.json`, sends a prompt to finish the brief's work and write the result file, waits up to 20 seconds for the turn to start, and prints `"nudged": true`. Any other worker, and one that had its nudge, gets `"nudged": false` with a `reason`. A send that fails exits 2 and leaves the nudge spent. The watcher's poll is its only caller.
 
 ```sh
 $ node providers/session/orca.mts status 4d73a13f-5b1e-418f-b66e-b22c403bc2da
-{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null}}
+{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null},"session":{"id":"7c500e29-...","open":"orca terminal switch --terminal term_bb156068"}}
 ```
 
 `stop` closes the worker's terminal, which ends the agent and what it runs. For a worker that wrote its result and whose agent is still open, it closes the terminal and prints `"stopped": false` with a `reason`, so the result still counts.
