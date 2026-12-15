@@ -15,9 +15,9 @@ export type SandboxJob = { dir: string; worktree: string; commonDir: string; plu
 export type Tokens = { claude: string; github: string };
 // check: why the sandbox cannot run here, null when it can. wrap: the command to run in place of command, for job, with tokens; it
 // throws rather than return a command that would run outside the sandbox. A sandbox other than none signs with <job>/signing/key,
-// which plain.mts writes before the worker runs. reach: the host folders and files its worker reads beside its job, for env (its PATH)
-// and the programs it runs, real paths; none for none, whose worker reaches everything.
-export type SandboxProvider = { name: string; check: () => string | null; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[]) => string[] };
+// which plain.mts writes before the worker runs. reach: the host folders and files its worker reads beside its job, for env (its PATH),
+// the programs it runs and the config home, real paths; none for none, whose worker reaches everything.
+export type SandboxProvider = { name: string; check: () => string | null; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[] };
 
 export const SANDBOXES = ['none', 'seatbelt'];
 const PROVIDERS: Record<string, SandboxProvider> = { none, seatbelt };

@@ -327,13 +327,16 @@ function layoutOf(command: Command, job: SandboxJob, gh: string) {
   const worktree = must(job.worktree);
   const commonDir = must(job.commonDir);
   const reach = reachOf(command.env, [command.file, gh], hostHome);
-  const config = real(join(job.configHome, 'cedarloom', 'cedarloom.json'));
-  const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...(config ? [config, ...rulesIn(config)] : []), ...reach.read];
+  const read = [join(dir, 'bin'), must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
   return { layout: { dir, worktree, commonDir, hostHome, read, key } satisfies Layout, entries: reach.entries };
 }
 
-// The organization's rules file the user config at config names (rules.extra), when it lies in the config's own folder: the working rules
-// hook reads it inside, and stops the session's work without it. None for a config that is no JSON object or names none.
+// The user config's real file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's
+// own folder: the working rules hook reads it inside, and stops the session's work without it. None when there is no user config.
+const configReads = (configHome: string) => {
+  const config = real(join(configHome, 'cedarloom', 'cedarloom.json'));
+  return config ? [config, ...rulesIn(config)] : [];
+};
 function rulesIn(config: string) {
   let extra: unknown;
   try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
@@ -407,7 +410,7 @@ export const seatbelt: SandboxProvider & { check: (execPath?: string) => string 
     const git = gitEnv(gh, host, layout.key, job.git, join(layout.dir, 'home'), tokens);
     return { file: SANDBOX_EXEC, args: execArgs(seatbeltProfile(layout), command.file, args), env: sandboxEnv(command.env, layout.dir, entries, job.configHome, git) };
   },
-  reach(env, programs) {
-    return [...SYSTEM_READ_ROOTS, ...reachOf(env, programs, must(homedir())).read];
+  reach(env, programs, configHome) {
+    return [...SYSTEM_READ_ROOTS, ...reachOf(env, programs, must(homedir())).read, ...configReads(configHome)];
   },
 };

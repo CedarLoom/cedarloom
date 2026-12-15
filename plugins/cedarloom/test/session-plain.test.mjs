@@ -308,7 +308,7 @@ function resumeRig(name) {
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
 brief=$(cat .cedarloom/brief.md)
-case "$*" in *"--resume ${SESSION} "*) printf '%s\\n' "$@" > '${root}/resumed.args'
+case "$*" in *"--resume "*) printf '%s\\n' "$@" > '${root}/resumed.args'
   case "$brief" in *once) printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json; exit 0 ;; esac ;;
 *) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
 case "$brief" in
@@ -472,12 +472,25 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom and
 
 test('plain provider: under sandbox none the worker credentials of the user config are not read, and the CLI\'s argv and env are the same as without them', async () => {
   const { root, bin, env, start } = withClaude([]);
+  // The credential variables a sandbox sets: none of the test's own reaches the worker either.
+  const CREDENTIALS = /^(CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|GH_CONFIG_DIR|GIT_CONFIG_|GIT_AUTHOR_|GIT_COMMITTER_|CEDARLOOM_)/;
+  for (const key of Object.keys(env)) if (CREDENTIALS.test(key)) delete env[key];
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
 printf '%s\\n' "$@"
 env | sort
 `, { mode: 0o755 });
+  // Each run's argv and the variables the provider sets, as plain.mts documents them; the job id reads JOB.
+  const job = join(root, 'state', 'cedarloom', 'session', 'plain', 'JOB');
+  const argv = ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', join(job, 'settings.json'), 'Read .cedarloom/brief.md in this folder and do what it says.'];
+  const expect = (recorded) => {
+    const lines = recorded.split('\n');
+    assert.deepEqual(lines.slice(0, argv.length), argv);
+    const vars = Object.fromEntries(lines.slice(argv.length).filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    assert.deepEqual([vars.COMPOSE_PROJECT_NAME, vars.TMPDIR, vars.PATH, vars.XDG_STATE_HOME, vars.XDG_CONFIG_HOME], ['repo-JOB', join(job, 'tmp'), env.PATH, env.XDG_STATE_HOME, env.XDG_CONFIG_HOME]);
+    assert.deepEqual(Object.keys(vars).filter((key) => CREDENTIALS.test(key)), []);
+  };
   const recorded = async () => {
     const r = start();
     assert.equal(r.status, 0, r.stderr);
@@ -492,7 +505,8 @@ env | sort
   mkdirSync(join(env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
   writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { githubToken: { file: open }, claudeToken: { command: ['/bin/sh', '-c', 'exit 1'] }, signingKey: { file: join(root, 'none') } } }));
   const after = await recorded();
-  assert.match(before, /^-p\n--output-format\njson\n[^]*\nPATH=/);
+  expect(before);
+  expect(after);
   assert.equal(after, before);
 });
 

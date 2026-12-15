@@ -112,9 +112,13 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
   // The guide's setup passes the credentials and stops at the sandbox's own check, which fails here.
   const resolved = plain(start, { broken: true });
   assert.equal(resolved.status, 3, resolved.stderr);
-  assert.doesNotMatch(resolved.stderr, /workers\./);
+  assert.match(resolved.stderr, MAC ? /cannot start the sandbox/ : /Seatbelt runs on macOS only/);
   const reached = join(configHome, 'cedarloom', 'gh-token');
   writeFileSync(reached, `${TOKENS.github}\n`, { mode: 0o600 });
+  // A program in the state folder, which workers write.
+  const swapped = join(root, 'state', 'cedarloom', 'print-token');
+  mkdirSync(dirname(swapped), { recursive: true });
+  writeFileSync(swapped, '#!/bin/sh\necho test-gh-token-XYZ\n', { mode: 0o700 });
   const file = (name, mode) => {
     const path = join(secrets, name);
     writeFileSync(path, `${TOKENS.github}\n`, { mode: 0o600 });
@@ -133,7 +137,7 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
     { signingKey: undefined },
     { githubToken: { file: join(secrets, 'none') } },
     { githubToken: { file: reached } },
-    { githubToken: { command: [join(root, 'state', 'cedarloom', 'print-token')] } },
+    { githubToken: { command: [swapped] } },
     // Root reads any file: the case holds for every other user.
     ...(process.getuid() === 0 ? [] : [{ githubToken: file('unreadable', 0o000) }]),
     { githubToken: file('group', 0o640) },
@@ -432,7 +436,12 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
 
 test('sandbox: on macOS a seatbelt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: (!MAC && 'Seatbelt runs on macOS only') || (!GH && 'gh is not installed') }, async (t) => {
   const root = realpathSync(mkdtempSync('/private/tmp/cl-sc-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  // The fixture worker stops before its files go: a failed assertion leaves its CLI waiting for go.
+  let id;
+  t.after(() => {
+    if (id) spawnSync(process.execPath, [PLAIN, 'stop', id], { env, encoding: 'utf8', timeout: 30_000 });
+    rmSync(root, { recursive: true, force: true });
+  });
   const clone = clonedRepo(root);
   gitAt(clone)('config', 'user.name', 'Owner Name');
   gitAt(clone)('config', 'user.email', 'owner@example.com');
@@ -457,7 +466,8 @@ esac
 printf '%s\\n' "$@" > "$HOME/args.txt"
 env > "$HOME/env.tmp" && mv "$HOME/env.tmp" "$HOME/env.txt"
 echo "token $GH_TOKEN" >&2
-while [ ! -e "$HOME/go" ]; do sleep 0.1; done
+i=0
+while [ ! -e "$HOME/go" ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
 echo '{"type":"result","session_id":"${SESSION}"}'
 `, { mode: 0o755 });
   writeFileSync(join(root, 'brief.md'), 'do it');
@@ -469,7 +479,9 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   const plain = (...args) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
   const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);
-  const { job: id, worktree } = JSON.parse(started.stdout);
+  const out = JSON.parse(started.stdout);
+  id = out.job;
+  const { worktree } = out;
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id), home = join(dir, 'home');
   for (let i = 0; i < 300 && !existsSync(join(home, 'env.txt')); i++) await new Promise((done) => setTimeout(done, 100));
 

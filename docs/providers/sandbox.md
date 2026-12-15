@@ -15,33 +15,34 @@ Three keys of `workers` in the user config, each read only for a worker whose sa
 Each value names where the secret is, never the secret itself:
 
 - `{ "file": "<absolute path>" }`: a regular file of yours with mode `600` or stricter, of 64 KiB at most. A link is refused, also one a dotfile manager such as stow or chezmoi makes: name the real file. Access control lists on macOS are not checked.
-- `{ "command": ["<absolute program>", "<arg>", ...] }`: a program that prints the secret. It runs in your home folder with no shell, no input and only `PATH`, `HOME`, `USER` and `LANG`, for 10 seconds at most. Its stderr is dropped, and it may print up to 64 KiB. Its arguments show in the process list: make them references, such as a keychain item's name, never a secret.
+- `{ "command": ["<absolute program>", "<arg>", ...] }`: a program that prints the secret, as `["/usr/bin/security", "find-generic-password", "-s", "<item>", "-w"]` for a Keychain item. It runs as its real file, in your home folder with no shell, no input and only `PATH`, `HOME`, `USER` and `LANG`. Its stderr is dropped, and it may print up to 64 KiB. Its arguments show in the process list: make them references, such as a Keychain item's name, never a secret.
+- Each command runs for 10 seconds at most, and the three together for 20, so a start stays inside the watcher's 120 seconds.
 
 The loader refuses a string, a relative path, an empty command and a program named without its absolute path. Tokens lose the spaces and line breaks around them; the key is used as it is.
 
-Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secrets/`. A worker runs as you, so mode `600` does not keep it out. The start refuses a file in a folder a sandboxed worker reads or any worker writes: your CedarLoom config folder, the state folder with the job folders, a watched clone, and the toolchain and `gh` folders it reads. It refuses a command whose program lies in a folder a worker writes.
+Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secrets/`. A worker runs as you, so mode `600` does not keep it out. The start refuses a file in a folder a sandboxed worker reads or any worker writes: your CedarLoom config folder, the state folder with the job folders, a watched clone, and the toolchain and `gh` folders it reads. It refuses a command whose path or real program lies in a folder a worker writes.
 
 ```json
 {
   "sandbox": "seatbelt",
   "workers": {
     "claudeToken": { "file": "/Users/me/.local/share/cedarloom-secrets/claude-token" },
-    "githubToken": { "command": ["/usr/bin/security", "find-generic-password", "-s", "cedarloom-github", "-w"] },
+    "githubToken": { "file": "/Users/me/.local/share/cedarloom-secrets/github-token" },
     "signingKey": { "file": "/Users/me/.local/share/cedarloom-secrets/sandbox-signing" }
   }
 }
 ```
 
-`cedarloom config show` prints each key's form with its path or program, in text and with `--json` or `--get`, never a command's arguments.
+`cedarloom config show` prints each key's form with its path or program, in text and with `--json`, never a command's arguments.
 
 ## Set them up
 
-1. **The Claude token.** Run `claude setup-token` and save the token it prints in `~/.local/share/cedarloom-secrets/claude-token`, with mode `600` in a folder with mode `700`.
-2. **The GitHub token.** Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write.
-3. **The signing key.** Make a key for the sandbox alone, never one of your own:
+1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.
+2. **The Claude token.** Run `claude setup-token`. Save the token it prints in `claude-token` in that folder, with mode `600`.
+3. **The GitHub token.** Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`.
+4. **The signing key.** Make a key for the sandbox alone, never one of your own:
 
    ```sh
-   mkdir -m 700 -p ~/.local/share/cedarloom-secrets
    ssh-keygen -t ed25519 -N '' -f ~/.local/share/cedarloom-secrets/sandbox-signing -C cedarloom-sandbox
    gh ssh-key add ~/.local/share/cedarloom-secrets/sandbox-signing.pub --type signing
    ```
@@ -55,16 +56,16 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 - a key that is not set, or a user config the loader refuses;
 - a file in a folder a worker reads or writes, or a program in a folder a worker writes;
 - a file that is missing, unreadable, a link, a FIFO or no regular file, another user's, readable by others or over 64 KiB;
-- a command that fails, runs past 10 seconds, prints more than 64 KiB or prints nothing;
+- a command that fails, runs past its time, prints more than 64 KiB or prints nothing;
 - a token that holds a space, a control character or a character outside ASCII;
 - a key that `ssh-keygen` cannot read without a passphrase;
 - no `gh` in an absolute folder of `PATH`;
 - no `user.name` or `user.email` in the clone's git config, read without any `GIT_CONFIG_*` variable of the watcher's;
-- an origin URL that carries a user name or password.
+- an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
 
 Only your user config is read: a project config, which a worker can change, cannot fail the start. The values stay in memory. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone.
 
-Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so a command's key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
+Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 
 ## Inside the sandbox
 
