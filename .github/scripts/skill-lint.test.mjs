@@ -72,6 +72,10 @@ test('references are one level deep: SKILL.md links each, a reference links only
   assert.match(at('[r](references/r.md) [s](references/s.md)', { 'references/r.md': 'Then [s.md](s.md#x).\n', 'references/s.md': '# S\n' }), /r\.md:1: links s\.md; a reference links only SKILL\.md/);
   assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', 'assets/t.md': 'x\n' }), /SKILL\.md links no assets\/t\.md/);
   assert.match(at('[r](references/r.md)', { 'references/r.md': long }), /words without a "Contents: \[\.\.\.\]\(#\.\.\.\)" line/);
+  // A reference may link its own sections by its file name, and SKILL.md may link a file whose name needs percent-encoding.
+  assert.equal(at('[r](references/my%20r.md)', { 'references/my r.md': '# R\n\nSee [Rules](my%20r.md#rules).\n\n## Rules\n' }), '');
+  // An assets file instead of a folder is a layout error, not a crash.
+  assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', assets: 'x\n' }), /assets: must be a folder/);
 });
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "Does a. Use when asked."' })).join(), /differs from the folder/));
 test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "Does a. Use when asked."' })).join(), /name must be a as written/));
