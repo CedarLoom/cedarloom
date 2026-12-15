@@ -2084,12 +2084,27 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
   // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
   // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
+  // An open area keeps Infinity room in this pass so one held issue never hides another in the same area; an already-full area keeps 0.
   const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : criticalIssue(i.body) ? 'critical work' : null);
-  const options = { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom };
+  const pullStates = new Map<string, ReturnType<typeof pullState>>();
+  const pull = (ref: string) => {
+    const k = ref.toLowerCase();
+    const known = pullStates.get(k);
+    if (known !== undefined) return known;
+    const state = pullState(ref);
+    pullStates.set(k, state);
+    return state;
+  };
+  const options = { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom };
   const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build, critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
   const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
-  const held = criticalRoom?.fits === false || retryRoom?.fits === false ? pick(candidates, { ...options, room: Infinity }).picked.filter((n) => { const i = issues.find((i) => i.number === n); return i !== undefined && waitsAlone(i); }) : [];
+  const aloneCandidates = criticalRoom?.fits === false || retryRoom?.fits === false
+    ? candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && waitsAlone(i); })
+    : [];
+  const held = aloneCandidates.length
+    ? pick(aloneCandidates, { ...options, room: Infinity, areaRoom: areaRoom.map((a) => ({ ...a, room: a.room < 1 ? 0 : Infinity })) }).picked
+    : [];
   for (const i of issues.filter((i) => held.includes(i.number))) {
     poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
     waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);

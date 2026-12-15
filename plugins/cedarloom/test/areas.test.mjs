@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -43,6 +43,7 @@ case "$*" in
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
+  *"/issues/1/comments --paginate"* | *"/issues/2/comments --paginate"*) cat '${join(root, 'comments.json')}' 2>/dev/null || true ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/"*"/issues/"*) n=\${2##*/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"open\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repository_url\\":\\"https://api.github.com/\${2%/issues/*}\\",\\"user\\":{\\"login\\":\\"me\\"},\\"author_association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"created_at\\":\\"2026-12-01T00:00:00Z\\",\\"html_url\\":\\"https://github.com/\${2#repos/}\\"}" ;;
   "pr list"*) echo '[]' ;;
@@ -52,9 +53,12 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle, logAt } = await import('../watcher/cedarloom.mts');
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Map(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, the oldest first.
-const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((file, i) => ({ number: first + i, title: `Issue ${first + i}`, labels: [], createdAt: `2026-11-0${first + i}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: `${SPEC}\nChanges ${file}, e.g. its exports and/or types, for https://github.com/o/mono/issues/7.\n` }))));
+const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {
+  const [file, extra = ''] = Array.isArray(entry) ? entry : [entry];
+  return { number: first + i, title: `Issue ${first + i}`, labels: [], createdAt: `2026-11-0${first + i}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: `${SPEC}\nChanges ${file}, e.g. its exports and/or types, for https://github.com/o/mono/issues/7.\n${extra}` };
+})));
 // The log lines of one cycle from the running jobs given, and the issues it has build workers for.
 const run = (jobs = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -92,4 +96,36 @@ test('watcher area limit: an area\'s maxWorkers of 1 holds its second issue belo
   const { lines, started } = run(first.jobs.filter((j) => j.issue === 1));
   assert.deepEqual(started, [1], lines.join('\n'));
   assert.ok(lines.includes('o/mono#2: not picked: it waits for room under area cli maxWorkers 1 (1 running)'), lines.join('\n'));
+});
+
+test('watcher area limit: when waiting issues share an area of maxWorkers 1, both wait for the first build candidate and an ordinary issue of another area starts', () => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const saved = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({
+    maxWorkers: 1, session: provider, workerPermissionMode: 'auto',
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] },
+    readyIssues: { enabled: true },
+    watch: { repos: { 'o/mono': { path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } } } } },
+  }));
+  writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
+  try {
+    issues([['apps/cli/main.ts', 'Risk: critical\n'], ['cli-x/index.ts', 'Risk: critical\n'], 'apps/web/page.ts']);
+    const critical = run();
+    assert.deepEqual(critical.started, [3], critical.lines.join('\n'));
+    assert.deepEqual(critical.jobs.filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']], critical.lines.join('\n'));
+    assert.ok(critical.lines.some((l) => l.startsWith('o/mono#1: not picked: critical work waits for ')), critical.lines.join('\n'));
+    assert.ok(critical.lines.some((l) => l.startsWith('o/mono#2: not picked: critical work waits for ')), critical.lines.join('\n'));
+
+    writeFileSync(join(root, 'comments.json'), `${JSON.stringify({ author: 'me', body: 'CedarLoom retries this issue once: its CedarLoom worker stalled without a pull request.\n\n<!-- cedarloom: agent -->' })}\n`);
+    issues(['apps/cli/main.ts', 'cli-x/index.ts', 'apps/web/page.ts']);
+    const retried = run();
+    assert.deepEqual(retried.started, [3], retried.lines.join('\n'));
+    assert.deepEqual(retried.jobs.filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']], retried.lines.join('\n'));
+    assert.ok(retried.lines.some((l) => l.startsWith('o/mono#1: not picked: a retry waits for ')), retried.lines.join('\n'));
+    assert.ok(retried.lines.some((l) => l.startsWith('o/mono#2: not picked: a retry waits for ')), retried.lines.join('\n'));
+  } finally {
+    writeFileSync(config, saved);
+    rmSync(join(dir, 'limits.json'), { force: true });
+    rmSync(join(root, 'comments.json'), { force: true });
+  }
 });
