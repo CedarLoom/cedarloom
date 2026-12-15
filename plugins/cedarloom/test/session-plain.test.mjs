@@ -644,3 +644,30 @@ exec sleep 60
   assert.deepEqual(run('stop', job2), { job: job2, stopped: true });
   assert.equal(run('status', job2).status, 'failed');
 });
+
+test('plain provider: lingering process after result ends: a worker whose CLI wrote the result file and left a process in its group reads done once the group is gone', async (t) => {
+  const { root, bin, env, start } = withClaude([]);
+  env.CEDARLOOM_LINGER_MS = '300';
+  const child = join(root, 'child');
+  // Writes the result file, leaves a sleep in the job's process group that holds no pipe, and exits.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"built","followUps":[]}\\n' > .cedarloom/result.json
+sleep 300 >/dev/null 2>&1 &
+echo $! > '${child}'
+`, { mode: 0o755 });
+  const r = start();
+  assert.equal(r.status, 0, r.stderr);
+  const { job } = JSON.parse(r.stdout);
+  const { pid } = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'job.json'), 'utf8'));
+  t.after(() => { try { process.kill(-pid, 'SIGKILL'); } catch { /* gone */ } });
+  const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
+  let out;
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
+  for (let i = 0; i < 50 && alive(); i++) await sleep(100);
+  assert.equal(out.status, 'done');
+  assert.equal(existsSync(child), true);
+  assert.equal(alive(), false);
+});
