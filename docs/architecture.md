@@ -81,16 +81,13 @@ flowchart TD
   order["Start order: fixes and follow-ups, then the queue, repository priority, cl:p label, age"]
   ready{"Marked ready by a writer, and the body passes the ready check?"}
   blocked{"Does an open issue block it?"}
-  hot{"Does an open pull request, a starting worker or an issue picked before it change a file it names?"}
   room{"Room under the worker cap and the host, owner and repository limits?"}
   start["A build worker starts; the issue gets cl:session"]
   order --> ready
   ready -- "no" --> skipped["Skipped and logged; a failed ready check gets a comment"]
   ready -- "yes" --> blocked
   blocked -- "yes" --> waitBlocked["Waits until its blockers close"]
-  blocked -- "no" --> hot
-  hot -- "yes" --> waitHot["Waits for that pull request, worker or issue"]
-  hot -- "no" --> room
+  blocked -- "no" --> room
   room -- "no" --> held["Held, read again on the next poll"]
   room -- "yes" --> start
 ```
