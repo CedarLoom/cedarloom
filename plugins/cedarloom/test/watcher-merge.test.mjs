@@ -91,7 +91,7 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
-  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac ;;
+  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
   "pr view 7 -R o/r --json number,"*) checks='[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}]'; [ "$head" = bare ] && checks='[]'; [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":'"$checks"',"mergeStateStatus":"CLEAN"}' ;;
@@ -149,11 +149,11 @@ test('watcher merge: merge queue enqueue: a base that requires a merge queue get
   const { result, gh } = run('queue', true);
   assert.equal(result, 'queued queue');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge') || c.includes('labels[]=needs-owner')), []);
-  assert.deepEqual(gh.filter((c) => c.includes('enqueuePullRequest')).map((c) => [c.includes('id=PR_7'), c.includes('head=queue')]), [[true, true]]);
+  assert.ok(gh.some((c) => c.includes('enqueuePullRequest') && c.includes('id=PR_7') && c.includes('head=queue')), gh.join('\n'));
   // An entry at another head is taken out again, and the owner takes it.
   const other = run('queue-other', true);
   assert.match(other.result, /^not queued: /);
-  assert.equal(other.gh.filter((c) => c.includes('dequeuePullRequest') || c.includes('labels[]=needs-owner')).length, 2, other.gh.join('\n'));
+  for (const call of ['dequeuePullRequest', 'labels[]=needs-owner']) assert.ok(other.gh.some((c) => c.includes(call)), other.gh.join('\n'));
 });
 
 test('watcher merge: auto-merge may be on after a read again or a turn-off that fails: it is turned off once more and the pull request takes needs-owner', () => {

@@ -493,19 +493,13 @@ const COMPARED_FILES = 300;
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
 // (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
-// queue: the base requires a merge queue, which lands the head's own changes on the tip and tests them there in its merge group: GitHub's
-// three-dot compare of the tip and the head, so a head behind the tip needs no merge of the base first.
-function landedFiles(repo: string, pr: Pr, baseTip: string, queue: boolean): ComparedFile[] | string {
-  let landed = pr.headRefOid;
-  if (!queue) {
-    const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
-    if (head !== pr.headRefOid) return `the head moved to ${head}`;
-    if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
-    const parents = repositoryOf(repo).commitParents(repo, merge);
-    if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
-    landed = merge;
-  }
-  const files = repositoryOf(repo).comparedFiles<ComparedFile>(repo, baseTip, landed);
+function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
+  const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
+  if (head !== pr.headRefOid) return `the head moved to ${head}`;
+  if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
+  const parents = repositoryOf(repo).commitParents(repo, merge);
+  if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
+  const files = repositoryOf(repo).comparedFiles<ComparedFile>(repo, baseTip, merge);
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return files;
@@ -569,9 +563,10 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   // Queued: merging, which the queue finishes or takes back; GitHub reports its merge state UNKNOWN meanwhile, so decide waits.
   if (queued === head) return `queued ${head}`;
   if (queued !== null) {
+    // Its head moved: GitHub may have taken it out already, so a failed dequeue is said, not hidden.
     let out = 'taken out again';
     try { repositoryOf(repo).dequeuePullRequest(repo, n); } catch (e) { out = `not taken out (${message(e)}): check the queue`; }
-    const line = `not queued: the merge queue holds ${queued}, not the judged ${head}; ${out}; labelled ${NEEDS_OWNER}`;
+    const line = `not queued: its head was ${queued} after the enqueue, not the judged ${head}; ${out}; labelled ${NEEDS_OWNER}`;
     ownerLabel(repo, n, line);
     return line;
   }
@@ -1313,7 +1308,7 @@ function countJob(job: Job, jobs: Job[]) {
 // default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
 // to it, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
-// enqueued of each pull request whose base requires a merge queue, by key(repo, n); prFiles: the files each open pull request
+// enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
 // and the default branch's head they were read at; scoped: each watched repository at its last read, by its name in lower case:
 // the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
@@ -1922,21 +1917,25 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const tip = baseTipOf(repo, base);
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
-        // A base that requires a merge queue: the queue builds each merge on its own tip, so no base is merged in first. A head the
-        // watcher enqueued that is back (the queue or a person took it out) is not enqueued again: the owner looks.
-        const queue = repositoryOf(repo).mergeQueueRequired(repo, pr.number);
+        // A base that requires a merge queue: the same checks of what lands, then an enqueue in place of the merge. A queued pull
+        // request waits; a head the watcher enqueued that is back (the queue or a person took it out) is not enqueued again: the owner
+        // looks. The base is merged into a head behind it first, as for a merge: GitHub's test merge, which the file checks judge, is
+        // exact only at the tip.
+        const { required: queue, queued } = repositoryOf(repo).mergeQueue(repo, pr.number);
         const enqueued = (poll.enqueued ??= new Map());
         // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
-        const pushed = queue || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
-        if (queue && enqueued.get(at) === pr.headRefOid) {
+        const again = queue && enqueued.get(at) === pr.headRefOid;
+        const pushed = queued || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
+        if (queued) line = `wait: in the merge queue of ${base}`;
+        else if (again) {
           line = `not queued again, labelled ${NEEDS_OWNER}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged`;
           ownerTakes(pr, line);
         } else if (pushed !== undefined) {
           line = Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`
             : `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
         } else {
-          const landed = landedFiles(repo, pr, tip, queue);
+          const landed = landedFiles(repo, pr, tip);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof links === 'string' ? links : landed;
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
@@ -1948,13 +1947,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base, queue);
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
-            const queued = line.startsWith('queued ');
-            if (queued) enqueued.set(at, pr.headRefOid);
+            const entered = line.startsWith('queued ');
+            if (entered) enqueued.set(at, pr.headRefOid);
             if (line.startsWith('merged ')) {
               mergedNumbers.add(pr.number);
               scoped.mine = scoped.mine.filter((p) => p !== pr);
             }
-            if (line.startsWith('merged ') || queued) {
+            if (line.startsWith('merged ') || entered) {
               // The minor review bot text no follow-up answered goes to the owner; the merge stands when the post fails.
               const said = mergeComment(d.minor);
               if (said) try { comment(repo, pr.number, said); } catch (e) { note(poll, `${at} merge comment`, `not posted: ${message(e)}`, 'warn'); }
