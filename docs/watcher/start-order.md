@@ -77,6 +77,16 @@ Your local queue lists issues of the watched repositories, the first to start fi
 - **Held.** An issue with `needs-owner` or `cl:session`, or one that an open pull request of its repository closes, is skipped with a log line and stays queued, and so is an issue of a repository not watched; a blocker that such a pull request closes starts nothing while it waits. The issue's Starts after line ([Ready issues](#ready-issues)), the repository's limits, its pause and the worker cap still apply.
 - **Closed.** A closed issue leaves the queue on its next read, logged.
 
+## Fast lane
+
+An urgent change jumps the line in three steps, and no gate is skipped:
+
+1. `cedarloom queue add <owner/repo#n> 1` puts the issue first in your [queue](#queue): its build worker starts before every other ready issue, after the red fixes, alert fixes and follow-ups.
+2. `cl:p1` on the issue ranks it first by [issue priority](#start-order) on every machine that watches the repository.
+3. `cl:uncapped`, which only you set, lifts the task's usage caps, so a long run is not stopped at one; the stall check still applies ([Stall and usage cap](#stall-and-usage-cap)).
+
+Its pull request still runs every review, check and merge rule; the worker cap, the repository's limits and its pause still apply.
+
 ## Ready issues
 
 Where `readyIssues.enabled` is on ([Config](config.md#keys)) the watcher also builds the issues you mark ready, yourself or through the [assistant](../skills.md#the-assistant). Off, the default, it does none of this.

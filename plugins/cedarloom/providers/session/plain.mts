@@ -13,6 +13,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { executable, hookFreeGit } from '../../core/git.mts';
+import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { repoOf } from '../../watcher/policy.mjs';
 import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
@@ -25,7 +26,7 @@ type Job = { job: string; pid: number; started: string; repo: string; worktree: 
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[] };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[] };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -171,7 +172,12 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     const drafts = r['drafts'];
     if (drafts !== undefined && !Array.isArray(drafts)) throw new Error(`${RESULT}: drafts is no list`);
     const pr = r['pr'] ?? null;
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }) };
+    const rawQuestion = r['question'];
+    let question: Question | null = null;
+    if (rawQuestion !== undefined && rawQuestion !== null) {
+      try { question = parseQuestion(rawQuestion); } catch (e) { throw new Error(`${RESULT}: ${(e as Error).message}`); }
+    }
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question, default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }) };
   } finally {
     closeSync(fd);
   }

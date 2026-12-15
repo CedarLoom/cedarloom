@@ -146,6 +146,9 @@ const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<ab
 // Whether v names a secret by a file or a command, each by an absolute path. The error for it never shows v, which may be the secret.
 const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
   && ((typeof v['file'] === 'string' && v['file'].startsWith('/')) || (isStrings(v['command']) && (v['command'] as string[])[0]?.startsWith('/') === true));
+// Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
+// which may hold a webhook's secret.
+export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -720,11 +723,12 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
     if (bad.length || !isObject(notify)) found.push(...bad);
     else {
       if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
       if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
+      if (notify['command'] !== undefined && !isNotifyCommand(notify['command'])) found.push('notify.command: must be a list of non-empty strings, the absolute path of the program first');
     }
   }
   const watch = doc['watch'];
@@ -1635,6 +1639,7 @@ const EFFECTS: Record<string, Effect[]> = {
   session: ['security'],
   sandbox: ['security'],
   terminalCommand: ['security'],
+  notify: ['security'],
   rules: ['security'],
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
@@ -1759,7 +1764,7 @@ function configSchema(): Schema {
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
-    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.') }, 'Where the watcher sends notifications.'),
+    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');

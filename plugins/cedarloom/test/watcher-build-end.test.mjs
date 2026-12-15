@@ -77,20 +77,24 @@ test("watcher: a build worker's issue keeps cl:session while it runs, and its pu
 });
 
 test('watcher: a build worker that failed or asked without a pull request gives its issue to the owner', () => {
-  workers(6, 7);
+  workers(6, 7, 9);
   status('worker6', { status: 'running', branch: 'feat/6-x', result: null });
   status('worker7', { status: 'running', branch: 'feat/7-x', result: null });
+  status('worker9', { status: 'running', branch: 'feat/9-x', result: null });
   assert.doesNotMatch(run(), /needs-owner/);
 
   status('worker6', { status: 'failed', branch: 'feat/6-x', result: { question: null, reason: 'The tests do not build.' } });
-  status('worker7', { status: 'done', branch: 'feat/7-x', result: { question: 'Which port?', reason: null } });
+  status('worker7', { status: 'done', branch: 'feat/7-x', result: { question: { text: 'Which port?', options: { A: { label: 'Port 8080' }, B: { label: 'Read PORT env' } }, recommended: 'B', why: 'Avoids port clashes.' }, reason: null } });
+  // A custom provider returning a string result.question fails cleanly instead of posting it.
+  status('worker9', { status: 'done', branch: 'feat/9-x', result: { question: 'Old string?', reason: null } });
   const after = run();
-  for (const n of [6, 7]) {
+  for (const n of [6, 7, 9]) {
     assert.match(after, new RegExp(`-X DELETE repos/o/r/issues/${n}/labels/cl%3Asession`));
     assert.match(after, new RegExp(`-X POST repos/o/r/issues/${n}/labels -f labels\\[\\]=needs-owner`));
   }
   assert.match(after, /issue comment 6 -R o\/r --body-file - << The CedarLoom worker for this issue failed without a pull request, so it waits for you\. To retry, remove `needs-owner` and add `cl:ready` again\. {2}> The tests do not build\./);
-  assert.match(after, /issue comment 7 -R o\/r --body-file - << The CedarLoom worker for this issue asked a question without a pull request, so it waits for you\..* > Which port\?/);
+  assert.match(after, /issue comment 7 -R o\/r --body-file - << The CedarLoom worker for this issue asked a question without a pull request, so it waits for you\..* > Which port\?  - \*\*A:\*\* Port 8080 - \*\*B:\*\* Read PORT env \(Recommended\)  \*\*Recommended \(B\):\*\* Avoids port clashes\./);
+  assert.match(after, /issue comment 9 -R o\/r --body-file - << The CedarLoom worker for this issue failed without a pull request, so it waits for you\./);
 });
 
 test('watcher: at ownerAsk bypass a build worker that failed without a pull request leaves its issue open without needs-owner, unless the queue holds it', () => {

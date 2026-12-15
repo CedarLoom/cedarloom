@@ -25,8 +25,8 @@ type Findings = { blocking: number; important: number; minor: number };
 export type Tokens = { agent: string; model: string; account: string | null; subagent: boolean; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
-// Why a job ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
-export type Reason = { class: 'no result' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
+// Why a job ended failed, refused, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
+export type Reason = { class: 'no result' | 'job folder gone' | 'refused' | 'rerun' | 'github 5xx' | 'conflict' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call
@@ -35,7 +35,7 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
-// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, timed out, stalled, stopped or capped; version: the CedarLoom version
+// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
 // made; a line before it has none); reverted: a default-branch commit, at its time, reverts the merge commit of a merged task.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (

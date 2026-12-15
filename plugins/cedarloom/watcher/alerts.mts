@@ -3,6 +3,7 @@
 // checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
 // never does, and no secret is read.
 import { AGENT_LINE } from './thread.mjs';
+import { formatQuestion, QUESTION_SHAPE, quote, type Question } from '../core/question.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 
 // Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
@@ -133,14 +134,14 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     `- ${CONTAINER}`,
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
   ].join('\n');
 }
 
 // A fix job that ended without a pull request: its provider job id, its branch, the keys of every alert it covered, the worker's
 // question or the reason it gave up, if any, and pushed: its branch is on origin.
-type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
+type FailedFix = { job: string; branch: string; alerts: string[]; question?: Question | string | null; reason?: string | null; pushed?: boolean };
 
 const KEY = new RegExp(`^\\S+ (${Object.keys(KINDS).join('|')})-(\\d+)-(?:fix|report)$`);
 const link = (repo: string, key: string) => {
@@ -157,8 +158,7 @@ export function issueText(repo: string, key: string, failed?: FailedFix): { titl
   const { kind, number, url } = link(repo, key);
   const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.' : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
   if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\n${why}` };
-  const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
-  const said = failed.question ? ['', 'Its question:', '', quote(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
+  const said = failed.question ? ['', 'Its question:', '', typeof failed.question === 'string' ? quote(failed.question) : formatQuestion(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {
     title: `Security alert: ${kind} #${number}: fix not done`,
     body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said, ...(failed.pushed ? ['', `The branch \`${failed.branch}\` is on origin without a pull request: delete it before you close this issue, or the retry cannot push.`] : []), '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),

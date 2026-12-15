@@ -71,3 +71,24 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: notify.heartbeat is no https URL as the config needs')), lines.join('\n'));
   assert.ok(lines.every((l) => !l.includes('secret-uuid')), lines.join('\n'));
 });
+
+test('watcher command notice: notify.command gets the notice as one JSON line on stdin; a failing command is logged by its exit alone', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-command-'));
+  const out = join(root, 'out');
+  const program = join(root, 'notice');
+  writeFileSync(program, `#!/bin/sh\ncat >> '${out}'\nexit "$1"\n`);
+  chmodSync(program, 0o755);
+  const user = join(root, 'cedarloom.json');
+  const lines = [];
+  const log = (line) => lines.push(line);
+  const { command } = await import('../providers/notify/command.mts');
+  writeFileSync(user, JSON.stringify({ notify: { command: [program, '0'] } }));
+  await command.send('CedarLoom owner step, needs-owner: owner/repo#7 https://github.com/owner/repo/issues/7', user, log);
+  assert.deepEqual(readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), [
+    { title: 'CedarLoom', body: 'CedarLoom owner step, needs-owner: owner/repo#7 https://github.com/owner/repo/issues/7' },
+  ]);
+  assert.deepEqual(lines, []);
+  writeFileSync(user, JSON.stringify({ notify: { command: [program, '3', 'https://hooks.example/secret-token'] } }));
+  await command.send('Machine incident over', user, log);
+  assert.deepEqual(lines, ['command notification not sent: exit 3']);
+});

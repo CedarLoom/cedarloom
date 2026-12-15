@@ -14,7 +14,7 @@ const FAKE_PROVIDER = `import { exit } from 'node:process';
 const [cmd, id = ''] = process.argv.slice(2);
 if (cmd === 'status') {
   if (id.startsWith('live-')) { console.log(JSON.stringify({ job: id, status: 'running', branch: 'feat/2-live', result: null })); exit(0); }
-  console.log(JSON.stringify({ job: id, status: 'done', branch: 'feat/done', result: { question: 'Ready?' } }));
+  console.log(JSON.stringify({ job: id, status: 'done', branch: 'feat/done', result: { question: { text: 'Ready?', options: { A: { label: 'Ship now' }, B: { label: 'Wait' } }, recommended: 'A', why: 'Checks pass.' } } }));
   exit(0);
 }
 if (cmd === 'stop') {
