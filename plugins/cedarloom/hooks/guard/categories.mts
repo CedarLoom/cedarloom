@@ -17,7 +17,7 @@ export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull request
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
 export const GL_TOKEN = 'a command that prints or changes a GitLab token or CI secret';
-export const GL_REMOVAL = "a removal of a GitLab issue without the owner's consent (a delete, a move, a promotion or a close as a duplicate)";
+export const GL_REMOVAL = "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)";
 export const GL_BODY = 'a GitLab issue description edit that may drop Done when items';
 export const GL_UNREAD = 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)';
 export const CONSENT = 'cl:removal-ok';

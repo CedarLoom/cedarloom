@@ -246,8 +246,8 @@ function target(url: string): { host: string; path: string; query: string } | nu
   }
 }
 
-// The category of an HTTP client call (its program and words after it), or null: the first refused request's. command: the whole
-// tool command; allow: allowRemovals.
+// The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by the first
+// API whose endpoint its URL is. command: the whole tool command; allow: allowRemovals.
 export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
   for (const request of CLIENTS[program]?.(args) ?? []) {
     const at = target(request.url);
@@ -258,6 +258,7 @@ export function httpCategory(program: string, args: string[], command: string, a
       const unread = request.input || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, command, allow);
       if (found) return found;
+      break;
     }
   }
   return null;
