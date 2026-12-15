@@ -628,7 +628,7 @@ test('the work board shows ready, running, review and done cards, the worker slo
   );
   await inBothSchemes(page, 'board');
   await panel.getByRole('link', { name: '2 owner steps' }).click();
-  await expect(page).toHaveURL(new URL('/steps', url).href);
+  await expect(page).toHaveURL(new URL('/board?tab=steps', url).href);
 });
 
 test('the work board shows its lanes before the owner steps arrive', async ({ page }) => {
@@ -684,7 +684,7 @@ test('Owner steps after Board answers from the cache while it asks again in the 
   );
   const panel = page.getByRole('main');
   await panel.getByRole('link', { name: '2 owner steps' }).click();
-  await expect(page).toHaveURL(new URL('/steps', url).href);
+  await expect(page).toHaveURL(new URL('/board?tab=steps', url).href);
   await expect(panel.getByText('gh pr merge 12')).toBeVisible();
   await expect(panel.getByRole('status')).toHaveCount(0);
   await expect.poll(() => asked).toBe(2);
@@ -779,14 +779,15 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 5 items.');
   await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress0');
   await accessible(page);
-  await viewLink(page, 'Queue').click();
-  await expect(page).toHaveURL(/\/queue\?repo=acme(%2F|\/)site$/);
+  await viewLink(page, 'Board').click();
+  await panel.getByRole('tab', { name: 'Queue' }).click();
+  await expect(page).toHaveURL(/\/board\?(?=.*\btab=queue\b)(?=.*\brepo=acme(%2F|\/)site\b)/);
   await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 4 items.');
   await expect(panel.getByRole('button', { name: 'To top: acme/site#3' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toHaveCount(0);
   // The last choice is the default of a page opened without one.
-  await page.goto(new URL('/steps', url).href);
-  await expect(page).toHaveURL(/\/steps\?repo=acme(%2F|\/)site$/);
+  await page.goto(new URL('/board?tab=steps', url).href);
+  await expect(page).toHaveURL(/\/board\?(?=.*\btab=steps\b)(?=.*\brepo=acme(%2F|\/)site\b)/);
   await expect(page.getByText('gh pr merge 12')).toBeVisible();
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toHaveCount(0);
   // A shared address may name a repository the data lacks: it stays to remove, and the view says nothing matches.
@@ -883,7 +884,7 @@ test('the filter keeps the watched repositories when a view switches while its r
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
   const sent: unknown[] = [];
   const reordered = { ...queue, unreached: [] };
-  await changesWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/queue');
+  await changesWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/board?tab=queue');
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
@@ -915,7 +916,7 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
     'https://cedarloom.github.io/cedarloom/app/web-ui#changes',
   );
   await accessibleInBoth(page);
-  await page.goto(new URL('/queue', url).href);
+  await page.goto(new URL('/board?tab=queue', url).href);
   // The empty start order sits under its heading, above the unreached entry.
   await expect(panel.getByRole('heading', { level: 2 })).toHaveText([
     'Start order',
@@ -930,7 +931,7 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
 
 test('the Queue view offers no move for the only entry of the local queue', async ({ page }) => {
   const one = { ...queue, starts: queue.starts.slice(0, 2), unreached: [] };
-  await changesWith(page, { ...dashboards, 'GET /api/queue': () => [200, one] }, '/queue');
+  await changesWith(page, { ...dashboards, 'GET /api/queue': () => [200, one] }, '/board?tab=queue');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toBeDisabled();
   await expect(panel.getByRole('button', { name: 'To bottom: acme/app#14' })).toBeDisabled();
@@ -1090,12 +1091,26 @@ test('Home shows the newest four warning and error lines of the log and links to
 const resources = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
 ) as unknown;
+// The same with the watcher's readings of the 24 hours to 19:30 UTC, one every 20 minutes, none from 05:30 to 08:10.
+const resourcesPast: unknown = Object.assign(
+  {},
+  resources,
+  JSON.parse(readFileSync(new URL('../../use-cases/src/fixtures/resources-past.json', import.meta.url), 'utf8')),
+);
 
-test('the resources tab gives the CedarLoom total, where the machine memory goes, each component and each worker', async ({
+test('the resources tab gives the CedarLoom total, where the machine memory goes and its last 24 hours, each component and each worker', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-15T19:45:00.000Z') });
-  await changesWith(page, { ...dashboards, 'GET /api/resources': () => [200, resources] }, '/health');
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/resources': () => [200, resources],
+      'GET /api/resources/past': () => [200, resourcesPast],
+    },
+    '/health',
+  );
   await page.getByRole('tab', { name: 'Resources' }).click();
   await expect(page).toHaveURL(new URL('/health?tab=resources', url).href);
   const panel = page.getByRole('main');
@@ -1107,6 +1122,12 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
     'aria-label',
     'Machine memory of 36 GiB: Sandbox runtime 9.3 GiB, Workers 1.6 GiB, App, watcher and other CedarLoom 0.5 GiB, Other apps 11.4 GiB, Free 13.2 GiB',
   );
+  await expect(panel.getByRole('img', { name: /^Memory, last 24 hours/ })).toHaveAttribute(
+    'aria-label',
+    'Memory, last 24 hours; Sandbox runtime 9.3 GiB; Workers 1.6 GiB; App, watcher and other CedarLoom 0.5 GiB; Used machine memory 22.8 GiB',
+  );
+  // The gap from 05:30 to 08:10 breaks the used memory's line in two.
+  await expect(panel.locator('.chart path[fill="none"]')).toHaveCount(2);
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(table(0).locator('tbody tr')).toHaveText([
     /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
@@ -1414,7 +1435,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
   await expect(page.getByRole('row', { name: /^version/ }).getByRole('cell', { name: 'none' })).toHaveCount(1);
   await accessibleInBoth(page);
 
-  await opened(page, '/queue', 'Queue');
+  await opened(page, '/board?tab=queue', 'Board');
   await expect(page.getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/issues/14',
@@ -1425,7 +1446,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
   );
   await accessibleInBoth(page);
 
-  await opened(page, '/steps', 'Owner steps');
+  await opened(page, '/board?tab=steps', 'Board');
   await expect(page.getByRole('link', { name: 'acme/site#12' })).toHaveAttribute(
     'href',
     'https://github.com/acme/site/issues/12',
@@ -1857,7 +1878,7 @@ test('settings: All settings shows the settings of a scope, with the config that
 }) => {
   await changesWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
-  await expect(page.getByRole('tab')).toHaveText(['All settings', 'Features', 'Agents', 'Config']);
+  await expect(page.getByRole('tab')).toHaveText(['All settings', 'Features', 'Agents', 'Config', 'Shortcuts']);
   await expect(page.getByRole('radio', { name: /^Project/ })).toBeDisabled();
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
     'its value is a secret and stays hidden',
@@ -1934,6 +1955,30 @@ test('settings: /config and /agents lead to their tabs of Settings', async ({ pa
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Agents');
   await expect(page.getByRole('main').getByRole('table').first()).toBeVisible();
   await accessibleInBoth(page);
+});
+
+test('the folded views lead to the tab that holds them now, a link to the choices with its window and risk', async ({
+  page,
+}) => {
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/report': () => [200, usageAnswer] }, '/queue');
+  // The address the browser shows after `path` opens is the view's path and search values, in any order, with its tab.
+  const leads = async (path: string, address: [string, Record<string, string>], view: string, tab: string) => {
+    await page.goto(new URL(path, url).href);
+    await expect
+      .poll(() => {
+        const { pathname, searchParams } = new URL(page.url());
+        return [pathname, Object.fromEntries(searchParams)];
+      })
+      .toEqual(address);
+    await expect(viewLink(page, view)).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText(tab);
+  };
+  await leads('/queue', ['/board', { tab: 'queue' }], 'Board', 'Queue');
+  await leads('/steps', ['/board', { tab: 'steps' }], 'Board', 'Owner steps');
+  await leads('/usage', ['/cost', { tab: 'usage' }], 'Cost', 'Usage report');
+  await leads('/shortcuts', ['/settings', { tab: 'shortcuts' }], 'Settings', 'Shortcuts');
+  const choices = { tab: 'choices', since: '24h', risk: 'critical' };
+  await leads('/choices?since=24h&risk=critical', ['/kaizen', choices], 'Kaizen', 'Choices made for you');
 });
 
 // The flow of the 7 days to 2026-12-03 12:00 UTC, as the use case reads it from the fixtures of cedarloom measures and tasks.
@@ -2294,7 +2339,7 @@ test('the Config and Owner steps views show what cedarloom prints, ready to copy
   await expect(monitor.getByText('cedarloom config set features.monitor false')).toBeVisible();
   await expect(monitor.getByRole('button', { name: 'Copy' })).toBeVisible();
   await accessible(page);
-  await opened(page, '/steps', 'Owner steps');
+  await opened(page, '/board?tab=steps', 'Board');
   await expect(page.getByText('gh pr merge 12')).toBeVisible();
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toBeVisible();
   await expect(page.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
@@ -2371,7 +2416,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
         return [200, usageAnswer];
       },
     },
-    '/usage',
+    '/cost?tab=usage',
   );
   // The tiles come first, before the tables' column headers of the same name.
   const tile = (name: string) => page.getByRole('main').getByText(name, { exact: true }).first().locator('..');
@@ -2388,7 +2433,7 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(page.getByRole('row', { name: /old-cause/ })).toHaveCount(0);
   expect(asked).toBe('asked');
   await inBothSchemes(page, 'usage');
-  await page.goto(new URL('/usage?repo=acme/site', url).href);
+  await page.goto(new URL('/cost?tab=usage&repo=acme/site', url).href);
   await expect(tile('Sessions')).toContainText('4');
   await expect(tile('Tool calls')).toContainText('40');
   await expect(page.getByRole('row', { name: /No repository/ })).toHaveCount(0);
@@ -2417,7 +2462,7 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
       },
       'GET /api/report': () => [200, usageAnswer],
     },
-    '/shortcuts',
+    '/settings?tab=shortcuts',
   );
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/pause')) sent = request.postDataJSON();
@@ -2434,7 +2479,8 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
   expect(sent).toEqual({ repo: 'acme/site' });
   await accessible(page);
   await page.getByRole('link', { name: 'Open the usage report' }).click();
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Usage report');
+  await expect(page).toHaveURL(new URL('/cost?tab=usage', url).href);
+  await expect(page.getByRole('tab', { selected: true })).toHaveText('Usage report');
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
 });
 
@@ -2460,7 +2506,7 @@ test('the needs-owner search of Shortcuts asks again when the repositories read 
         return [200, { output: 'paused acme/site\n' }];
       },
     },
-    '/shortcuts',
+    '/settings?tab=shortcuts',
   );
   await expect.poll(() => owners).toEqual([['acme']]);
   await page.getByRole('button', { name: 'Pause acme/site' }).click();
@@ -2482,7 +2528,7 @@ test('a paused repository on Shortcuts shows Paused and only Resume, then Active
         return [200, { output: 'resumed acme/site\n' }];
       },
     },
-    '/shortcuts',
+    '/settings?tab=shortcuts',
   );
   const row = page.getByRole('row', { name: /acme\/site/ });
   await expect(row).toContainText('Paused');
@@ -2514,7 +2560,7 @@ test('a pause whose read of the repositories anew failed offers Resume beside Pa
         return [200, { output: 'paused acme/site\n' }];
       },
     },
-    '/shortcuts',
+    '/settings?tab=shortcuts',
   );
   const row = page.getByRole('row', { name: /acme\/site/ });
   await expect(row.getByRole('button')).toHaveText(['Pause']);
@@ -2524,17 +2570,49 @@ test('a pause whose read of the repositories anew failed offers Resume beside Pa
   await accessible(page);
 });
 
-test('the new views read in the dark scheme at phone width', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
+test('at phone width a top bar opens the views in a drawer, and the views read in the dark scheme', async ({
+  page,
+}) => {
+  // Without motion the drawer opens at once: axe would measure the contrast of a half faded one.
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 740 });
   await changesWith(page, machine, '/config');
   await expect(page.getByRole('row', { name: /features\.monitor/ })).toBeVisible();
+  // One band: the views and the filter wait in the drawer.
+  await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Filter' })).toHaveCount(0);
   await accessible(page);
-  await opened(page, '/shortcuts', 'Shortcuts');
+  const menu = page.getByRole('button', { name: 'Open the views' });
+  expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await menu.click();
+  const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
+  await expect(drawer.getByRole('link')).toHaveText([
+    'Home',
+    'Board',
+    'Changes',
+    'Tasks',
+    'Cost',
+    'Flow',
+    'Bench',
+    'Health',
+    'Kaizen',
+    'Settings',
+  ]);
+  await expect(drawer.getByRole('group', { name: 'Filter' })).toBeVisible();
+  await accessible(page);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await drawer.getByRole('link', { name: 'Board' }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(new URL('/board', url).href);
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.goto(new URL('/settings?tab=shortcuts', url).href);
   await expect(page.getByRole('button', { name: 'Resume acme/site' })).toBeVisible();
   await accessible(page);
   // A link in a table is a control too: at least 44 px tall on a phone.
-  await opened(page, '/steps', 'Owner steps');
+  await page.goto(new URL('/board?tab=steps', url).href);
   const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
@@ -2548,26 +2626,19 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Home',
     'Board',
-    'Queue',
     'Changes',
     'Tasks',
     'Cost',
-    'Usage report',
     'Flow',
     'Bench',
-    'Owner steps',
   ]);
-  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText([
-    'Health',
-    'Kaizen',
-    'Choices made for you',
-  ]);
-  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText(['Settings', 'Shortcuts']);
+  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health', 'Kaizen']);
+  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText(['Settings']);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
-  await viewLink(page, 'Queue').click();
+  await viewLink(page, 'Board').click();
   await expect(page.getByRole('main')).toBeFocused();
   await page.keyboard.press('t');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -2616,9 +2687,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
-  await changesWith(page, { 'GET /api/choices': () => [200, { choices: choicesMade }] }, '/choices');
+  await changesWith(page, { 'GET /api/choices': () => [200, { choices: choicesMade }] }, '/kaizen?tab=choices');
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Choices made for you');
+  await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
     /^18 minutes ago.*acme\/app#45.*Balanced.*Routine.*resolve the review bot threads.*Comment$/,
@@ -2650,10 +2721,10 @@ test('bypass banner: every view says ownerAsk is bypass and links the choices ma
   const banner = page.getByRole('status').filter({ hasText: 'ownerAsk is bypass' });
   await expect(banner).toContainText('the watcher asks you nothing');
   await banner.getByRole('link', { name: 'See the choices made for you.' }).click();
-  await expect(page).toHaveURL(new URL('/choices', url).href);
+  await expect(page).toHaveURL(new URL('/kaizen?tab=choices', url).href);
   await expect(banner).toBeVisible();
   bypass = false;
   await page.reload();
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Choices made for you');
+  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   await expect(banner).toHaveCount(0);
 });

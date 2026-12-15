@@ -812,7 +812,13 @@
         }
       ]
     ],
-    "ui.kaizen.tab": [["tab", "select", { "scores": ["Scores"], "mishaps": ["Mishaps"], "other": [["tab"]] }]],
+    "ui.kaizen.tab": [
+      [
+        "tab",
+        "select",
+        { "scores": ["Scores"], "mishaps": ["Mishaps"], "choices": ["Choices made for you"], "other": [["tab"]] }
+      ]
+    ],
     "ui.kaizen.tile": [
       [
         "tile",
@@ -885,7 +891,9 @@
       ]
     ],
     "ui.nav": ["Views"],
+    "ui.nav.close": ["Close the views"],
     "ui.nav.group": [["group", "select", { "work": ["Work"], "monitor": ["Monitor"], "other": ["Setup"] }]],
+    "ui.nav.open": ["Open the views"],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
     ],
@@ -988,6 +996,7 @@
     "ui.resources.idle": ["The watcher runs no workers now."],
     "ui.resources.jobs": [["count", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }]],
     "ui.resources.memory": [["ram"], " of RAM, ", ["used"], " of used memory"],
+    "ui.resources.no-past": ["The watcher kept no readings in the last 24 hours."],
     "ui.resources.of": [["used"], " of ", ["total"]],
     "ui.resources.on": ["on ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
     "ui.resources.part": [
@@ -1017,6 +1026,7 @@
         {
           "bar": ["Where the machine's memory goes"],
           "components": ["By component"],
+          "day": ["Memory, last 24 hours"],
           "other": ["Workers started by the watcher"]
         }
       ]
@@ -1035,6 +1045,7 @@
       ]
     ],
     "ui.resources.total": ["Total"],
+    "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
     "ui.score.cancel": ["Cancel"],
@@ -1134,6 +1145,7 @@
           "features": ["Features"],
           "agents": ["Agents"],
           "config": ["Config"],
+          "shortcuts": ["Shortcuts"],
           "other": [["tab"]]
         }
       ]
@@ -1408,7 +1420,6 @@
           "changes": ["Changes"],
           "steps": ["Owner steps"],
           "board": ["Board"],
-          "shortcuts": ["Shortcuts"],
           "home": ["Home"],
           "queue": ["Queue"],
           "tasks": ["Tasks"],
@@ -1419,7 +1430,6 @@
           "kaizen": ["Kaizen"],
           "usage": ["Usage report"],
           "settings": ["Settings"],
-          "choices": ["Choices made for you"],
           "other": [["view"]]
         }
       ]

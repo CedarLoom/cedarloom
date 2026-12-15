@@ -171,6 +171,19 @@ main:focus {
   transform: none;
 }
 
+/* Mantine places the drawer's fixed layer only vertically; in the top bar it would start after the menu button. */
+.side .mantine-Drawer-inner {
+  inset-inline-start: 0;
+}
+
+/* The navigation and the filter in the drawer a phone opens. */
+.drawer-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-lg);
+}
+
+/* On a phone one top bar holds the brand, the theme switch and the menu button. */
 @media (max-width: 48em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
@@ -180,10 +193,9 @@ main:focus {
     position: static;
     height: auto;
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--cl-space-xs) var(--cl-space-md);
-    padding: var(--cl-space-sm-md) var(--cl-space-md) 0;
+    gap: var(--cl-space-xs);
+    padding: var(--cl-space-xs) var(--cl-space-md);
     border-right: 0;
     border-bottom: 1px solid var(--cl-line);
   }
@@ -192,28 +204,9 @@ main:focus {
     margin: 0 0 0 auto;
   }
 
-  .nav {
-    flex-basis: 100%;
-    flex-direction: row;
-    overflow-x: auto;
-    gap: var(--cl-space-md);
-    /* Room for the focus ring, which the scrolling navigation would clip. */
-    padding: var(--cl-space-2xs) var(--cl-space-2xs) var(--cl-space-xs);
-  }
-
-  .filter {
-    flex-basis: 100%;
-    order: 1;
-    padding: 0 0 var(--cl-space-sm-md);
-  }
-
-  .nav-group {
-    display: flex;
-    align-items: center;
-  }
-
-  .nav ul {
-    flex-direction: row;
+  .side .menu {
+    width: var(--cl-size-target-coarse);
+    height: var(--cl-size-target-coarse);
   }
 
   main {

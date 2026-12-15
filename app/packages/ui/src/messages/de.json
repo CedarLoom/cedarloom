@@ -843,7 +843,18 @@
         }
       ]
     ],
-    "ui.kaizen.tab": [["tab", "select", { "scores": ["Bewertungen"], "mishaps": ["Pannen"], "other": [["tab"]] }]],
+    "ui.kaizen.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "scores": ["Bewertungen"],
+          "mishaps": ["Pannen"],
+          "choices": ["Für Sie getroffene Entscheidungen"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
     "ui.kaizen.tile": [
       [
         "tile",
@@ -939,7 +950,9 @@
       ]
     ],
     "ui.nav": ["Ansichten"],
+    "ui.nav.close": ["Ansichten schließen"],
     "ui.nav.group": [["group", "select", { "work": ["Arbeit"], "monitor": ["Überwachung"], "other": ["Einrichtung"] }]],
+    "ui.nav.open": ["Ansichten öffnen"],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
     ],
@@ -1046,6 +1059,7 @@
     "ui.resources.idle": ["Der Watcher führt gerade keine Worker aus."],
     "ui.resources.jobs": [["count", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }]],
     "ui.resources.memory": [["ram"], " des RAM, ", ["used"], " des belegten Speichers"],
+    "ui.resources.no-past": ["Der Watcher hat in den letzten 24 Stunden keine Messwerte gespeichert."],
     "ui.resources.of": [["used"], " von ", ["total"]],
     "ui.resources.on": ["auf ", ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]],
     "ui.resources.part": [
@@ -1075,6 +1089,7 @@
         {
           "bar": ["Wohin der Speicher des Rechners geht"],
           "components": ["Nach Komponente"],
+          "day": ["Speicher, letzte 24 Stunden"],
           "other": ["Vom Watcher gestartete Worker"]
         }
       ]
@@ -1093,6 +1108,7 @@
       ]
     ],
     "ui.resources.total": ["Summe"],
+    "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
     "ui.score.cancel": ["Abbrechen"],
@@ -1202,6 +1218,7 @@
           "features": ["Features"],
           "agents": ["Agenten"],
           "config": ["Konfiguration"],
+          "shortcuts": ["Kurzwege"],
           "other": [["tab"]]
         }
       ]
@@ -1499,7 +1516,6 @@
           "changes": ["Änderungen"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],
-          "shortcuts": ["Kurzwege"],
           "home": ["Start"],
           "queue": ["Warteschlange"],
           "tasks": ["Aufgaben"],
@@ -1510,7 +1526,6 @@
           "kaizen": ["Kaizen"],
           "usage": ["Nutzungsbericht"],
           "settings": ["Einstellungen"],
-          "choices": ["Für Sie getroffene Entscheidungen"],
           "other": [["view"]]
         }
       ]

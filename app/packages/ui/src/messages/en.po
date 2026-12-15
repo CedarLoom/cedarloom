@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Changes} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} settings {Settings} choices {Choices made for you} other {{view}}}"
+msgstr "{view, select, changes {Changes} steps {Owner steps} board {Board} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -490,6 +490,14 @@ msgstr "{passed} of {total} pass"
 #. js-lingui-explicit-id
 msgid "ui.nav"
 msgstr "Views"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.open"
+msgstr "Open the views"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.close"
+msgstr "Close the views"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
@@ -881,7 +889,7 @@ msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after a
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"
-msgstr "{tab, select, settings {All settings} features {Features} agents {Agents} config {Config} other {{tab}}}"
+msgstr "{tab, select, settings {All settings} features {Features} agents {Agents} config {Config} shortcuts {Shortcuts} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
@@ -1033,7 +1041,7 @@ msgstr "{section, select, rates {No rubric scorer graded a run in this window. C
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
-msgstr "{tab, select, scores {Scores} mishaps {Mishaps} other {{tab}}}"
+msgstr "{tab, select, scores {Scores} mishaps {Mishaps} choices {Choices made for you} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.kind"
@@ -1117,7 +1125,7 @@ msgstr "on {cores, plural, one {# core} other {# cores}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.section"
-msgstr "{section, select, bar {Where the machine's memory goes} components {By component} other {Workers started by the watcher}}"
+msgstr "{section, select, bar {Where the machine's memory goes} components {By component} day {Memory, last 24 hours} other {Workers started by the watcher}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.part"
@@ -1150,6 +1158,14 @@ msgstr "{count, plural, one {# job} other {# jobs}}"
 #. js-lingui-explicit-id
 msgid "ui.resources.total"
 msgstr "Total"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.used"
+msgstr "Used machine memory"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.no-past"
+msgstr "The watcher kept no readings in the last 24 hours."
 
 #. js-lingui-explicit-id
 msgid "ui.resources.idle"

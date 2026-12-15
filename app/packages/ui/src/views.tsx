@@ -1,5 +1,5 @@
 import './views.css';
-import { Text, Title } from '@mantine/core';
+import { Burger, Drawer, Text, Title } from '@mantine/core';
 import {
   createLazyRoute,
   createRootRouteWithContext,
@@ -10,27 +10,31 @@ import {
   redirect,
   retainSearchParams,
   useLocation,
-  useNavigate,
   useSearch,
 } from '@tanstack/react-router';
 import {
   ChartColumn,
-  ChartPie,
   Cog,
   Coins,
   FlaskConical,
   Gauge,
   HeartPulse,
-  Hand,
   History,
   House,
   SquareKanban,
-  ListOrdered,
-  ListTodo,
   TrendingUp,
-  Zap,
 } from 'lucide-react';
-import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  use,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { type Api, api } from './api.ts';
 import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -39,32 +43,42 @@ import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
-import { benchSearch, changesSearch, choicesSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
+import {
+  benchSearch,
+  type ChoicesSearch,
+  changesSearch,
+  choicesSearch,
+  costSearch,
+  flowSearch,
+  tasksSearch,
+} from './view-search.ts';
+import type { BoardTab } from './board-tabs.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
 // Each view's path, in its group of the navigation; a change's path falls under its view. The filter applies to a view
-// marked filtered, or to its one tab named so.
+// marked filtered, or to its tabs named so.
 const VIEWS = [
   { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
   { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
-  { to: '/queue', view: 'queue', group: 'work', filtered: true, icon: <ListOrdered size={16} aria-hidden /> },
   { to: '/changes', view: 'changes', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
-  { to: '/usage', view: 'usage', group: 'work', filtered: true, icon: <ChartPie size={16} aria-hidden /> },
   { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', filtered: true, icon: <FlaskConical size={16} aria-hidden /> },
-  { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
-  { to: '/health', view: 'health', group: 'monitor', filtered: 'logs', icon: <HeartPulse size={16} aria-hidden /> },
-  { to: '/kaizen', view: 'kaizen', group: 'monitor', filtered: 'mishaps', icon: <TrendingUp size={16} aria-hidden /> },
-  { to: '/choices', view: 'choices', group: 'monitor', filtered: true, icon: <Hand size={16} aria-hidden /> },
+  { to: '/health', view: 'health', group: 'monitor', filtered: ['logs'], icon: <HeartPulse size={16} aria-hidden /> },
+  {
+    to: '/kaizen',
+    view: 'kaizen',
+    group: 'monitor',
+    filtered: ['mishaps', 'choices'],
+    icon: <TrendingUp size={16} aria-hidden />,
+  },
   { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
-  { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
 ] as const;
 
-// The views by group; a link marks its view as the current page, Home's only on its own path.
-const Nav = (): ReactNode => (
+// The views by group; a link marks its view as the current page, Home's only on its own path. `picked` runs on a click.
+const Nav = ({ picked }: { picked?: (() => void) | undefined }): ReactNode => (
   <nav className="nav" aria-label={text('ui.nav')}>
     {(['work', 'monitor', 'setup'] as const).map((group) => (
       <div key={group} className="nav-group" role="group" aria-labelledby={`nav-${group}`}>
@@ -74,7 +88,7 @@ const Nav = (): ReactNode => (
         <ul>
           {VIEWS.filter((view) => view.group === group).map(({ to, view, icon }) => (
             <li key={to}>
-              <Link to={to} activeOptions={{ exact: to === '/' }}>
+              <Link to={to} activeOptions={{ exact: to === '/' }} onClick={picked}>
                 {icon}
                 {text('ui.view', { view })}
               </Link>
@@ -85,6 +99,15 @@ const Nav = (): ReactNode => (
     ))}
   </nav>
 );
+
+// A phone's width, where the navigation and the filter move into a drawer.
+const NARROW = '(max-width: 48em)';
+const narrowChanges = (changed: () => void): (() => void) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+};
+const useNarrow = (): boolean => useSyncExternalStore(narrowChanges, () => window.matchMedia(NARROW).matches);
 
 type Session = () => Promise<Answer<{ csrf: string }>>;
 
@@ -126,14 +149,75 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
   </Shown>
 );
 
+// The first stop of Tab, which moves the focus to `main`.
+const Skip = ({ main }: { main: RefObject<HTMLElement | null> }): ReactNode => (
+  <a
+    className="skip"
+    href="#main"
+    onClick={(event) => {
+      event.preventDefault();
+      main.current?.focus();
+    }}
+  >
+    {text('ui.skip')}
+  </a>
+);
+
+// On a phone, the button that opens `side` in a drawer, inside the shell so its styles hold. A pick moves the focus to
+// `main`, a close back to the button.
+const PhoneMenu = ({
+  side,
+  main,
+}: {
+  side: (picked: () => void) => ReactNode;
+  main: RefObject<HTMLElement | null>;
+}): ReactNode => {
+  const [drawn, setDrawn] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Burger
+        ref={menu}
+        className="menu"
+        opened={drawn}
+        onClick={() => setDrawn(true)}
+        aria-label={text('ui.nav.open')}
+        aria-expanded={drawn}
+      />
+      <Drawer
+        opened={drawn}
+        onClose={() => {
+          setDrawn(false);
+          menu.current?.focus();
+        }}
+        title={text('ui.title')}
+        size="xs"
+        withinPortal={false}
+        returnFocus={false}
+        closeButtonProps={{ 'aria-label': text('ui.nav.close') }}
+      >
+        <div className="drawer-side">
+          {side(() => {
+            setDrawn(false);
+            main.current?.focus();
+          })}
+        </div>
+      </Drawer>
+    </>
+  );
+};
+
 // Whether the filter applies to the active view: one marked filtered, or its tab named so.
 const useFiltered = (active: (typeof VIEWS)[number] | undefined): boolean => {
   const tab = useSearch({ strict: false, select: (search) => search.tab });
-  return active !== undefined && 'filtered' in active && (active.filtered === true || active.filtered === tab);
+  if (active === undefined || !('filtered' in active)) return false;
+  const { filtered } = active;
+  return filtered === true || filtered.some((one) => one === tab);
 };
 
 // After a view change, the focus moves to the main content, where the next Tab starts. The filter offers the watched
-// repositories on each view.
+// repositories on each view. On a phone a top bar holds the brand, the theme switch and the button that opens the
+// navigation and the filter in a drawer.
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
   const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1] ?? ''}` });
@@ -148,26 +232,24 @@ const Shell = (): ReactNode => {
     shown.current = top;
     main.current?.focus();
   }, [top]);
+  const narrow = useNarrow();
+  const side = (picked?: () => void): ReactNode => (
+    <>
+      <Nav picked={picked} />
+      <RepoFilter
+        offer={{ refs: offer?.refs ?? null, names: [...opened.repos, ...(offer?.names ?? [])] }}
+        applies={filtered}
+      />
+    </>
+  );
   return (
     <div className="shell">
-      <a
-        className="skip"
-        href="#main"
-        onClick={(event) => {
-          event.preventDefault();
-          main.current?.focus();
-        }}
-      >
-        {text('ui.skip')}
-      </a>
+      <Skip main={main} />
       <header className="side">
         <Text className="brand">{text('ui.title')}</Text>
-        <Nav />
-        <RepoFilter
-          offer={{ refs: offer?.refs ?? null, names: [...opened.repos, ...(offer?.names ?? [])] }}
-          applies={filtered}
-        />
+        {!narrow && side()}
         <ThemeSwitch className="theme" />
+        {narrow && <PhoneMenu side={side} main={main} />}
       </header>
       <main id="main" tabIndex={-1} ref={main}>
         {active !== undefined && (
@@ -204,42 +286,22 @@ const routeTree = root.addChildren([
       tab: search['tab'] === 'resources' || search['tab'] === 'logs' ? search['tab'] : undefined,
     }),
   }).lazy(() =>
-    import('./health-tabs.tsx').then(({ HealthTabs }) => {
-      const route = createLazyRoute('/health')({
-        component: () => <HealthTabs client={useClient()} tab={route.useSearch({ select: ({ tab }) => tab })} />,
-      });
-      return route;
-    }),
+    import('./health-tabs.tsx').then(({ HealthTabs }) =>
+      createLazyRoute('/health')({ component: () => <HealthTabs client={useClient()} /> }),
+    ),
   ),
-  // The tab other than the first, as ?tab=mishaps.
+  // The tabs other than the first, as ?tab=mishaps or ?tab=choices, the latter with its window, risk and level.
   createRoute({
     getParentRoute: () => root,
     path: '/kaizen',
-    validateSearch: (search: Record<string, unknown>): { tab?: 'mishaps' } =>
-      search['tab'] === 'mishaps' ? { tab: 'mishaps' } : {},
-  }).lazy(() =>
-    import('./kaizen.tsx').then(({ Kaizen }) => {
-      const route = createLazyRoute('/kaizen')({
-        component: () => {
-          const { tab = 'scores' } = route.useSearch();
-          const navigate = useNavigate();
-          return (
-            <Kaizen
-              client={useClient()}
-              watched={useWatched()}
-              tab={tab}
-              choose={(next) =>
-                void navigate({
-                  to: '/kaizen',
-                  search: (prev: ScopeSearch) => ({ ...prev, tab: next === 'mishaps' ? next : undefined }),
-                })
-              }
-            />
-          );
-        },
-      });
-      return route;
+    validateSearch: (search: Record<string, unknown>): { tab?: 'mishaps' | 'choices' | undefined } & ChoicesSearch => ({
+      tab: search['tab'] === 'mishaps' || search['tab'] === 'choices' ? search['tab'] : undefined,
+      ...choicesSearch(search),
     }),
+  }).lazy(() =>
+    import('./kaizen.tsx').then(({ Kaizen }) =>
+      createLazyRoute('/kaizen')({ component: () => <Kaizen client={useClient()} watched={useWatched()} /> }),
+    ),
   ),
   createRoute({ getParentRoute: () => root, path: '/changes', validateSearch: changesSearch }).lazy(() =>
     import('./changes.tsx').then(({ Changes }) => {
@@ -265,7 +327,8 @@ const routeTree = root.addChildren([
       return route;
     }),
   ),
-  // Its tabs but the first as ?tab=features, agents or config, where /features, /agents and /config lead.
+  // Its tabs but the first as ?tab=features, agents, config or shortcuts, where /features, /agents, /config and /shortcuts
+  // lead.
   createRoute({
     getParentRoute: () => root,
     path: '/settings',
@@ -275,12 +338,14 @@ const routeTree = root.addChildren([
   }).lazy(() =>
     import('./settings.tsx').then(({ Settings }) => {
       const route = createLazyRoute('/settings')({
-        component: () => <Settings client={useClient()} tab={route.useSearch({ select: ({ tab }) => tab })} />,
+        component: () => (
+          <Settings client={useClient()} watched={useWatched()} tab={route.useSearch({ select: ({ tab }) => tab })} />
+        ),
       });
       return route;
     }),
   ),
-  ...(['features', 'agents', 'config'] as const).map((tab) =>
+  ...(['features', 'agents', 'config', 'shortcuts'] as const).map((tab) =>
     createRoute({
       getParentRoute: () => root,
       path: `/${tab}`,
@@ -289,16 +354,32 @@ const routeTree = root.addChildren([
       },
     }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/steps' }).lazy(() =>
-    import('./owner-steps.tsx').then(({ OwnerSteps }) =>
-      createLazyRoute('/steps')({ component: () => <OwnerSteps client={useClient()} /> }),
-    ),
+  // Queue and Owner steps are tabs of Board, as ?tab=queue and ?tab=steps.
+  ...(['queue', 'steps'] as const).map((tab) =>
+    createRoute({
+      getParentRoute: () => root,
+      path: `/${tab}`,
+      beforeLoad: ({ search }) => {
+        throw redirect({ to: '/board', search: { ...search, tab }, hash: true, replace: true });
+      },
+    }),
   ),
-  createRoute({ getParentRoute: () => root, path: '/shortcuts' }).lazy(() =>
-    import('./shortcuts.tsx').then(({ Shortcuts }) =>
-      createLazyRoute('/shortcuts')({ component: () => <Shortcuts client={useClient()} watched={useWatched()} /> }),
-    ),
-  ),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/usage',
+    beforeLoad: ({ search }) => {
+      throw redirect({ to: '/cost', search: { ...search, tab: 'usage' }, hash: true, replace: true });
+    },
+  }),
+  // A link to Choices made for you keeps its window, risk and level.
+  createRoute({
+    getParentRoute: () => root,
+    path: '/choices',
+    validateSearch: choicesSearch,
+    beforeLoad: ({ search }) => {
+      throw redirect({ to: '/kaizen', search: { ...search, tab: 'choices' }, hash: true, replace: true });
+    },
+  }),
   // Other addresses, in bookmarks and shared links, lead to the view that holds them now.
   ...(
     [
@@ -330,14 +411,15 @@ const routeTree = root.addChildren([
       throw redirect({ to: '/health', search: { ...search, tab: 'logs' }, hash: true, replace: true });
     },
   }),
-  createRoute({ getParentRoute: () => root, path: '/board' }).lazy(() =>
-    import('./board.tsx').then(({ Board }) =>
-      createLazyRoute('/board')({ component: () => <Board client={useClient()} /> }),
-    ),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/queue' }).lazy(() =>
-    import('./queue.tsx').then(({ Queue }) =>
-      createLazyRoute('/queue')({ component: () => <Queue client={useClient()} /> }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/board',
+    validateSearch: (search: Record<string, unknown>): { tab?: BoardTab } => ({
+      tab: search['tab'] === 'queue' || search['tab'] === 'steps' ? search['tab'] : undefined,
+    }),
+  }).lazy(() =>
+    import('./board-tabs.tsx').then(({ BoardTabs }) =>
+      createLazyRoute('/board')({ component: () => <BoardTabs client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/tasks', validateSearch: tasksSearch }).lazy(() =>
@@ -352,23 +434,13 @@ const routeTree = root.addChildren([
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/cost', validateSearch: costSearch }).lazy(() =>
-    import('./cost.tsx').then(({ Cost }) =>
-      createLazyRoute('/cost')({ component: () => <Cost client={useClient()} /> }),
-    ),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/usage' }).lazy(() =>
-    import('./usage.tsx').then(({ UsageView }) =>
-      createLazyRoute('/usage')({ component: () => <UsageView client={useClient()} /> }),
+    import('./cost-tabs.tsx').then(({ CostTabs }) =>
+      createLazyRoute('/cost')({ component: () => <CostTabs client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/flow', validateSearch: flowSearch }).lazy(() =>
     import('./flow.tsx').then(({ FlowView }) =>
       createLazyRoute('/flow')({ component: () => <FlowView client={useClient()} /> }),
-    ),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/choices', validateSearch: choicesSearch }).lazy(() =>
-    import('./choices.tsx').then(({ ChoicesView }) =>
-      createLazyRoute('/choices')({ component: () => <ChoicesView client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>

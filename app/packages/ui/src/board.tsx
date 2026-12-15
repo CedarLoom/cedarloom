@@ -225,7 +225,7 @@ const Slots = ({ board, steps }: { board: WorkBoard; steps: ReactNode }): ReactN
 
 // The owner's open steps in scope, which lead to their view.
 const StepsLink = ({ count }: { count: number }): ReactNode => (
-  <Link to="/steps" className="badge board-steps" data-tone="warn">
+  <Link to="/board" search={{ tab: 'steps' }} className="badge board-steps" data-tone="warn">
     <Hand size={12} aria-hidden />
     {text('ui.board.steps', { count })}
   </Link>

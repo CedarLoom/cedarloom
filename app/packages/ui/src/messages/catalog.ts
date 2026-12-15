@@ -161,7 +161,9 @@ export const MESSAGE_IDS = [
   'ui.logs.since',
   'ui.merge-state',
   'ui.nav',
+  'ui.nav.close',
   'ui.nav.group',
+  'ui.nav.open',
   'ui.operation.kind',
   'ui.operation.status',
   'ui.overview.health',
@@ -185,6 +187,7 @@ export const MESSAGE_IDS = [
   'ui.resources.idle',
   'ui.resources.jobs',
   'ui.resources.memory',
+  'ui.resources.no-past',
   'ui.resources.of',
   'ui.resources.on',
   'ui.resources.part',
@@ -193,6 +196,7 @@ export const MESSAGE_IDS = [
   'ui.resources.shared',
   'ui.resources.tile',
   'ui.resources.total',
+  'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
   'ui.score.cancel',
@@ -456,7 +460,9 @@ export interface MessagePlaceholders {
   'ui.logs.since': 'since';
   'ui.merge-state': 'state';
   'ui.nav': never;
+  'ui.nav.close': never;
   'ui.nav.group': 'group';
+  'ui.nav.open': never;
   'ui.operation.kind': 'kind';
   'ui.operation.status': 'status';
   'ui.overview.health': 'item';
@@ -480,6 +486,7 @@ export interface MessagePlaceholders {
   'ui.resources.idle': never;
   'ui.resources.jobs': 'count';
   'ui.resources.memory': 'ram' | 'used';
+  'ui.resources.no-past': never;
   'ui.resources.of': 'total' | 'used';
   'ui.resources.on': 'cores';
   'ui.resources.part': 'part';
@@ -488,6 +495,7 @@ export interface MessagePlaceholders {
   'ui.resources.shared': never;
   'ui.resources.tile': 'tile';
   'ui.resources.total': never;
+  'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
   'ui.score.cancel': never;

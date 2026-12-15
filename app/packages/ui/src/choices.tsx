@@ -90,11 +90,11 @@ const Filters = ({
  * window, risk and level the address names and of the repositories the filter keeps.
  */
 export const ChoicesView = ({ client }: { client: Api }): ReactNode => {
-  const { since = '7d', risk, level } = useSearch({ from: '/choices' });
+  const { since = '7d', risk, level } = useSearch({ from: '/kaizen' });
   const navigate = useNavigate();
   const choose = (next: ChoicesSearch): void =>
     void navigate({
-      to: '/choices',
+      to: '/kaizen',
       search: (prev: ScopeSearch & ChoicesSearch) => ({ ...prev, ...next }),
       replace: true,
     });

@@ -66,6 +66,7 @@ export {
   Report,
   ReportData,
   Resources,
+  ResourcesPast,
   RubricScores,
   ScoreEstimate,
   ScoreTask,

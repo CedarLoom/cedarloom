@@ -1,10 +1,12 @@
 import type { MeasureWindow } from '@cedarloom/core';
-import { Anchor, Group, SimpleGrid, Stack, Tabs, Text } from '@mantine/core';
+import { Anchor, Group, SimpleGrid, Stack, Text } from '@mantine/core';
+import { useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { ChartFrame } from './chart-frame.tsx';
 import { ChartLine } from './chart-line.tsx';
 import { chartColor } from './chart-color.ts';
+import { ChoicesView } from './choices.tsx';
 import { ticks } from './chart-ticks.ts';
 import { pageOf } from './github-page.ts';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
@@ -16,6 +18,7 @@ import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
+import { ViewTabs } from './view-tabs.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 import { WindowPicker } from './window-picker.tsx';
 
@@ -190,48 +193,22 @@ const Scores = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-// The tabs of Kaizen, the first one by default.
-const KAIZEN_TABS = ['scores', 'mishaps'] as const;
-type KaizenTab = (typeof KAIZEN_TABS)[number];
-
 /**
- * Kaizen, on the tab `tab`, which `choose` changes. Scores: for the picked window, each rubric scorer's pass rate per UTC
- * day from `cedarloom scores`, the failed runs with the judge's reason, and the kaizen skill's ranked causes with their
- * proposal issues from `cedarloom improvements`; each read loads on its own and another window asks the server again.
- * Mishaps: the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Only the open
- * tab reads.
+ * Kaizen, on the tab the address names. Scores: for the picked window, each rubric scorer's pass rate per UTC day from
+ * `cedarloom scores`, the failed runs with the judge's reason, and the kaizen skill's ranked causes with their proposal
+ * issues from `cedarloom improvements`; each read loads on its own and another window asks the server again. Mishaps: the
+ * causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Choices made for you: the
+ * defaults CedarLoom took in place of asking the owner. Only the open tab reads.
  */
-export const Kaizen = ({
-  client,
-  watched,
-  tab,
-  choose,
-}: {
-  client: Api;
-  watched: WatchedRepos;
-  tab: KaizenTab;
-  choose: (tab: KaizenTab) => void;
-}): ReactNode => (
-  <Tabs
-    value={tab}
-    onChange={(value) => {
-      const picked = KAIZEN_TABS.find((one) => one === value);
-      if (picked !== undefined) choose(picked);
+export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+  <ViewTabs
+    tabs={['scores', 'mishaps', 'choices']}
+    tab={useSearch({ from: '/kaizen', select: ({ tab }) => tab })}
+    name={(tab) => text('ui.kaizen.tab', { tab })}
+    panels={{
+      scores: <Scores client={client} />,
+      mishaps: <Mishaps client={client} watched={watched} />,
+      choices: <ChoicesView client={client} />,
     }}
-    keepMounted={false}
-  >
-    <Tabs.List mb="md">
-      {KAIZEN_TABS.map((one) => (
-        <Tabs.Tab key={one} value={one}>
-          {text('ui.kaizen.tab', { tab: one })}
-        </Tabs.Tab>
-      ))}
-    </Tabs.List>
-    <Tabs.Panel value="scores">
-      <Scores client={client} />
-    </Tabs.Panel>
-    <Tabs.Panel value="mishaps">
-      <Mishaps client={client} watched={watched} />
-    </Tabs.Panel>
-  </Tabs>
+  />
 );

@@ -39,3 +39,38 @@ export const memoryBar = (
   widths[widest] = (widths[widest] ?? 0) - (widths.reduce((all, width) => all + width, 0) - 100);
   return parts.map(([part, bytes], index) => ({ part, bytes, width: widths[index] ?? 0 }));
 };
+
+type Reading = components['schemas']['ResourcesPast']['past'][number];
+
+const HOUR = 3_600_000;
+
+/** A reading as the memory chart draws it: its hours from the chart's left edge and the bytes of each part. */
+export type DayPoint = { at: string; x: number; sandbox: number; workers: number; cedarloom: number; used: number };
+
+/**
+ * The readings of the 24 hours before `now`, in runs that a gap of more than `gap` hours between readings breaks: each
+ * reading's hours from 24 hours before `now`, the memory of the sandbox runtime, of the workers and of the rest of
+ * CedarLoom, and the machine's used memory. A reading after `now` shows at `now`.
+ */
+export const memoryDay = (past: readonly Reading[], now: number, gap: number): DayPoint[][] =>
+  past.reduce<DayPoint[][]>((runs, { at, machine, components }) => {
+    const x = Math.min(24, 24 - (now - Date.parse(at)) / HOUR);
+    if (x < 0) return runs;
+    const bytes = (id: string): number => components[id]?.rssBytes ?? 0;
+    const all = Object.keys(components).reduce((sum, id) => sum + bytes(id), 0);
+    const point = {
+      at,
+      x,
+      sandbox: bytes('sandbox'),
+      workers: bytes('workers'),
+      cedarloom: all - bytes('sandbox') - bytes('workers'),
+      used: machine.usedBytes,
+    };
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    // The times, not the chart's rounded hours, tell a gap: an exact half hour stays joined.
+    if (run === undefined || last === undefined || Date.parse(at) - Date.parse(last.at) > gap * HOUR)
+      runs.push([point]);
+    else run.push(point);
+    return runs;
+  }, []);

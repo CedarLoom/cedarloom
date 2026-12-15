@@ -17,8 +17,8 @@ import { relativeText, useNow } from './when.tsx';
 const REFRESH_MS = 60_000;
 const HOUR = 3_600_000;
 const HOURS = 24;
-// Readings further apart than this left a gap the app did not read, where an account's line breaks.
-const GAP_HOURS = 0.5;
+/** Readings further apart than this many hours left a gap nobody read, where a chart's line breaks. */
+export const GAP_HOURS = 0.5;
 
 // When a window resets, as how long until then, with the time itself on hover and for screen readers.
 const Resets = ({ at }: { at: string | null }): ReactNode => {

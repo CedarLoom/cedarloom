@@ -323,6 +323,8 @@ export const WatcherRuns = z.object({
 });
 export type WatcherRuns = z.infer<typeof WatcherRuns>;
 
+// The macOS memory pressure level, null where none is read.
+const Pressure = z.enum(['normal', 'warn', 'critical']).nullable();
 // What processes use: resident memory in bytes, CPU in percent of one core, and how many processes.
 const ResourceUse = {
   rssBytes: z.number().nonnegative(),
@@ -339,7 +341,7 @@ export const Resources = z.object({
     totalBytes: z.number().positive(),
     usedBytes: z.number().nonnegative(),
     compressedBytes: z.number().nonnegative().nullable(),
-    pressure: z.enum(['normal', 'warn', 'critical']).nullable(),
+    pressure: Pressure,
     load: z.number().nonnegative(),
     cores: z.int().positive(),
   }),
@@ -377,6 +379,25 @@ export const Resources = z.object({
   ),
 });
 export type Resources = z.infer<typeof Resources>;
+
+/**
+ * What CedarLoom uses now, as `Resources`, and the watcher's readings of the last 24 hours, oldest first, from
+ * `cedarloom resources --json --since 24h`: each reading's time, the machine's used memory and pressure, and each
+ * component's memory and CPU by its id.
+ */
+export const ResourcesPast = Resources.extend({
+  past: z.array(
+    z.object({
+      at: z.iso.datetime(),
+      machine: z.object({ usedBytes: z.number().nonnegative(), pressure: Pressure }),
+      components: z.record(
+        z.string(),
+        z.object({ rssBytes: z.number().nonnegative(), cpuPercent: z.number().nonnegative() }),
+      ),
+    }),
+  ),
+});
+export type ResourcesPast = z.infer<typeof ResourcesPast>;
 
 /** An issue as owner/repo#number; it starts with no dash, so no command takes it for a flag. */
 export const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);

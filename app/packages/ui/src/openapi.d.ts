@@ -2482,6 +2482,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/resources/past': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ResourcesPast'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/choices': {
     parameters: {
       query?: never;
@@ -5059,6 +5112,88 @@ export interface components {
           }
       )[];
     };
+    ResourcesPastInput: {
+      /** Format: date-time */
+      at: string;
+      machine: {
+        totalBytes: number;
+        usedBytes: number;
+        compressedBytes: number | null;
+        pressure: ('normal' | 'warn' | 'critical') | null;
+        load: number;
+        cores: number;
+      };
+      total: {
+        rssBytes: number;
+        cpuPercent: number;
+        processes: number;
+      };
+      components: (
+        | {
+            /** @constant */
+            id: 'workers';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+            children: {
+              job: string;
+              repo: string;
+              number: number | null;
+              agent: string | null;
+              model: string | null;
+              /** Format: date-time */
+              started: string;
+              rssBytes: number;
+              cpuPercent: number;
+              processes: number;
+            }[];
+          }
+        | {
+            /** @constant */
+            id: 'watcher';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+            children: {
+              /** @enum {string} */
+              id: 'supervisor' | 'run' | 'children';
+              rssBytes: number;
+              cpuPercent: number;
+              processes: number;
+            }[];
+          }
+        | {
+            /** @enum {string} */
+            id: 'app' | 'other';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+          }
+        | {
+            /** @constant */
+            id: 'sandbox';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+            vmBytes: number | null;
+            shared: boolean | null;
+          }
+      )[];
+      past: {
+        /** Format: date-time */
+        at: string;
+        machine: {
+          usedBytes: number;
+          pressure: ('normal' | 'warn' | 'critical') | null;
+        };
+        components: {
+          [key: string]: {
+            rssBytes: number;
+            cpuPercent: number;
+          };
+        };
+      }[];
+    };
     ChoicesMadeInput: {
       choices: {
         /** Format: date-time */
@@ -7553,6 +7688,88 @@ export interface components {
             shared: boolean | null;
           }
       )[];
+    };
+    ResourcesPast: {
+      /** Format: date-time */
+      at: string;
+      machine: {
+        totalBytes: number;
+        usedBytes: number;
+        compressedBytes: number | null;
+        pressure: ('normal' | 'warn' | 'critical') | null;
+        load: number;
+        cores: number;
+      };
+      total: {
+        rssBytes: number;
+        cpuPercent: number;
+        processes: number;
+      };
+      components: (
+        | {
+            /** @constant */
+            id: 'workers';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+            children: {
+              job: string;
+              repo: string;
+              number: number | null;
+              agent: string | null;
+              model: string | null;
+              /** Format: date-time */
+              started: string;
+              rssBytes: number;
+              cpuPercent: number;
+              processes: number;
+            }[];
+          }
+        | {
+            /** @constant */
+            id: 'watcher';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+            children: {
+              /** @enum {string} */
+              id: 'supervisor' | 'run' | 'children';
+              rssBytes: number;
+              cpuPercent: number;
+              processes: number;
+            }[];
+          }
+        | {
+            /** @enum {string} */
+            id: 'app' | 'other';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+          }
+        | {
+            /** @constant */
+            id: 'sandbox';
+            rssBytes: number;
+            cpuPercent: number;
+            processes: number;
+            vmBytes: number | null;
+            shared: boolean | null;
+          }
+      )[];
+      past: {
+        /** Format: date-time */
+        at: string;
+        machine: {
+          usedBytes: number;
+          pressure: ('normal' | 'warn' | 'critical') | null;
+        };
+        components: {
+          [key: string]: {
+            rssBytes: number;
+            cpuPercent: number;
+          };
+        };
+      }[];
     };
     ChoicesMade: {
       choices: {

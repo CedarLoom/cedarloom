@@ -43,7 +43,9 @@ const ItemText = ({ item: { code, params } }: { item: Finding }): ReactNode => {
   if (Object.hasOwn(CHOICE_ROWS, code))
     return (
       <Anchor
-        renderRoot={(props) => <Link to="/choices" search={{ since: '24h', risk: CHOICE_ROWS[code] }} {...props} />}
+        renderRoot={(props) => (
+          <Link to="/kaizen" search={{ tab: 'choices', since: '24h', risk: CHOICE_ROWS[code] }} {...props} />
+        )}
       >
         {text(code, params)}
       </Anchor>

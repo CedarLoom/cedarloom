@@ -110,7 +110,7 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
 );
 
 /**
- * A link to the Usage report view, the watcher's status, its last log lines, its workers and the open needs-owner pull requests, and
+ * A link to the usage report, the watcher's status, its last log lines, its workers and the open needs-owner pull requests, and
  * the buttons that poll now and pause or resume a repository.
  */
 export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
@@ -118,7 +118,7 @@ export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRe
     <Text>{text('ui.shortcuts.local')}</Text>
     <Section title={text('ui.shortcuts.report')}>
       <Group>
-        <Button variant="default" component={Link} to="/usage">
+        <Button variant="default" renderRoot={(props) => <Link to="/cost" search={{ tab: 'usage' }} {...props} />}>
           {text('ui.shortcuts.open-report')}
         </Button>
       </Group>

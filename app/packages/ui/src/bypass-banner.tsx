@@ -13,6 +13,8 @@ export const BypassBanner = ({ client }: { client: Api }): ReactNode =>
   dataOf(useAnswer(['bypass'], () => client.GET('/api/bypass'), REFRESH_MS).answered)?.bypass === true ? (
     <Alert color="yellow" role="status" mb="md">
       <Text span>{text('ui.bypass')} </Text>
-      <Anchor renderRoot={(props) => <Link to="/choices" {...props} />}>{text('ui.bypass.choices')}</Anchor>
+      <Anchor renderRoot={(props) => <Link to="/kaizen" search={{ tab: 'choices' }} {...props} />}>
+        {text('ui.bypass.choices')}
+      </Anchor>
     </Alert>
   ) : null;

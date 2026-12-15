@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} settings {Einstellungen} choices {Für Sie getroffene Entscheidungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -490,6 +490,14 @@ msgstr "{passed} von {total} bestanden"
 #. js-lingui-explicit-id
 msgid "ui.nav"
 msgstr "Ansichten"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.open"
+msgstr "Ansichten öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.close"
+msgstr "Ansichten schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
@@ -881,7 +889,7 @@ msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"
-msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} other {{tab}}}"
+msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} shortcuts {Kurzwege} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"
@@ -1033,7 +1041,7 @@ msgstr "{section, select, rates {Kein Rubrik-Bewerter hat in diesem Zeitraum ein
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.tab"
-msgstr "{tab, select, scores {Bewertungen} mishaps {Pannen} other {{tab}}}"
+msgstr "{tab, select, scores {Bewertungen} mishaps {Pannen} choices {Für Sie getroffene Entscheidungen} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.kaizen.kind"
@@ -1117,7 +1125,7 @@ msgstr "auf {cores, plural, one {# Kern} other {# Kernen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.section"
-msgstr "{section, select, bar {Wohin der Speicher des Rechners geht} components {Nach Komponente} other {Vom Watcher gestartete Worker}}"
+msgstr "{section, select, bar {Wohin der Speicher des Rechners geht} components {Nach Komponente} day {Speicher, letzte 24 Stunden} other {Vom Watcher gestartete Worker}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.part"
@@ -1150,6 +1158,14 @@ msgstr "{count, plural, one {# Job} other {# Jobs}}"
 #. js-lingui-explicit-id
 msgid "ui.resources.total"
 msgstr "Summe"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.used"
+msgstr "Belegter Speicher des Rechners"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.no-past"
+msgstr "Der Watcher hat in den letzten 24 Stunden keine Messwerte gespeichert."
 
 #. js-lingui-explicit-id
 msgid "ui.resources.idle"

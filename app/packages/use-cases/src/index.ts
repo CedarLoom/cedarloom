@@ -23,6 +23,7 @@ export {
   queueMove,
   report,
   resources,
+  resourcesPast,
   rubricScores,
   scoreEstimate,
   scoreTask,

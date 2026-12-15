@@ -1,6 +1,5 @@
 import type { FeatureStates, FeatureSwitched } from '@cedarloom/core';
-import { Code, Group, Paper, Stack, Tabs, Text, Title } from '@mantine/core';
-import { useNavigate } from '@tanstack/react-router';
+import { Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { Agents } from './agents.tsx';
 import type { Api } from './api.ts';
@@ -10,9 +9,11 @@ import { FeatureChange } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
-import type { ScopeSearch } from './repo-filter.ts';
 import { SettingsForm } from './settings-form.tsx';
-import { isSettingsTab, SETTINGS_TABS, type SettingsTab } from './settings-tab.ts';
+import { Shortcuts } from './shortcuts.tsx';
+import { SETTINGS_TABS, type SettingsTab } from './settings-tab.ts';
+import { ViewTabs } from './view-tabs.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
 
 type State = FeatureStates['features'][string];
 
@@ -118,46 +119,37 @@ const Features = ({ client, states }: { client: Api; states: FeatureStates }): R
  * Settings, the tab of `tab` open: every setting of cedarloom's config schema in a scope; each CedarLoom feature switch from
  * `cedarloom config show --json` with its state, default, the config layer that decides it, whether it calls a model and
  * what else it affects, and the change to its other state; the model of each role; each agent's config against CedarLoom's
- * suggestions.
+ * suggestions; the watcher's shortcuts.
  */
-export const Settings = ({ client, tab }: { client: Api; tab: SettingsTab }): ReactNode => {
-  const navigate = useNavigate({ from: '/settings' });
+export const Settings = ({
+  client,
+  watched,
+  tab,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  tab: SettingsTab;
+}): ReactNode => {
   return (
-    <Tabs
-      value={tab ?? 'settings'}
-      keepMounted={false}
-      onChange={(value) =>
-        void navigate({
-          search: (prev: ScopeSearch & { tab?: SettingsTab }) => ({
-            ...prev,
-            tab: isSettingsTab(value) ? value : undefined,
-          }),
-        })
-      }
-    >
-      <Tabs.List mb="md">
-        {SETTINGS_TABS.map((one) => (
-          <Tabs.Tab key={one} value={one}>
-            {text('ui.settings.tab', { tab: one })}
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-      <Tabs.Panel value="settings">
-        <Load queryKey={['settings']} request={() => client.GET('/api/settings')}>
-          {(read) => <SettingsForm client={client} read={read} />}
-        </Load>
-      </Tabs.Panel>
-      <Tabs.Panel value="features">
-        <Load queryKey={['features']} request={() => client.GET('/api/features')}>
-          {(states) => <Features client={client} states={states} />}
-        </Load>
-      </Tabs.Panel>
-      <Tabs.Panel value="agents">
-        <Agents client={client} />
-      </Tabs.Panel>
-      <Tabs.Panel value="config">
-        <Config client={client} />
-      </Tabs.Panel>
-    </Tabs>
+    <ViewTabs
+      tabs={SETTINGS_TABS}
+      tab={tab}
+      name={(one) => text('ui.settings.tab', { tab: one })}
+      panels={{
+        settings: (
+          <Load queryKey={['settings']} request={() => client.GET('/api/settings')}>
+            {(read) => <SettingsForm client={client} read={read} />}
+          </Load>
+        ),
+        features: (
+          <Load queryKey={['features']} request={() => client.GET('/api/features')}>
+            {(states) => <Features client={client} states={states} />}
+          </Load>
+        ),
+        agents: <Agents client={client} />,
+        config: <Config client={client} />,
+        shortcuts: <Shortcuts client={client} watched={watched} />,
+      }}
+    />
   );
 };

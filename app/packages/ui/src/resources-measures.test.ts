@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byComponent, memoryBar } from './resources-measures.ts';
+import { byComponent, memoryBar, memoryDay } from './resources-measures.ts';
 
 const use = (rssBytes: number) => ({ rssBytes, cpuPercent: 0, processes: 1 });
 // 100 bytes of RAM, 60 used: CedarLoom 40, of it the sandbox 30, the workers 9.5 and the watcher 0.5.
@@ -31,5 +31,33 @@ it('the components list in the table order with their share of CedarLoom, a miss
     ['workers', 0.2375],
     ['app', 0],
     ['watcher', 0.0125],
+  ]);
+});
+
+// Readings of 2026-12-15 to 12:00 UTC: one older than a day, two 20 minutes apart, then one after a 40-minute gap. The
+// sandbox, the workers and the watcher hold `bytes`.
+const reading = (at: string, [sandbox, workers, watcher]: number[], used: number) => ({
+  at,
+  machine: { usedBytes: used, pressure: null },
+  components: {
+    sandbox: { rssBytes: sandbox ?? 0, cpuPercent: 0 },
+    workers: { rssBytes: workers ?? 0, cpuPercent: 0 },
+    watcher: { rssBytes: watcher ?? 0, cpuPercent: 0 },
+  },
+});
+const past = [
+  reading('2026-12-14T11:30:00.000Z', [9, 9, 9], 99),
+  reading('2026-12-15T06:00:00.000Z', [30, 10, 2], 60),
+  reading('2026-12-15T06:20:00.000Z', [31, 12, 2], 62),
+  reading('2026-12-15T07:00:00.000Z', [0, 5, 1], 40),
+];
+
+it('the memory chart keeps the last 24 hours and breaks its runs at a gap of more than half an hour', () => {
+  expect(memoryDay(past, Date.parse('2026-12-15T12:00:00.000Z'), 0.5)).toEqual([
+    [
+      { at: '2026-12-15T06:00:00.000Z', x: 18, sandbox: 30, workers: 10, cedarloom: 2, used: 60 },
+      { at: '2026-12-15T06:20:00.000Z', x: 18 + 1 / 3, sandbox: 31, workers: 12, cedarloom: 2, used: 62 },
+    ],
+    [{ at: '2026-12-15T07:00:00.000Z', x: 19, sandbox: 0, workers: 5, cedarloom: 1, used: 40 }],
   ]);
 });

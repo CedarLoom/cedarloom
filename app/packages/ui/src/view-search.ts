@@ -22,11 +22,16 @@ export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
   order: oneOf(ORDER_NAMES, search['order']),
 });
 
-/** The window of Cost and whether it draws days or weeks. */
-export type CostSearch = { since?: CostWindow['since'] | undefined; by?: CostWindow['by'] | undefined };
+/** The window of Cost, whether it draws days or weeks, and its tab other than the first, `?tab=usage`. */
+export type CostSearch = {
+  since?: CostWindow['since'] | undefined;
+  by?: CostWindow['by'] | undefined;
+  tab?: 'usage' | undefined;
+};
 export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   since: oneOf(MeasureWindow.options, search['since']),
   by: oneOf(['day', 'week'] as const, search['by']),
+  tab: oneOf(['usage'] as const, search['tab']),
 });
 
 /** The window of Flow. */
@@ -35,7 +40,7 @@ export const flowSearch = (search: Record<string, unknown>): FlowSearch => ({
   since: oneOf(MeasureWindow.options, search['since']),
 });
 
-/** The window of Choices made for you and the risk and level it keeps, every one where none is named. */
+/** The window of Kaizen's Choices made for you and the risk and level it keeps, every one where none is named. */
 export type ChoicesSearch = {
   since?: ChoiceQuery['since'] | undefined;
   risk?: ChoiceRisk | undefined;

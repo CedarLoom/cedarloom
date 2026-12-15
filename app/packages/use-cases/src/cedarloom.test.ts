@@ -27,6 +27,7 @@ import {
   ownerSteps,
   queueMove,
   report,
+  resourcesPast,
   rubricScores,
   scoreEstimate,
   scoreTask,
@@ -1014,6 +1015,24 @@ describe('the usage and runs of the watcher', () => {
     ]);
     // A day after the restart, no row.
     expect(attentionItems({ ...unread, runs: read.value }, now + 24 * 60 * 60 * 1000)).toEqual([]);
+  });
+});
+
+it('resources past: the reading now and the watcher readings of the day, oldest first, from resources --since 24h', async () => {
+  const printedPast = JSON.stringify(
+    Object.assign({}, JSON.parse(recorded('resources.json')), JSON.parse(recorded('resources-past.json'))),
+  );
+  const read = await resourcesPast(fake({ 'cedarloom resources --json --since 24h': printed(printedPast) }).exec);
+  if (!read.ok) throw new Error('resources not read');
+  expect(read.value.at).toBe('2026-12-15T19:42:00.300Z');
+  expect(read.value.past).toHaveLength(66);
+  expect(read.value.past[0]).toEqual({
+    at: '2026-12-14T19:30:00.000Z',
+    machine: { usedBytes: 21334479423, pressure: 'normal' },
+    components: {
+      workers: { rssBytes: 1817362554, cpuPercent: 24.9 },
+      watcher: { rssBytes: 516099364, cpuPercent: 2 },
+    },
   });
 });
 

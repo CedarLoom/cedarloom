@@ -32,6 +32,7 @@ import {
   RepoName,
   Report,
   Resources,
+  ResourcesPast,
   RubricScores,
   ScoreEstimate,
   ScoreTask,
@@ -74,6 +75,7 @@ import {
   queueMove,
   report,
   resources,
+  resourcesPast,
   rubricScores,
   scoreEstimate,
   scoreTask,
@@ -147,6 +149,7 @@ const BODIES = {
   usage: UsageResult.meta({ id: 'Usage' }),
   runs: WatcherRuns.meta({ id: 'WatcherRuns' }),
   resources: Resources.meta({ id: 'Resources' }),
+  resourcesPast: ResourcesPast.meta({ id: 'ResourcesPast' }),
   choices: ChoicesMade.meta({ id: 'ChoicesMade' }),
   bypass: OwnerAskBypass.meta({ id: 'OwnerAskBypass' }),
 };
@@ -227,7 +230,8 @@ const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
 
 // GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
 // GET /api/watcher/runs: whether the watcher runs, since when, and its runs of the last 7 days. Both read only local files.
-// GET /api/resources: what CedarLoom uses on the machine, in total and by component, from the process table.
+// GET /api/resources: what CedarLoom uses on the machine, in total and by component, from the process table; with /past,
+// also the watcher's readings of the last 24 hours.
 const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -242,6 +246,9 @@ const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => 
   });
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
   routes.get('/api/resources', read(BODIES.resources), async (_req, reply) => answer(reply, await resources(exec)));
+  routes.get('/api/resources/past', read(BODIES.resourcesPast), async (_req, reply) =>
+    answer(reply, await resourcesPast(exec)),
+  );
 };
 
 // A read of a window as ?since=7d: only these values reach the command line.
@@ -361,7 +368,7 @@ const shortcutRoutes = (
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
- * /api/flow, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources and
+ * /api/flow, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at

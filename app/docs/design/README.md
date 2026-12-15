@@ -4,10 +4,23 @@
 
 ## Views
 
-- **Overview**: the steps that wait for the owner first, four tiles (in progress, open pull requests, merged, held starts), the watcher's health, and lists of work in progress, open pull requests, starts in order, held starts and merged changes.
-- **Board**: Ready (in start order, held starts below), In progress, Review and Done, with a filter by repository.
-- **Tasks**: weekly trends of the task score, the first-time green rate, tokens per merged change and merged changes, with a table view.
-- **Queue**, **Runs**, **Owner steps**, **Doctor**, **Setup**, **Config** and **Shortcuts**.
+The sidebar holds ten views in three groups. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
+
+- **Work**
+  - **Home**: what waits for the owner first, then tiles, the watcher's health, work in progress, open and merged pull requests, and held and next starts.
+  - **Board**: tabs Board (Ready in start order with held starts below, In progress, Review and Done), Queue (what the watcher starts next) and Owner steps.
+  - **Changes**: the project's changes, newest first, each with its operations and its undo.
+  - **Tasks**: key numbers and weekly trends of the watcher's tasks, with a table view.
+  - **Cost**: tabs Cost (tokens per merged change over a window) and Usage report.
+  - **Flow**: time from claim to merge, owner touches, pull requests and jobs per day.
+  - **Bench**: the recorded bench runs, one suite at a time.
+- **Monitor**
+  - **Health**: tabs Overview (the watcher and its checks), Resources (what CedarLoom uses on the machine, with memory over the last 24 hours) and Logs.
+  - **Kaizen**: tabs Scores, Mishaps and Choices made for you.
+- **Setup**
+  - **Settings**: tabs All settings, Features, Agents, Config and Shortcuts.
+
+[app.html](app.html) keeps its earlier menu, with Overview, Queue, Runs, Owner steps, Doctor, Setup, Config and Shortcuts as views of their own.
 
 The second-brain dashboard that the app embeds has its own reference design in [CedarLoom/second-brain](https://github.com/CedarLoom/second-brain/tree/main/docs/design).
 
@@ -27,4 +40,5 @@ The second-brain dashboard that the app embeds has its own reference design in [
 - The "Blocked by" chip links to the blocking issue. A coordinator card lists each of its issues as its own link.
 - Charts announce the focused week to screen readers and open their tooltip on tap.
 - A skip link leads to the main content, and focus moves to the main content after a view change.
+- On phone, the views sit in a drawer behind a menu button in place of the menu's scrolling row.
 - Change badges state their direction in words ("better", "worse"), not by color alone.
