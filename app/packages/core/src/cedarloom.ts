@@ -591,8 +591,8 @@ export const BenchRun = z.object({
   wallMs: z.int(),
 });
 export type BenchRun = z.infer<typeof BenchRun>;
-/** The bench's recorded runs, oldest first, as the app answers them. */
-export const BenchRuns = z.object({ runs: z.array(BenchRun) });
+/** The bench's recorded runs, oldest first, as the app answers them; a warning for each cut-off run. */
+export const BenchRuns = z.object({ runs: z.array(BenchRun), findings: z.array(Finding) });
 export type BenchRuns = z.infer<typeof BenchRuns>;
 
 /** A bench suite's name, as `cedarloom bench add --suite` takes it; it starts with no dash, so no command takes it for a flag. */

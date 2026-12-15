@@ -69,7 +69,7 @@ msgstr "{path} liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manch
 
 #. js-lingui-explicit-id
 msgid "apply.backup-failed"
-msgstr "Die Sicherung von {path} ist fehlgeschlagen, daher wurde Änderung {change} angehalten und die Datei nicht geändert."
+msgstr "Die Sicherung von {path} ist fehlgeschlagen ({cause, select, mismatch {die Sicherung passte beim erneuten Lesen nicht zur Datei} other {{cause}}}), daher wurde Änderung {change} angehalten und die Datei nicht geändert."
 
 #. js-lingui-explicit-id
 msgid "apply.write-mismatch"
@@ -262,6 +262,10 @@ msgstr "{key} ist keine Einstellung, die die Einstellungsansicht in dieser Konfi
 #. js-lingui-explicit-id
 msgid "setting.file"
 msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "bench.truncated"
+msgstr "Zeile {line} von {path} enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
 
 #. js-lingui-explicit-id
 msgid "bench.unreadable"

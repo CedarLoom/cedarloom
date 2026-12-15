@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { canonicalHash, canonicalJson } from './canonical-json.ts';
+import { canonicalHash, canonicalJson, JsonValue } from './canonical-json.ts';
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -58,5 +58,18 @@ describe('canonicalHash', () => {
     expect(canonicalHash({ b: [3, { y: null, x: true }], a: 'é\n', '': 1 }, sha256)).toBe(
       'f8a74332b7617298d2d37d3b78357e7812ac3f13f106a6d43ff0fd75c4a3c722',
     );
+  });
+});
+
+describe('JsonValue', () => {
+  it.each([
+    ['nested in an object', '{"a":{"__proto__":{"x":1}}}'],
+    ['nested in an array', '[{"__proto__":{"x":1}}]'],
+  ])('refuses a "__proto__" member %s', (_where, raw) => {
+    expect(JsonValue.safeParse(JSON.parse(raw)).success).toBe(false);
+  });
+
+  it('accepts nested objects and arrays without a "__proto__" member', () => {
+    expect(JsonValue.safeParse({ a: [{ x: 1 }] }).success).toBe(true);
   });
 });

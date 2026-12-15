@@ -20,14 +20,46 @@ const missing = async (): Promise<string> => {
 };
 
 it('reads no runs before the first bench run', async () => {
-  expect(await benchRuns(PATH, missing)).toEqual({ ok: true, value: { runs: [] } });
+  expect(await benchRuns(PATH, missing)).toEqual({ ok: true, value: { runs: [], findings: [] } });
 });
 
-it('skips the blank first line and a line a crash cut off', async () => {
+it('skips blank lines and reports a line a crash cut off', async () => {
   const text = `\n${JSON.stringify(run)}\n{"at":"2026-12-12T11:00`;
   expect(await benchRuns(PATH, async () => text)).toEqual({
     ok: true,
-    value: { runs: [{ ...run, repo: 'acme/site' }] },
+    value: {
+      runs: [{ ...run, repo: 'acme/site' }],
+      findings: [{ code: 'bench.truncated', severity: 'warning', params: { path: PATH, line: 3 } }],
+    },
+  });
+});
+
+it('reports a cut-off run and still reads the next run appended to the same line', async () => {
+  const next = { ...run, at: '2026-12-12T12:00:00.000Z', run: 2 };
+  const cut = '{"at":"2026-12-12T11:00:00.000Z","configuration":{"agent":"claude"';
+  const text = `\n${JSON.stringify(run)}\n${cut}${JSON.stringify(next)}\n`;
+  expect(await benchRuns(PATH, async () => text)).toEqual({
+    ok: true,
+    value: {
+      runs: [
+        { ...run, repo: 'acme/site' },
+        { ...next, repo: 'acme/site' },
+      ],
+      findings: [{ code: 'bench.truncated', severity: 'warning', params: { path: PATH, line: 3 } }],
+    },
+  });
+});
+
+it('reports a cut-off line ending in a nested object without refusing the file', async () => {
+  const cut = '{"at":"2026-12-12T11:00:00.000Z","configuration":{"agent":"claude","model":"opus","variant":"full"}';
+  const next = { ...run, at: '2026-12-12T12:00:00.000Z', run: 2 };
+  const text = `${cut}\n${JSON.stringify(next)}\n`;
+  expect(await benchRuns(PATH, async () => text)).toEqual({
+    ok: true,
+    value: {
+      runs: [{ ...next, repo: 'acme/site' }],
+      findings: [{ code: 'bench.truncated', severity: 'warning', params: { path: PATH, line: 1 } }],
+    },
   });
 });
 

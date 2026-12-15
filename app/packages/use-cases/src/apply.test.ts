@@ -420,17 +420,47 @@ describe('apply stops a step', () => {
     },
   );
 
-  it('stops the step before any write when the backup fails', () => {
+  it('stops the step before any write when the backup fails, naming the errno', () => {
     const { root, state } = project({ '.claude/b.md': 'old\n' });
     // A file where the backups folder goes.
     writeFileSync(join(state, 'backups'), '');
     const plan = [replace('.claude/b.md', 'old\n', 'new\n')];
     expect(apply(store(state), request(root, plan))).toEqual(
-      refused({ code: 'apply.backup-failed', params: { change: 'r1', path: '.claude/b.md' } }, 'r1'),
+      refused(
+        {
+          code: 'apply.backup-failed',
+          params: { change: 'r1', path: '.claude/b.md', cause: process.platform === 'win32' ? 'ENOENT' : 'ENOTDIR' },
+        },
+        'r1',
+      ),
     );
     expect([listing(root), text(join(root, '.claude/b.md'))]).toEqual([['b.md'], 'old\n']);
     expect(change(state, 'r1')).toEqual({ status: 'failed', steps: ['untouched'] });
   });
+});
+
+describe('apply backup causes', () => {
+  // A folder mode keeps neither root nor any process on Windows out.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'names EACCES when the backups folder cannot be written',
+    () => {
+      const { root, state } = project({ '.claude/b.md': 'old\n' });
+      const backups = join(state, 'backups');
+      mkdirSync(backups);
+      chmodSync(backups, 0o500);
+      try {
+        expect(apply(store(state), request(root, [replace('.claude/b.md', 'old\n', 'new\n')]))).toEqual(
+          refused(
+            { code: 'apply.backup-failed', params: { change: 'r1', path: '.claude/b.md', cause: 'EACCES' } },
+            'r1',
+          ),
+        );
+      } finally {
+        chmodSync(backups, 0o700);
+      }
+      expect(text(join(root, '.claude/b.md'))).toBe('old\n');
+    },
+  );
 });
 
 // The next apply settles the change left behind, with nothing to report, and its step was never started.
@@ -474,7 +504,7 @@ describe('apply stops a change', () => {
     const plan = [replace('.claude/b.md', 'old\n', 'new\n')];
     expect(apply(store(state), request(root, plan)).refusal).toEqual({
       code: 'apply.backup-failed',
-      params: { change: 'r1', path: '.claude/b.md' },
+      params: { change: 'r1', path: '.claude/b.md', cause: process.platform === 'win32' ? 'EPERM' : 'EISDIR' },
     });
     expect([readdirSync(join(state, 'backups/r1')), readdirSync(join(state, 'backups/r1/0'))]).toEqual([['0'], []]);
     expect(text(join(root, '.claude/b.md'))).toBe('old\n');

@@ -5,7 +5,7 @@ import recorded from './fixtures/bench.jsonl?raw';
 
 // The runs of a bench.jsonl, each after a line break.
 const lines = recorded.split('\n').slice(1);
-const { runs } = BenchRuns.parse({ runs: lines.map((line): unknown => JSON.parse(line)) });
+const { runs } = BenchRuns.parse({ runs: lines.map((line): unknown => JSON.parse(line)), findings: [] });
 const suite = runs.filter((run) => run.suite === 'default');
 const totals = totalsOf(suite);
 

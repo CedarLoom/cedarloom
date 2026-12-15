@@ -24,6 +24,7 @@ import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
 import { CopyLine } from './copy-line.tsx';
 import { FeatureNotice } from './feature-notice.tsx';
+import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -397,15 +398,21 @@ export const Bench = ({ client }: { client: Api }): ReactNode => (
   <>
     <FeatureNotice client={client} feature="bench" />
     <Load queryKey={['bench']} request={() => client.GET('/api/bench')}>
-      {({ runs }) =>
+      {({ runs, findings }) =>
         runs.length === 0 ? (
-          <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
+          <WithFindings findings={findings}>
+            <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
+          </WithFindings>
         ) : (
           <Scoped refs={runs.map(({ repo }) => repo)}>
             {(keep) => {
               const kept = runs.filter(({ repo }) => keep(repo));
               const latest = kept.at(-1);
-              return latest !== undefined && <Suites runs={kept} latest={latest.suite} />;
+              return (
+                <WithFindings findings={findings}>
+                  {latest !== undefined && <Suites runs={kept} latest={latest.suite} />}
+                </WithFindings>
+              );
             }}
           </Scoped>
         )

@@ -29,6 +29,7 @@ export const MESSAGE_IDS = [
   'attention.verdict',
   'attention.watcher-restarted',
   'attention.watcher-stopped',
+  'bench.truncated',
   'bench.unreadable',
   'change.already-undone',
   'change.not-found',
@@ -94,7 +95,7 @@ export interface MessagePlaceholders {
   'api.bad-request': never;
   'api.internal': never;
   'api.not-found': never;
-  'apply.backup-failed': 'change' | 'path';
+  'apply.backup-failed': 'cause' | 'change' | 'path';
   'apply.no-hard-links': 'path';
   'apply.recovered': 'change' | 'path';
   'apply.unsettled': 'change' | 'path';
@@ -114,6 +115,7 @@ export interface MessagePlaceholders {
   'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
+  'bench.truncated': 'line' | 'path';
   'bench.unreadable': 'line' | 'path';
   'change.already-undone': 'by' | 'change';
   'change.not-found': 'change';

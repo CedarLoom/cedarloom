@@ -725,7 +725,7 @@ describe('the bench routes', () => {
       wallMs: 60_000,
     };
     const { send } = await served({}, { [BENCH]: `\n${JSON.stringify(run)}` });
-    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }] }]);
+    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }], findings: [] }]);
   });
 
   it('adds the task of an issue to a suite of a scope with cedarloom bench add, and runs nothing for an issue or suite a command could take for a flag', async () => {

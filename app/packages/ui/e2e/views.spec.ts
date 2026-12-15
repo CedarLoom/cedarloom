@@ -907,7 +907,7 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
     ...dashboards,
     'GET /api/changes': () => [200, { changes: [], repo: null }],
     'GET /api/queue': () => [200, { ...queue, starts: [] }],
-    'GET /api/bench': () => [200, { runs: [] }],
+    'GET /api/bench': () => [200, { runs: [], findings: [] }],
   });
   const panel = page.getByRole('main');
   await expect(panel.getByRole('link', { name: /Web UI/ })).toHaveAttribute(
@@ -1493,7 +1493,10 @@ test('the bench view names its picks or says the top two are not separable, plot
 }) => {
   await changesWith(
     page,
-    { 'GET /api/bench': () => [200, { runs: benchRuns }], 'GET /api/features': () => [200, featuresOf(true, 'user')] },
+    {
+      'GET /api/bench': () => [200, { runs: benchRuns, findings: [] }],
+      'GET /api/features': () => [200, featuresOf(true, 'user')],
+    },
     '/bench',
   );
   const panel = page.getByRole('main');
@@ -1616,7 +1619,7 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   await changesWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: [] }],
+      'GET /api/bench': () => [200, { runs: [], findings: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
       'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
     },
@@ -1655,7 +1658,7 @@ test('a feature is off notice shows the reason of a refused change, and disables
   await changesWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: [] }],
+      'GET /api/bench': () => [200, { runs: [], findings: [] }],
       'GET /api/features': () => [200, features],
       'POST /api/features/switch': () => [409, { code: 'config.refused', params: { key: 'features.bench', reason } }],
     },

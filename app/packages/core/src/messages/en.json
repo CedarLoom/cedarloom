@@ -7,7 +7,9 @@
     "apply.backup-failed": [
       "The backup of ",
       ["path"],
-      " failed, so change ",
+      " failed (",
+      ["cause", "select", { "mismatch": ["the backup did not match the file when read back"], "other": [["cause"]] }],
+      "), so change ",
       ["change"],
       " stopped and the file was not changed."
     ],
@@ -95,6 +97,7 @@
       "."
     ],
     "attention.watcher-stopped": ["The watcher is not running. Start it with cedarloom start."],
+    "bench.truncated": ["Line ", ["line"], " of ", ["path"], " holds a cut-off bench run, which was skipped."],
     "bench.unreadable": [
       "Line ",
       ["line"],

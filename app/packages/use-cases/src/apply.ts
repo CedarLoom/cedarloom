@@ -290,13 +290,14 @@ const linksProblem = (root: string, operations: readonly PlanOperation[]): Refus
   return undefined;
 };
 
-// The copy undo restores from, read back before the step may write.
-const backUp = (bytes: Buffer, dest: string): boolean => {
+// The copy undo restores from, read back before the step may write; undefined when backed up, else the cause.
+const backUp = (bytes: Buffer, dest: string): string | undefined => {
   try {
     copyAtomic(bytes, dest);
-    return hashAt(dest) === sha256(bytes);
+    return hashAt(dest) === sha256(bytes) ? undefined : 'mismatch';
   } catch (error) {
-    if (errorCode(error) !== undefined) return false;
+    const code = errorCode(error);
+    if (typeof code === 'string') return code;
     throw error;
   }
 };
@@ -376,8 +377,9 @@ const step = (context: Step, position: number, op: PlanOperation): Stop | undefi
   if (op.beforeHash !== null) {
     const file = expected(op.path, op.beforeHash, readAt(root, op.path));
     if ('code' in file) return untouched(file);
-    if (!backUp(file.bytes, store.backupPath(change, position))) {
-      return untouched({ code: 'apply.backup-failed', params: { change, path: op.path } });
+    const cause = backUp(file.bytes, store.backupPath(change, position));
+    if (cause !== undefined) {
+      return untouched({ code: 'apply.backup-failed', params: { change, path: op.path, cause } });
     }
     mode = file.mode;
     if (op.afterHash === null) store.deleting(change, position, mode);

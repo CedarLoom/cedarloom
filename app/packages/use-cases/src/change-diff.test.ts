@@ -1,11 +1,12 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import type { ChangeDiff } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import { apply } from './apply.ts';
 import { changeDiff } from './change-diff.ts';
 import { openChangeView, type ChangeStore } from './store.ts';
-import { begin, create, project, remove, replace, request, store } from './test-fixtures.ts';
+import { begin, create, fresh, hash, project, remove, replace, request, store } from './test-fixtures.ts';
 
 const diffOf = (state: string, root: string, change: string): ChangeDiff | undefined => {
   const view = openChangeView(state);
@@ -25,7 +26,8 @@ const recorded = (held: ChangeStore, path: string): void => {
   held.finish('r1', 'done', [0, 'done']);
 };
 
-const lines = (prefix: string): string => Array.from({ length: 1001 }, (_, line) => `${prefix}${line}\n`).join('');
+const lines = (prefix: string, count = 1001): string =>
+  Array.from({ length: count }, (_, line) => `${prefix}${line}\n`).join('');
 
 describe('changeDiff texts', () => {
   it('shows a replace from its backup to the written text, and a create and a delete in full', () => {
@@ -69,6 +71,33 @@ describe('changeDiff texts', () => {
   });
 });
 
+describe('changeDiff running change', () => {
+  it('withholds later pending steps of a change still marked running as unwritten', () => {
+    const { root, state } = project();
+    const held = store(state, 'r1');
+    held.begin({
+      ...request(root, []).change,
+      planHash: 'a'.repeat(64),
+      operations: [
+        { kind: 'create', path: '.claude/a.md', beforeHash: null, afterHash: hash('a\n'), entries: null },
+        { kind: 'create', path: '.claude/b.md', beforeHash: null, afterHash: hash('b\n'), entries: null },
+        { kind: 'create', path: '.claude/c.md', beforeHash: null, afterHash: hash('c\n'), entries: null },
+      ],
+    });
+    held.settle('r1', 0, 'done');
+    writeFileSync(join(root, '.claude/a.md'), 'a\n');
+    writeFileSync(join(root, '.claude/b.md'), 'b\n');
+    writeFileSync(join(root, '.claude/c.md'), 'c\n');
+    expect(diffOf(state, root, 'r1')).toEqual({
+      steps: [
+        { path: '.claude/a.md', diff: '--- /dev/null\n+++ b/.claude/a.md\n@@ -0,0 +1,1 @@\n+a\n' },
+        { path: '.claude/b.md', diff: '--- /dev/null\n+++ b/.claude/b.md\n@@ -0,0 +1,1 @@\n+b\n' },
+        { path: '.claude/c.md', withheld: 'unwritten' },
+      ],
+    });
+  });
+});
+
 describe('changeDiff bounds', () => {
   it('withholds a create larger than it diffs', () => {
     const { root, state } = project();
@@ -80,6 +109,24 @@ describe('changeDiff bounds', () => {
     const { root, state } = project({ '.claude/a.md': lines('x') });
     apply(store(state, 'r1'), request(root, [replace('.claude/a.md', lines('x'), lines('y'))]));
     expect(diffOf(state, root, 'r1')).toEqual({ steps: [{ path: '.claude/a.md', withheld: 'oversized' }] });
+  });
+
+  it('does not cut a create or a delete at the edit limit', () => {
+    const big = lines('x', 2001);
+    const { root, state } = project({ '.claude/b.md': big });
+    apply(store(state, 'r1'), request(root, [create('.claude/a.md', big), remove('.claude/b.md', big)]));
+    expect(diffOf(state, root, 'r1')).toEqual({
+      steps: [
+        {
+          path: '.claude/a.md',
+          diff: `--- /dev/null\n+++ b/.claude/a.md\n@@ -0,0 +1,2001 @@\n${lines('+x', 2001)}`,
+        },
+        {
+          path: '.claude/b.md',
+          diff: `--- a/.claude/b.md\n+++ /dev/null\n@@ -1,2001 +0,0 @@\n${lines('-x', 2001)}`,
+        },
+      ],
+    });
   });
 });
 
@@ -117,6 +164,61 @@ describe('changeDiff withholds', () => {
     apply(held, request(root, [create('.claude/a.md', 'secret\n')]));
     writeFileSync(join(root, '.claude/a.md'), 'edited\n');
     expect(diffOf(state, root, 'r2')).toEqual({ steps: [{ path: '.claude/a.md', withheld: 'missing' }] });
+  });
+
+  it('withholds a replace whose before-text is gone while the written file stays', () => {
+    const { root, state } = project({ '.claude/a.md': 'old\n' });
+    apply(store(state, 'r1'), request(root, [replace('.claude/a.md', 'old\n', 'new\n')]));
+    rmSync(join(state, 'backups/r1/0'));
+    expect(diffOf(state, root, 'r1')).toEqual({ steps: [{ path: '.claude/a.md', withheld: 'missing' }] });
+  });
+});
+
+describe('changeDiff reads safely', () => {
+  // A file mode keeps neither root nor any process on Windows out.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'withholds a file the app may not read instead of throwing',
+    () => {
+      const { root, state } = project();
+      apply(store(state, 'r1'), request(root, [create('.claude/a.md', 'a\n')]));
+      const file = join(root, '.claude/a.md');
+      chmodSync(file, 0o000);
+      try {
+        expect(diffOf(state, root, 'r1')).toEqual({ steps: [{ path: '.claude/a.md', withheld: 'missing' }] });
+      } finally {
+        chmodSync(file, 0o600);
+      }
+    },
+  );
+
+  it('never reads a project file through a folder link on the way', () => {
+    const { root, state } = project();
+    const outside = fresh();
+    mkdirSync(join(outside, 'a'));
+    writeFileSync(join(outside, 'a/SKILL.md'), 'a\n');
+    symlinkSync(outside, join(root, '.claude/skills'), 'junction');
+    recorded(store(state, 'r1'), '.claude/skills/a/SKILL.md');
+    expect(diffOf(state, root, 'r1')).toEqual({
+      steps: [{ path: '.claude/skills/a/SKILL.md', withheld: 'missing' }],
+    });
+  });
+
+  it('returns the refusal when reading the change from the store fails', () => {
+    const { root, state } = project();
+    recorded(store(state, 'r1'), '.claude/a.md');
+    const db = new DatabaseSync(join(state, 'runs.sqlite'));
+    db.exec(`UPDATE runs SET generatedFrom = '{' WHERE id = 'r1'`);
+    db.close();
+    const view = openChangeView(state);
+    if (!view.ok) throw new Error(view.refusal.code);
+    try {
+      expect(changeDiff(view.value, { root, change: 'r1' })).toMatchObject({
+        ok: false,
+        refusal: { code: 'store.unreadable', params: { path: join(state, 'runs.sqlite') } },
+      });
+    } finally {
+      view.value.close();
+    }
   });
 
   it('gives undefined for a change the store does not have', () => {

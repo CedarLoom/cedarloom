@@ -69,7 +69,7 @@ msgstr "{path} is on a volume without hard links, such as exFAT, FAT or some net
 
 #. js-lingui-explicit-id
 msgid "apply.backup-failed"
-msgstr "The backup of {path} failed, so change {change} stopped and the file was not changed."
+msgstr "The backup of {path} failed ({cause, select, mismatch {the backup did not match the file when read back} other {{cause}}}), so change {change} stopped and the file was not changed."
 
 #. js-lingui-explicit-id
 msgid "apply.write-mismatch"
@@ -262,6 +262,10 @@ msgstr "{key} is no setting the Settings view can change in this config: cedarlo
 #. js-lingui-explicit-id
 msgid "setting.file"
 msgstr "The config file {path} cannot be read: {reason, select, name {it is no absolute path to a cedarloom.json} kind {it is no regular file} link {the project config is a link, which cedarloom does not read} size {it is larger than 1,000,000 bytes} json {it holds no JSON object} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "bench.truncated"
+msgstr "Line {line} of {path} holds a cut-off bench run, which was skipped."
 
 #. js-lingui-explicit-id
 msgid "bench.unreadable"

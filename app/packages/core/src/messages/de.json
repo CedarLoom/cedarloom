@@ -9,7 +9,13 @@
     "apply.backup-failed": [
       "Die Sicherung von ",
       ["path"],
-      " ist fehlgeschlagen, daher wurde Änderung ",
+      " ist fehlgeschlagen (",
+      [
+        "cause",
+        "select",
+        { "mismatch": ["die Sicherung passte beim erneuten Lesen nicht zur Datei"], "other": [["cause"]] }
+      ],
+      "), daher wurde Änderung ",
       ["change"],
       " angehalten und die Datei nicht geändert."
     ],
@@ -112,6 +118,13 @@
       "."
     ],
     "attention.watcher-stopped": ["Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."],
+    "bench.truncated": [
+      "Zeile ",
+      ["line"],
+      " von ",
+      ["path"],
+      " enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
+    ],
     "bench.unreadable": [
       "Zeile ",
       ["line"],

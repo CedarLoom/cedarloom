@@ -1027,7 +1027,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
-  'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
+  'GET /api/bench': BenchRuns.parse({ runs: benchRuns, findings: [] }),
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',
     repo: 'acme/app',
