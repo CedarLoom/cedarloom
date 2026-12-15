@@ -1,6 +1,6 @@
 // What keeps a job's worktree from the built-in session providers' cleanup, and its salvage (docs/providers/session.md#cleanup):
 // with --salvage <folder> cleanup saves that work to the folder, checks the copy byte for byte and only then removes the worktree.
-import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
@@ -192,15 +192,18 @@ export function decide(id: string, job: Origin & Checkout, mode: Mode): { out: K
 }
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 
-// Writes the .git file git makes for a linked worktree, pointing at gitDir, in place of whatever is at worktree/.git (a link goes as a
-// link, never followed); a .git folder, which decide() let through only as a clone's own git folder, stays as it is.
+// Writes the .git file git makes for a linked worktree, pointing at gitDir, in place of whatever is at worktree/.git. unlink takes a
+// file or a link, never what a link names; a .git folder, which decide() let through only as a clone's own git folder, refuses it
+// (EISDIR, or EPERM on macOS) and stays. A worktree that is gone has no .git to write.
 function repoint<T>({ worktree, gitDir }: Checkout, go: T): T {
-  const file = join(worktree, '.git');
-  if (!existsSync(worktree) || lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) return go;
-  if (readSmall(file) !== `gitdir: ${gitDir}\n`) {
-    rmSync(file, { force: true });
-    writeFileSync(file, `gitdir: ${gitDir}\n`, { flag: 'wx' });
+  const file = join(worktree, '.git'), text = `gitdir: ${gitDir}\n`;
+  if (readSmall(file) === text) return go;
+  try { unlinkSync(file); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'EISDIR' || code === 'EPERM') return go;
+    if (code !== 'ENOENT') throw e;
   }
+  try { writeFileSync(file, text, { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT' || existsSync(worktree)) throw e; }
   return go;
 }
 // A small file a worker or its container can write: a link or a FIFO in its place is not followed or waited on. null when there is
