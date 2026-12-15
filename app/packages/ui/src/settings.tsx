@@ -16,6 +16,9 @@ import { isSettingsTab, SETTINGS_TABS, type SettingsTab } from './settings-tab.t
 
 type State = FeatureStates['features'][string];
 
+// The warnings of a change and its count, which tells each change apart from the one before.
+type Changed = { findings: FeatureSwitched['findings']; count: number };
+
 // A feature's name as the heading `id`, its state, model use and what else it affects as badges, then its default and the
 // layer that sets it.
 const Head = ({ id, feature, state }: { id: string; feature: string; state: State }): ReactNode => {
@@ -56,7 +59,7 @@ const Feature = ({
   client: Api;
   feature: string;
   states: FeatureStates;
-  changed: FeatureSwitched['findings'] | null;
+  changed: Changed | null;
   change: (states: FeatureSwitched) => void;
 }): ReactNode => {
   const state = states.features[feature];
@@ -68,8 +71,9 @@ const Feature = ({
       <Stack gap="xs" align="flex-start">
         <Head id={id} feature={feature} state={state} />
         {changed !== null && (
-          <WithFindings findings={changed}>
-            <Text tabIndex={-1} ref={focused}>
+          <WithFindings findings={changed.findings}>
+            {/* A new key after each change mounts the line again, so it takes the focus again. */}
+            <Text key={changed.count} tabIndex={-1} ref={focused}>
               {text('ui.feature.on', { feature, on })}
             </Text>
           </WithFindings>
@@ -92,7 +96,7 @@ const Feature = ({
 // Each feature switch of `cedarloom config show`, in its order, with the warnings of the one the last change switched; the
 // change answers the features after it, which replace the read.
 const Features = ({ client, states }: { client: Api; states: FeatureStates }): ReactNode => {
-  const [changed, setChanged] = useState<{ feature: string; findings: FeatureSwitched['findings'] } | null>(null);
+  const [changed, setChanged] = useState<(Changed & { feature: string }) | null>(null);
   return (
     <Stack>
       <Text>{text('ui.settings.intro')}</Text>
@@ -102,8 +106,8 @@ const Features = ({ client, states }: { client: Api; states: FeatureStates }): R
           client={client}
           feature={feature}
           states={states}
-          changed={changed?.feature === feature ? changed.findings : null}
-          change={({ findings }) => setChanged({ feature, findings })}
+          changed={changed?.feature === feature ? changed : null}
+          change={({ findings }) => setChanged((now) => ({ feature, findings, count: (now?.count ?? 0) + 1 }))}
         />
       ))}
     </Stack>

@@ -38,6 +38,9 @@ export interface Received<T> {
   kept: Kept | null;
 }
 
+/** `answer` as it arrived now. */
+export const received = <T,>(answer: Answer<T>): Received<T> => ({ answer, kept: keptOf(answer.response, Date.now()) });
+
 /** An answer as it shows: null until it arrives, 'unreachable' when the server could not be reached. */
 export type Answered<T> = Received<T> | 'unreachable' | null;
 
@@ -64,13 +67,7 @@ export const useAnswer = <T,>(
   const queries = useQueryClient();
   const { status, data, refetch } = useQuery({
     queryKey,
-    queryFn:
-      request === null
-        ? skipToken
-        : async (): Promise<Received<T>> => {
-            const answer = await request();
-            return { answer, kept: keptOf(answer.response, Date.now()) };
-          },
+    queryFn: request === null ? skipToken : async (): Promise<Received<T>> => received(await request()),
     staleTime: every ?? 0,
     refetchInterval: every ?? false,
     refetchOnWindowFocus: every !== undefined,

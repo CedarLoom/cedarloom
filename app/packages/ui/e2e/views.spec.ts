@@ -1616,12 +1616,16 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   page,
 }) => {
   let sent: unknown;
+  let on = false;
   await changesWith(
     page,
     {
       'GET /api/bench': () => [200, { runs: [], findings: [] }],
-      'GET /api/features': () => [200, featuresOf(false, 'default')],
-      'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
+      'GET /api/features': () => [200, on ? featuresOf(true, 'user') : featuresOf(false, 'default')],
+      'POST /api/features/switch': () => {
+        on = true;
+        return [200, { ...featuresOf(true, 'user'), findings: [] }];
+      },
     },
     '/bench',
   );
@@ -1687,11 +1691,16 @@ test('the features tab of Settings offers each switch, the guard too, and turns 
   let sent: unknown;
   const before = featuresOf(false, 'default');
   const after = { ...before, features: { ...before.features, judge: { ...before.features.judge, on: false } } };
+  let switched = false;
   await changesWith(
     page,
     {
-      'GET /api/features': () => [200, before],
-      'POST /api/features/switch': () => [200, { ...after, findings: [] }],
+      'GET /api/features': () => [200, switched ? after : before],
+      // Each switch answers judge off: the second one, to on, as if another process turned it off before the read.
+      'POST /api/features/switch': () => {
+        switched = true;
+        return [200, { ...after, findings: [] }];
+      },
     },
     '/features',
   );
@@ -1720,6 +1729,11 @@ test('the features tab of Settings offers each switch, the guard too, and turns 
   await expect(judge.getByRole('button', { name: 'Turn judge on' })).toBeVisible();
   await expect(judge.locator(':focus')).toBeVisible();
   expect(sent).toEqual({ feature: 'judge', scope: 'user', on: false });
+  await judge.getByRole('button', { name: 'Turn judge on' }).click();
+  await judge.getByRole('button', { name: 'Turn it on' }).click();
+  await expect(judge.getByRole('button', { name: 'Turn judge on' })).toBeVisible();
+  await expect(judge.locator(':focus')).toBeVisible();
+  expect(sent).toEqual({ feature: 'judge', scope: 'user', on: true });
 });
 
 // The settings as GET /api/settings answers them, from cedarloom's config schema: the app runs outside the top folder.

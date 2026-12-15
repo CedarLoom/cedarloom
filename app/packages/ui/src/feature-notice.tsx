@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
-import { Failed, focused, type Received, refusalText, Shown, useAnswer } from './load.tsx';
+import { Failed, focused, type Received, received, refusalText, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 
 type Step = 'off' | 'asked' | 'sending' | { failed: string };
@@ -97,9 +97,24 @@ const Confirm = ({
   </Group>
 );
 
-// Sends the change to `on` in a scope, stepping `step` through it; the features it answers replace the read of them.
+// Reads the features again in place of the read of them, unless an answer arrived meanwhile; a read that fails keeps the
+// features shown, and with them the refusal of a switch.
+const useReread = (client: Api) => {
+  const queries = useQueryClient();
+  return async (): Promise<void> => {
+    await queries.cancelQueries({ queryKey: ['features'] });
+    const since = queries.getQueryState(['features'])?.dataUpdatedAt;
+    const answer = await client.GET('/api/features');
+    if (answer.data !== undefined && queries.getQueryState(['features'])?.dataUpdatedAt === since)
+      queries.setQueryData<Received<FeatureStates>>(['features'], received(answer));
+  };
+};
+
+// Sends the change to `on` in a scope, stepping `step` through it; the features it answers replace the read of them, which
+// then reads them again, so a slower answer of an earlier switch never stands over a later one.
 const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (step: Step) => void) => {
   const queries = useQueryClient();
+  const reread = useReread(client);
   return async (scope: ConfigScope): Promise<void> => {
     step('sending');
     try {
@@ -116,6 +131,9 @@ const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (ste
     } catch (error) {
       step({ failed: refusalText(undefined) });
       throw error;
+    } finally {
+      // A switch that failed after its write changed the features as well.
+      void reread();
     }
   };
 };
@@ -136,6 +154,11 @@ export const FeatureChange = ({
   const send = useSwitch({ client, feature, changed }, on, setStep);
   const refusals = ConfigScope.options.map((scope) => ({ scope, refusal: scopeRefusal(states, feature, scope, on) }));
   const [scope, setScope] = useState(refusals.find(({ refusal }) => refusal === null)?.scope ?? null);
+  // The refusal of the scope before stands no longer for the one picked.
+  const pick = (picked: ConfigScope) => {
+    setScope(picked);
+    setStep((now) => (typeof now === 'object' ? 'asked' : now));
+  };
   if (step === 'off') {
     return (
       <Button variant="default" onClick={() => setStep('asked')}>
@@ -145,7 +168,7 @@ export const FeatureChange = ({
   }
   return (
     <>
-      <Scopes refusals={refusals} scope={scope} pick={setScope} sending={step === 'sending'} on={on} />
+      <Scopes refusals={refusals} scope={scope} pick={pick} sending={step === 'sending'} on={on} />
       {scope !== null && <Planned feature={feature} on={on} scope={scope} user={states.user} />}
       <Confirm
         on={on}
