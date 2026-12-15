@@ -15,11 +15,11 @@ import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 const MAX_FOLLOW_UPS = 6;
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
 const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
-const THREADS_SCRIPT = script('../skills/workflow/threads.mts');
-const WAIT_SCRIPT = script('../skills/workflow/wait-checks.mts');
+const THREADS_SCRIPT = script('../skills/workflow/scripts/threads.mts');
+const WAIT_SCRIPT = script('../skills/workflow/scripts/wait-checks.mts');
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
-// The sources of plan issues (plan.mts): an automated backlog run's (skills/backlog/apply.md, Propose), a scheduled maintain run's,
+// The sources of plan issues (plan.mts): an automated backlog run's (skills/backlog/references/apply.md, Propose), a scheduled maintain run's,
 // which the watcher files (schedules.mts PLANS), and the kaizen skill's improvement step's. A plan also carries NEEDS_OWNER.
 export const FROM_BACKLOG = 'cl:from-backlog';
 export const FROM_MAINTAIN = 'cl:from-maintain';

@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/token-budget.mts';
+import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
 import { isMain } from './main.mjs';
 
 // Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
@@ -29,7 +29,8 @@ export function pathFindings(tracked, read) {
   const folders = new Set(tracked.flatMap((f) => [...f.matchAll(/\//g)].map((m) => f.slice(0, m.index))));
   const exists = (p) => files.has(p) || folders.has(p);
   return tracked.filter((f) => SCANNED.test(f)).flatMap((file) => {
-    const bases = ['', posix.dirname(file), ...(/^plugins\/[^/]+/.exec(file) ?? [])];
+    // Skill text names its files from the skill root (https://agentskills.io/specification#file-references).
+    const bases = ['', posix.dirname(file), ...(/^plugins\/[^/]+/.exec(file) ?? []), ...(/^plugins\/[^/]+\/skills\/[^/]+/.exec(file) ?? [])];
     return [...prose(linesOf(read(file)))].flatMap(([line, text]) => [...text.matchAll(/`([^`\s]+)`/g)].flatMap(([, token]) => {
       const path = pathOf(token);
       if (!PATH.test(path) || ELSEWHERE.has(path) || path.startsWith('.cedarloom/')) return [];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { rosettaWarnings, warnings } from '../skills/setup/warnings.mts';
+import { rosettaWarnings, warnings } from '../skills/setup/scripts/warnings.mts';
 
 const ruleset = (target, include, types, extra = {}) => ({ target, enforcement: 'active', conditions: { ref_name: { include, exclude: [] } }, rules: types.map((type) => ({ type })), ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };

@@ -1,6 +1,6 @@
 # Security and reliability
 
-The [code lens](../audit/code.md) of the audit skill leaves bugs and security holes out; this category reads for them. Each finding names the input or state that fails and the wrong result: no case, no finding. Dependency advisories belong to the dependencies category.
+The [code lens](../../audit/references/code.md) of the audit skill leaves bugs and security holes out; this category reads for them. Each finding names the input or state that fails and the wrong result: no case, no finding. Dependency advisories belong to the dependencies category.
 
 ## Security
 

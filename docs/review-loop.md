@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in at most two fix rounds. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
 
 ## When it runs
 
@@ -59,7 +59,7 @@ Unless the repository's instructions allow it, Important also covers:
 - in code the change writes, a second source of truth, or a use of another module's internals past its interface;
 - dead code the change adds, or code it makes unused.
 
-- The severities, this format and the two rules below are in [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), which every reviewer's brief carries, so a reviewer on an agent without a built-in code review ranks its findings the same way.
+- The severities, this format and the two rules below are in [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), which every reviewer's brief carries, so a reviewer on an agent without a built-in code review ranks its findings the same way.
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
 - A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.

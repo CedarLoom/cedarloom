@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
-import { loadConfig } from '../../plugins/cedarloom/skills/audit/token-budget.mts';
+import { loadConfig } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -37,6 +37,31 @@ function filesIn(dir) {
 
 const markdownFiles = (dir) => filesIn(dir).filter((p) => p.endsWith('.md'));
 
+// The Agent Skills layout (https://agentskills.io/specification#directory-structure): per top-level entry of a skill folder, the
+// files it may hold, null for a file; scripts are TypeScript, the owner's language for plugin code. Dot files such as .DS_Store
+// are the file system's, not the skill's.
+const LAYOUT = { 'SKILL.md': null, agents: [/^openai\.yaml$/, 'only openai.yaml'], scripts: [/\.mts$/, 'only .mts scripts'], references: [/\.md$/, 'only Markdown'], assets: [/./, ''] };
+export function layoutErrors(dir) {
+  return readdirSync(dir).filter((name) => !name.startsWith('.')).sort().flatMap((name) => {
+    const p = join(dir, name);
+    if (!Object.hasOwn(LAYOUT, name)) return [`${p}: a skill folder holds only SKILL.md, agents/, scripts/, references/ and assets/`];
+    const rule = LAYOUT[name];
+    if (rule === null || !statSync(p).isDirectory()) return rule === null && !statSync(p).isDirectory() ? [] : [`${p}: must be a ${rule === null ? 'file' : 'folder'}`];
+    return filesIn(p).filter((f) => !basename(f).startsWith('.') && !rule[0].test(basename(f))).map((f) => `${f}: ${name}/ holds ${rule[1]}`);
+  });
+}
+
+// A path after a skill folder placeholder in skill text (`<this skill's folder>/scripts/gate.mts`, `<workflow>/scripts/text.mts`)
+// resolves from that folder: the skill's own, or the sibling skill the placeholder names.
+const PLACEHOLDER_PATH = /<([^<>\n]+)>\/([\w./-]*[\w-])/g;
+export function placeholderErrors(dir, files) {
+  const skills = readdirSync(dirname(dir));
+  return files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(PLACEHOLDER_PATH)].flatMap(([whole, holder, path]) => {
+    const folder = /\bskill\b.*\bfolder\b|\bskill-folder\b/.test(holder) ? dir : skills.includes(holder) ? join(dirname(dir), holder) : null;
+    return folder === null || existsSync(join(folder, path)) ? [] : [`${file}: ${whole} names no file`];
+  }));
+}
+
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.
 const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issues?|pull requests?|PRs?)\b[^.\n]{0,60}\b(comments?|bod(y|ies)|text)\b/i;
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
@@ -57,7 +82,7 @@ export function lintSkill(dir) {
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
-  errors.push(...deadLinks(dir, files));
+  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
   else if (fm.fields['disable-model-invocation'] === 'true' && !/^[ \t]+allow_implicit_invocation: false$/m.test(readFileSync(yaml, 'utf8')))

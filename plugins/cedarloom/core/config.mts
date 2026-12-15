@@ -29,7 +29,7 @@ import { readUsage } from '../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
-import { SIZES } from '../skills/workflow/text.mts';
+import { SIZES } from '../skills/workflow/scripts/text.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -1406,7 +1406,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, agent: Agent, r
   };
   const verifier = agent === 'claude' ? modelOf(result.verifier) : fallback;
   // Kept short, as it loads in every session.
-  return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research)${result.features.kaizen ? `, improve ${onAgent(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
+  return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
 // What a worker may decide in place of asking at each ownerAsk level (docs/watcher/config.md#owner-asks), the one place a brief takes it from.

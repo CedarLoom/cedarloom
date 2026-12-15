@@ -2,7 +2,7 @@
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
 // Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>];
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -147,10 +147,25 @@ function status(id: string) {
 // SIGTERM to the worker, SIGKILL after 10 seconds if the same process still runs. Processes it started may outlive it.
 function end(job: Job) {
   const signal = (name: NodeJS.Signals) => { try { process.kill(job.pid as number, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
+  signal('SIGCONT');
   signal('SIGTERM');
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && alive(job); i++) Atomics.wait(wait, 0, 0, 500);
   if (alive(job)) signal('SIGKILL');
+}
+
+function pause(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (!alive(job)) return { job: id, paused: false, reason: 'the worker is not running' };
+  try { process.kill(job.pid as number, 'SIGSTOP'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { job: id, paused: false, reason: 'the worker is not running' }; throw e; }
+  return { job: id, paused: true };
+}
+
+function resume(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (!alive(job)) return { job: id, resumed: false, reason: 'the worker is not running' };
+  try { process.kill(job.pid as number, 'SIGCONT'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { job: id, resumed: false, reason: 'the worker is not running' }; throw e; }
+  return { job: id, resumed: true };
 }
 
 // A worker that wrote its result has ended, though its session may stay open: stop closes that session and reports no stop, so its
@@ -178,9 +193,11 @@ function main() {
     const out = command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
+      : command === 'pause' ? pause(rest[0] ?? '')
+      : command === 'resume' ? resume(rest[0] ?? '')
       : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'record' ? record(rest[0] ?? '', rest[1] ?? '')
-      : (() => { throw new Error('usage: terminal.mts start|status|stop|cleanup'); })();
+      : (() => { throw new Error('usage: terminal.mts start|status|stop|pause|resume|cleanup'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {

@@ -18,8 +18,8 @@ import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, re
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hookFreeGit, program } from '../../core/git.mts';
-import { ghProgram, github, runner } from '../../providers/repository/github.mts';
+import { hookFreeGit, program } from '../../../core/git.mts';
+import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
@@ -192,15 +192,32 @@ const doneCount = (rows: number, issue: string) => {
 
 // The sizes of a ready spec; larger work splits into several issues.
 export const SIZES = ['S', 'M'] as const;
-// The value of an issue body's Size line (`**Size:** M`) outside code, null without one.
-export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(outsideCode(body))?.[1] ?? null;
+// A GitHub issue form renders each field as a heading with its value on the lines below it
+// (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms),
+// and an optional field left empty as this text: no value.
+const NO_RESPONSE = '_No response_';
+// The value lines of each `### <name>` field outside code, up to the next heading, without list markers or blank lines; a field that
+// holds only NO_RESPONSE is left out, and one whose value code blanked (a field with `render:`) has no line.
+const formFields = (code: string, name: string) => [...code.matchAll(new RegExp(String.raw`^#{1,6}[ \t]+${name}[ \t]*\n([\s\S]*?)(?=^#{1,6}[ \t]|(?![\s\S]))`, 'gim'))]
+  .map((m) => (m[1] ?? '').split('\n').map((line) => line.trim().replace(/^(?:[-*+>]|\d+[.)])[ \t]*/, '')).filter(Boolean))
+  .filter((lines) => !(lines.length === 1 && lines[0] === NO_RESPONSE));
+
+// The value of an issue body's Size line (`**Size:** M`) outside code, else the first line of its Size form field, null without one.
+export const size = (body: string) => {
+  const code = outsideCode(body);
+  return /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, 'Size').find((lines) => lines.length)?.[0] ?? null;
+};
 
 // The items of an issue body's Starts after lines (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`, also in a list or a quote)
-// outside code, split at commas, each without its backticks: a UTC time (minutes, seconds optional) as its time in milliseconds, a pull
-// request as owner/repo#number, any other item as bad; empty: the lines with no item, whose items the ready check wants on the line itself.
-// All empty and 0 without such a line.
+// and Starts after form fields (one item or more per line) outside code, split at commas, each without its backticks: a UTC time
+// (minutes, seconds optional) as its time in milliseconds, a pull request as owner/repo#number, any other item as bad; empty: the lines
+// and fields with no item, whose items the ready check wants written out. All empty and 0 without either.
 export const startsAfter = (body: string) => {
-  const lines = [...outsideCode(body).matchAll(/^(?:[-*_> \t]|\d+[.)])*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].map((m) => (m[1] ?? '').split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean));
+  const code = outsideCode(body);
+  const labels = [...code.matchAll(/^(?:[-*_> \t]|\d+[.)])*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].map((m) => m[1] ?? '');
+  // A field that holds a Starts after line is read through that line.
+  const fields = formFields(code, 'Starts after').filter((lines) => !lines.some((line) => /Starts after[*_]*:/i.test(line))).map((lines) => lines.join(','));
+  const lines = [...labels, ...fields].map((value) => value.split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean));
   const items = lines.flat(), empty = lines.filter((l) => !l.length).length;
   const times: { item: string; at: number }[] = [], pulls: string[] = [], bad: string[] = [];
   for (const item of items) {

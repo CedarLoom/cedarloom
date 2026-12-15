@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { create } from '../skills/setup/labels.mjs';
+import { create } from '../skills/setup/scripts/labels.mts';
 
 test('labels: create returns the commands that failed', () => {
   const gh = (args) => {

@@ -10,7 +10,7 @@ metadata:
 
 # Backlog cleanup
 
-Target: $ARGUMENTS (Codex: the text after the skill name). Run in a clone of the repository whose issues you review. `bl` below is `node <skill folder>/backlog.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run in that clone.
+Target: $ARGUMENTS (Codex: the text after the skill name). Run in a clone of the repository whose issues you review. `bl` below is `node <skill folder>/scripts/backlog.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`), run in that clone.
 
 ## Rules
 
@@ -32,7 +32,7 @@ Read the four controls from the target. Ask once, in one question, for the missi
 |---|---|
 | Scope | a repository; several only when each is named; or narrowed by labels, milestone, issue numbers, component, a time or pass budget. Full or incremental |
 | Depth | Quick: every issue in scope, for obvious duplicates, stale references and clearly completed work. Standard: also the relevant code, tests, docs and linked pull requests, basic product value and dependencies. Deep: also the whole backlog against the architecture, semantic duplicates, conflicts, partial work, feasibility, product fit and relevant closed issues. Exhaustive: also every relevant closed issue, release, branch, ADR, roadmap, milestone and project; each exclusion and each source you could not read is listed |
-| Interaction | Minimal: only open product decisions, doubtful closes, scope changes and conflicts are asked one by one; every other action runs only within a delegation recorded in the ledger or after the user approves the whole dry run once ([apply.md](apply.md), Approval). Balanced: product decisions and doubtful features are asked in batches with recommendations; approved routine hygiene runs without asking again. Collaborative: each feature cluster, its scope and direction is discussed. Strict: each mutation is approved one by one, grouped for convenience |
+| Interaction | Minimal: only open product decisions, doubtful closes, scope changes and conflicts are asked one by one; every other action runs only within a delegation recorded in the ledger or after the user approves the whole dry run once ([apply.md](references/apply.md), Approval). Balanced: product decisions and doubtful features are asked in batches with recommendations; approved routine hygiene runs without asking again. Collaborative: each feature cluster, its scope and direction is discussed. Strict: each mutation is approved one by one, grouped for convenience |
 | Execution | audit-only: report and plan, no write. plan-and-apply: preview, then the actions the user approves in this session. autonomous: the scope, filed as one plan for the owner, applying nothing. recurring: the issues changed since the last run, at Quick or Standard, filed as one plan, applying nothing |
 
 Interaction sets how often you ask, never the evidence bar. When `viewerPermission` in the inventory is not `TRIAGE`, `WRITE`, `MAINTAIN` or `ADMIN`, run audit-only and say so: `bl apply --apply` refuses to write.
@@ -47,14 +47,14 @@ Examples, each after the `backlog` command:
 
 ## Passes
 
-Run them in order and record each result in the ledger as you go ([ledger.md](ledger.md)). A decision reopens the clusters it touches.
+Run them in order and record each result in the ledger as you go ([ledger.md](references/ledger.md)). A decision reopens the clusters it touches.
 
 0. Baseline: read the product context (README, architecture, goals and non-goals, roadmap, release policy, supported platforms). Run `bl fetch <owner/repo>`, with `--state all` at Exhaustive, and read the file it prints: a fetch that stops early writes `inventory.partial.json` and keeps `inventory.json`. Its `failures` narrow what you may claim.
-1. Verify each issue against the code, pull requests and releases: [verify.md](verify.md).
-2. Map duplicates, conflicts and dependencies across the whole scope, before any close: [graph.md](graph.md).
-3. Challenge the features and ask the decisions: [challenge.md](challenge.md).
-4. Refine issues, priority, labels and milestones, and name the gaps: [refine.md](refine.md). Before a plan action adds the ready label, `node <workflow>/text.mts ready <body file>` passes on the issue's body, then one spec check (refine.md, Ready); `<workflow>` is the workflow skill's folder beside `<skill folder>`.
-5. Plan, preview and apply; an autonomous or recurring run proposes instead: [apply.md](apply.md).
+1. Verify each issue against the code, pull requests and releases: [verify.md](references/verify.md).
+2. Map duplicates, conflicts and dependencies across the whole scope, before any close: [graph.md](references/graph.md).
+3. Challenge the features and ask the decisions: [challenge.md](references/challenge.md).
+4. Refine issues, priority, labels and milestones, and name the gaps: [refine.md](references/refine.md). Before a plan action adds the ready label, `node <workflow>/scripts/text.mts ready <body file>` passes on the issue's body, then one spec check (refine.md, Ready); `<workflow>` is the workflow skill's folder beside `<skill folder>`.
+5. Plan, preview and apply; an autonomous or recurring run proposes instead: [apply.md](references/apply.md).
 6. Reconcile: re-read each changed issue, update the coverage, report.
 
 A large scope may split into parallel read-only subagents, one cluster each. Only this session writes the graph, the decisions and the plan, and only it runs `bl apply`.
