@@ -233,7 +233,7 @@ function withLock<T>(lock: string, staged: string, fn: () => T): T {
       const [pidText, started] = owner.split('\n');
       const pid = Number(pidText);
       if (!Number.isSafeInteger(pid) || pid <= 0 || !started) throw new Error(`${lock}: invalid lock holder record`);
-      if (startTime(pid) === started) throw new Error(`${lock}: held by PID ${pid}`);
+      if (startTime(pid, { excludeExited: true }) === started) throw new Error(`${lock}: held by PID ${pid}`);
       // Reapers serialize and recheck the record so a delayed reaper cannot unlink its replacement.
       withLock(`${lock}.reap`, staged, () => {
         if (readLock(lock) === owner) unlinkSync(lock);
