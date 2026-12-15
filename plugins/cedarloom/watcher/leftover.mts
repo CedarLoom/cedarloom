@@ -21,8 +21,10 @@ type Left = { points: number; hours: number; resetsAt: number; b7: number };
 // batch took; suites, per agent and suite name when its last bench run of that suite started.
 type Kept = { seen: string[] | null; pending: string[]; used: { bench: Partial<Record<WorkerAgent, number>>; judge: Partial<Record<WorkerAgent, number>> }; suites: Partial<Record<WorkerAgent, Record<string, number>>> };
 // The run to start: a bench run of suite's configurations on agent, for model or their own models (null), or a scoring batch of the
-// jobs whose judge runs on agent; hours, the most it takes.
-type Next = { kind: 'bench'; suite: string; agent: WorkerAgent; model: string | null; hours: number } | { kind: 'judge'; agent: WorkerAgent; hours: number };
+// jobs whose judge runs on agent; hours, the most it takes; until, the earliest 7-day reset across the agents it uses.
+type Next = { kind: 'bench'; suite: string; agent: WorkerAgent; model: string | null; hours: number; until: number } | { kind: 'judge'; agent: WorkerAgent; hours: number; until: number };
+// A runnable bench suite: its task runs per worker agent and, per worker agent, the other agents its final-diff reviewer or judge uses.
+type BenchSuite = { name: string; runs: Partial<Record<WorkerAgent, number>>; extra?: Partial<Record<WorkerAgent, WorkerAgent[]>> };
 
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const time = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? v as number : undefined);
@@ -59,23 +61,33 @@ export function leftover(usage: Usage, agent: WorkerAgent, rate: Burn, workers: 
 }
 
 // The leftover run to start now, or null. A bench run on each agent, and a scoring batch on each judge agent, runs once per 7-day
-// window of its agent, and only when its hours end before the reset and its burn over those hours fits in the room left. bench: each
-// agent's room, in the order of agents, and the suites that can run, in the order of bench.suites, each with its task runs per agent
-// (tasks times that agent's configurations, one run each), or null while features.bench is off or no suite can run. The first agent
-// with a run that fits goes, and of its suites whose run fits, the one whose last run on that agent started first, one never run there
-// before any, the earlier in bench.suites on a tie, so a suite too large for the room holds no other. A waiting model's run takes
-// Claude's turn. judges: each judge agent's room, none while features.judge is off; the first that fits gets the batch.
-export function nextRun(kept: Kept, bench: { agents: { agent: WorkerAgent; left: Left | null }[]; suites: { name: string; runs: Partial<Record<WorkerAgent, number>> }[] } | null, judges: { agent: WorkerAgent; left: Left | null }[]): Next | null {
-  const fits = (left: Left | null, hours: number, used: number | undefined): left is Left => left !== null && hours <= left.hours && hours * left.b7 <= left.points
+// window of its agent, and only when its hours end before the reset and its burn over those hours fits in the room left. A bench run
+// also checks each other agent its final-diff reviewer or judge runs on (suite.extra, one worker-hour of burn ending before that
+// agent's reset), and stops at the earliest reset across those agents. bench: each agent's room, in the order of agents, the suites
+// that can run, in the order of bench.suites, each with its task runs per agent (tasks times that agent's configurations, one run
+// each), and room per agent for extra reviewer and judge agents, or null while features.bench is off or no suite can run. The first
+// agent with a run that fits goes, and of its suites whose run fits, the one whose last run on that agent started first, one never run
+// there before any, the earlier in bench.suites on a tie, so a suite too large for the room holds no other. A waiting model's run
+// takes Claude's turn. judges: each judge agent's room, none while features.judge is off; the first that fits gets the batch.
+export function nextRun(kept: Kept, bench: { agents: { agent: WorkerAgent; left: Left | null }[]; suites: BenchSuite[]; room?: Partial<Record<WorkerAgent, Left | null>> } | null, judges: { agent: WorkerAgent; left: Left | null }[]): Next | null {
+  const fits = (left: Left | null, hours: number, used: number | undefined, burnHours = hours): left is Left => left !== null && hours <= left.hours && burnHours * left.b7 <= left.points
     && !(used !== undefined && Math.abs(left.resetsAt - used) < DAY);
+  const roomOf = (a: WorkerAgent): Left | null => bench?.room?.[a] ?? bench?.agents.find((x) => x.agent === a)?.left ?? null;
   for (const { agent, left } of bench?.agents ?? []) {
     const last = (name: string) => kept.suites[agent]?.[name] ?? 0;
-    const hours = (s: { runs: Partial<Record<WorkerAgent, number>> }) => (s.runs[agent] ?? 0) * BENCH_RUN_HOURS;
-    const s = bench?.suites.toSorted((a, b) => last(a.name) - last(b.name)).find((x) => hours(x) > 0 && fits(left, hours(x), kept.used.bench[agent]));
-    if (s) return { kind: 'bench', suite: s.name, agent, model: agent === 'claude' ? kept.pending[0] ?? null : null, hours: hours(s) };
+    const hours = (s: BenchSuite) => (s.runs[agent] ?? 0) * BENCH_RUN_HOURS;
+    const extras = (s: BenchSuite) => (s.extra?.[agent] ?? []).filter((a) => a !== agent);
+    const s = bench?.suites.toSorted((a, b) => last(a.name) - last(b.name)).find((x) => {
+      const h = hours(x);
+      return h > 0 && fits(left, h, kept.used.bench[agent]) && extras(x).every((a) => fits(roomOf(a), h, undefined, JUDGE_HOURS));
+    });
+    if (s && left) {
+      const until = Math.min(left.resetsAt, ...extras(s).flatMap((a) => { const r = roomOf(a); return r ? [r.resetsAt] : []; }));
+      return { kind: 'bench', suite: s.name, agent, model: agent === 'claude' ? kept.pending[0] ?? null : null, hours: hours(s), until };
+    }
   }
   const judge = judges.find((j) => fits(j.left, JUDGE_HOURS, kept.used.judge[j.agent]));
-  return judge ? { kind: 'judge', agent: judge.agent, hours: JUDGE_HOURS } : null;
+  return judge?.left ? { kind: 'judge', agent: judge.agent, hours: JUDGE_HOURS, until: judge.left.resetsAt } : null;
 }
 
 // kept once next started at now on the room of the 7-day reset resetsAt: its window counts as used, and a bench run's suite as run
