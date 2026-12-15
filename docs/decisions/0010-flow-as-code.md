@@ -25,7 +25,7 @@ The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what vari
 
 - **Add-only effects.** A step adds a hold, a finding or context. It never skips a step, approves, merges or lowers a risk class.
 - **Tighten-only layers.** A project config adds steps and tightens gates. Only the user or local config loosens a gate or drops a step. A watcher point takes no project `run` step: a cloned repository must not choose a command the watcher runs on this machine.
-- **Apart from hooks.** Flow points are not agent-host hooks and not the GitHub guard. Hooks steer one agent session; the guard refuses commands in it; a flow point runs a check of the CedarLoom path. Each keeps its own config and its own rules.
+- **Apart from hooks.** Flow points are not agent-host hooks and not the guard. Hooks steer one agent session; the guard refuses commands in it; a flow point runs a check of the CedarLoom path. Each keeps its own config and its own rules.
 - **Wiring by need.** `gate.before`, `followUp.conflict` and `review.before` are wired first. Each other point is wired when a real check needs it.
 
 ## Consequences

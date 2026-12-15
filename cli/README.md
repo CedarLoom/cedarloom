@@ -30,7 +30,7 @@ Stops the watcher, every worker it started and a running leftover run, and remov
 
 ### `cedarloom status [--json]`
 
-First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json); a warning when they cannot be read), and the versions of the command and the plugin.
+First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin.
 
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
@@ -65,9 +65,9 @@ The workers and scheduled runs the watcher has not handled yet: repository, pull
 
 - `--json` prints the watcher's list as it is, each job with its `metrics`: per metric `used` (`null`: not read yet) and `cap` (`null`: none), and its `active` time and `waits` per cause (`owner`, `limit`, `unwatched`, `ci`) up to now, in minutes ([Active time](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#active-time)), `lastProgress`, when a poll last saw progress (`null`: none yet; [Stall](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)), and its `branch` and `worktree` (the absolute path its last status named, `null` before).
 
-### `cedarloom resources [--json]`
+### `cedarloom resources [--json [--since <t>]]`
 
-What CedarLoom uses on this machine now: a line with its total memory, CPU and process count, a line with the machine's used and total memory, compressed memory, pressure and load, then a table of the components (`workers` with a row per job, `watcher` with its supervisor, run process and their children, `app`, `sandbox` with its VM size and `shared`, and `other`). `--json` prints the watcher script's JSON. The watcher's [Resources](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#resources) names each component and how it is matched.
+What CedarLoom uses on this machine now: a line with its total memory, CPU and process count, a line with the machine's used and total memory, compressed memory, pressure and load, then a table of the components (`workers` with a row per job, `watcher` with its supervisor, run process and their children, `app`, `sandbox` with its VM size and `shared`, and `other`). `--json` prints the watcher script's JSON; `--since <t>` (`<n>m`, `<n>h`, `<n>d` or a date) adds `past`, the watcher's readings since then, oldest first, from the last 24 hours it keeps ([Resources](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#resources)). The watcher's [Resources](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#resources) names each component and how it is matched.
 
 ### `cedarloom cap <owner/repo#n> <tokens|x2|unlimited>`
 
@@ -115,7 +115,7 @@ Asks the running watcher for its [daily cleanup](https://github.com/CedarLoom/ce
 Adds the ready label (`readyIssues.label` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `needs-owner`, `readyIssues` is on, the watcher polls the repository and your gh login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
 
 - A failed check prints its reason and exits 1 with no label added.
-- It never adds `cl:removal-ok`, the owner's consent the [GitHub guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
+- It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
 ### `cedarloom issue new <owner/repo> <file>`
 
@@ -168,7 +168,7 @@ In a terminal only: lists the `merge` steps of `todo` without `needs-owner`, num
 - Each merges with `gh pr merge --squash --match-head-commit <listed head>`; where gh turns auto-merge on in place of a merge, it turns it off again and stops.
 - While GitHub still computes a merge state (`UNKNOWN`), it reads it again up to 5 times, 3 seconds apart.
 - Without a terminal on stdin and stdout it refuses before it reads anything, so a plain script cannot answer for you; a wrapper that gives it a terminal (`script`) can.
-- The [GitHub guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#github-guard) refuses it in an agent session, plain or through a runner such as `npx`, but not through such a wrapper: that guard's limits.
+- The [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#guard) refuses it in an agent session, plain or through a runner such as `npx`, but not through such a wrapper: that guard's limits.
 
 ### `cedarloom queue [--json]`
 
@@ -252,7 +252,7 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
 - For the hooks, an agent fails where `config compare` finds the plugin or its hooks off or untrusted there (its `enabled` and `hooks` rows).
 - Doctor then runs each hook the agent starts at a session's startup and before its shell tool once, those of one event at once and the startup's first, from the agent's hook file, with planted input, a temporary state folder and a temporary `CLAUDE_PLUGIN_DATA`.
 - A hook fails that does not start, exits non-zero, prints output that is no JSON object or writes a `cedarloom: ` warning line to stderr; so does a hook file with no hook.
-- While the feature `guard` is on, the GitHub guard must refuse the planted `gh pr merge 1 --squash`; while `rules` is on, the startup must add the working rules.
+- While the feature `guard` is on, the guard must refuse the planted `gh pr merge 1 --squash`; while `rules` is on, the startup must add the working rules.
 - Then it adds one `note` line of advice per finding about the skills and plugins of Claude Code and Codex, the subagents of Claude Code and the MCP servers of the current folder's `.mcp.json`, in user scope and in the current folder, each with its evidence:
   - `loaded twice: <skill>` (an enabled plugin's skill and a skill folder of the same name for one agent);
   - `stale plugin record: <plugin>@<marketplace>` (its marketplace no longer lists it, or the marketplace or its folder is gone);

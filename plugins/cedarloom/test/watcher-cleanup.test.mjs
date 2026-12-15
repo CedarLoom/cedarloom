@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -275,13 +275,13 @@ test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase,
   const clone = clonedRepo(root);
   const folder = join(root, 'salvage', 'x');
   const job = (change) => {
-    const { worktree } = plainJob(state, clone);
+    const { worktree, gitDir } = plainJob(state, clone);
     change(worktree, gitAt(worktree));
-    return worktree;
+    return { worktree, gitDir };
   };
   const rebase = job((wt, git) => mkdirSync(resolve(wt, git('rev-parse', '--git-path', 'rebase-merge').toString().trim())));
   const from = { repo: clone, branch: 'feat/x' };
-  const kept = decide('r', { ...from, worktree: rebase }, { salvage: folder });
+  const kept = decide('r', { ...from, ...rebase }, { salvage: folder });
   assert.deepEqual({ ...kept.out, reason: undefined }, { job: 'r', removed: false, reason: undefined });
   assert.match(kept.out.reason, /rebase-merge/);
   const nested = job((wt) => { mkdirSync(join(wt, 'inner')); initRepo(join(wt, 'inner')); });
@@ -293,11 +293,11 @@ test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase,
   const plain = job((wt) => writeFileSync(join(wt, 'new.txt'), 'n\n'));
   assert.equal(salvage(plain, folder, 'p', from).folder, folder);
   assert.equal(salvage(plain, folder, 'p', from).folder, folder);
-  writeFileSync(join(plain, 'new.txt'), 'm\n');
+  writeFileSync(join(plain.worktree, 'new.txt'), 'm\n');
   assert.equal(salvage(plain, folder, 'p', from).folder, `${folder}-2`);
   assert.equal(salvage(plain, folder, 'p', from).folder, `${folder}-2`);
   assert.equal(readFileSync(join(folder, 'changes.diff'), 'utf8').includes('+n'), true);
-  for (const wt of [rebase, nested, hidden, plain]) assert.equal(existsSync(wt), true);
+  for (const wt of [rebase, nested, hidden, plain]) assert.equal(existsSync(wt.worktree), true);
   assert.deepEqual(readdirSync(join(root, 'salvage')).sort(), ['x', 'x-2']);
 });
 
@@ -348,7 +348,7 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
     git('worktree', 'add', '-q', '--detach', worktree, 'main');
     if (dirty) writeFileSync(join(worktree, 'notes.txt'), 'only here\n');
     // A started time no process has: the worker ended.
-    writeFileSync(join(jobs, job, 'job.json'), JSON.stringify({ job, pid: process.pid, started: 'ended', repo, worktree, branch: 'main' }));
+    writeFileSync(join(jobs, job, 'job.json'), JSON.stringify({ job, pid: process.pid, started: 'ended', repo, worktree, gitDir: execFileSync('git', ['-C', worktree, 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trim(), branch: 'main' }));
     const at = (now - days * 86_400_000) / 1000;
     for (const path of [worktree, join(jobs, job, 'job.json'), join(jobs, job)]) utimesSync(path, at, at);
     return job;

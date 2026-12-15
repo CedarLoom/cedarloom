@@ -55,8 +55,9 @@ export const USAGE = `usage: cedarloom <command>
                                    those lines as JSON, each with its time, level, task or repository and a held start's reason
                                    class (--since: m, h, d or a date); --level keeps that level and those above it
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
-  resources [--json]               what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
-                                   (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes)
+  resources [--json [--since <t>]] what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
+                                   (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes);
+                                   --since adds the watcher's readings since then as past (m, h, d or a date; 24 hours kept)
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
@@ -148,7 +149,7 @@ export type Command =
   | { name: 'status'; json: boolean }
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
-  | { name: 'resources'; json: boolean }
+  | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
@@ -235,9 +236,7 @@ export function parse(argv: string[]): Command {
     case 'list':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
       return { name: 'list', json: second === '--json' };
-    case 'resources':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('resources [--json]');
-      return { name: 'resources', json: second === '--json' };
+    case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
       count(3);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
@@ -369,6 +368,19 @@ function setupArgs(argv: string[]): Command {
   }
   if (c.apply !== undefined && (path || c.yes || c.agents || c.plan !== undefined)) throw usage;
   return c;
+}
+
+// resources [--json [--since <t>]]: --since adds the watcher's readings since then to the JSON.
+function resourcesArgs(argv: string[]): Command {
+  let json = false, since: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const value = argv[i + 1] ?? '';
+    if (argv[i] === '--json' && !json) json = true;
+    else if (argv[i] === '--since' && since === undefined && value && !value.startsWith('-')) { since = value; i++; }
+    else throw new Usage('resources [--json [--since <t>]]');
+  }
+  if (since !== undefined && !json) throw new Usage('resources [--json [--since <t>]]');
+  return { name: 'resources', json, ...(since === undefined ? {} : { since }) };
 }
 
 function logsArgs(argv: string[]): Command {
@@ -1056,8 +1068,8 @@ const resourceMachineLine = ({ machine: m }: Resources) => `machine: ${gib(m.use
 // The sandbox runtime's VM size and whether other tools' containers run in it.
 const sandboxNote = (c: Resources['components'][number]) => [c.vmBytes ? `VM ${gib(c.vmBytes)}` : '', c.shared ? 'shared' : ''].filter(Boolean).join(', ');
 
-function resources(json: boolean) {
-  const r = watcher<Resources>('resources');
+function resources(json: boolean, since: string | undefined) {
+  const r = watcher<Resources>('resources', ...(since === undefined ? [] : ['--since', since]));
   if (json) return console.log(JSON.stringify(r, null, 2));
   console.log(totalLine(r));
   console.log(resourceMachineLine(r));
@@ -1185,7 +1197,7 @@ function cap(task: string, value: string) {
 // Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
-// to remove an issue that the GitHub guard keeps from every session, it never adds.
+// to remove an issue that the guard keeps from every session, it never adds.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
   const r = readyRead(repo, n);
@@ -1211,7 +1223,7 @@ async function ready(issue: string) {
 
 // Files one issue in repo from file: its first line, without a heading's #, the title, the lines after it the body. The body must pass
 // the plugin's ready check of an issue (text.mts ready), else the command prints the failures and files nothing. The issue gets no
-// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the GitHub guard keeps from every session.
+// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the guard keeps from every session.
 function issueNew(repo: string, file: string) {
   const [first = '', ...rest] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n');
   const title = first.replace(/^#+\s/, '').trim();
@@ -3113,7 +3125,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
 }
 
-// The forbidden call doctor plants in the GitHub guard's input.
+// The forbidden call doctor plants in the guard's input.
 const PLANTED = 'gh pr merge 1 --squash';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
 // The hooks agent runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
@@ -3178,7 +3190,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
       const steps = Array.isArray(doc['injectSteps']) ? doc['injectSteps'] : [];
       context += [hook['additionalContext'], ...steps.map((s) => (isObject(s) && isObject(s['systemMessage']) ? s['systemMessage']['systemMessage'] : undefined))].filter((t) => typeof t === 'string').join('\n');
     }
-    if (guard && !refused) problems.push(`the GitHub guard let the planted \`${PLANTED}\` through`);
+    if (guard && !refused) problems.push(`the guard let the planted \`${PLANTED}\` through`);
     let wanted: string | undefined;
     try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
     if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
@@ -3222,7 +3234,7 @@ async function main(c: Command) {
     // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
     case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
     case 'list': return list(c.json);
-    case 'resources': return resources(c.json);
+    case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
     case 'issue new': return issueNew(c.repo, c.file);

@@ -517,7 +517,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(copy, 'hooks', entry));
   writeFileSync(join(copy, 'hooks', 'broken.mjs'), 'process.exit(1);\n');
   writeFileSync(join(copy, 'hooks', 'open.mjs'), '');
-  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/github-guard/github-guard.mts', 'hooks/open.mjs');
+  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/guard/guard.mts', 'hooks/open.mjs');
   writeFileSync(join(copy, 'hooks', 'claude-code.json'), file);
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: VERSION }] } }));
   const broken = hooks();
@@ -771,6 +771,20 @@ test('cli: status names bypass while the user config sets it, which config set w
   assert.equal(set.status, 0, set.stderr);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).ownerAsk, 'bypass');
   assert.ok(status().includes('ownerAsk: bypass'));
+});
+
+test('cli: resources --since 24h --json adds the watcher\'s readings of the last 24 hours as past, oldest first', () => {
+  const { home, cli } = setup('{}');
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const hours = (n) => new Date(Date.now() - n * 3_600_000).toISOString();
+  const reading = (at, usedBytes) => ({ at, machine: { usedBytes, pressure: 'normal' }, components: { workers: { rssBytes: 100, cpuPercent: 1.5 }, watcher: { rssBytes: 50, cpuPercent: 0.2 } } });
+  const fixture = [reading(hours(30), 1), reading(hours(20), 2), reading(hours(1), 3)];
+  writeFileSync(join(dir, 'resources.jsonl'), fixture.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  const out = cli('resources', '--since', '24h', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).past, fixture.slice(1));
+  assert.equal(cli('resources', '--since', '24h').status, 2);
 });
 
 test('cli: status shows the compressor, free memory and load from the machine-wide readings', () => {
@@ -2042,7 +2056,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
     const worktree = join(home, `wt-${pr}`);
     git(clone, 'worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
     mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', id), { recursive: true });
-    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, branch: `feat/${pr}`, agent: 'claude' }));
+    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir').trim(), branch: `feat/${pr}`, agent: 'claude' }));
     return { job: id, sessionProvider: 'plain', repo: 'acme/app', branch: `feat/${pr}`, pr, closed: true, handled: true, started: new Date(Date.now() - 10 * day - 60_000).toISOString() };
   };
   const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];

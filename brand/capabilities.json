@@ -37,8 +37,8 @@
       "owner": "cedarloom"
     },
     {
-      "id": "github-guard",
-      "text": "Refuses merges, releases, admin operations and token access on GitHub outside the owner's own steps.",
+      "id": "guard",
+      "text": "Refuses merges, releases, admin operations and token access on the repository and issue hosts outside the owner's own steps.",
       "owner": "cedarloom"
     },
     {

@@ -8,7 +8,7 @@ CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Cod
 
 CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. What each feature does on each of them: [Agents](plugins/index.md#agents).
 
-Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the GitHub guard and the workers are not enforced there.
+Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the guard and the workers are not enforced there.
 
 A further agent is added only when all three hold:
 
@@ -44,7 +44,7 @@ Each path with what it holds and how it reaches a session.
   - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([agents](plugins/index.md#agents)).
 - [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mts): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins/questions.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
-- [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, fails closed on its own error and when its config cannot load ([plugins](plugins/github.md#github-guard)).
+- [plugins/cedarloom/hooks/guard](../plugins/cedarloom/hooks/guard/guard.mts): refuses merges outside the merge path, releases, admin operations and token commands of `gh`, and the same requests of `curl`, `wget` and HTTPie to GitHub's API, in every session and subagent, with one judge per host CLI and one for the HTTP clients; fails closed on its own error and when its config cannot load ([plugins](plugins/github.md#guard)).
   - Linked as a Claude Code plugin hook, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/providers/session/plain.mts](../plugins/cedarloom/providers/session/plain.mts): the plain session provider, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Session providers](providers/session.md)).
 - [plugins/cedarloom/providers/session/terminal.mts](../plugins/cedarloom/providers/session/terminal.mts): the terminal provider, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain provider's worktree setup.
