@@ -53,7 +53,7 @@ import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBri
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, checkKey, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, checkKey, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -860,8 +860,8 @@ function holdsTip(clone: string, pr: Pr, tip: string): boolean {
 }
 
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed where the base's rules
-// require it. Returns the pushed commit, or null on a conflict, which a conflict follow-up's worker resolves.
-function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
+// require it. Returns the pushed commit, or on a conflict, which a conflict follow-up resolves, the files it left conflicted.
+function mergeBase(clone: string, pr: Pr, signed: boolean): string | string[] {
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone);
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
@@ -870,8 +870,8 @@ function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
   if (head !== pr.headRefOid) throw new Error(`the head moved to ${head}`);
   let tree: string;
   // Exit 1: the merge conflicts; any other failure throws.
-  try { tree = git('merge-tree', '--write-tree', '--no-messages', head, base).split('\n')[0] ?? ''; } catch (e) {
-    if ((e as { status?: number }).status === 1) return null;
+  try { tree = git('merge-tree', '--write-tree', '--name-only', '--no-messages', head, base).split('\n')[0] ?? ''; } catch (e) {
+    if ((e as { status?: number }).status === 1) return conflictedFiles(String((e as { stdout?: unknown }).stdout ?? ''));
     throw e;
   }
   const commit = git('commit-tree', ...(signed ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
@@ -1767,8 +1767,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A conflict alone is merged in code first, so only a real conflict takes a worker; a merge that fails (a moved head, a refused
       // push or signature) leaves it to the worker too.
       let pushed: string | null = null;
+      let conflicts: string[] = [];
       if (d.action === 'follow-up' && 'conflict' in d) {
-        try { pushed = mergeBase(clone(), pr, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn'); }
+        try {
+          const merged = mergeBase(clone(), pr, signs(pr.baseRefName));
+          if (typeof merged === 'string') pushed = merged;
+          else conflicts = merged;
+        } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn'); }
       }
       if (pushed !== null && d.action === 'follow-up') {
         // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
@@ -1818,7 +1823,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (!regenerating) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, room) }, room, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
-            note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : `${'n' in f ? `follow-up ${f.n}` : 'conflict follow-up'} started: ${f.reasons.join('; ')}`);
+            note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
           });
         }
       } else if (d.action === 'needs-owner') {
@@ -1848,7 +1853,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const pushed = holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
         if (pushed !== undefined) {
-          line = pushed === null ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts: the conflict follow-up takes it once GitHub reports it`
+          line = Array.isArray(pushed) ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts in ${pushed.join(', ')}: the conflict follow-up takes it once GitHub reports it`
             : `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
         } else {
           const landed = landedFiles(repo, pr, tip);
