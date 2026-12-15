@@ -23,7 +23,6 @@
   },
   "devDependencies": {
     "@docusaurus/module-type-aliases": "3.10.2",
-    "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
     "@lhci/cli": "0.17.0",
     "@types/react": "19.3.3",
