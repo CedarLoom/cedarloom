@@ -1155,7 +1155,7 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
-test('cli: start warns while unattended workers run without a sandbox, and not in an attended mode or under seatbelt', () => {
+test('cli: start warns while unattended workers run without a sandbox, and not in an attended mode or under srt', () => {
   const started = (user) => {
     const { home, cli } = setup(user);
     const bin = join(home, 'bin');
@@ -1170,7 +1170,7 @@ test('cli: start warns while unattended workers run without a sandbox, and not i
   };
   assert.equal(started('{}\n'), 'warning: sandbox is none and workerPermissionMode is auto: unattended workers reach your whole account (home folder, SSH keys, other repositories)\n');
   assert.equal(started('{"workerPermissionMode":"acceptEdits"}\n'), '');
-  if (process.platform === 'darwin') assert.equal(started('{"sandbox":"seatbelt"}\n'), '');
+  if (process.platform === 'darwin') assert.equal(started('{"sandbox":"srt"}\n'), '');
 });
 
 // A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.

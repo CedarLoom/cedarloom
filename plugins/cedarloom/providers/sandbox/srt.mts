@@ -1,0 +1,274 @@
+// The srt sandbox provider: runs a Claude Code worker under a pinned srt (@anthropic-ai/sandbox-runtime), an outside program the owner
+// installs, as gh is. srt applies the job's settings file, <job>/srt.json, which the host writes before each run: reads denied but
+// for the system, the job's own files, the toolchain, the plugins and the user config; writes only to the worker's clone (plain.mts
+// prepareJob), its private home and its temp folder. The network is open through CedarLoom's proxy (proxy.mts), or with a list of
+// hosts (sandboxDomains, else SANDBOX_DOMAINS) only those, through srt's own proxy.
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { posix } from 'node:path';
+import { executable } from '../../core/git.mts';
+import type { SandboxJob, SandboxProvider, Tokens } from './contract.mts';
+
+const { basename, dirname, join } = posix;
+
+// The one srt release CedarLoom runs, and how to install it.
+export const SRT_VERSION = '0.0.83';
+const INSTALL = `npm install -g @anthropic-ai/sandbox-runtime@${SRT_VERSION}`;
+// The hosts a worker reaches when the user config sets no sandboxDomains: none listed is the open network, through CedarLoom's proxy.
+export const SANDBOX_DOMAINS: string[] = [];
+// A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
+// one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
+export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+// What every worker reads: the system's programs, libraries and settings, and Homebrew's prefix, whose tools load from there.
+const SYSTEM = ['/bin', '/sbin', '/usr', '/System', '/Library', '/opt/homebrew', '/private/etc', '/private/var/db', '/private/var/select'];
+// The top-level links themselves, which programs resolve paths through: srt reads each as the link alone, and none opens
+// /private/tmp or /private/var/folders behind it, as their real paths would.
+const LINKS = ['/var', '/tmp', '/etc'];
+const DEVICES = ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
+// Denied for reading even below an allow that covers them: keys, tokens, the agents' own homes, and the container engines, whose
+// sockets would be a way out. In the home folder, then elsewhere.
+const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima'];
+const SECRET_PATHS = ['/private/tmp/podman', '/private/var/run/docker.sock'];
+// The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
+const BRIEF = '.cedarloom/brief.md';
+
+// Apple's mktemp ignores TMPDIR and makes its file in the per-user temp folder, which the sandbox denies, when given -t or no template.
+// This one, first on the worker's PATH, gives it -p "$TMPDIR" then; a template or a -p of the caller's runs as given.
+const MKTEMP = `#!/bin/sh
+prefix=
+while getopts dp:qt:u opt 2>/dev/null; do
+  case $opt in p) exec /usr/bin/mktemp "$@" ;; t) prefix=1 ;; esac
+done
+if [ -n "$prefix" ] || [ "$OPTIND" -gt "$#" ]; then exec /usr/bin/mktemp -p "\${TMPDIR:?}" "$@"; fi
+exec /usr/bin/mktemp "$@"
+`;
+
+// Whether path is root or inside it.
+const within = (path: string, root: string) => root === '/' || path === root || path.startsWith(`${root}/`);
+const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
+// The real path of path; a path that does not resolve throws.
+const must = (path: string) => {
+  const found = real(path);
+  if (!found) throw new Error(`srt: ${path} does not resolve`);
+  return found;
+};
+
+// The job's paths as the settings take them, each a real path: the job folder, its checkout, the shared git folder, the host's home
+// folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config). Then the only hosts the
+// worker reaches, or none for the open network through CedarLoom's proxy at port.
+type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; read: string[]; domains: string[]; port?: number | undefined };
+// The hosts a job's worker is held to: the user config's sandboxDomains, else SANDBOX_DOMAINS; none is the open network.
+const domainsOf = (job: SandboxJob) => (job.domains.length ? job.domains : SANDBOX_DOMAINS);
+
+// The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
+// again. In srt an allow beats a broader deny, so this throws on an allow that holds the home folder or the job folder, one in the
+// signing folder but its key, a checkout that overlaps the shared git folder, a domain that is no host name, and an open network
+// without a proxy port. srt's own proxy serves the open network's SOCKS port, where its empty list refuses every host.
+export function srtSettings(l: Layout) {
+  const home = join(l.dir, 'home'), tmp = join(l.dir, 'tmp'), signing = join(l.dir, 'signing'), key = join(signing, 'key');
+  const write = [l.worktree, home, tmp];
+  // Of the shared git folder, only the objects the checkout borrows: its config can hold an origin URL with a credential.
+  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), join(l.commonDir, 'objects'), ...l.read];
+  for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
+  if (within(l.commonDir, l.worktree) || within(l.worktree, l.commonDir)) throw new Error(`srt: the checkout ${l.worktree} and the shared git folder ${l.commonDir} overlap`);
+  const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
+  if (bad !== undefined) throw new Error(`srt: sandboxDomains holds ${JSON.stringify(bad)}, which is no host name`);
+  const open = l.domains.length === 0;
+  if (open && !(Number.isInteger(l.port) && l.port! > 0 && l.port! < 65536)) throw new Error('srt: the open network needs the port of CedarLoom\'s proxy');
+  return {
+    network: open ? { allowedDomains: [], deniedDomains: [], httpProxyPort: l.port } : { allowedDomains: [...new Set(l.domains)], deniedDomains: [], strictAllowlist: true },
+    filesystem: {
+      denyRead: ['/', ...SECRET_HOME.map((name) => join(l.hostHome, name)), ...SECRET_PATHS],
+      allowRead: [...new Set([...SYSTEM, ...LINKS, ...DEVICES, key, ...read])],
+      allowWrite: write,
+      denyWrite: [join(l.worktree, BRIEF), signing],
+    },
+    // gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
+    enableWeakerNetworkIsolation: true,
+  };
+}
+
+// The folder a program came with, from its real file: its package folder inside node_modules, else the file's own folder.
+function installOf(file: string) {
+  const parts = file.split('/');
+  const at = parts.lastIndexOf('node_modules');
+  const end = at === -1 ? -1 : at + (parts[at + 1]?.startsWith('@') ? 2 : 1);
+  return at !== -1 && end < parts.length - 1 ? parts.slice(0, end + 1).join('/') : dirname(file);
+}
+
+// The developer folder git and xcrun run their tools from, when it lies outside the system roots: an Xcode app's Contents folder.
+// Asked once per process, so a runner's later wraps block nothing while its proxy serves.
+let developer: string[] | undefined;
+function developerFolder() {
+  if (developer) return developer;
+  const found = process.platform === 'darwin' ? spawnSync('/usr/bin/xcode-select', ['-p'], { env: {}, encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' }) : null;
+  const dir = found?.status === 0 ? real(found.stdout.trim()) : null;
+  developer = !dir || SYSTEM.some((root) => within(dir, root)) ? [] : [dir.endsWith('.app/Contents/Developer') ? dirname(dir) : dir];
+  return developer;
+}
+
+// The folders a worker reads beside the system roots for the PATH of env and the programs it runs, Node.js always, as real paths: each
+// program's install folder, the active developer folder, and each PATH entry outside the system roots. Also the PATH entries it keeps:
+// every absolute one that resolves and holds none of out.
+function reachOf(env: NodeJS.ProcessEnv, programs: string[], out: string[]) {
+  const entries = [...new Set((env['PATH'] ?? '').split(':').filter((entry) => entry.startsWith('/')).map(real).filter((dir): dir is string => dir !== null && !out.some((o) => within(o, dir))))];
+  const read = [...[...programs, process.execPath].map((file) => installOf(must(file))), ...developerFolder(), ...entries.filter((dir) => !SYSTEM.some((root) => within(dir, root)))];
+  return { read: [...new Set(read)], entries };
+}
+
+// The user config's real file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's
+// own folder: the working rules hook reads it inside, and stops the session's work without it. None when there is no user config.
+const configReads = (configHome: string) => {
+  const config = real(join(configHome, 'cedarloom', 'cedarloom.json'));
+  return config ? [config, ...rulesIn(config)] : [];
+};
+function rulesIn(config: string) {
+  let extra: unknown;
+  try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
+  const file = typeof extra === 'string' ? real(extra) : null;
+  return file && within(file, dirname(config)) ? [file] : [];
+}
+
+// GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
+const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
+
+// How git and gh in the sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
+// then gh's, which answers with GH_TOKEN. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
+// with key by the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in the private home.
+function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, tokens: Tokens) {
+  // gh reads GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host, GH_TOKEN for github.com and *.ghe.com.
+  const enterprise = !/^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host);
+  return {
+    CLAUDE_CODE_OAUTH_TOKEN: tokens.claude,
+    [enterprise ? 'GH_ENTERPRISE_TOKEN' : 'GH_TOKEN']: tokens.github,
+    // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GH_CONFIG_DIR: join(home, '.config', 'gh'),
+    GIT_AUTHOR_NAME: git.name, GIT_AUTHOR_EMAIL: git.email, GIT_COMMITTER_NAME: git.name, GIT_COMMITTER_EMAIL: git.email,
+    ...gitConfig([
+      ['credential.helper', ''],
+      [`credential.https://${host}.helper`, `!${gh} auth git-credential`],
+      [`url.https://${host}/.insteadOf`, `git@${host}:`],
+      [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`],
+      ['gpg.format', 'ssh'],
+      ['gpg.ssh.program', '/usr/bin/ssh-keygen'],
+      ['user.signingkey', key],
+      ['commit.gpgsign', 'true'],
+      ['tag.gpgsign', 'true'],
+    ]),
+  };
+}
+
+// The host variables a worker keeps, none a secret: the locale, the terminal type, the Compose project and gh's host.
+const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME|GH_HOST)$/;
+
+// The whole environment of srt and, through it, the worker: KEPT of host, the job's bin folder before the PATH entries kept, the
+// private home with Claude Code's config folder in it, and the user's config home. srt's own temp folder, for its proxy socket, is
+// <job>/srt, which the worker cannot reach; srt hands the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache
+// there too, and Node.js fetch goes through srt's proxy only with NODE_USE_ENV_PROXY.
+function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>): NodeJS.ProcessEnv {
+  const home = join(dir, 'home'), tmp = join(dir, 'tmp');
+  return {
+    ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k))),
+    PATH: [join(dir, 'bin'), ...entries].join(':'),
+    HOME: home,
+    TMPDIR: join(dir, 'srt'),
+    CLAUDE_CODE_TMPDIR: tmp,
+    xcrun_db: join(tmp, 'xcrun_db'),
+    CLAUDE_CONFIG_DIR: join(home, '.claude'),
+    XDG_CONFIG_HOME: configHome,
+    NODE_USE_ENV_PROXY: '1',
+    ...git,
+    CEDARLOOM_SANDBOX: 'srt',
+  };
+}
+
+// The settings as <job>/srt.json, mode 600: written to a new file opened without following a link, then renamed into place.
+function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
+  const fresh = join(dir, `srt.json.${randomUUID()}`);
+  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try {
+    try { writeFileSync(fd, `${JSON.stringify(settings, null, 2)}\n`); } finally { closeSync(fd); }
+    renameSync(fresh, join(dir, 'srt.json'));
+  } catch (e) {
+    rmSync(fresh, { force: true });
+    throw e;
+  }
+}
+
+// The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
+// .config/gh (gh's GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; the
+// temp folder; srt's own temp folder; and bin, with the mktemp shim.
+function prepare(dir: string) {
+  let first = true;
+  try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
+  if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+  for (const sub of ['tmp', 'srt', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
+  writeFileSync(join(dir, 'bin', 'mktemp'), MKTEMP, { mode: 0o755 });
+}
+
+// Where root lies in or holds one of folders, the first such folder.
+const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
+
+export const srt: SandboxProvider = {
+  name: 'srt',
+  // srt from PATH, as its real file, dist/cli.js of its package, which no worker can change: neither it, its package folder nor any
+  // node_modules folder Node.js would load a module from overlaps a folder a worker writes, srt's /tmp/claude included. Checked
+  // before srt runs, then its version against the pin. Linux follows in CedarLoom/cedarloom#1440, after these checks.
+  check(writable) {
+    const found = executable('srt');
+    if (!found) return { refused: `srt is in no absolute folder of PATH: install it with ${INSTALL}` };
+    const file = real(found);
+    if (!file || basename(file) !== 'cli.js' || basename(dirname(file)) !== 'dist') return { refused: `${found} is not dist/cli.js of an installed srt package: install it with ${INSTALL}` };
+    const root = dirname(dirname(file));
+    const modules: string[] = [];
+    for (let dir = root; ; dir = dirname(dir)) {
+      modules.push(join(dir, 'node_modules'));
+      if (dir === '/') break;
+    }
+    const shut = [...writable, '/tmp/claude', '/private/tmp/claude'];
+    for (const path of [file, root, ...modules]) {
+      const folder = overlap(path, shut);
+      if (folder !== undefined) return { refused: `srt's ${path} overlaps ${folder}, which a worker can write: install srt outside it, as with ${INSTALL}` };
+    }
+    const ran = spawnSync(process.execPath, [file, '--version'], { env: {}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL' });
+    const version = ran.status === 0 ? ran.stdout.trim() : null;
+    if (version !== SRT_VERSION) return { refused: `srt --version ${version === null ? `failed (${ran.error?.message ?? (ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`)})` : `prints ${version.slice(0, 100)}`}, and CedarLoom runs srt ${SRT_VERSION} only: ${INSTALL}` };
+    if (process.platform !== 'darwin') return { refused: `srt runs workers on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440` };
+    return { program: file };
+  },
+  // A Claude Code worker: its CLI loads the CedarLoom plugin and each other plugin from its install folder (--plugin-dir), as its private
+  // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them, and with an srt
+  // that is no longer the real file check found.
+  wrap(command, job, tokens) {
+    if (!job.git || !tokens?.claude || !tokens.github) throw new Error('srt: a worker needs its Claude token, GitHub token, gh and git identity');
+    if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
+    // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
+    const gh = must(job.git.gh);
+    if (!/^\/[\w./+@-]+$/.test(gh)) throw new Error(`srt: ${gh} holds a character the shell reads`);
+    const host = command.env['GH_HOST'] || 'github.com';
+    if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
+    const dir = must(job.dir);
+    const key = join(dir, 'signing', 'key');
+    let file = false;
+    try { file = lstatSync(key).isFile(); } catch { /* none: refused below */ }
+    if (!file) throw new Error(`srt: the signing key ${key} is no file`);
+    prepare(dir);
+    const hostHome = must(homedir());
+    const reach = reachOf(command.env, [command.file, gh], [hostHome, dir]);
+    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
+    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, read, domains: domainsOf(job), port: job.port }));
+    const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
+    const git = gitEnv(gh, host, key, job.git, join(dir, 'home'), tokens);
+    // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
+    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git) };
+  },
+  proxied: (job) => domainsOf(job).length === 0,
+  reach(env, programs, configHome) {
+    const hostHome = must(homedir());
+    return [...SYSTEM, ...reachOf(env, programs, [hostHome]).read, ...configReads(configHome)];
+  },
+};
