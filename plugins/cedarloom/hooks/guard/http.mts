@@ -206,9 +206,11 @@ function httpie(args: string[]): Request[] {
     data = true;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
-    if (separator === '=') fields.push(`${key}=${value}`);
-    if (separator === '=' && key === 'query') query = value;
-    else if (separator === ':=') {
+    if (separator === '=') {
+      fields.push(`${key}=${value}`);
+      // A query the shell fills in stays unread.
+      if (key === 'query' && !value.includes(FILLED)) query = value;
+    } else if (separator === ':=') {
       try {
         fields.push(`${key}=${fieldText(JSON.parse(value))}`);
       } catch {

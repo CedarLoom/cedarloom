@@ -153,7 +153,7 @@ function optionValues(args: string[], short: string, long: string): string[] {
 }
 // Whether label values (each a comma-separated list) name an owner's label: PLAN_ACCEPTED, UNCAPPED, or CONSENT unless allow
 // (allowRemovals) holds.
-const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || name.trim() === UNCAPPED || (!allow && name.trim() === CONSENT)));
+const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || name.trim() === UNCAPPED || (!allow && name.trim() === CONSENT)));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
 

@@ -75,7 +75,7 @@ test('guard: gh api is judged by method and endpoint', () => {
   // A word naming query, a repository or a label, with a part the shell fills in, is judged as written.
   assert.match(guard('gh api -X PUT repos/TanStack/query/pulls/$PR/merge'), /refused a merge/);
   assert.match(guard('gh api -X PUT "repos/$OWNER/jquery/pulls/1/merge"'), /refused a merge/);
-  assert.match(guard('gh issue edit 1 -R o/r --add-label "query-$X,cl:plan-accepted"'), /refused a change that sets an owner's label/);
+  for (const label of ['query-$X,cl:plan-accepted', 'query=$X,cl:plan-accepted']) assert.match(guard(`gh issue edit 1 -R o/r --add-label "${label}"`), /refused a change that sets an owner's label/, label);
 });
 
 test('guard: account key and account writes are refused, their reads pass', () => {
@@ -627,7 +627,7 @@ test('guard: an HTTP client\'s GraphQL mutation, unread query, removal and owner
     `http POST ${graphql} query='mutation { mergePullRequest(input: {}) { clientMutationId } }'`,
     `http --raw '{"query":"\\u006dutation { mergePullRequest(input: {}) { clientMutationId } }"}' POST ${graphql}`,
   ]) assert.match(guard(command) ?? '', /refused a merge/, command);
-  for (const command of [`curl -d @q.json ${graphql}`, `curl --data-binary @- ${graphql} < q.json`, `curl -d "{\\"query\\":\\"$(cat q.graphql)\\"}" ${graphql}`, `wget --post-file q.json ${graphql}`]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
+  for (const command of [`http POST ${graphql} query="$Q"`, `curl -d @q.json ${graphql}`, `curl --data-binary @- ${graphql} < q.json`, `curl -d "{\\"query\\":\\"$(cat q.graphql)\\"}" ${graphql}`, `wget --post-file q.json ${graphql}`]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
   const issue = 'https://api.github.com/repos/o/r/issues/1';
   for (const command of [
     `curl -X PATCH -d '{"state":"closed","state_reason":"not_planned"}' ${issue}`,
@@ -644,7 +644,7 @@ test('guard: an HTTP client\'s GraphQL mutation, unread query, removal and owner
     `http POST ${issue}/labels labels[]=cl:plan-accepted`,
     `curl --json '{"labels":["cl:plan-accepted"]}' ${issue}/labels`,
   ]) assert.match(guard(command) ?? '', /refused a change that sets an owner's label/, command);
-  assert.equal(guard(`curl -X PATCH -d '{"state":"closed","state_reason":"completed"}' ${issue}`), null);
+  for (const command of [`curl -X PATCH -d '{"state":"closed","state_reason":"completed"}' ${issue}`, `http PATCH ${issue} state=closed title=x`]) assert.equal(guard(command), null, command);
 });
 
 test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Cloud, are judged too', () => {
