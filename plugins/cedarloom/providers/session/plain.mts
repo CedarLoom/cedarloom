@@ -413,9 +413,12 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
     if ((e as { keepJob?: unknown }).keepJob) throw e;
     // No job.json means no later call can reach this job: undo it here. Nothing ran in the worktree yet, and the slot may be an empty
     // folder git never took: it goes as a folder, and git forgets a linked worktree it added.
-    rmSync(worktree, { recursive: true, force: true });
-    if (!clone) git(repo, 'worktree', 'prune');
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      rmSync(worktree, { recursive: true, force: true });
+      if (!clone) git(repo, 'worktree', 'prune');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     throw e;
   }
   return { job, worktree };
@@ -934,7 +937,7 @@ function continueJob(id: string, argv: string[]) {
     }
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
-    // A linked worktree keeps its git folder through a move; a clone of its own carries it along.
+    // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
     launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, plugins, boxed);
   } catch (e) {
     // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
@@ -1189,12 +1192,33 @@ export function stopContainers(found: Containers) {
   return { stopped, kept };
 }
 
+// Another job folder under root whose job.json names worktree, by its path or its real path; one whose job.json is unreadable names none.
+function otherHolder(root: string, id: string, worktree: string) {
+  const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+  const paths = new Set([resolve(worktree), real(worktree)]);
+  return readdirSync(root).find((name) => {
+    if (name === id || !JOB_ID.test(name)) return false;
+    try {
+      const other = readJob<{ worktree?: unknown }>(root, name).worktree;
+      return typeof other === 'string' && (paths.has(resolve(other)) || paths.has(real(other)));
+    } catch { return false; }
+  });
+}
+
 // Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
 // worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
 // A sandboxed job's clone of its own goes as a folder after the same checks. Its git folder is the worker's: one that is no real folder
 // <worktree>/.git, or whose work tree or common git folder is elsewhere (core.worktree, commondir), keeps the job, as the checks and the salvage would read that place.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string }, mode: Mode = {}) {
+  // A slot is reused, and a continue whose old folder stayed leaves a second job.json for its worktree: the worktree is that job's.
+  const holder = otherHolder(root, id, job.worktree);
+  if (holder) {
+    const worktree = `kept: job ${holder} holds it`;
+    if (mode.dryRun) return { job: id, removed: false as const, dryRun: true as const, wouldRemove: true as const, worktree };
+    rmSync(join(root, id), { recursive: true, force: true });
+    return { job: id, removed: true, worktree };
+  }
   const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
   if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };
   // Read before the checks, so the removal follows them at once; a dry run removes none.

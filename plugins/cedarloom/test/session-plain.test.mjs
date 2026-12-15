@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -448,15 +448,21 @@ const slotted = () => {
   return { root, run, start, ended };
 };
 
-test('plain provider: slot reused after cleanup: the next job on a clone gets the worktree path of one cleaned up', async () => {
-  const { run, start, ended } = slotted();
+test('plain provider: slot reused after cleanup: the next job on a clone gets the worktree path of one cleaned up, and a leftover job.json of the old job removes only its own folder', async () => {
+  const { root, run, start, ended } = slotted();
   const first = start('clean');
   assert.match(first.worktree, /\/state\/cedarloom\/session\/plain\/slots\/repo-[0-9a-f]{12}\/1$/);
   assert.equal((await ended(first.job)).status, 'done');
+  const folder = join(root, 'state', 'cedarloom', 'session', 'plain', first.job);
+  cpSync(folder, join(root, 'kept'), { recursive: true });
   assert.equal(run('cleanup', first.job).removed, true);
   const next = start('clean');
   assert.equal(next.worktree, first.worktree);
   assert.equal((await ended(next.job)).status, 'done');
+  cpSync(join(root, 'kept'), folder, { recursive: true });
+  assert.deepEqual(run('cleanup', first.job), { job: first.job, removed: true, worktree: `kept: job ${next.job} holds it` });
+  assert.equal(existsSync(join(next.worktree, '.cedarloom', 'result.json')), true);
+  assert.equal(existsSync(folder), false);
 });
 
 test('plain provider: slots apart while running: two jobs started on one clone get different slots', async () => {

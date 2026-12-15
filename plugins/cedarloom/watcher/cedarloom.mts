@@ -3985,7 +3985,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
     const roots = PROVIDERS.map((name) => join(DIR, '..', 'session', name));
     const jobs = jobsAt(roots);
-    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => jobs.jobOf(folder)?.id), Date.now(), plain, jobs, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
+    const lines = removals(removeContainers(staleContainers(jobContainers(roots, undefined, (folder) => { const held = jobs.jobsOf(folder); return held.length === 1 ? held[0]?.id : undefined; }), Date.now(), plain, jobs, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {

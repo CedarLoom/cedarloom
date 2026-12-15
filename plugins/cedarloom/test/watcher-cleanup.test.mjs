@@ -406,6 +406,9 @@ test('watcher cleanup: an unheld container of a plain slot (no job holds it, or 
     writeFileSync(join(plain, id, 'job.json'), JSON.stringify({ job: id, worktree: slot(n) }));
   }
   mkdirSync(slot(2));
+  // A leftover job.json of an ended job names g's slot too, listed before g's: g's container stays.
+  mkdirSync(join(plain, '00000000-0000-4000-8000-00000000000d'));
+  writeFileSync(join(plain, '00000000-0000-4000-8000-00000000000d', 'job.json'), JSON.stringify({ worktree: slot(3) }));
   const runs = (id) => { if (id === h) throw new Error('job.json not read'); return id === g; };
   const composed = (n, project) => ({ 'com.docker.compose.project.working_dir': join(slot(n), '.devcontainer'), 'com.docker.compose.project': project, 'com.docker.compose.service': 'app' });
   // A job whose folder still exists: its own cleanup removes its containers.
@@ -473,7 +476,7 @@ test('watcher cleanup: an unheld container of a plain slot (no job holds it, or 
   // The cleanup names the plain root through a link; the labels hold its real path.
   symlinkSync(plain, join(root, 'plain-link'));
   const at = jobsAt([join(root, 'plain-link'), live]);
-  const found = jobContainers([jobs, live, plain], undefined, (folder) => at.jobOf(folder)?.id);
+  const found = jobContainers([jobs, live, plain], undefined, (folder) => at.jobsOf(folder)[0]?.id);
   // A slot no job holds stays while a job.json was not read: that job may hold it.
   assert.ok(staleContainers(found, now, join(root, 'plain-link'), { ...at, unread: [join(plain, 'x')] }, runs).kept.some((line) => line.startsWith('podman orphan ')));
   const out = removeContainers(staleContainers(found, now, join(root, 'plain-link'), at, runs));
