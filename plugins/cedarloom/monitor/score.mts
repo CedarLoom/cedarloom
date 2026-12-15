@@ -7,14 +7,15 @@
 //        node score.mts --task <owner/repo#n> [--dry-run]   (one task's jobs, as JSON; --dry-run: what it would grade, no judge call)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { appendFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
+import { startTime } from '../providers/session/plain.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
@@ -218,6 +219,31 @@ type Planned = { job: string | null; scorers: string[]; tokens: number };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
 const ESTIMATE = 4;
 
+function readLock(lock: string): string | null {
+  try { return readFileSync(lock, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+}
+
+function withLock<T>(lock: string, staged: string, fn: () => T): T {
+  for (;;) {
+    // Publish the whole record in one exclusive create, even if the scorer is killed during acquisition.
+    try { linkSync(staged, lock); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      const owner = readLock(lock);
+      if (owner === null) continue;
+      const [pidText, started] = owner.split('\n');
+      const pid = Number(pidText);
+      if (!Number.isSafeInteger(pid) || pid <= 0 || !started) throw new Error(`${lock}: invalid lock holder record`);
+      if (startTime(pid) === started) throw new Error(`${lock}: held by PID ${pid}`);
+      // Reapers serialize and recheck the record so a delayed reaper cannot unlink its replacement.
+      withLock(`${lock}.reap`, staged, () => {
+        if (readLock(lock) === owner) unlinkSync(lock);
+      });
+      continue;
+    }
+    try { return fn(); } finally { unlinkSync(lock); }
+  }
+}
+
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
 // models.judge (else models.light) from the user config and its repository's section, never from a project config, but for one
 // thing: a job of project's repository runs only the scorers its project config's scoring.scorers also names. A job is graded by the
@@ -226,7 +252,29 @@ const ESTIMATE = 4;
 // that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job of
 // Claude Code that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,
 // once per scorer; a job that stopped at its usage limit is graded with the run that continued it, by all their sessions.
-export function score({ env = process.env, project = null, since, sessions = [], agent: only, judge = runJudge, now = () => new Date(), log = console.error, task, plan }: Options = {}): Row[] {
+export function score({ env = process.env, ...options }: Options = {}): Row[] {
+  const folder = stateFolder(env);
+  const file = join(folder, 'scores.jsonl');
+  if (options.plan) return scoreRows(file, { env, ...options });
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const lock = `${file}.lock`;
+  const started = startTime(process.pid);
+  if (!started) throw new Error(`${lock}: cannot read the scoring process start time`);
+  const token = randomUUID();
+  // shortcut: a kill during acquisition can leave one small staging file; clean these up if they accumulate.
+  const staged = `${lock}.${token}.tmp`;
+  try {
+    writeFileSync(staged, `${process.pid}\n${started}\n${token}\n`, { flag: 'wx', mode: 0o600 });
+    return withLock(lock, staged, () => {
+      unlinkSync(staged);
+      return scoreRows(file, { env, ...options });
+    });
+  } finally {
+    rmSync(staged, { force: true });
+  }
+}
+
+function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runJudge, now = () => new Date(), log = console.error, task, plan }: Options): Row[] {
   const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
   const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
@@ -262,7 +310,6 @@ export function score({ env = process.env, project = null, since, sessions = [],
     chosen.set(repo, picked);
     return picked;
   };
-  const file = join(stateFolder(env), 'scores.jsonl');
   const key = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
   const done = new Set<string>();
   try {
@@ -312,7 +359,6 @@ export function score({ env = process.env, project = null, since, sessions = [],
       let graded, tokens;
       try { const answer = judge(c, prompt(scorer, transcript)); tokens = answer.tokens; graded = verdict(answer.text, scorer); } catch (e) { log(`${run.job ?? run.sessions.join(' ')}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
       const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: c, tokens };
-      mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
       // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
       appendFileSync(file, `\n${JSON.stringify(row)}`);
       rows.push(row);
