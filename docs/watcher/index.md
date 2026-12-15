@@ -89,6 +89,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its `gh pr list` fields with `updatedAt`, written after each poll; `cedarloom todo` reads it while younger than two polls);
   - `run-heads.json` (the head repository of each GitHub Actions run by run id, kept 30 days, shared with `cedarloom todo`);
   - `clean-now` (the request of `cedarloom clean`, which the next poll deletes as it reads it);
+  - `resources.jsonl` (one [resources](#resources) reading per poll, kept 24 hours and under 1 MiB);
   - `watcher.json` (its process and its supervisor's with their start times, the log level `start` gave them, when its last poll ended or, until its first, the last of the watcher before it, its last poll's `machine` readings and its end line).
 - The watcher's own clones go to `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` (`~/.local/share` when the variable is unset or not absolute), in lower case ([Which repositories](config.md#which-repositories)). The work a cleanup salvaged goes to `$XDG_STATE_HOME/cedarloom/salvage/`, one folder per job ([Salvage](scheduled.md#salvage)).
 
@@ -103,6 +104,8 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
 5. `other`: any other CedarLoom process: a script of the plugin's own folder, such as a monitor scan or a scheduled run, or the `cedarloom` command.
 
 The process that reads and the one that started it, such as the `cedarloom` command, leave themselves out. Each component has `rssBytes` (resident memory), `cpuPercent` (as `ps` prints it: on macOS a decaying average, on Linux the share since the process started) and `processes`, and its `children`. `total` sums the components. `machine` gives the context: `totalBytes`, `usedBytes` (total less available memory, as the [worker cap](start-order.md#worker-cap) reads it), `compressedBytes` (macOS' compressor, `null` on Linux), `pressure` (macOS' level: `normal`, `warn` or `critical`; `null` on Linux), `load` (1 minute) and `cores`. The JSON is `{ at, machine, total, components }`.
+
+After each poll the watcher appends one reading to `resources.jsonl` in its state folder: `at`, `machine` (`usedBytes` and `pressure`) and `components`, each component's `rssBytes` and `cpuPercent` by its id. Each write drops the lines older than 24 hours before the new one, then the oldest until the file holds less than 1 MiB. A reading that fails logs one warning, and the poll goes on. `resources --since <t>` adds `past`, the readings at or after that time, oldest first.
 
 ## Log
 
