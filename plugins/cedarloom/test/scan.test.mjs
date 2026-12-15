@@ -206,7 +206,7 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
   const write = (file, lines) => writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
   write(join(folder, 's1.jsonl'), [
     call('t1', '2026-12-02T08:00:00.000Z', 'gh pr checks 5 --watch --interval 30', false), result('t1', '2026-12-02T08:03:00.000Z'),
-    call('t2', '2026-12-02T08:10:00.000Z', "node '/p/skills/workflow/wait-checks.mts' 5 -R o/r", false), result('t2', '2026-12-02T08:12:30.000Z'),
+    call('t2', '2026-12-02T08:10:00.000Z', "node '/p/skills/workflow/scripts/wait-checks.mts' 5 -R o/r", false), result('t2', '2026-12-02T08:12:30.000Z'),
     call('t3', '2026-12-02T08:20:00.000Z', 'gh run watch 7 --exit-status', true), result('t3', '2026-12-02T08:20:01.000Z'),
     call('t4', '2026-12-02T08:30:00.000Z', 'npm test', false), result('t4', '2026-12-02T08:40:00.000Z'),
     call('t7', '2026-12-02T08:41:00.000Z', "printf '%s\\n' 'gh run watch 7'; sleep 60", false), result('t7', '2026-12-02T08:42:00.000Z'),

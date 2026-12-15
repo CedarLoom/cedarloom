@@ -1,19 +1,20 @@
-# Version updates for the `uses:` pins (SHA plus version comment) and the root package.json: the TypeScript toolchain.
-# Not covered, bumped by hand: the actionlint image digest in checks.yml, the dev container CLI in devcontainer.yml,
-# node-version in the workflows, the Node image and the pnpm version of .devcontainer/Dockerfile, and packageManager in
-# package.json (the pnpm of CI), which match. Each
+# Version updates for the `uses:` pins (SHA plus version comment), the root package.json (the TypeScript toolchain) and
+# site/package.json (the Docusaurus site).
+# Not covered, bumped by hand: Claude Code in .github/claude-code (pinned at the README's minimum), the actionlint image
+# digest in checks.yml, the dev container CLI in devcontainer.yml, node-version in the workflows, the Node image and the
+# pnpm version of .devcontainer/Dockerfile, and packageManager in package.json (the pnpm of CI), which match. Each
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they
 # can name a newer release.
 # Each group takes minor and patch updates only: a major opens its own pull request per dependency, so it gets its own
-# review and a failing major does not hold back the patches. Every entry allows 200 open pull requests, more
-# than its dependencies, so open majors cannot block the weekly group.
+# review and a failing major does not hold back the patches, unless five version-update pull requests of the entry are
+# open: GitHub's default limit then holds back new ones, the group included, until one is merged or closed.
+# Security updates are grouped the same way, in the *-security groups.
 version: 2
 updates:
   - package-ecosystem: github-actions
     commit-message: { prefix: chore, include: scope }
     directory: /
-    open-pull-requests-limit: 200
     schedule:
       interval: weekly
     cooldown:
@@ -22,12 +23,15 @@ updates:
       actions:
         patterns: ['*']
         update-types: [minor, patch]
+      actions-security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
   # @types/node stays on the major of the Node.js runtime floor (22), so a newer Node API fails the type check.
   # The npm ecosystem updates pnpm-lock.yaml with pnpm.
   - package-ecosystem: npm
     commit-message: { prefix: chore, include: scope }
     directory: /
-    open-pull-requests-limit: 200
     schedule:
       interval: weekly
     cooldown:
@@ -39,4 +43,23 @@ updates:
       all:
         patterns:
           - '*'
+        update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    commit-message: { prefix: chore, include: scope }
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      site:
+        patterns: ['*']
+        update-types: [minor, patch]
+      site-security:
+        applies-to: security-updates
+        patterns: ['*']
         update-types: [minor, patch]

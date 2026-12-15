@@ -809,7 +809,7 @@ function wake() {
   try { console.log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
-// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/agents.mts takes.
+// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/scripts/agents.mts takes.
 const AGENTS = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
 
 // Whether the user answers yes in the terminal.
@@ -838,7 +838,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   if (!repo) throw new Error(`${c.path}: no origin names a GitHub repository`);
   const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
-  const script = (name: string) => join(pluginFolder(), 'skills', 'setup', name);
+  const script = (name: string) => join(pluginFolder(), 'skills', 'setup', 'scripts', name);
   const items: Command[] = [];
   const steps: string[] = [];
 
@@ -873,7 +873,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
   }
 
-  const missing = run(process.execPath, [script('labels.mjs'), 'missing'], { input: labelNames(repo) });
+  const missing = run(process.execPath, [script('labels.mts'), 'missing'], { input: labelNames(repo) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   const labels = missing.stdout.split('\n').filter(Boolean);
 
@@ -898,7 +898,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
     if (labels.length) {
-      const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
+      const created = run(process.execPath, [script('labels.mts'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
       process.stdout.write(created.stdout);
       if (created.status !== 0) {
         console.error(created.stderr || 'the setup labels script failed');
@@ -1035,6 +1035,25 @@ function storedLine(): boolean {
   return true;
 }
 
+// macOS kern.memorystatus_vm_pressure_level labels, as capacity.mts names them.
+const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
+// One status line for the machine-wide readings from watcher status; null when absent or unreadable.
+function machineLine(m: unknown): string | null {
+  if (!isObject(m)) return null;
+  const { free, available, compressor, total, pressure, load, cores, diskFree } = m;
+  if (typeof free !== 'number' || typeof total !== 'number' || typeof load !== 'number' || typeof cores !== 'number') return null;
+  const gib = (n: number) => `${(n / 2 ** 30).toFixed(1)} GiB`;
+  const parts = [
+    `free ${gib(free)} of ${gib(total)}`,
+    ...(typeof available === 'number' && available !== free ? [`available ${gib(available)}`] : []),
+    ...(typeof compressor === 'number' ? [`compressor ${gib(compressor)}`] : []),
+    `load ${load.toFixed(1)} of ${cores} cores`,
+    ...(typeof pressure === 'number' && pressure in PRESSURE ? [`pressure ${PRESSURE[pressure]}`] : []),
+    ...(typeof diskFree === 'number' ? [`disk ${gib(diskFree)} free`] : []),
+  ];
+  return `machine: ${parts.join(', ')}`;
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
@@ -1048,6 +1067,8 @@ async function status(json: boolean) {
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
+  const host = machineLine(s['machine']);
+  if (host) console.log(host);
   console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
   const agent = pluginAgent();
@@ -1157,7 +1178,7 @@ function issueNew(repo: string, file: string) {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-issue-'));
   try {
     writeFileSync(join(folder, 'body.md'), body);
-    const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'text.mts'), 'ready', join(folder, 'body.md')]);
+    const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', join(folder, 'body.md')]);
     if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
   const out = createIssue(repo, title, body);
@@ -1165,8 +1186,8 @@ function issueNew(repo: string, file: string) {
   console.log(`${repo}#${out.stdout.trim()}`);
 }
 
-// The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
-export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
+// The jobs an update keeps running: a worker or scheduled run that runs, is paused or waits for an answer.
+export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you' || j.status === 'paused');
 
 function stop() {
   const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; leftover?: string }>('stop');
@@ -3185,7 +3206,7 @@ async function main(c: Command) {
       return process.stdout.write(out.stdout);
     }
     case 'measures': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the kaizen script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
@@ -3209,7 +3230,7 @@ async function main(c: Command) {
       return answer.rows?.length ? undefined : console.log('nothing graded: no job of the task was due, or each judge call failed (see the lines above)');
     }
     case 'improvements': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
       return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }

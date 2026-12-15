@@ -11,18 +11,18 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, sta
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { stateFolder } from '../../core/state.mts';
-import { byAgent } from '../../watcher/thread.mjs';
-import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../../watcher/plan.mts';
-import { childEnv } from '../../watcher/policy.mjs';
-import { github, runner, standalone, type Run } from '../../providers/repository/github.mts';
-import { githubIssues } from '../../providers/issues/github.mts';
-import { findings, read, since, type Event } from '../../watcher/tasks.mts';
-import { FROM_IMPROVE, type Text } from '../../watcher/watch.mts';
-import { resolveConfig } from '../../core/config.mts';
-import { CHILD_ARGS, condense, runChild, transcriptOf, type Candidate, type Tokens } from '../../monitor/score.mts';
+import { stateFolder } from '../../../core/state.mts';
+import { byAgent } from '../../../watcher/thread.mjs';
+import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../../../watcher/plan.mts';
+import { childEnv } from '../../../watcher/policy.mjs';
+import { github, runner, standalone, type Run } from '../../../providers/repository/github.mts';
+import { githubIssues } from '../../../providers/issues/github.mts';
+import { findings, read, since, type Event } from '../../../watcher/tasks.mts';
+import { FROM_IMPROVE, type Text } from '../../../watcher/watch.mts';
+import { resolveConfig } from '../../../core/config.mts';
+import { CHILD_ARGS, condense, runChild, transcriptOf, type Candidate, type Tokens } from '../../../monitor/score.mts';
 
-const PLUGIN = fileURLToPath(new URL('../..', import.meta.url));
+const PLUGIN = fileURLToPath(new URL('../../..', import.meta.url));
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needs-owner. Labels on a new issue need triage
 // access there: the step is for the repository's maintainers.
 const REPO = 'CedarLoom/cedarloom';

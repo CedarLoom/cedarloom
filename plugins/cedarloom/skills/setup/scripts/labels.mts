@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // The CedarLoom labels: lists the ones a repository lacks and creates the approved ones through gh.
-// Usage: gh label list -R <owner/repo> --limit 1000 --json name | node labels.mjs missing
-//        node labels.mjs create <owner/repo> <label>...
+// Usage: gh label list -R <owner/repo> --limit 1000 --json name | node labels.mts missing
+//        node labels.mts create <owner/repo> <label>...
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ghProgram, runner } from '../../providers/repository/github.mts';
-import { githubIssues } from '../../providers/issues/github.mts';
+import { ghProgram, runner, type Run } from '../../../providers/repository/github.mts';
+import { githubIssues } from '../../../providers/issues/github.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
-const LABELS = [
+const LABELS: [string, string][] = [
   ['cl:plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'],
   ['cl:needs-human', 'A question waits for the owner.'],
   ['cl:deferred', 'The owner parked it: it does not start and the question queue skips it.'],
@@ -24,25 +24,25 @@ const LABELS = [
 ];
 
 // GitHub matches label names without regard to case.
-const key = (name) => name.toLowerCase();
+const key = (name: string) => name.toLowerCase();
 
 const labelSet = () => LABELS.map(([name, description]) => ({ name, description }));
 
 // The labels of the set that `existing`, the JSON of `gh label list --json name`, lacks.
-export function missing(existing) {
-  const names = new Set(JSON.parse(existing).map((label) => key(label.name)));
+export function missing(existing: string) {
+  const names = new Set((JSON.parse(existing) as { name: string }[]).map((label) => key(label.name)));
   return labelSet().filter((label) => !names.has(key(label.name)));
 }
 
 // Creates each named label of the set through the issue provider over `gh`, which runs one gh call and throws when it fails. Returns
 // the gh commands that failed, as they ran.
-export function create(repo, names, gh) {
-  let ran = [];
+export function create(repo: string, names: string[], gh: Run): string[] {
+  let ran: string[] = [];
   const tracker = githubIssues((args, input) => { ran = args; return gh(args, input); });
   const set = labelSet();
   const unknown = names.filter((name) => !set.some((label) => label.name === name));
   if (unknown.length) throw new Error(`not a CedarLoom label: ${unknown.join(', ')}`);
-  const failed = [];
+  const failed: string[] = [];
   for (const { name, description } of set.filter((label) => names.includes(label.name))) {
     try {
       tracker.createLabel(repo, { name, description });
@@ -53,7 +53,7 @@ export function create(repo, names, gh) {
   return failed;
 }
 
-function run(argv) {
+function run(argv: string[]) {
   const [command, ...rest] = argv;
   if (command === 'missing' && rest.length === 0) {
     for (const { name, description } of missing(readFileSync(0, 'utf8'))) console.log(`${name}\t${description}`);
@@ -62,11 +62,11 @@ function run(argv) {
   if (command === 'create' && rest.length > 1) {
     const program = ghProgram();
     if (!program) throw new Error('gh is not in an absolute folder of PATH');
-    const failed = create(rest[0], rest.slice(1), runner({ program, stderr: 'inherit', timeout: 60_000 }));
+    const failed = create(rest[0]!, rest.slice(1), runner({ program, stderr: 'inherit', timeout: 60_000 }));
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;
   }
-  console.error('usage: node labels.mjs missing < labels.json | create <owner/repo> <label>...');
+  console.error('usage: node labels.mts missing < labels.json | create <owner/repo> <label>...');
   return 2;
 }
 
@@ -74,7 +74,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {
-    console.error(error.message);
+    console.error((error as Error).message);
     process.exitCode = 2;
   }
 }

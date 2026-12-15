@@ -756,6 +756,25 @@ test('cli: status names bypass while the user config sets it, which config set w
   assert.ok(status().includes('ownerAsk: bypass'));
 });
 
+test('cli: status shows the compressor, free memory and load from the machine-wide readings', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'status-line.json'), JSON.stringify({ at: new Date().toISOString(), running: 1, steps: 0, next: null }));
+  const GiB = 2 ** 30;
+  const machine = { free: 0, available: 2 * GiB, compressor: 16.4 * GiB, total: 36 * GiB, pressure: 4, swapped: 0, load: 87.8, cores: 18, diskFree: 50 * GiB };
+  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ machine }));
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^machine: free 0\.0 GiB of 36\.0 GiB, available 2\.0 GiB, compressor 16\.4 GiB, load 87\.8 of 18 cores, pressure critical, disk 50\.0 GiB free$/m);
+  const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).machine, machine);
+});
+
 test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page, read together', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
   const bin = join(home, 'bin');

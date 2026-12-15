@@ -149,7 +149,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 - Every reviewer that runs by a run line runs in a new, empty temporary folder that holds the brief and then the diff in `review.txt`, and prints its findings. The session runs all of them in one call, from the repository:
 
   ```sh
-  node plugins/cedarloom/skills/workflow/review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]
+  node plugins/cedarloom/skills/workflow/scripts/review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]
   ```
 
   It makes the folder below `$TMPDIR`, writes the brief file and then `git diff <base>...HEAD` to `review.txt`, and runs each reviewer there in parallel, by its `run` line in `--json`. A `command` reviewer's run line pipes `review.txt` into `sh -c`; without the file it exits 1. A Codex candidate's run line gets `review.txt` as its stdin. A grade or candidate list runs the candidate it picks on `--agent` (`claude` without it) as the hook does; one it picks on that agent, or none, is a review agent, which the call names and the session runs as a subagent. It reads the usage again, so a grade's pick can differ from the one the model line named at session start. The call prints the path of `review.txt`, then each reviewer's name, exit code, output and errors as it ends. The reviewers run in the call's process group, so stopping the group stops them. It exits 1 when a reviewer exits non-zero or cannot start, and 2 on a usage error, a brief file it cannot read, a refused config or a failed diff. The folder stays for the watcher's token count. It keeps the repository's own tool settings out of the run but is no sandbox: a `command` runs with your permissions.

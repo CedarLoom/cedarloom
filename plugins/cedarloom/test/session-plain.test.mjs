@@ -492,3 +492,46 @@ test('plain provider: brief-empty: a brief of whitespace only fetches nothing, s
   assert.equal(spawnSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/only-origin']).status, 1);
   assert.equal(existsSync(join(bin, 'ran')), false);
 });
+
+test('plain provider: pause and resume freeze and continue a running worker process group, and stop ends a paused one', async () => {
+  const { root, bin, env, start } = withClaude([]);
+  const gate = join(root, 'go');
+  const tick = join(root, 'tick');
+  // Writes a line to tick once gate exists, then writes result.json and exits.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+while [ ! -f '${gate}' ]; do sleep 0.05; done
+echo ran > '${tick}'
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"resumed","followUps":[]}\\n' > .cedarloom/result.json
+`, { mode: 0o755 });
+  const run = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const started = start();
+  assert.equal(started.status, 0, started.stderr);
+  const { job } = JSON.parse(started.stdout);
+  assert.deepEqual(run('pause', job), { job, paused: true });
+  assert.equal(run('status', job).status, 'running');
+  // While paused, creating gate does not let the process advance.
+  writeFileSync(gate, '');
+  await sleep(250);
+  assert.equal(existsSync(tick), false);
+  // Resuming lets it finish cleanly.
+  assert.deepEqual(run('resume', job), { job, resumed: true });
+  let out;
+  for (let i = 0; i < 100 && (out = run('status', job)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.equal(existsSync(tick), true);
+  // A second worker paused and then stopped ends cleanly without hanging.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+exec sleep 60
+`, { mode: 0o755 });
+  const second = start('--branch', 'feat/paused-stop', '--base', 'main');
+  assert.equal(second.status, 0, second.stderr);
+  const { job: job2 } = JSON.parse(second.stdout);
+  assert.deepEqual(run('pause', job2), { job: job2, paused: true });
+  assert.deepEqual(run('stop', job2), { job: job2, stopped: true });
+  assert.equal(run('status', job2).status, 'failed');
+});

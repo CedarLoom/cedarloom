@@ -6,8 +6,8 @@
 // Exit 2 on a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { github, runner } from '../../providers/repository/github.mts';
-import { AGENT_LINE, agentPost } from '../../watcher/thread.mjs';
+import { github, runner } from '../../../providers/repository/github.mts';
+import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
 
 const run = runner({ stderr: 'inherit' });
 const repository = github((args, input) => {

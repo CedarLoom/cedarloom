@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BadInput, Refused, parseSources, prepare, run } from '../skills/scout/scout.mts';
-import { GIT } from '../skills/audit/token-budget.mts';
+import { BadInput, Refused, parseSources, prepare, run } from '../skills/scout/scripts/scout.mts';
+import { GIT } from '../skills/audit/scripts/token-budget.mts';
 
 const repo = () => {
   const root = mkdtempSync(join(tmpdir(), 'scout-'));
@@ -157,7 +157,7 @@ test('reading a tracked file of 1 MiB built to make its patterns backtrack ends'
     ['src/a.mjs', 'a'.repeat(MiB)],
     ['src/b.mjs', `a(${' '.repeat(MiB)}`],
   ];
-  const script = `import { items } from ${JSON.stringify(new URL('../skills/scout/scout.mts', import.meta.url).href)};
+  const script = `import { items } from ${JSON.stringify(new URL('../skills/scout/scripts/scout.mts', import.meta.url).href)};
 for (const [path, text] of ${JSON.stringify(files)}) items(path, text);`;
   // A hang guard, not a measurement: each file takes milliseconds, a backtracking pattern hours.
   const r = spawnSync(process.execPath, ['--input-type=module'], { input: script, timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' });

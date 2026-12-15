@@ -18,8 +18,8 @@ import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, re
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hookFreeGit, program } from '../../core/git.mts';
-import { ghProgram, github, runner } from '../../providers/repository/github.mts';
+import { hookFreeGit, program } from '../../../core/git.mts';
+import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
