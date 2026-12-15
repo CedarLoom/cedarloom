@@ -108,11 +108,12 @@ const DAY = 86_400_000;
 type Closed = Extract<Event, { event: 'closed' }>;
 // The reverted events of merged (each a merged task's closed event with its merge commit, and that commit's subject) that commits (the
 // default branch's, with their time, subject and body) revert: a commit whose message holds `This reverts commit <merge commit>`, or
-// whose subject is `Revert "<subject>"` (a known subject only), as git revert and a pull request's revert button write them. A merge counts once, its first revert.
+// whose subject is `Revert "<subject>"` (a known subject only), as git revert and a pull request's revert button write them, the
+// latter squash-merged with ` (#<n>)` after it. Only a commit at or after the merge counts, and a merge counts once, its first revert.
 export function reverts(merged: { closed: Closed & { mergeCommit: string }; subject: string }[], commits: { oid: string; at: string; subject: string; body: string }[]): Extract<Event, { event: 'reverted' }>[] {
   const oldest = commits.toSorted((a, b) => a.at.localeCompare(b.at));
   return merged.flatMap(({ closed, subject }) => {
-    const by = oldest.find((c) => c.oid !== closed.mergeCommit && (`${c.subject}\n${c.body}`.includes(`This reverts commit ${closed.mergeCommit}`) || (subject !== '' && c.subject === `Revert "${subject}"`)));
+    const by = oldest.find((c) => c.oid !== closed.mergeCommit && Date.parse(c.at) >= Date.parse(closed.at) && (`${c.subject}\n${c.body}`.includes(`This reverts commit ${closed.mergeCommit}`) || (subject !== '' && c.subject.replace(/ \(#\d+\)$/, '') === `Revert "${subject}"`)));
     return by ? [{ event: 'reverted' as const, at: iso(by.at), repo: closed.repo, issue: closed.issue, pr: closed.pr, merge: closed.mergeCommit, commit: by.oid }] : [];
   });
 }

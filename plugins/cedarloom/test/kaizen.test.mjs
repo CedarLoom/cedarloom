@@ -89,8 +89,11 @@ test('kaizen: reverted merge counts within 14 days of the merge, and one reverte
   assert.deepEqual([out.merges, out.reverts, out.revertRate], [4, 1, 0.25]);
 });
 
-test('kaizen: reverts by agent and model of the worker that built the reverted change', () => {
-  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'sonnet'), ...build(3, 'codex', 'gpt'), ...build(4, 'claude', 'opus'),
+test('kaizen: reverts by agent and model of the worker that built the reverted change, not of an earlier attempt', () => {
+  // Issue 3's first attempt, by claude haiku, failed; codex gpt built what merged.
+  const [claim3, ...rest3] = build(3, 'codex', 'gpt');
+  const failed3 = { ...ended(3, 'b3a', 'build', '2026-11-01T08:00:00.000Z', '2026-11-01T08:30:00.000Z', 'failed', []), agent: 'claude', model: 'haiku' };
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'sonnet'), claim3, failed3, ...rest3, ...build(4, 'claude', 'opus'),
     revert(1, '2026-11-02T00:00:00.000Z'), revert(2, '2026-11-02T00:00:00.000Z'), revert(3, '2026-11-02T00:00:00.000Z')]);
   assert.deepEqual([out.reverts, out.revertsByAgent, out.revertsByModel], [3, { claude: 2, codex: 1 }, { gpt: 1, opus: 1, sonnet: 1 }]);
 });

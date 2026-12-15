@@ -42,9 +42,10 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   // the merge (both over the changes with an owner phase) and the claim to the merge.
   const claim = (t: (typeof merged)[number]) => t.phases.claimed?.start ?? t.start;
   const owned = merged.filter((t) => t.phases.owner.length);
-  // The merged changes a commit reverted (tasks.mts REVERT_DAYS), counted by the agent and the model of the worker that built them.
+  // The merged changes a commit reverted (tasks.mts REVERT_DAYS), counted by the agent and the model of the worker that built them:
+  // the last build or fix job, as an earlier attempt's did not merge.
   const reverted = merged.filter((t) => t.reverted !== null);
-  const builder = (t: Task) => t.jobs.find((j) => j.kind === 'build' || j.kind === 'fix');
+  const builder = (t: Task) => t.jobs.findLast((j) => j.kind === 'build' || j.kind === 'fix');
   const tally = (key: (t: Task) => string) => {
     const counts: Record<string, number> = {};
     for (const t of reverted) counts[key(t)] = (counts[key(t)] ?? 0) + 1;
