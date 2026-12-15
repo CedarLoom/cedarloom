@@ -11,6 +11,7 @@ import type { Kind } from './choices.mts';
 import type { OwnerAsk } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW } from '../core/flow.mts';
+import { TEST_FILE } from '../core/test-files.mts';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
 const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
@@ -681,9 +682,6 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const held = [...(sensitive.length ? [`sensitive paths ${sensitive.join(', ')}`] : []), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
   return bypass ? { owner: null, taken: held.join('; ') || null } : { owner: held[0] ?? null, taken: null };
 }
-
-// A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
-const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;
 
 // A file of GitHub's comparison of two commits (REST compare): its path, the path a rename or copy took it from, and its patch,
 // which GitHub leaves out for a large or binary file.

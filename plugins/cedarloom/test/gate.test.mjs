@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initRepo } from './git-repo.mjs';
+import { gitAt, initRepo } from './git-repo.mjs';
 
 const script = fileURLToPath(new URL('../skills/workflow/gate.mts', import.meta.url));
 const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8' });
@@ -78,4 +78,47 @@ test('gate screenshots by ui files: a changed .tsx file prints Screenshots: requ
   assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /^Screenshots: not required$/m);
   writeFileSync(join(repo, 'View.tsx'), 'export {};\n');
   assert.match(gate(repo, ['--changed', 'main', '--', 'node', '-e', '']).stdout, /^Screenshots: required: View\.tsx$/m);
+});
+
+// main holds lib.mjs answering 1; the branch makes it answer 2 and adds test/lib.test.mjs asserting `expected`.
+function redRepo(expected) {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  writeFileSync(join(repo, 'lib.mjs'), 'export const answer = () => 1;\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(repo, 'lib.mjs'), 'export const answer = () => 2;\n');
+  mkdirSync(join(repo, 'test'));
+  writeFileSync(join(repo, 'test', 'lib.test.mjs'), `import { answer } from '../lib.mjs';\nif (answer() < ${expected}) process.exit(4);\n`);
+  git('add', '-A');
+  git('commit', '-qm', 'answer 2');
+  return repo;
+}
+const redGate = (repo) => gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', 'test/lib.test.mjs']);
+
+test('red tests pass on base: a branch test the merge base passes too exits 1 naming the file, and the worktree goes', () => {
+  const repo = redRepo(1);
+  const { status, stdout } = redGate(repo);
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, /red tests: the gate passes on the merge base \w+ with the branch's test files test\/lib\.test\.mjs: they catch nothing/);
+  assert.equal(gitAt(repo)('worktree', 'list').toString().trim().split('\n').length, 1);
+});
+
+test('red tests fail on base: a branch test the merge base fails exits 0', () => {
+  const { status, stdout } = redGate(redRepo(2));
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, /red tests: the gate fails on the merge base/);
+});
+
+test('red tests none changed: a branch without an added or changed test file runs the gate once', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'gate-repo-'));
+  const git = initRepo(repo);
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(repo, 'lib.mjs'), 'export {};\n');
+  git('add', '-A');
+  git('commit', '-qm', 'lib');
+  const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', "require('fs').appendFileSync('runs', 'x')"]);
+  assert.equal(status, 0, stdout);
+  assert.equal(readFileSync(join(repo, 'runs'), 'utf8'), 'x');
 });
