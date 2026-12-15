@@ -1,11 +1,10 @@
 // The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
-// name. Each capability's folder in providers/ owns its list of names. The repository capability has one provider, which no config
-// picks: its callers import providers/repository/github.mts.
+// name. Each capability's folder in providers/ owns its list of names.
 import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
 
-const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], repository: ['github'] as readonly string[] };
+const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[] };
 type Capability = keyof typeof NAMES;
 
 // Why a config refuses a provider name of capability, null when it takes it. A session provider may also be the absolute path of a

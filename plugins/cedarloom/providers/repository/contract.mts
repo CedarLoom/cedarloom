@@ -33,8 +33,9 @@ export type RepositoryProvider = {
   commit<T>(repo: string, sha: string): T;
   commitDate(repo: string, sha: string): string;
   commitParents(repo: string, sha: string): string[];
-  // How head compares with base (ahead, behind, identical, diverged), and the files of that comparison, null where GitHub gives none.
-  compareStatus(repo: string, base: string, head: string): string;
+  // How head compares with base (ahead, behind, identical, diverged), onePage: listing one commit of it; and the files of that
+  // comparison, null where GitHub gives none.
+  compareStatus(repo: string, base: string, head: string, onePage: boolean): string;
   comparedFiles<T>(repo: string, base: string, head: string): T[] | null;
   // The paths of the files of ref's tree, and the symbolic links of a commit's tree with whether GitHub truncated it.
   treeFiles(repo: string, ref: string): string[];

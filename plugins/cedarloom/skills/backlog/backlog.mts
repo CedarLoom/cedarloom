@@ -455,7 +455,7 @@ function readLog(dir: string): LogEntry[] {
 export const programOf = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, process.platform === 'win32' ? `${name}.exe` : name)).find((p) => {
   try { return statSync(p).isFile(); } catch { return false; }
 });
-const realGh: Gh = runner({ maxBuffer: 1 << 28 });
+const realGh: Gh = runner({ stderr: 'echo', maxBuffer: 1 << 28 });
 // Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
 // bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess. A rate limit stops the fetch.
 const writers = (repo: string) => {

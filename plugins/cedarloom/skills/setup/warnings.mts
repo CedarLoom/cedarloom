@@ -96,7 +96,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     console.error(program ? 'usage: node warnings.mts <owner/repo> [<release tag>]' : 'gh is not in an absolute folder of PATH');
     process.exitCode = 2;
   } else {
-    const { facts, failed } = gather(repo, tag, github(runner({ program, timeout: 60_000 })));
+    const { facts, failed } = gather(repo, tag, github(runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })));
     const machine: string[] = [];
     // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
     const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;

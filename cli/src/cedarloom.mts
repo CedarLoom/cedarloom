@@ -2469,7 +2469,8 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether GitHub still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-const WATCHER_CODE = 'plugins/cedarloom/watcher/';
+// The watcher's own code: its folder, and the repository provider it runs gh and merges through.
+const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/providers/repository/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for GitHub's merge state: at most this many reads again, each after a pause.
@@ -2526,7 +2527,7 @@ async function mergeSteps() {
   const listed: (MergeStep & { reason: string })[] = [];
   for (const s of (await openSteps(warn, true, [kind])).filter(forMergeCommand)) {
     const [, , pr] = await prOf(s.target);
-    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => f.path.startsWith(WATCHER_CODE)) });
+    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => WATCHER_CODE.some((code) => f.path.startsWith(code))) });
   }
   const steps = watcherLast(listed);
   if (!steps.length) return console.log('no merge steps');

@@ -30,6 +30,16 @@ export const childEnv = () => {
     GIT_NO_LAZY_FETCH: '1',
   };
 };
+// The watcher's children, gh among them: the caller's environment without the variables that point git or gh (GH_REPO) at another repository, with git's prompts off.
+export const watcherEnv = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'GH_REPO' && !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
+// Sets key to value as the newest entry of map, dropping the oldest above 500.
+// shortcut: a bound by count, about 4 entries per handled pull request in the watcher's maps; prune by pull request if its memory grows.
+export const keep = (map, key, value) => {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) { if (map.size <= 500) break; map.delete(old); }
+  return value;
+};
 // 64 MB: a thousand pull requests with their bodies do not fit Node's default of 1 MB. Two minutes by default: a stalled transfer or a prompt ssh waits at ends; SIGKILL, since a child that ignores SIGTERM would outlive the timeout. env adds to the child's environment.
 export const sh = (cwd, cmd, args, timeout = 120_000, env = {}) => execFileSync(cmd, args, { cwd, env: { ...childEnv(), ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout, killSignal: 'SIGKILL' });
 

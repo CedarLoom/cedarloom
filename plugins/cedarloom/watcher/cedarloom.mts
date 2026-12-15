@@ -26,7 +26,7 @@ import { stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, HARD_MAX, measure, reserved } from './capacity.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
-import { BRANCH, escaped, repoOf } from './policy.mjs';
+import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -190,24 +190,12 @@ const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr
 // The built-in providers store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
 const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 
-// The caller's repository variables would point git at another repository, GH_REPO gh at another repository.
-const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
-const env = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
-const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: env(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: watcherEnv(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
 onRateLimit((line) => log(line, 'warn'));
 const repository = github(budget);
 // The issue calls, which the issue provider takes over, through the same budget.
 const gh = (...args: string[]) => budget(args);
 const lines = <T,>(...args: string[]) => parsed<T>(gh(...args));
-// Sets key to value as the newest entry of map, dropping the oldest above KEPT.
-// shortcut: a bound by count, about 4 entries per handled pull request; prune by pull request if the watcher's memory grows.
-const KEPT = 500;
-const keep = <K, V>(map: Map<K, V>, key: K, value: V) => {
-  map.delete(key);
-  map.set(key, value);
-  for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
-  return value;
-};
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
@@ -924,7 +912,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     const cached = mark.contains?.get(pr.headRefOid);
     if (cached !== undefined) return cached;
     try {
-      const status = repository.compareStatus(repo, oid, pr.headRefOid);
+      const status = repository.compareStatus(repo, oid, pr.headRefOid, true);
       const has = status === 'ahead';
       (mark.contains ??= new Map()).set(pr.headRefOid, has);
       return has;
@@ -2490,7 +2478,7 @@ function closeDone(job: Job, sha: string): string | null {
   if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers((login) => repository.permission(job.repo, login)))(item)) return null;
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
-  try { status = repository.compareStatus(job.repo, sha, found.base); } catch { return null; }
+  try { status = repository.compareStatus(job.repo, sha, found.base, false); } catch { return null; }
   if (status !== 'ahead' && status !== 'identical') return null;
   dropLabel(job.repo, job.issue, SESSION);
   dropLabel(job.repo, job.issue, job.ready);
@@ -3465,7 +3453,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     return;
   }
   // A podman on no folder of PATH fails Podman answers.
-  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
   const now = readings(run, process.platform === 'linux');
   for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`, 'warn');
   const { incident, notification } = step(machine.incident, now);
@@ -3473,7 +3461,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
     incident.started = true;
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
-    try { execFile(program('podman'), ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
+    try { execFile(program('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
   if (notification) await notify(notification, cfg.files.user);
 }

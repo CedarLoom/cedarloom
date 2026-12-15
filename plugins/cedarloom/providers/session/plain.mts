@@ -7,11 +7,11 @@
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../../core/git.mts';
+import { executable, hookFreeGit } from '../../core/git.mts';
 import { stateFolder } from '../../core/state.mts';
 import { repoOf } from '../../watcher/policy.mjs';
 import { PLUGIN_ID } from '../../core/config.mts';
@@ -35,9 +35,7 @@ const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
 // A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
 export const program = (name: string) => {
-  const found = (process.env['PATH'] ?? '').split(delimiter).filter((folder) => isAbsolute(folder))
-    .map((folder) => join(folder, process.platform === 'win32' ? `${name}.exe` : name))
-    .find((path) => { try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; } });
+  const found = executable(name);
   if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
   return found;
 };

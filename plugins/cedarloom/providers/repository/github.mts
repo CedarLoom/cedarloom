@@ -2,23 +2,24 @@
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
 import { execFileSync } from 'node:child_process';
-import { program } from '../../core/git.mts';
-import { childEnv, escaped, RATE_LIMIT } from '../../watcher/policy.mjs';
+import { executable } from '../../core/git.mts';
+import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { RepositoryProvider } from './contract.mts';
 
 // One gh call: its stdout; a failed call throws execFileSync's error, with gh's stderr and stdout.
 export type Run = (args: string[], input?: string) => string;
-type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' };
-// gh as an absolute program of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
-export const ghProgram = () => program('gh');
+type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
+// gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
+export const ghProgram = () => executable('gh');
 // A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's.
+// default the caller's. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe.
 export const runner = ({ program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
   const gh = file ?? ghProgram();
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  return execFileSync(gh, args, { input, encoding: 'utf8', ...(env ? { env: env() } : {}), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+  const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
+  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
 };
 
 // gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
@@ -61,8 +62,10 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
   return Object.assign(call, { paused, why, hold });
 }
 
+// The runner of a script run on its own, as gh is: 120 s, 64 MB, stdin a pipe, stderr shown.
+export const standalone = () => runner({ stderr: 'echo' });
 // The watcher's runner: without the variables that point gh or git at another repository.
-const free = runner({ env: childEnv });
+const free = runner({ env: watcherEnv });
 // The GitHub calls of the running poll by kind: unchanged counts the REST calls GitHub answered 304, which its rate limit does not count.
 // shortcut: gh's pr and issue commands count as one GraphQL call each, as gh makes most of them with one; count gh's own requests if that misleads.
 export const calls = { rest: 0, graphql: 0, unchanged: 0 };
@@ -80,15 +83,6 @@ export const budget = Object.assign((args: string[], input?: string) => (args[1]
 // Each line of a --paginate --jq that prints one JSON object per item.
 export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
 const listed = (out: string) => out.split('\n').filter(Boolean);
-// Sets key to value as the newest entry of map, dropping the oldest above KEPT.
-// shortcut: a bound by count, about 4 entries per handled pull request; prune by pull request if the watcher's memory grows.
-const KEPT = 500;
-const keep = <K, V>(map: Map<K, V>, key: K, value: V) => {
-  map.delete(key);
-  map.set(key, value);
-  for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
-  return value;
-};
 // The page size of a conditional read, GitHub's largest.
 const PAGE = 100;
 // The ETag and --jq output of each conditional read, by its path and filter.
@@ -164,8 +158,7 @@ export const github = (run: Run): RepositoryProvider => {
     commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`)),
     commitDate: (repo, sha) => gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim(),
     commitParents: (repo, sha) => listed(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.parents[].sha')),
-    // One commit per page: only the status is read.
-    compareStatus: (repo, base, head) => gh('api', `repos/${repo}/compare/${base}...${head}?per_page=1`, '--jq', '.status').trim(),
+    compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${base}...${head}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
     comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files')),
     treeFiles: (repo, ref) => listed(gh('api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path')),
     treeLinks: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] },

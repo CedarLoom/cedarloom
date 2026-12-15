@@ -327,7 +327,7 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
   if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
   if (owner === undefined) return { text: null, note: `the checkout has no GitHub origin to name an owner whose default to read: ${fallback}` };
   if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github was not read: ${fallback}` };
-  const repository = github(runner({ program: gh, env: () => ({ ...process.env, GH_PROMPT_DISABLED: '1' }), timeout: 30_000 }));
+  const repository = github(runner({ program: gh, env: () => ({ ...process.env, GH_PROMPT_DISABLED: '1' }), timeout: 30_000, maxBuffer: 1 << 20 }));
   const defaults = `${owner}/.github`;
   try {
     for (const place of places) {
