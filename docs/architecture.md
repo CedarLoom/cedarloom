@@ -51,7 +51,7 @@ flowchart LR
 
 The Claude Code files are the source of the agent files: `agent-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Agents](plugins/index.md#agents)). Every agent runs the same hook scripts.
 
-Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md).
+Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md).
 
 Reference pages: [The plugin](plugins/index.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Session providers](providers/session.md), [The watcher](watcher/index.md).
 
@@ -81,16 +81,13 @@ flowchart TD
   order["Start order: fixes and follow-ups, then the queue, repository priority, cl:p label, age"]
   ready{"Marked ready by a writer, and the body passes the ready check?"}
   blocked{"Does an open issue block it?"}
-  hot{"Does an open pull request, a starting worker or an issue picked before it change a file it names?"}
   room{"Room under the worker cap and the host, owner and repository limits?"}
   start["A build worker starts; the issue gets cl:session"]
   order --> ready
   ready -- "no" --> skipped["Skipped and logged; a failed ready check gets a comment"]
   ready -- "yes" --> blocked
   blocked -- "yes" --> waitBlocked["Waits until its blockers close"]
-  blocked -- "no" --> hot
-  hot -- "yes" --> waitHot["Waits for that pull request, worker or issue"]
-  hot -- "no" --> room
+  blocked -- "no" --> room
   room -- "no" --> held["Held, read again on the next poll"]
   room -- "yes" --> start
 ```
@@ -101,7 +98,7 @@ Each step names the part that takes it.
 2. **Order and room.** The watcher puts every start of the poll in one [start order](watcher/start-order.md#start-order): red default branch fixes, alert fixes and follow-ups go before ready issues. Each start needs room under the [worker cap](watcher/start-order.md#worker-cap) and the [limits per scope](watcher/start-order.md#limits-per-scope).
 3. **Brief.** The watcher reads the issue's trusted text and fills the [worker brief](../plugins/cedarloom/instructions/worker.md) in code (`plugins/cedarloom/watcher/ready.mts`). An issue whose body's author is not trusted starts nothing.
 4. **Worker.** The watcher starts one build worker per issue with the session provider's `start` and claims the issue with `cl:session`. The provider creates a worktree on a new branch and runs the agent's CLI with the prompt to read `.cedarloom/brief.md`.
-5. **Build and review.** The worker follows the [workflow skill](workflow.md): it writes the risk line, builds, has fresh `review` agents check the diff, and fixes their findings in at most two rounds, each fix reviewed by the reviewers that raised them. A critical change also gets a spec whose acceptance rows the review marks met or not met.
+5. **Build and review.** The worker follows the [workflow skill](workflow.md): it writes the risk line, builds, has fresh `review` agents check the diff, and fixes their findings in the rounds its risk class allows (`FLOW.gates` in `core/flow.mts`): one for routine and elevated work, rechecked when it fixed a Blocking finding, and two for critical work, each rechecked. A critical change builds against an acceptance table, the issue's Done when or a spec, whose rows the review marks met or not met.
 6. **Pull request.** The worker runs the project's changed-files check, pushes and opens a pull request that closes the issue. Then it writes `.cedarloom/result.json` and ends: the watcher's follow-ups own red CI and review threads.
 7. **Track.** The watcher reads each worker's `status` on each poll and posts a worker's question on its pull request with `needs-owner`, and a default the worker took in place of a question without it ([Defaults taken](watcher/follow-ups.md#defaults-taken)). A worker that ends without a pull request gives its issue to the owner with a comment that says why; where `ownerAsk` allows, a run that failed outside its work gets one retry first, and at `"bypass"` the issue stays open without the owner ([Owner asks](watcher/config.md#owner-asks)).
 8. **Follow up.** Each poll, the watcher checks the pull request. A failed check, a conflict, unsigned commits, a trusted change request or a review bot's thread starts a one-shot follow-up worker, again for each new one until the pull request merges. A safety stop against fix loops hands it to the owner with `needs-owner` and a comment that says why ([Follow-ups](watcher/follow-ups.md#follow-ups)).
@@ -110,7 +107,7 @@ Each step names the part that takes it.
 
 Another entry joins this path at a later step: an interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once it is open.
 
-Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md).
+Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md), [0010 Flow as code](decisions/0010-flow-as-code.md), [0012 Parallel work, conflicts repaired](decisions/0012-parallel-work-conflicts-repaired.md).
 
 ## Measure and improve
 

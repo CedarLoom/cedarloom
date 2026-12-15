@@ -45,6 +45,17 @@ test('watcher: a job whose job folder is gone leaves jobs.json after its task ev
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
+test('watcher: a job record without a session provider leaves jobs.json with a log line naming it, and the poll goes on', () => {
+  const old = { job: 'a1b2c3d4-0000-4000-8000-000000000001', runtime: 'plain', repo: 'o/r', pr: 4, branch: 'fix/4-x', handled: true, started };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([old]));
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try { cycle(memory()); } finally { console.log = log; }
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
+  assert.ok(lines.some((l) => l.includes('o/r#4 worker a1b2c3d4-0000-4000-8000-000000000001: dropped from jobs.json')), lines.join('\n'));
+});
+
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
   const run = { job: 'r1', sessionProvider: provider, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, agent: 'claude', model: 'sonnet' };
   assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'other', agent: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);

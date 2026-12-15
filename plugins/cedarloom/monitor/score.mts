@@ -40,7 +40,7 @@ export type Candidate = { agent: string; model: string; effort?: string };
 // The tokens of one child run: input without cache reads, output, and cache writes.
 export type Tokens = { input: number; output: number; cacheWrite: number };
 // A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
-type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
+export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 // One graded run: a watcher job (job and repo set) or a local session (both null).
 type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; transcripts: string[] };
 type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate; tokens: Tokens | null };

@@ -1,0 +1,34 @@
+# 0011: Extensions, approved packages that run as child processes
+
+## Context
+
+CedarLoom's own code covers what every user needs. Further tools, such as an account switcher, a coding-style plugin or a Slack bridge, want CLI commands, app views, settings and checks of their own. Today each joins through a special case: `workers.plugins` for agent plugins, an absolute path as the `session` value, cswap read by name. [0001](0001-plugin-and-cli-only.md) kept CedarLoom to a plugin and a CLI with no app; the CedarLoom app now shows a project and the watcher's work in the browser, and extensions need a place to show theirs.
+
+## Decision
+
+An extension is an owner-approved, pinned package declared by `cedarloom-extension.json` in its repository. Its code runs only as child processes that print JSON.
+
+- **The manifest.** `cedarloom-extension.json` names the extension's id and version and what it adds: CLI commands, app views, actions, settings with their schema, agent plugins, providers and `checks`, each check naming the [flow points](0010-flow-as-code.md) it runs at. The manifest and its limits have a page of their own.
+- **Install.** `cedarloom ext add` installs an extension in user scope, pinned to one commit. A project config may request extensions; it never installs one.
+- **Approval.** An extension of the approved catalog installs with one confirm. Any other shows a warning and needs its id typed back. Any new commit, an update too, needs approval again.
+- **Running.** Each call of extension code is a child process with a scrubbed environment, a timeout and an output cap, and its JSON is checked against a schema. No extension code runs in the CLI's process, the watcher's process or the app.
+- **The app is the view layer.** It draws an extension's views from the data its process prints. It runs no extension HTML or JavaScript.
+- **Provider or extension.** A provider is a runtime role of the core: a capability of [0009](0009-providers-by-capability.md) such as an agent, a session or a sandbox, or the accounts capability this decision adds. An extension is how outside code reaches this machine and earns trust. An extension may bring a provider; the provider still keeps its capability's contract.
+- **Skills and hooks.** They ship only as agent plugins inside an extension, which replaces `workers.plugins`.
+- **Accounts.** Reading account usage is a capability of the `accounts` providers, with `cswap` and `signed-in`, not an extension special case.
+
+This supersedes the rule of 0001 that no app ships. The rest of 0001 holds: the plugin and the CLI need no server, database or account, and the app is optional.
+
+## Consequences
+
+- A new tool joins through one manifest and one approval, with no CedarLoom code change.
+- An extension cannot change a watcher decision: its checks add holds and findings at flow points only.
+- The owner reviews code once per commit; an update that changes the code asks again.
+- `workers.plugins`, the absolute-path session value and cswap's special case each go in the issue that replaces them.
+
+## Rejected options
+
+- **Extension code in-process.** Loading a module into the CLI, the watcher or the app would give it the process's secrets and memory, and a crash would take the host down.
+- **HTML or JavaScript views in the app.** An iframe or a script would run outside code in the browser session that holds the owner's view of every repository.
+- **Install by URL alone.** Without approval and a pinned commit, a push to the extension's repository would run new code on the next call.
+- **More providers instead.** A provider plays a fixed runtime role; commands, views and settings are no runtime role.

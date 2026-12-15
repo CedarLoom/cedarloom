@@ -5,6 +5,9 @@
 // graphql. A <T> operation hands back GitHub's JSON, typed by the caller. One that takes jq shapes GitHub's answer with that gh filter,
 // one JSON value per line. With cached, it reads by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each
 // operation throws the runner's error, with gh's stderr, on a failed call.
+// A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
+export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
+
 export type IssueProvider = {
   // The issues of repo in state, newest first, with the gh issue list fields; label and search (GitHub's search syntax) filter them,
   // limit caps them.
@@ -14,6 +17,9 @@ export type IssueProvider = {
   // One issue with the gh issue view fields, and one issue or pull request as the REST API gives it.
   view<T>(repo: string, n: number, fields: string): T;
   read<T>(repo: string, n: number): T;
+  // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
+  // moved or no issue.
+  closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
   // Its REST id, which the dependency calls take, and the body of its last comment, '' with none.
   id(repo: string, n: number): string;
   lastComment(repo: string, n: number): string;
