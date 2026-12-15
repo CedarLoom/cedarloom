@@ -13,7 +13,7 @@ An extension is an owner-approved, pinned package declared by `cedarloom-extensi
 - **Approval.** An extension of the approved catalog installs with one confirm. Any other shows a warning and needs its id typed back. Any new commit, an update too, needs approval again.
 - **Running.** Each call of extension code is a child process with a scrubbed environment, a timeout and an output cap, and its JSON is checked against a schema. No extension code runs in the CLI's process, the watcher's process or the app.
 - **The app is the view layer.** It draws an extension's views from the data its process prints. It runs no extension HTML or JavaScript.
-- **Provider or extension.** A provider is a runtime role of the core: an agent, a session, a sandbox or accounts ([0009](0009-providers-by-capability.md)). An extension is how outside code reaches this machine and earns trust. An extension may bring a provider; the provider still keeps its capability's contract.
+- **Provider or extension.** A provider is a runtime role of the core: a capability of [0009](0009-providers-by-capability.md) such as an agent, a session or a sandbox, or the accounts capability this decision adds. An extension is how outside code reaches this machine and earns trust. An extension may bring a provider; the provider still keeps its capability's contract.
 - **Skills and hooks.** They ship only as agent plugins inside an extension, which replaces `workers.plugins`.
 - **Accounts.** Reading account usage is a capability of the `accounts` providers, with `cswap` and `signed-in`, not an extension special case.
 
