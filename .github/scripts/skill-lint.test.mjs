@@ -33,7 +33,8 @@ test('a script that reads its arguments answers --help with a usage line and exi
   script('good.mts', "if (process.argv.includes('--help')) console.log('Usage: node good.mts <x>');\n");
   script('silent.mts', 'process.exitCode = process.argv.length > 9 ? 0 : 2;\n');
   script('vague.mts', "if (process.argv.includes('--help')) console.log('Runs a.');\n");
-  assert.deepEqual(helpErrors(dir).map((e) => e.split(':')[0].split(sep).pop()), ['silent.mts', 'vague.mts']);
+  script('other.mts', "if (process.argv.includes('--help')) console.log('Usage: node pre-other.mts');\n");
+  assert.deepEqual(helpErrors(dir).map((e) => e.split(':')[0].split(sep).pop()), ['other.mts', 'silent.mts', 'vague.mts']);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
 test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));

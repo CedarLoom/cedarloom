@@ -8,17 +8,20 @@ import { fileURLToPath } from 'node:url';
 
 const gate = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 
-// --help after `--` belongs to the gate command: gate.mts goes on to run it, here in a folder outside git, where it stops with exit 2.
-test('--help prints the usage before --, and passes after it to the command', () => {
+// Only a first --help prints the usage: as an option's value or after `--` it reaches gate.mts, which runs on and stops here, in a
+// folder outside git, with exit 2.
+test('--help prints the usage only as the first argument', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'help-'));
   const run = (...args) => spawnSync(process.execPath, [gate, ...args], { cwd, encoding: 'utf8' });
   try {
     const own = run('--help');
     assert.equal(own.status, 0);
-    assert.match(own.stdout, /^Usage: node gate\.mts \[--changed <base>\] -- <gate command>$/m);
-    const passed = run('--', 'no-such-gate-command', '--help');
-    assert.doesNotMatch(passed.stdout, /^Usage: node gate\.mts/m);
-    assert.equal(passed.status, 2);
+    assert.match(own.stdout, /Usage: node gate\.mts/);
+    for (const args of [['--changed', '--help', '--', 'true'], ['--', 'no-such-gate-command', '--help']]) {
+      const r = run(...args);
+      assert.doesNotMatch(r.stdout, /Usage: node gate\.mts/, args.join(' '));
+      assert.equal(r.status, 2, args.join(' '));
+    }
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

@@ -54,18 +54,21 @@ function layoutErrors(dir) {
   });
 }
 
-// Each script that reads its arguments answers --help with its usage and exit 0 (https://agentskills.io/skill-creation/using-scripts),
-// run in an empty folder, so one that ignores the flag acts on nothing of this checkout.
+// Each script that reads its arguments answers --help with its usage and exit 0 (https://agentskills.io/skill-creation/using-scripts).
+// It runs in an empty folder without the GIT_* variables a hook sets, so one that ignores the flag finds no repository there.
 const HELP_MS = 20_000;
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function helpErrors(dir) {
   const folder = join(dir, 'scripts');
-  const scripts = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.mts') && readFileSync(join(folder, name), 'utf8').includes('process.argv')).sort() : [];
+  const reads = (name) => /process\.argv|parseArgs\(/.test(readFileSync(join(folder, name), 'utf8'));
+  const scripts = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.mts') && statSync(join(folder, name)).isFile() && reads(name)).sort() : [];
   if (!scripts.length) return [];
   const cwd = mkdtempSync(join(tmpdir(), 'skill-help-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
   try {
     return scripts.flatMap((name) => {
-      const r = spawnSync(process.execPath, [resolve(folder, name), '--help'], { cwd, encoding: 'utf8', timeout: HELP_MS });
-      const usage = new RegExp(`\\bUsage\\b[^\\n]*\\bnode \\S*\\b${name.replace(/\./g, '\\.')}\\b`, 'i');
+      const r = spawnSync(process.execPath, [resolve(folder, name), '--help'], { cwd, env, encoding: 'utf8', timeout: HELP_MS });
+      const usage = new RegExp(`\\bUsage\\b[^\\n]*\\bnode (?:\\S*/)?${escaped(name)}(?![\\w.-])`, 'i');
       return r.status === 0 && usage.test(r.stdout) ? [] : [`${join(folder, name)}: --help must print a usage line naming node ${name} and exit 0 (exit ${r.status ?? r.signal})`];
     });
   } finally {
