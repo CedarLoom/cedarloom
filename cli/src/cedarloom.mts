@@ -55,6 +55,8 @@ export const USAGE = `usage: cedarloom <command>
                                    those lines as JSON, each with its time, level, task or repository and a held start's reason
                                    class (--since: m, h, d or a date); --level keeps that level and those above it
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
+  resources [--json]               what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
+                                   (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes)
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
@@ -146,6 +148,7 @@ export type Command =
   | { name: 'status'; json: boolean }
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
+  | { name: 'resources'; json: boolean }
   | { name: 'cap'; task: string; value: string }
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
@@ -232,6 +235,9 @@ export function parse(argv: string[]): Command {
     case 'list':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
       return { name: 'list', json: second === '--json' };
+    case 'resources':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('resources [--json]');
+      return { name: 'resources', json: second === '--json' };
     case 'cap':
       count(3);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
@@ -1035,6 +1041,32 @@ function storedLine(): boolean {
   return true;
 }
 
+// The watcher script's resources: the plugin's watcher/resources.mts Resources; the CLI imports no plugin code.
+type Use = { rssBytes: number; cpuPercent: number; processes: number };
+type Resources = {
+  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number };
+  total: Use;
+  components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
+};
+const size = (bytes: number) => (bytes >= 2 ** 30 ? gib(bytes) : `${Math.round(bytes / 2 ** 20)} MiB`);
+const cpu = (u: Use) => `${u.cpuPercent.toFixed(1)}% CPU`;
+const totalLine = (r: Resources) => `total cedarloom: ${size(r.total.rssBytes)}, ${cpu(r.total)}, ${r.total.processes} processes`;
+const machineLine = ({ machine: m }: Resources) => `machine: ${gib(m.usedBytes)} of ${gib(m.totalBytes)} used${m.compressedBytes === null ? '' : `, ${gib(m.compressedBytes)} compressed`}${m.pressure === null ? '' : `, pressure ${m.pressure}`}, load ${m.load.toFixed(1)} on ${m.cores} cores`;
+// The sandbox runtime's VM size and whether other tools' containers run in it.
+const sandboxNote = (c: Resources['components'][number]) => [c.vmBytes ? `VM ${gib(c.vmBytes)}` : '', c.shared ? 'shared' : ''].filter(Boolean).join(', ');
+
+function resources(json: boolean) {
+  const r = watcher<Resources>('resources');
+  if (json) return console.log(JSON.stringify(r, null, 2));
+  console.log(totalLine(r));
+  console.log(machineLine(r));
+  const row = (name: string, u: Use, note: string) => [name, String(u.processes), size(u.rssBytes), `${u.cpuPercent.toFixed(1)}%`, note];
+  console.log(table(['COMPONENT', 'PROCESSES', 'MEMORY', 'CPU', 'NOTE'], r.components.flatMap((c) => [
+    row(c.id, c, c.id === 'sandbox' ? sandboxNote(c) : ''),
+    ...c.children.map((k) => row(`  ${k.job === undefined ? k.id ?? '' : `${k.repo ?? ''}${k.number == null ? '' : `#${k.number}`}`}`, k, [k.agent, k.model].filter(Boolean).join(' '))),
+  ]), 4));
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
@@ -1050,6 +1082,11 @@ async function status(json: boolean) {
   console.log(`last poll ended: ${shown(s['polled'])}`);
   console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
+  const r = s['resources'] as Resources | null;
+  if (r) {
+    console.log(`${totalLine(r)}; ${machineLine(r)}`);
+    console.log(r.components.map((c) => `${c.id} ${size(c.rssBytes)}${c.id === 'workers' ? ` in ${c.children.length} jobs` : ''}${c.id === 'sandbox' && sandboxNote(c) ? ` (${sandboxNote(c)})` : ''}`).join(', '));
+  }
   const agent = pluginAgent();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(agent)?.version ?? 'not installed'} in ${PLUGIN_AGENTS[agent].name}`);
 }
@@ -3130,6 +3167,7 @@ async function main(c: Command) {
     // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
     case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
     case 'list': return list(c.json);
+    case 'resources': return resources(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
     case 'issue new': return issueNew(c.repo, c.file);

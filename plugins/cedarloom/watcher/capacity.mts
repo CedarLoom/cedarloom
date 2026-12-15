@@ -23,7 +23,7 @@ export const SWAP_RATE = 4 * 2 ** 30;
 export const SWAP_BURST = 8 * 2 ** 30;
 export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
-const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
+export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every Claude Code, Codex or Antigravity session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
 // Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
 // on macOS, and antigravity on Linux, whose ps prints no folder.
@@ -197,7 +197,7 @@ const program = (name: string, folders: string[]) => folders.filter((f) => isAbs
 const run = (path: string, args: string[]) =>
   execFileSync(path, args, { encoding: 'utf8', env: { LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5_000, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true });
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
-const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
+export const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: WorkerAgent[]) => AgentUsage[]; total: number; free: number; load: number; parallelism: number; diskFree: number };

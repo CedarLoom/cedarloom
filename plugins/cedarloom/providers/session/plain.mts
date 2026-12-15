@@ -698,7 +698,7 @@ function stop(id: string) {
 }
 
 // The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
-const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
+export const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
 type Inspected = { Id: string; Name: string; Created?: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean; FinishedAt?: string }; Config?: { Labels?: Record<string, string> | null } };
 // containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
 // it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a
