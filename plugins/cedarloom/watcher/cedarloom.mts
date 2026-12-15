@@ -3046,7 +3046,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     const [, repo = '', n = ''] = ENTRY.exec(ref) ?? [];
     const k = ref.toLowerCase();
     if (!read.has(k)) {
-      const found = trackerOf(repo).closing(repo, Number(n));
+      const found = trackerOf(repo).issue(repo, Number(n));
       if (!found) throw new Error(`${ref} is no issue`);
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedBy.some((p) => p.state === 'OPEN' && !p.isCrossRepository);

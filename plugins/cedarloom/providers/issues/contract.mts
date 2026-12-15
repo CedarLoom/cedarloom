@@ -27,9 +27,12 @@ export type IssueProvider = {
   // One issue with the gh issue view fields, and one issue or pull request as the REST API gives it.
   view<T>(repo: string, n: number, fields: string): T;
   read<T>(repo: string, n: number): T;
-  // Its state, OPEN or CLOSED, title, body, creation and last update (ISO times), label names and the first 50 pull requests that
-  // close it, closed ones too; null for an issue that is deleted, moved or no issue.
-  closing(repo: string, n: number): { state: string; title: string; body: string; createdAt: string; updatedAt: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
+  // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
+  // moved or no issue.
+  closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
+  // Its state, title, body, creation and last update (ISO times), label names and the first 50 pull requests that close it, without
+  // closed ones, each with its state and whether it comes from a fork; null for an issue that is deleted, moved or no issue.
+  issue(repo: string, n: number): { state: string; title: string; body: string; createdAt: string; updatedAt: string; labels: string[]; closedBy: { state: string; isCrossRepository: boolean }[] } | null;
   // In one read, the label history of each of items; null for an item the answer lacks, as one deleted. The read fails as a whole
   // only where it gives no answer.
   labelled(items: { repo: string; number: number }[]): (LabelHistory | null)[];
