@@ -58,6 +58,21 @@ test('a path after a skill folder placeholder resolves from that skill', () => {
   writeFileSync(join(dir, '..', 'b', 'scripts', 'go.mts'), '');
   assert.deepEqual(lintSkill(dir), []);
 });
+test('references are one level deep: SKILL.md links each, a reference links only SKILL.md, a long one opens with its contents', () => {
+  const at = (body, files) => {
+    const dir = skill('a', { body });
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    return lintSkill(dir).join('\n');
+  };
+  const long = `# R\n\n${'word '.repeat(1001)}\n\n## Part\n`;
+  assert.equal(at('[r](references/r.md) [s](references/s.md) [t](assets/t.md)', { 'references/r.md': 'Back to [SKILL.md](../SKILL.md); then `s.md`.\n', 'references/s.md': `# S\n\nContents: [Part](#part).\n\n${long}`, 'assets/t.md': 'x\n' }), '');
+  assert.match(at('[r](references/r.md) [s](references/s.md)', { 'references/r.md': 'Then [s.md](s.md#x).\n', 'references/s.md': '# S\n' }), /r\.md:1: links s\.md; a reference links only SKILL\.md/);
+  assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', 'assets/t.md': 'x\n' }), /SKILL\.md links no assets\/t\.md/);
+  assert.match(at('[r](references/r.md)', { 'references/r.md': long }), /words without a "Contents: \[\.\.\.\]\(#\.\.\.\)" line/);
+});
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "Does a. Use when asked."' })).join(), /differs from the folder/));
 test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "Does a. Use when asked."' })).join(), /name must be a as written/));
 test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "Does a. Use when asked."' })).join(), /lowercase/));

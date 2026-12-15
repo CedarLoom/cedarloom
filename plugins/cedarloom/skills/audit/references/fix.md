@@ -1,8 +1,10 @@
 # Fix mode
 
-The target is the one of [SKILL.md](../SKILL.md), with an optional budget in tokens after it. Fix mode runs in the session, since it asks for approval.
+Contents: [Rules](#rules), steps for [findings](#steps-findings), [cuts](#steps-cuts-in-instructions-and-docs), [diffs](#steps-diffs) and [code](#steps-code).
 
-`tb` below is `node <skill folder>/scripts/token-budget.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It runs from the repository root.
+The target is that of [SKILL.md](../SKILL.md), optionally followed by a token budget. Fix mode runs in the session: it asks for approval.
+
+`tb` below is `node <skill folder>/scripts/token-budget.mts` (Claude Code: `${CLAUDE_SKILL_DIR}`), run from the repository root.
 
 ## Rules
 

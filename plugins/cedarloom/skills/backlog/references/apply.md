@@ -2,7 +2,7 @@
 
 ## The plan
 
-Write `.cedarloom/backlog/plan.json` ([ledger.md](ledger.md), Plan): one action per GitHub change, with its evidence, confidence, risk and dependencies. The cleanup's moves map to the action kinds:
+Write `.cedarloom/backlog/plan.json` (`ledger.md`, Plan): one action per GitHub change, with its evidence, confidence, risk and dependencies. The cleanup's moves map to the action kinds:
 
 | Move | Actions |
 |---|---|
@@ -14,7 +14,7 @@ Write `.cedarloom/backlog/plan.json` ([ledger.md](ledger.md), Plan): one action 
 | reject, obsolete | `close` with `not planned`, a neutral `note` |
 | reopen | `reopen` with its justification in `note`; needs the user's approval in every mode |
 | defer | `defer`: adds `cl:deferred`, which the question queue skips; an issue with the ready label also gets a `labels` action removing it. A repository without `cl:deferred` gets it from `cedarloom setup` first |
-| label, prioritize, mark ready | `labels` or `milestone`, by the repository's convention; the ready label only after the checks of [refine.md](refine.md), Ready, in a later plan than an `edit` of the issue, once that edit is done |
+| label, prioritize, mark ready | `labels` or `milestone`, by the repository's convention; the ready label only after the checks of `refine.md`, Ready, in a later plan than an `edit` of the issue, once that edit is done |
 
 - An uncertain issue stays open.
 - The close reason is exact: rejected work is never `completed`.

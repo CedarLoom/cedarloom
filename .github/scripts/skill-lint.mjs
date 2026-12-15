@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
-import { loadConfig, yamlChild } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { links, linesOf, loadConfig, yamlChild } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
@@ -78,6 +78,23 @@ const yamlErrors = (yaml, text, user) => [
   ...(yamlChild(text, 'policy', 'allow_implicit_invocation') === String(!user) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
 ];
 
+// References one level deep (https://agentskills.io/specification#file-references): SKILL.md links each file of references/ and
+// assets/, and a reference or asset links no Markdown file but SKILL.md, so the model reads each one whole instead of following a
+// chain. A reference over 1,000 words opens with a contents line, so a partial read still shows what it holds.
+const targetsOf = (file) => links(readFileSync(file, 'utf8')).map(([line, target]) => [line, target.replace(/[#?].*$/, '')]).filter(([, target]) => !/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target));
+export function depthErrors(dir) {
+  const own = ['references', 'assets'].flatMap((sub) => (existsSync(join(dir, sub)) ? filesIn(join(dir, sub)) : [])).filter((f) => !basename(f).startsWith('.'));
+  const linked = new Set(targetsOf(join(dir, 'SKILL.md')).map(([, target]) => join(dir, target)));
+  return own.flatMap((file) => [
+    ...(linked.has(file) ? [] : [`${file}: SKILL.md links no ${relative(dir, file)}: link it there, with when to read it`]),
+    ...(file.endsWith('.md') ? targetsOf(file).filter(([, target]) => target.endsWith('.md') && join(dirname(file), target) !== join(dir, 'SKILL.md'))
+      .map(([line, target]) => `${file}:${line}: links ${target}; a reference links only SKILL.md, which links the others`) : []),
+    ...(file.includes(`${sep}references${sep}`) && words(file) > 1000 && !linesOf(readFileSync(file, 'utf8')).slice(0, 5).some((l) => /^Contents: \[/.test(l))
+      ? [`${file}: ${words(file)} words without a "Contents: [...](#...)" line in its first 5 lines`] : []),
+  ]);
+}
+const words = (file) => readFileSync(file, 'utf8').replace(FRONT_MATTER, '').split(/\s+/).filter(Boolean).length;
+
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.
 const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issues?|pull requests?|PRs?)\b[^.\n]{0,60}\b(comments?|bod(y|ies)|text)\b/i;
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
@@ -99,7 +116,7 @@ export function lintSkill(dir) {
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
-  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files));
+  errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files), ...depthErrors(dir));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
   else errors.push(...yamlErrors(yaml, readFileSync(yaml, 'utf8'), fm.fields['disable-model-invocation'] === 'true'));
