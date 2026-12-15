@@ -5,7 +5,7 @@
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
+// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,7 +27,7 @@ import { budget, calls, hosted, onRateLimit, provider as registered, unguarded, 
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
-import { processCwds, readResources, type Resources } from './resources.mts';
+import { keepPoll, pastReadings, processCwds, readResources, type Resources } from './resources.mts';
 import { checkStates, ownChecks } from './merge.mjs';
 import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
@@ -163,7 +163,7 @@ const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.
 const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-owner (Owned), by key(repo, n). The cedarloom command's overview reads both.
-const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json'), HEARTBEAT = join(DIR, 'heartbeat.json');
+const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields with
 // updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -4150,6 +4150,7 @@ async function run(level: LogLevel) {
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
     if (!pollDone) pollEnded();
+    keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
@@ -4328,10 +4329,10 @@ function stop() {
 }
 
 // What CedarLoom uses on this machine now (resources.mts): the jobs of jobs.json the watcher has not handled, and its own processes.
-function resources(): Resources {
+function resources(self?: number[]): Resources {
   const w = readJson<Watcher | null>(WATCHER, null);
   const jobs = readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
-  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: fileURLToPath(new URL('..', import.meta.url)) });
+  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: fileURLToPath(new URL('..', import.meta.url)), self });
 }
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
@@ -4489,7 +4490,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4504,6 +4505,7 @@ if (isMain()) {
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
+    else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));
     else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));
     else if (command === 'clean' && !rest.length) console.log(JSON.stringify(cleanNow()));
     else if (command === 'clean' && rest.length === 1 && rest[0] === '--dry-run') console.log(JSON.stringify({ rows: cleanPlan() }));
