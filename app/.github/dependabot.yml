@@ -1,20 +1,19 @@
 # The 3-day cooldown lets a broken or malicious release be pulled before it is proposed.
 # Each group takes minor and patch updates only: a major opens its own pull request per dependency, so it gets its own
-# review and a failing major does not hold back the patches. Every entry allows 200 open pull requests, more
-# than its dependencies, so open majors cannot block the weekly group.
+# review and a failing major does not hold back the patches.
+# Security updates are grouped the same way, in the *-security groups.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/setup]
-    open-pull-requests-limit: 200
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
     groups:
       actions: { patterns: ["*"], update-types: [minor, patch] }
+      actions-security: { applies-to: security-updates, patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: npm
     directory: /
-    open-pull-requests-limit: 200
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
@@ -23,10 +22,13 @@ updates:
         patterns:
           - "*"
         update-types: [minor, patch]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
   # The base images of the dev container (Node.js and the Python builder stage for uv).
   - package-ecosystem: docker
     directory: /.devcontainer
-    open-pull-requests-limit: 200
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
@@ -38,7 +40,6 @@ updates:
   # The pnpm that CI and the dev container install; only pnpm, as the entry for / updates the root catalog.
   - package-ecosystem: npm
     directory: /tools/pnpm
-    open-pull-requests-limit: 200
     allow: [{ dependency-name: pnpm }]
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
@@ -48,10 +49,13 @@ updates:
         patterns:
           - "*"
         update-types: [minor, patch]
+      pnpm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
   # The gate tools that scripts/check.sh runs through uvx, and uv for CI.
   - package-ecosystem: pip
     directory: /tools
-    open-pull-requests-limit: 200
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
@@ -59,4 +63,8 @@ updates:
       all:
         patterns:
           - "*"
+        update-types: [minor, patch]
+      pip-security:
+        applies-to: security-updates
+        patterns: ["*"]
         update-types: [minor, patch]
