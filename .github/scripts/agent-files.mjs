@@ -28,7 +28,7 @@ const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/g
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'core/config.mts': 4000 };
-// The Antigravity and OpenCode manifests' description: the watcher runs only in Claude Code.
+// The Antigravity and OpenCode manifests' description: the watcher needs Claude Code, so its follow-ups and merges stay out.
 const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/references\/review-findings\.md\)/g;

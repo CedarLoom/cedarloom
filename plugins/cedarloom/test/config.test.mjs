@@ -771,10 +771,18 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
   for (const [files, message] of [
     ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ user: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
     ...['http://hc-ping.com/uuid', 'https://hc-ping.com/', 'https://hc-ping.com/uuid?create=1', 'https://hc-ping.com/uuid?', 'https://hc-ping.com/uuid#', ' https://hc-ping.com/uuid', 'https://hc-ping.com//', 'ftp://hc-ping.com/uuid'].map((heartbeat) => [{ user: { notify: { heartbeat } } }, /notify\.heartbeat: must be the https ping URL of a heartbeat check/]),
-    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat/],
+    [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat, command/],
     [{ project: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: user-only/],
     [{ user: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: project notify command refused; the user config takes it with the program by its absolute path', () => {
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { command: ['/usr/local/bin/apprise', '-vv'] } } }), repo: 'owner/repo' }));
+  for (const [files, message] of [
+    [{ project: { notify: { command: ['/usr/local/bin/apprise'] } } }, /cedarloom\.json: notify: user-only/],
+    ...[['apprise'], [], ['/usr/bin/curl', ''], '/usr/bin/curl', [7]].map((command) => [{ user: { notify: { command } } }, /notify\.command: must be a list of non-empty strings, the absolute path of the program first/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 

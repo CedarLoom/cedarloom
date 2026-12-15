@@ -313,15 +313,25 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Sta
 // that failed: a build or fix worker's reason is no failure once its pull request is open. One without a pull request whose result
 // file holds a question ends as question.
 export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
-// Why a job ended failed, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is the one
-// the watcher logs: for a failed job the worker's reason, else the provider's (no result file read: class no result), checks red where
-// it names red or failing checks; for a stop, what stopped it.
+// Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
+// the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
+// stopped it. A failed job's class is the first of its exit paths that fits: its job folder gone, no result file read, a fix worker that
+// asked for a rerun, a GitHub 5xx (which a build retries once), a conflict worker or a reason that names a merge conflict, a reason
+// that names red or failing checks; else other.
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
-export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'hours'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
+const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
+const GONE = 'its job folder is gone';
+export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'hours' | 'conflict' | 'red'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
     const text = s?.result?.reason || s?.reason || `ended ${s?.status ?? 'failed'} without a pull request`;
-    return { class: !s?.result ? 'no result' : CHECKS_RED.test(text) ? 'checks red' : 'other', text };
+    const by = !s?.result ? (s?.reason === GONE ? 'job folder gone' : 'no result')
+      : job.red && s.result.rerun ? 'rerun'
+      : [s.result.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'github 5xx'
+      : job.conflict || CONFLICT.test(text) ? 'conflict'
+      : CHECKS_RED.test(text) ? 'checks red' : 'other';
+    return { class: by, text: by === 'rerun' && !s?.result?.reason ? `asked for a rerun: ${s?.result?.rerun ?? ''}` : text };
   }
+  if (outcome === 'refused') return { class: 'refused', text: s?.reason || 'its agent refused the work' };
   if (outcome === 'timed out' || outcome === 'stalled' || outcome === 'capped') return { class: outcome === 'capped' ? 'cap' : 'out of time', text: `stopped after ${limitOf(job)}` };
   if (outcome === 'stopped') return { class: 'stopped', text: job.stopped ? 'stopped by cedarloom stop' : s?.reason || 'stopped' };
   return null;
@@ -3393,7 +3403,7 @@ export function cycle(memory: Memory) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
         if (gone(e, job.job)) {
           dropped.add(job);
-          s = { status: 'failed', result: null, reason: 'its job folder is gone' };
+          s = { status: 'failed', result: null, reason: GONE };
         } else unread = e;
       }
       if (s?.result && typeof s.result === 'object' && s.result.question !== undefined && s.result.question !== null) {
