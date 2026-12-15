@@ -39,7 +39,12 @@ const sidebars: SidebarsConfig = {
           link: {type: 'doc', id: 'docs/watcher/index'},
           items: ['docs/watcher/start-order', 'docs/watcher/follow-ups', 'docs/watcher/scheduled', 'docs/watcher/config'],
         },
-        'docs/providers/session',
+        {
+          type: 'category',
+          label: 'Providers',
+          link: {type: 'doc', id: 'docs/providers/index'},
+          items: ['docs/providers/session'],
+        },
         'docs/stack',
         'docs/development',
         'docs/authoring',

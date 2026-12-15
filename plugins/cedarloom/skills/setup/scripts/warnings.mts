@@ -1,6 +1,6 @@
 // What setup warns about: on GitHub, a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
-// moving the release tags, or force pushes to and deletion of the branch stable. On an Apple silicon Mac, a Podman machine without
-// Rosetta. A warning blocks nothing.
+// moving the release tags, or force pushes to and deletion of the branch stable. An experimental provider the user or local config
+// picks for the repository. On an Apple silicon Mac, a Podman machine without Rosetta. A warning blocks nothing.
 // Usage: node warnings.mts <owner/repo> [<a release tag, such as app-v1.0.0>]
 // Exit 0 with one warning per line (no line: nothing found), 2 usage error.
 import { execFileSync } from 'node:child_process';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { programOf } from '../../backlog/scripts/backlog.mts';
 import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
+import { resolveConfig } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 
 type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
@@ -62,6 +63,10 @@ export function warnings(facts: Facts): string[] {
   return found;
 }
 
+// One warning per experimental provider of a resolved config.
+export const providerWarnings = ({ providers, experimental }: { providers: Record<string, string>; experimental: string[] }) =>
+  experimental.map((c) => `The ${c} provider ${providers[c]} is experimental: CedarLoom has not run it against a live account.`);
+
 // What `podman machine inspect` says about a machine.
 export type Machine = { Name?: string; Rosetta?: boolean };
 
@@ -98,6 +103,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exitCode = 2;
   } else {
     const { facts, failed } = gather(repo, tag, github(runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })));
+    const hosts: string[] = [];
+    try { hosts.push(...providerWarnings(resolveConfig({ project: null, repo }))); } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
     const machine: string[] = [];
     // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
     const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
@@ -111,6 +118,6 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
         machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
       }
     }
-    for (const line of [...failed, ...warnings(facts), ...machine]) console.log(line);
+    for (const line of [...failed, ...warnings(facts), ...hosts, ...machine]) console.log(line);
   }
 }
