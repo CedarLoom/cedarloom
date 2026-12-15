@@ -9,7 +9,10 @@ const HOOK = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url))
 const guard = (command, env = {}) => {
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
+  if (!r.stdout) return null;
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'deny', command);
+  return out.permissionDecisionReason;
 };
 const refuses = (pattern, commands, env) => {
   for (const command of commands) assert.match(guard(command, env) ?? 'passed', pattern, command);
@@ -111,5 +114,14 @@ test('guard gitlab: bundled, escaped, suffixed, squeezed and query-string forms 
   refuses(BODY, ['glab issue update 3 -cd "new text"']);
   refuses(REMOVAL, ['glab api graphql -f query=\'mutation { promoteToEpic(input: {projectPath: "g/p", iid: "3"}) { errors } }\'', 'glab api -X DELETE groups/7/epics/3']);
   refuses(UNREAD, ['glab mr create -yf', 'glab mr create -t x --recover']);
-  passes(['glab api groups/1/projects', 'glab api "projects/team%2Fvariables%2Fdemo/issues"', 'glab api projects/1/repository/files/variables%2Fa.yml/raw', 'glab mr note draft list 12', 'glab mr note reopen 12 abc', 'glab cluster agent list', 'glab api -X POST projects/1/ci/lint -f content=x', "glab api graphql -f 'query=query ($fullPath: ID!) { project(fullPath: $fullPath) { name } }' -f fullPath=team/example", 'http POST https://gitlab.com/api/graphql \'query:="query { currentUser { username } }"\'']);
+  passes(['glab api "groups/1/projects?simple=true"', 'glab api groups/1/subgroups', 'glab api "projects/team%2Fvariables%2Fdemo/issues"', 'glab api projects/1/repository/files/variables%2Fa.yml/raw', 'glab mr note draft list 12', 'glab mr note reopen 12 abc', 'glab cluster agent list', 'glab api -X POST projects/1/ci/lint -f content=x', "glab api graphql -f 'query=query ($fullPath: ID!) { project(fullPath: $fullPath) { name } }' -f fullPath=team/example", 'http POST https://gitlab.com/api/graphql \'query:="query { currentUser { username } }"\'']);
+});
+
+test('guard gitlab: shell-filled HTTPie queries, published drafts, project lists, schedule variables and unread renames are refused', () => {
+  refuses(/refused a GraphQL query from a file or stdin/, ['http POST https://gitlab.com/api/graphql \'query:="query { project(fullPath: \\"g/p\\") { \'"$FIELD"\' } }"\'', 'curl -G --url-query query@q.graphql https://gitlab.com/api/graphql']);
+  refuses(UNREAD, ['glab mr note draft publish 12 --yes', 'glab api -X POST projects/1/merge_requests/2/draft_notes/bulk_publish']);
+  refuses(TOKEN, ['glab api projects', 'glab api groups/1/projects', 'glab ci stats -p 123 --with-variables', 'glab api graphql -f query=\'query { project(fullPath: "g/p") { pipelineSchedules { nodes { variables { nodes { key value } } } } } }\'', 'glab api graphql -f query=\'query { project(fullPath: "g/p") { pipeline(iid: "5") { manualVariables { nodes { value } } } } }\'']);
+  refuses(LABEL, ['glab label edit --label-id 5 --new-name "$NAME"', 'glab api -X PUT projects/1/labels/5 --input l.json']);
+  refuses(REMOVAL, ['curl -X POST https://gitlab.com/api/graphql --json \'{"variables":{"input":{"statusWidget":{"status":"x"}}},"query":"mutation($input: WorkItemUpdateInput!) { workItemUpdate(input: $input) { errors } }"}\'']);
+  passes(['glab api "projects?simple=true"', 'glab api groups/pipeline_schedules/issues', 'glab mr note 3 -m "-f is the flag"', 'glab mr create -t x -yf=false', 'curl --url-query per_page@n.txt https://gitlab.com/api/v4/projects/1/issues', 'glab api graphql -f query=\'mutation { createNote(input: {noteableId: "gid://gitlab/Issue/1", body: "the runner is down"}) { errors } }\'']);
 });

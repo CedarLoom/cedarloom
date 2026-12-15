@@ -32,7 +32,8 @@ export const NEXT: Record<string, string> = {
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',
   [GL_BODY]: 'Ask the owner: they edit it on GitLab, or set allowRemovals in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
+  [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
 };
-// The mark the shell reader puts at the end of a word holding query= or "query" that a substitution or a parameter expansion
+// The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';

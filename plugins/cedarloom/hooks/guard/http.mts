@@ -42,6 +42,14 @@ function body(values: Value[]): Pick<Request, 'fields' | 'input' | 'query' | 'ra
 }
 
 
+// A URL with query-string parameters added (each name=value, encoded), before any #fragment.
+function withQuery(url: string, params: string[]) {
+  if (!params.length) return url;
+  const hash = url.indexOf('#');
+  const [base, fragment] = hash < 0 ? [url, ''] : [url.slice(0, hash), url.slice(hash)];
+  return `${base}${base.includes('?') ? '&' : '?'}${params.join('&')}${fragment}`;
+}
+
 // curl's options that take a value (curl --help all, 8.7.1): short letters and long names. One left out reads its value as a URL,
 // which refuses at most a call whose value names an API endpoint; a flag listed here would hide the URL after it.
 const CURL_SHORT = new Set('AbcCdDeEFHKmoPQrtTuUwxXyYz');
@@ -57,19 +65,20 @@ const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
 // --url-query adds to it. A URL
 // is also sent with the path --request-target names, and one ending in / with each -T file's name after it. --expand-<option> sets
 // <option> from variables (--variable): its value counts as written, a body from it as unread.
-const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], target: '', head: false, get: false });
+const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
 function curl(args: string[]): Request[] {
   const out: Request[] = [];
   let set = NEW_SET();
   const finish = () => {
-    const { method, urls, data, files, query, target, head, get } = set;
+    const { method, urls, data, files, query, unreadQuery, target, head, get } = set;
     const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
-    const sent = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
-    for (const written of urls) {
-      const url = query.length ? `${written}${written.includes('?') ? '&' : '?'}${query.join('&')}` : written;
+    const read = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
+    // A query value from a file leaves the request unread, whatever its method.
+    const sent = unreadQuery ? { ...read, input: true } : read;
+    for (const url of urls) {
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
-      for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: each, ...sent });
+      for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
     }
     set = NEW_SET();
   };
@@ -78,10 +87,12 @@ function curl(args: string[]): Request[] {
     else if (name === 'url') set.urls.push(value);
     else if (name === 'request-target') set.target = value;
     else if (name === 'upload-file') set.files.push(value);
-    // --url-query adds name=value (+ before it sends it as is) to the query string; a value from a file (name@file) stays unread.
+    // --url-query adds name=content to the query string, content encoded unless + comes first; one from a file (name@file) is unread.
     else if (name === 'url-query') {
-      if (expanded || /^\+?[^=]*@/.test(value)) set.data.push({ text: value, unread: true });
-      else set.query.push(value.replace(/^\+/, ''));
+      const at = value.indexOf('=');
+      if (expanded || /^\+?[^=]*@/.test(value)) set.unreadQuery = true;
+      else if (value.startsWith('+')) set.query.push(value.slice(1));
+      else set.query.push(at < 0 ? encodeURIComponent(value) : `${value.slice(0, at)}=${encodeURIComponent(value.slice(at + 1))}`);
     }
     else if (CURL_FILE_DATA.has(name)) set.data.push({ text: value, unread: expanded || value.startsWith('@') });
     else if (CURL_RAW_DATA.has(name)) set.data.push({ text: value, unread: expanded });
@@ -205,6 +216,8 @@ function httpie(args: string[]): Request[] {
   if (url === undefined) return [];
   const fields: string[] = [];
   const params = new URLSearchParams();
+  // The data items as written, for the judges' raw texts; headers and query items are no body.
+  const sentItems: string[] = [];
   let query: string | null = null;
   let data = raw.length > 0;
   let input = false;
@@ -220,6 +233,7 @@ function httpie(args: string[]): Request[] {
       continue;
     }
     data = true;
+    sentItems.push(item);
     if (separator === '=') {
       fields.push(`${key}=${value}`);
       // A query the shell fills in stays unread.
@@ -236,9 +250,9 @@ function httpie(args: string[]): Request[] {
   }
   const stdin = !data && !ignoreStdin;
   const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
-  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: items };
+  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: sentItems };
   const added = params.toString();
-  return [{ method, url: added ? `${url}${url.includes('?') ? '&' : '?'}${added}` : url, ...sent }];
+  return [{ method, url: withQuery(url, added ? [added] : []), ...sent }];
 }
 
 // The clients by program name.
