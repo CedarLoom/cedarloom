@@ -288,11 +288,11 @@ const mainCheckout = (repo: string) => dirname(git(repo, 'rev-parse', '--path-fo
 // A sandboxed job's worktree is a clone of its own (prepareJob); every other job's is a linked worktree of the clone.
 const cloned = (job: { sandbox?: string }) => job.sandbox !== undefined && job.sandbox !== 'none';
 
-// Removes a job's worktree after its checks: a clone of its own as a folder, a linked worktree through git, or git's record of one
-// that is gone.
-function dropWorktree(repo: string, worktree: string, clone: boolean, force: boolean) {
+// Removes a job's worktree after its checks: a clone of its own as a folder, a linked worktree through git with --force (salvage.mts
+// decide), or git's record of one that is gone.
+function dropWorktree(repo: string, worktree: string, clone: boolean) {
   if (clone) rmSync(worktree, { recursive: true, force: true });
-  else if (existsSync(worktree)) git(repo, 'worktree', 'remove', ...(force ? ['--force'] : []), worktree);
+  else if (existsSync(worktree)) git(repo, 'worktree', 'remove', '--force', worktree);
   else git(repo, 'worktree', 'prune');
 }
 
@@ -394,7 +394,7 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
     // A launch whose provider may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
     if ((e as { keepJob?: unknown }).keepJob) throw e;
     // No job.json means no later call can reach this job: undo it here.
-    dropWorktree(repo, worktree, clone, true);
+    dropWorktree(repo, worktree, clone);
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
@@ -1185,10 +1185,11 @@ export function stopContainers(found: Containers) {
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string }, mode: Mode = {}) {
   const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
   if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };
+  // Read before the checks, so the removal follows them at once.
+  const containers = jobContainers([job.worktree]);
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
-  const containers = jobContainers([job.worktree]);
-  dropWorktree(job.repo, job.worktree, cloned(job), go.force);
+  dropWorktree(job.repo, job.worktree, cloned(job));
   rmSync(join(root, id), { recursive: true, force: true });
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }

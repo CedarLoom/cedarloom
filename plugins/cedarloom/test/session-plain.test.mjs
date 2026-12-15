@@ -365,6 +365,13 @@ test('plain provider: cleanup rewritten git file: a job whose worktree .git file
   assert.deepEqual(JSON.parse(r.stdout), { job: id, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } });
   assert.deepEqual([existsSync(worktree), existsSync(salvage), readFileSync(join(host, 'secret.txt'), 'utf8')], [false, false, 'host only\n']);
   assert.equal(gitAt(host)('status', '--porcelain').toString(), '?? secret.txt\n');
+  // A repository made at the worktree's top, in place of its .git file, holds history no check reads: the job stays.
+  const made = plainJob(state, clone);
+  rmSync(join(made.worktree, '.git'));
+  initRepo(made.worktree);
+  const kept = spawnSync(process.execPath, [SCRIPT, 'cleanup', made.id], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.deepEqual([kept.status, JSON.parse(kept.stdout)], [1, { job: made.id, removed: false, reason: 'its .git is a repository of its own, not the git folder its start recorded' }]);
+  assert.equal(existsSync(join(made.worktree, '.git', 'HEAD')), true);
 });
 
 // A Claude Code session id, as Claude Code names one.

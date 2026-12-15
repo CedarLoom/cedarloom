@@ -1,6 +1,6 @@
 // What keeps a job's worktree from the built-in session providers' cleanup, and its salvage (docs/providers/session.md#cleanup):
 // with --salvage <folder> cleanup saves that work to the folder, checks the copy byte for byte and only then removes the worktree.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
@@ -164,35 +164,48 @@ export function cleanupMode(args: string[]): Mode {
 }
 
 // The cleanup of a job's worktree that held() and mode decide, before the provider removes it: a refusal, a dry run's answer, or go,
-// forced and salvaged (salvage()) when it holds work. A dry run with work runs only the checks of the salvage that write nothing.
+// salvaged (salvage()) when it holds work. A dry run with work runs only the checks of the salvage that write nothing. A go has
+// proved the worktree clean, or its work saved, through the recorded git folder, so the provider removes it with --force: git's own
+// clean check would run git status through the worktree's .git file.
 // A cleanup that removes nothing: its reason, or for a dry run whether it would remove the worktree, and whether a salvage would take it.
 export type Kept = { job: string; removed: false; reason?: string; dryRun?: true; wouldRemove?: true; salvage?: true | string };
-// A job.json without an absolute gitDir keeps its worktree: no git call may fall back to the worktree's own .git file.
-// Before a go, a linked worktree's .git file points at its git folder again (repoint): git worktree remove refuses one that does not
-// point back, and its clean check runs git through that file.
-export function decide(id: string, job: Origin & Checkout, mode: Mode): { out: Kept } | { force: boolean; salvaged?: string } {
-  if (typeof job.gitDir !== 'string' || !isAbsolute(job.gitDir)) return { out: { job: id, removed: false, reason: 'its job.json names no git folder (gitDir); remove its worktree by hand', ...(mode.dryRun ? { dryRun: true as const } : {}) } };
+// A worktree whose job.json names no absolute gitDir is kept: no git call may fall back to the worktree's own .git file. So is a
+// worktree whose .git is a folder other than its git folder, a repository made in it, which no check here reads. Before a go, a
+// linked worktree's .git file points at its git folder again (repoint), as git worktree remove refuses one that does not point back.
+export function decide(id: string, job: Origin & Checkout, mode: Mode): { out: Kept } | { salvaged?: string } {
+  const keep = (reason: string) => ({ out: { job: id, removed: false as const, reason, ...(mode.dryRun ? { dryRun: true as const } : {}) } });
+  if (existsSync(job.worktree)) {
+    if (typeof job.gitDir !== 'string' || !isAbsolute(job.gitDir)) return keep('its job.json names no git folder (gitDir); remove its worktree by hand');
+    if (lstatSync(join(job.worktree, '.git'), { throwIfNoEntry: false })?.isDirectory() && real(join(job.worktree, '.git')) !== real(job.gitDir)) return keep('its .git is a repository of its own, not the git folder its start recorded');
+  }
   const kept = held(job);
   if (mode.dryRun) {
     if (!kept) return { out: { job: id, removed: false, dryRun: true, wouldRemove: true } };
     const refused = refusal(job.worktree, gitOf(job));
     return { out: { job: id, removed: false, dryRun: true, reason: kept.reason, salvage: refused ? `not salvaged: ${refused}` : true } };
   }
-  if (!kept) return repoint(job, { force: false });
+  if (!kept) return repoint(job, {});
   if (!mode.salvage || !kept.salvageable) return { out: { job: id, removed: false, reason: kept.reason } };
   const saved = salvage(job, mode.salvage, id, job);
   if (state(job) !== saved.state) return { out: { job: id, removed: false, reason: `it changed during its salvage, kept; the salvage is in ${saved.folder}` } };
-  return repoint(job, { force: true, salvaged: saved.folder });
+  return repoint(job, { salvaged: saved.folder });
 }
+const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
 
 // Writes the .git file git makes for a linked worktree, pointing at gitDir, in place of whatever is at worktree/.git (a link goes as a
-// link, never followed); a clone of its own, whose git folder is that .git, stays as it is.
+// link, never followed); a .git folder, which decide() let through only as a clone's own git folder, stays as it is.
 function repoint<T>({ worktree, gitDir }: Checkout, go: T): T {
   const file = join(worktree, '.git');
-  if (existsSync(worktree) && resolve(gitDir) !== file && readable(file) !== `gitdir: ${gitDir}\n`) {
-    rmSync(file, { recursive: true, force: true });
+  if (!existsSync(worktree) || lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) return go;
+  if (regular(file) !== `gitdir: ${gitDir}\n`) {
+    rmSync(file, { force: true });
     writeFileSync(file, `gitdir: ${gitDir}\n`, { flag: 'wx' });
   }
   return go;
 }
-const readable = (file: string) => { try { return lstatSync(file).isFile() ? readFileSync(file, 'utf8') : null; } catch { return null; } };
+// The text of a regular file a container can write, without following a link or waiting on a FIFO; null for anything else.
+function regular(path: string): string | null {
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
+  try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }
+}

@@ -2033,7 +2033,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
     const worktree = join(home, `wt-${pr}`);
     git(clone, 'worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
     mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', id), { recursive: true });
-    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, branch: `feat/${pr}`, agent: 'claude' }));
+    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir').trim(), branch: `feat/${pr}`, agent: 'claude' }));
     return { job: id, sessionProvider: 'plain', repo: 'acme/app', branch: `feat/${pr}`, pr, closed: true, handled: true, started: new Date(Date.now() - 10 * day - 60_000).toISOString() };
   };
   const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];

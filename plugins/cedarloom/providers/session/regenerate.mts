@@ -134,13 +134,16 @@ try {
 // Restore, reset and result come before the containers stop: a hung engine can make the stop's SIGKILL land first. A container still
 // running may write the .git file again, so it is restored once more after they stop.
 logged(restore);
-// Back to the head as it was, so the cleanup finds no work to save.
-if (result.reason !== null) {
-  for (const args of [['reset', '--hard', '--quiet', head], ['clean', '-fdq']]) logged(() => void g(...args));
-}
+// Back to the head as it was, so the cleanup finds no work to save; again after the stop, as a step the stop ended on the host may
+// have written on in its container.
+const reset = () => {
+  if (result.reason !== null) for (const args of [['reset', '--hard', '--quiet', head], ['clean', '-fdq']]) logged(() => void g(...args));
+};
+reset();
 write(dir, result);
 logged(() => {
   const lines = stopContainers(jobContainers([worktree])).kept;
   if (lines.length) console.error(oneLine(lines.join('; ')));
 });
 logged(restore);
+reset();

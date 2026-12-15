@@ -312,18 +312,18 @@ function cleanup(id: string, mode: Mode) {
   const job = readJob(id);
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: `the worker is ${now}; stop it first` };
+  // Read before the checks, so the removal follows them at once.
+  const containers = jobContainers([job.worktree]);
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
-  const force = go.force ? ['--force'] : [];
-  const containers = jobContainers([job.worktree]);
-  // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local
-  // branch, keeping one whose changes it cannot prove merged.
+  // Orca removes the worktree with git, closes its terminals and deletes the job's local branch, keeping one whose changes it cannot
+  // prove merged. --force, as decide() checked the worktree through its own git folder: git's clean check would read its .git file.
   try {
-    orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, ...force, '--delete-branch');
+    orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--force', '--delete-branch');
   } catch (e) {
     if (!gone(e)) throw e;
     // Orca no longer knows the worktree: git removes what is left of it.
-    if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', ...force, job.worktree);
+    if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', '--force', job.worktree);
     else git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
