@@ -24,6 +24,7 @@ import type { Check, OwnedRepository } from '../providers/repository/contract.mt
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, parseQuestion, quote, type Question } from '../core/question.mts';
 import { budget, calls, hosted, onRateLimit, provider as registered, unguarded, type Hosted } from '../core/registry.mts';
+import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
@@ -43,7 +44,7 @@ import { prober, waker, type Pull } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
-import { ENTRY, resolve } from './queue.mts';
+import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
 import { criticalIssue, filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
 import { runsOf, supervise, took } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
@@ -103,7 +104,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -134,6 +135,7 @@ const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
+const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
 const SELF = fileURLToPath(import.meta.url);
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
 const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
@@ -223,6 +225,9 @@ const ownRepository = () => hosted(userNames()).repository;
 const dates = new Map<string, string>();
 const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
   ?? keep(dates, `${repo.toLowerCase()} ${sha}`, repositoryOf(repo).commitDate(repo, sha));
+// Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
+// (core/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
+const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
 // A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
@@ -233,13 +238,17 @@ const readJobs = () => {
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
-// here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is.
+// here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is. Only a poll
+// that drops a cap takes the lock, and reads the file again under it.
 function pruneCaps(jobs: Job[]) {
-  let caps: Caps;
-  try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch { return; }
   const live = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
-  const kept = Object.fromEntries(Object.entries(caps).filter(([k]) => live.has(k)));
-  if (Object.keys(kept).length < Object.keys(caps).length) writeJson(CAPS, kept);
+  const pruned = () => {
+    let caps: Caps;
+    try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch { return null; }
+    const kept = Object.fromEntries(Object.entries(caps).filter(([k]) => live.has(k)));
+    return Object.keys(kept).length < Object.keys(caps).length ? kept : null;
+  };
+  if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
 // The owner's caps (caps.mts). An unreadable caps.json applies none, said once per read: each job keeps its own cap.
 function readCaps(say: (line: string, level: Level) => void = log): Caps {
@@ -1480,9 +1489,12 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll), named?: string[])
     ...(named ? areaScopes(poll, repo, named) : []),
   ];
 }
-// The limit that holds one more start in repo, or null while there is room; open: the start counts toward maxOpenPullRequests; named:
-// a ready issue's files, whose areas' limits hold it too.
+// The limit that holds one more start in repo, or null while there is room; open: the start counts toward maxOpenPullRequests and
+// maxNeedsOwner, the host's open pull requests of the watcher's workers labelled needs-owner; named: a ready issue's files, whose areas'
+// limits hold it too.
 const scopeHeld = (poll: Poll, repo: string, open: boolean, named?: string[]) => {
+  const owned = open ? [...poll.scoped.values()].reduce((n, s) => n + s.mine.filter((pr) => pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)).length, 0) : 0;
+  if (open && owned >= poll.cfg.maxNeedsOwner) return `maxNeedsOwner ${poll.cfg.maxNeedsOwner} (${owned} wait for the owner)`;
   const r = scopeRoom(scopesOf(poll, repo, usage(poll), named), open);
   return r.room < 1 ? r.by : null;
 };
@@ -3068,10 +3080,9 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     else memory.seen.delete(`queue ${entry}`);
   }
   if (closed.length) {
-    // Read again: the cedarloom command may have changed it since. A failed write leaves them for the next poll.
-    // shortcut: a queue edit between this read and write is lost; take a lock file both sides honor if that happens.
+    // Read again, under the lock the cedarloom command's edits take. A failed write leaves them for the next poll.
     try {
-      writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => !closed.some((c) => c.toLowerCase() === e.toLowerCase())));
+      edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => !closed.some((c) => c.toLowerCase() === e.toLowerCase()))));
       log(`queue: ${closed.join(', ')} closed, out of the queue`);
     } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
@@ -3284,10 +3295,12 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
           continue;
         }
         // The file as it is: an unreadable caps.json stays for the owner to fix, as the cap command leaves it.
-        let file: Caps = {};
-        try { file = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
         const set: Cap = { at: new Date(Math.max(time, Date.now())).toISOString(), unlimited: true };
-        writeJson(CAPS, { ...file, [task]: set });
+        edited(CAPS, () => {
+          let file: Caps = {};
+          try { file = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+          writeJson(CAPS, { ...file, [task]: set });
+        });
         caps[task] = set;
         log(`${at}: added by ${login}, the usage caps of its task are lifted`);
       } else if (!owner.unlimited) continue;
@@ -3737,7 +3750,7 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   writeJson(JOBS, jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
-  pruneCaps(jobs);
+  try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll), machine: host.machine };
 }
@@ -4417,19 +4430,23 @@ function capCommand(target: string, value: string) {
   const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
   const job = mine.findLast((j) => !j.handled) ?? mine.at(-1);
   if (!job) throw new Error(`${target}: no job of the watcher works on it`);
-  let caps: Caps = {};
-  try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${CAPS}: not read, fix or remove it first: ${message(e)}`); }
   const on = metricsOn();
-  if (!on.length) throw new Error(`${target}: no usage metric is on in the user config's caps`);
-  if (!['x2', 'unlimited'].includes(value) && !on.includes('tokens')) throw new Error(`${target}: tokens is off in the user config's caps; give x2 or unlimited`);
-  if (!['x2', 'unlimited'].includes(value) && job.capped !== undefined && job.capped.metric !== 'tokens') throw new Error(`${target}: its job ${job.job} stopped past its ${NAMES[job.capped.metric]} cap, which a number does not raise; give x2 or unlimited`);
-  const now = Object.fromEntries(Object.entries(metricsOf(job, caps, jobs, on)).flatMap(([m, u]) => (u.cap === null ? [] : [[m, u.cap]])));
-  const set = nextCap(value, now, new Date().toISOString(), capOf(caps, job, jobs));
-  const cap = applied(set, job.caps ?? {}, on);
-  // A job that runs spends on; the next one starts at 0.
-  const under = job.handled || job.outOfTime ? undefined : on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && cap[m] <= job.used[m]);
-  if (under !== undefined) throw new Error(`${target}: a cap of ${cap[under]} ${NAMES[under]} is at or under the ${job.used?.[under]} its job ${job.job} used by the last poll`);
-  writeJson(CAPS, { ...caps, [key]: set });
+  // Read, checked and written under the lock the watcher's own writes of caps.json take.
+  const cap = edited(CAPS, () => {
+    let caps: Caps = {};
+    try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${CAPS}: not read, fix or remove it first: ${message(e)}`); }
+    if (!on.length) throw new Error(`${target}: no usage metric is on in the user config's caps`);
+    if (!['x2', 'unlimited'].includes(value) && !on.includes('tokens')) throw new Error(`${target}: tokens is off in the user config's caps; give x2 or unlimited`);
+    if (!['x2', 'unlimited'].includes(value) && job.capped !== undefined && job.capped.metric !== 'tokens') throw new Error(`${target}: its job ${job.job} stopped past its ${NAMES[job.capped.metric]} cap, which a number does not raise; give x2 or unlimited`);
+    const now = Object.fromEntries(Object.entries(metricsOf(job, caps, jobs, on)).flatMap(([m, u]) => (u.cap === null ? [] : [[m, u.cap]])));
+    const set = nextCap(value, now, new Date().toISOString(), capOf(caps, job, jobs));
+    const cap = applied(set, job.caps ?? {}, on);
+    // A job that runs spends on; the next one starts at 0.
+    const under = job.handled || job.outOfTime ? undefined : on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && cap[m] <= job.used[m]);
+    if (under !== undefined) throw new Error(`${target}: a cap of ${cap[under]} ${NAMES[under]} is at or under the ${job.used?.[under]} its job ${job.job} used by the last poll`);
+    writeJson(CAPS, { ...caps, [key]: set });
+    return cap;
+  });
   const out = { task: key, job: job.job, metrics: Object.fromEntries(on.map((m) => [m, { used: job.used?.[m] ?? null, cap: cap[m] ?? null }])) };
   if (job.capped === undefined || job.pr === undefined) return out;
   if (!job.handled) return { ...out, needsOwner: 'not removed: the watcher still ends the stopped job; once its needs-owner is on, remove it yourself' };
@@ -4443,6 +4460,25 @@ function capCommand(target: string, value: string) {
     process.exitCode = 1;
     return { ...out, needsOwner: `not removed: ${message(e)}` };
   }
+}
+
+// `queue add|move|remove <owner/repo#n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
+// removal of closed entries takes. Returns the queue after it.
+function queueCommand(rest: string[]) {
+  const [verb = '', issue = '', at] = rest;
+  const position = at === undefined ? undefined : Number(at);
+  if (!['add', 'move', 'remove'].includes(verb) || !ENTRY.test(issue) || rest.length > 3 || (verb === 'remove' && at !== undefined) || (position !== undefined && !(Number.isSafeInteger(position) && position >= 1))) throw new Error(`usage: cedarloom.mts ${QUEUE_USAGE}`);
+  // Private repository names: the state folder is its owner's only, as the watcher's start makes it.
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  chmodSync(join(DIR, '..'), 0o700);
+  return edited(QUEUE, () => {
+    let list: unknown;
+    try { list = readJson<unknown>(QUEUE, []); } catch (e) { throw new Error(`${QUEUE}: not read, fix or remove it first: ${message(e)}`); }
+    if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${QUEUE}: not a list of owner/repo#number, fix or remove it first`);
+    const next = queued(list, { verb, issue, ...(position === undefined ? {} : { position }) } as QueueEdit);
+    writeJson(QUEUE, next);
+    return { queue: next };
+  });
 }
 
 // Wakes a running watcher for a poll, as a change does: at the earliest a minute after its last poll ended.
@@ -4487,7 +4523,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4501,6 +4537,7 @@ if (isMain()) {
     else if (command === 'supervise') await superviseWatcher(level());
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
+    else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));
     else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));

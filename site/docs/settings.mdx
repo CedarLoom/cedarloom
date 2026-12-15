@@ -50,7 +50,7 @@ A key that starts with `//` is a comment. A setting you leave out takes its defa
 
 Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each agent your user config names, or a list of candidates `{ agent, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the agents and the grade table go in your user config ([Model map](../../docs/plugins/index.md#model-map)).
 
-The user-only keys `agents`, `grades`, `pluginAgent`, `usage`, `caps`, `maxWorkers`, `maxOpenPullRequests`, `workerPermissionMode`, `workers`, `session`, `sandbox`, `terminalCommand`, `worktreesBesideClone`, `allowRemovals`, `scheduleHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `rules`, `daysKept`, `dispatchWorkflows`, `bench` and `providers` go in your user config, never in this file, and so does `ownerAsk` `"bypass"`.
+The user-only keys `agents`, `grades`, `pluginAgent`, `usage`, `caps`, `maxWorkers`, `maxOpenPullRequests`, `maxNeedsOwner`, `workerPermissionMode`, `workers`, `session`, `sandbox`, `terminalCommand`, `worktreesBesideClone`, `allowRemovals`, `scheduleHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `rules`, `daysKept`, `dispatchWorkflows`, `bench` and `providers` go in your user config, never in this file, and so does `ownerAsk` `"bypass"`.
 
 In depth: [Watcher config](../../docs/watcher/config.md#keys)
 
