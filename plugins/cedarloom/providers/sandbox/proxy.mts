@@ -1,19 +1,19 @@
 // The open network of an srt job (srt.mts): a pass-through HTTP proxy on the host, which srt points the worker at (httpProxyPort), as
-// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels and
-// absolute-form http:// requests to any public host. It resolves each host on the host, refuses one with any address that is not
-// public or lies on a network of this host's own, then connects to the address it checked. It binds 127.0.0.1 alone and logs nothing of the traffic. The job's runner
-// (plain.mts run) hosts it for the job's life; launch's probe gets one in a thread of its own (proxyThread).
+// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, so HTTPS,
+// to any public host, and answers every other request 501: plain HTTP is not forwarded. It resolves each host on the host, refuses one
+// with any address that is not public or lies on a network of this host's own, then connects to the address it checked. It binds
+// 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run) hosts it for the job's life; launch's probe gets
+// one in a thread of its own (proxyThread).
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
-import { createServer, request, type IncomingHttpHeaders } from 'node:http';
+import { createServer } from 'node:http';
 import { BlockList, connect, type AddressInfo, type Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { isMainThread, Worker, workerData } from 'node:worker_threads';
 
 const MAX_CONNECTIONS = 256;
-// An upstream that does not take the connection within CONNECT_MS, a plain HTTP one that sends no answer within ANSWER_MS, and a socket
-// silent for IDLE_MS, go: a model's answer can pause for minutes.
+// An upstream that does not take the connection within CONNECT_MS, and a socket silent for IDLE_MS, go: a model's answer can pause
+// for minutes.
 const CONNECT_MS = 10_000;
-const ANSWER_MS = 120_000;
 const IDLE_MS = 10 * 60_000;
 const MAX_HEADER_BYTES = 16 << 10;
 
@@ -25,19 +25,9 @@ for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10]
 for (const [net, prefix] of [['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]] as const) NOT_PUBLIC.addSubnet(net, prefix, 'ipv6');
 
 const mapped = /^::ffff:/i;
-// The headers of one hop, which a proxy drops, and each header the Connection header names. The rest pass on an object with no
-// prototype, by names that are HTTP tokens and none an object property of its own.
-const HOP = ['connection', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9a-z-]+$/;
-const OWN = ['__proto__', 'constructor', 'prototype'];
-const forwardable = (headers: IncomingHttpHeaders) => {
-  const named = String(headers['connection'] ?? '').toLowerCase().split(',').map((name) => name.trim());
-  const kept = Object.create(null) as Record<string, string | string[]>;
-  for (const [name, value] of Object.entries(headers)) {
-    if (value !== undefined && HEADER_NAME.test(name) && !OWN.includes(name) && !HOP.includes(name) && !named.includes(name)) kept[name] = value;
-  }
-  return kept;
-};
+// What a request other than CONNECT gets: plain HTTP would reach a host unencrypted, and the proxy forwards none.
+const REASON = 'the sandbox\'s open network covers HTTPS only\n';
+const HTTPS_ONLY = `HTTP/1.1 501 Not Implemented\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(REASON)}\r\nConnection: close\r\n\r\n${REASON}`;
 
 export type Proxy = { port: number; close: () => void };
 type Lookup = (host: string, options: { all: true; verbatim: true }, done: (error: Error | null, found: LookupAddress[]) => void) => void;
@@ -76,30 +66,8 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     });
   });
 
-  const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES, insecureHTTPParser: false, headersTimeout: 30_000, requestTimeout: 60_000 }, async (req, res) => {
-    // Absolute-form http:// only: an origin-form request names no host, and would reach the proxy itself.
-    let url: URL | null = null;
-    try { url = req.url?.startsWith('http://') ? new URL(req.url) : null; } catch { /* refused below */ }
-    const end = (status: number) => { if (!res.headersSent) res.writeHead(status, { connection: 'close' }); res.end(); };
-    if (!url) return end(400);
-    const to = await checked(url.hostname.replace(/^\[|\]$/g, ''));
-    if (!to) return end(403);
-    const headers = forwardable(req.headers);
-    headers['host'] = url.host;
-    const upstream = request({ host: to, port: Number(url.port) || 80, method: req.method, path: `${url.pathname}${url.search}`, headers, setHost: false, agent: false, timeout: CONNECT_MS, insecureHTTPParser: false, maxHeaderSize: MAX_HEADER_BYTES });
-    // A socket of its own (agent: false), so connect fires: from there the answer may take ANSWER_MS.
-    upstream.on('socket', (socket) => socket.once('connect', () => upstream.setTimeout(ANSWER_MS)));
-    upstream.on('response', (answer) => {
-      upstream.setTimeout(IDLE_MS);
-      res.writeHead(answer.statusCode ?? 502, forwardable(answer.headers));
-      // An answer cut off before its end ends the client's too, which would otherwise wait for the rest.
-      answer.once('close', () => { if (!answer.complete) res.destroy(); });
-      answer.pipe(res);
-    });
-    upstream.on('timeout', () => upstream.destroy());
-    upstream.on('error', () => (res.headersSent ? res.destroy() : end(502)));
-    res.on('close', () => upstream.destroy());
-    req.pipe(upstream);
+  const server = createServer({ maxHeaderSize: MAX_HEADER_BYTES, insecureHTTPParser: false, headersTimeout: 30_000, requestTimeout: 60_000 }, (req) => {
+    req.socket.end(HTTPS_ONLY);
   });
   server.maxConnections = MAX_CONNECTIONS;
   server.on('connection', (socket: Socket) => {
@@ -107,8 +75,8 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     keep(socket, IDLE_MS);
   });
   server.on('clientError', (_error, socket) => socket.destroy());
-  // WebSocket and h2c upgrades over plain HTTP are not forwarded; over a CONNECT tunnel they pass as any TLS traffic.
-  server.on('upgrade', (_req, socket: Socket) => socket.end('HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n'));
+  // An upgrade over plain HTTP is plain HTTP too; over a CONNECT tunnel WebSocket passes as any TLS traffic.
+  server.on('upgrade', (_req, socket: Socket) => socket.end(HTTPS_ONLY));
   server.on('connect', async (req, client: Socket, head: Buffer) => {
     const refuse = (status: string) => void client.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
     const target = /^(?:\[([0-9a-f:.]+)\]|([a-z0-9.-]+)):(\d{1,5})$/i.exec(req.url ?? '');

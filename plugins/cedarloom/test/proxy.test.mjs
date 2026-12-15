@@ -47,7 +47,7 @@ const echoed = (socket, text) => new Promise((resolve) => {
   socket.once('data', (data) => resolve(String(data)));
   socket.write(text);
 });
-// A request through the proxy at port for path, with headers: its status, body and the headers the upstream got.
+// A request through the proxy at port for path, with headers: its status and body.
 const get = (port, path, headers = {}) => new Promise((resolve) => {
   const req = request({ host: '127.0.0.1', port, path, headers }, (res) => {
     let body = '';
@@ -64,7 +64,7 @@ const opens = (host, port) => new Promise((resolve) => {
   socket.on('error', () => resolve(false));
 });
 
-test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT tunnels and plain HTTP without the hop-by-hop headers', async (t) => {
+test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT tunnels', async (t) => {
   const proxy = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   const other = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
@@ -77,17 +77,23 @@ test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT 
   assert.equal(status, 'HTTP/1.1 200 Connection Established');
   assert.equal(await echoed(socket, 'ping'), 'ping');
   socket.destroy();
-
-  let seen;
-  const web = createHttpServer((req, res) => { seen = { url: req.url, headers: req.headers }; res.end('hello'); });
-  await new Promise((done) => web.listen(0, '127.0.0.1', done));
-  t.after(() => web.close());
-  const answer = await get(proxy.port, `http://127.0.0.1:${web.address().port}/x?y=1`, { 'proxy-authorization': 'Basic eDp4', connection: 'keep-alive, x-drop', 'x-drop': '1', 'x-keep': '1' });
-  assert.deepEqual([answer.status, answer.body, seen.url, seen.headers.host, seen.headers['x-keep']], [200, 'hello', '/x?y=1', `127.0.0.1:${web.address().port}`, '1']);
-  assert.deepEqual(['proxy-authorization', 'x-drop', 'keep-alive'].filter((name) => name in seen.headers), []);
 });
 
-test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destinations after resolving them, origin-form requests and upgrades', async (t) => {
+test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade request gets 501 and the reason, and no upstream connection', async (t) => {
+  const proxy = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
+  t.after(() => proxy.close());
+  let reached = 0;
+  const web = createHttpServer((req, res) => res.end('hello'));
+  web.on('connection', () => { reached++; });
+  await new Promise((done) => web.listen(0, '127.0.0.1', done));
+  t.after(() => web.close());
+  for (const [path, headers] of [[`http://127.0.0.1:${web.address().port}/x`, {}], ['/', {}], [`http://127.0.0.1:${web.address().port}/`, { connection: 'upgrade', upgrade: 'websocket' }]]) {
+    assert.deepEqual(await get(proxy.port, path, headers), { status: 501, body: 'the sandbox\'s open network covers HTTPS only\n' }, path);
+  }
+  assert.equal(reached, 0);
+});
+
+test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destinations after resolving them, and a target with no port', async (t) => {
   // A resolver that gives a public-looking name a private address, and one that gives another name a public and a private one.
   // Each literal resolves to itself with its own family, so each address rule is tested alone; the host's own networks are none.
   const lookup = (host, options, done) => done(null, isIP(host) ? [{ address: host, family: isIP(host) }] : host === 'inside.example' ? [{ address: '192.168.1.10', family: 4 }] : host === 'mixed.example' ? [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }] : [{ address: '127.0.0.1', family: 4 }]);
@@ -99,11 +105,8 @@ test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destination
     socket.destroy();
     assert.equal(status, 'HTTP/1.1 403 Forbidden', target);
   }
-  assert.equal((await get(proxy.port, 'http://inside.example/')).status, 403);
-  // Origin-form, a URL other than http://, a target with no port, and an upgrade.
-  for (const path of ['/', 'https://example.com/']) assert.equal((await get(proxy.port, path)).status, 400, path);
+  // A target with no port.
   assert.equal((await tunnel(proxy.port, 'example.com')).status, 'HTTP/1.1 400 Bad Request');
-  assert.equal((await get(proxy.port, 'http://example.com/', { connection: 'upgrade', upgrade: 'websocket' })).status, 501);
 });
 
 test('proxy: it refuses this host\'s own public addresses and the neighbours on their links', async (t) => {
