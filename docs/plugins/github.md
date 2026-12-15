@@ -103,7 +103,7 @@ Before the review and before the pull request, a session whose task has an issue
 node plugins/cedarloom/skills/workflow/stale.mts <owner/repo#n>
 ```
 
-- Exit 1, with the reason: the issue is closed, or an open or merged pull request of the repository, from another branch, closes it. The task ends as done.
+- Exit 1, with the reason: the issue is closed, or an open or merged pull request of the repository closes it from another branch whose head is not the checkout's HEAD or before it. The task ends as done.
 - Otherwise it fetches the default branch and prints its commits since the merge base that touch a file the branch changed, one line each, and exits 0. Listed commits mean the session merges the default branch in.
 - Exit 2: a usage error, an issue that does not exist, or a failed gh or git call.
 

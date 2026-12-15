@@ -6,7 +6,7 @@ import type { ClosingPullRequest, IssueProvider } from './contract.mts';
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
 
-const CLOSING = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { number state headRefName isCrossRepository } } } } }';
+const CLOSING = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { number state headRefName headRefOid isCrossRepository } } } } }';
 type Closing = { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: ClosingPullRequest[] } };
 
 // The provider over run, a runner or the budget.

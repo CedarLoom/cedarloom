@@ -10,11 +10,10 @@ const script = fileURLToPath(new URL('../skills/workflow/stale.mts', import.meta
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
 const commit = (cwd, file, text) => { writeFileSync(join(cwd, file), text); git(cwd, 'add', file); git(cwd, 'commit', '-qm', `change ${file}`); };
 
-// Runs stale.mts o/r#7 in a clone on the branch feat, with a fake gh on PATH that answers the closing query with issue. main runs
-// in origin before the clone branches off; ahead runs in origin after it, and changes runs on feat.
+// Runs stale.mts o/r#7 in a clone on the branch feat, with a fake gh on PATH that answers the closing query with issue, or with what
+// issue returns for the clone. main runs in origin before the clone branches off; ahead runs in origin after it, and changes runs on feat.
 function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {} } = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'stale-bin-'));
-  writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { issue } } }));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${bin}/answer.json"\n`, { mode: 0o755 });
   const origin = mkdtempSync(join(tmpdir(), 'stale-origin-'));
   git(origin, 'init', '-q', '-b', 'main');
@@ -25,10 +24,11 @@ function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {} } 
   git(clone, 'switch', '-q', '-c', 'feat');
   changes(clone);
   ahead(origin);
+  writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { issue: typeof issue === 'function' ? issue(clone) : issue } } }));
   return spawnSync(process.execPath, [script, 'o/r#7'], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
 }
 
-const pr = (number, state, headRefName, isCrossRepository = false) => ({ number, state, headRefName, isCrossRepository });
+const pr = (number, state, headRefName, isCrossRepository = false, headRefOid = '0'.repeat(40)) => ({ number, state, headRefName, headRefOid, isCrossRepository });
 const open = (closedBy) => ({ state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: closedBy } });
 
 test('stale work closed issue: a closed issue exits 1 and says so', () => {
@@ -41,6 +41,13 @@ test('stale work other pull request: an open pull request of another branch exit
   const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(6, 'MERGED', 'fork', true), pr(9, 'OPEN', 'other')]));
   assert.equal(status, 1, stderr);
   assert.equal(stdout, 'o/r#7 is closed by the open pull request #9 of the branch other\n');
+});
+
+test('stale work detached own pull request: in a detached checkout, a pull request whose head is HEAD or before it is its own', () => {
+  const { status, stderr } = stale((clone) => open([pr(8, 'OPEN', 'feat', false, git(clone, 'rev-parse', 'HEAD~1').trim())]), {
+    changes: (clone) => { commit(clone, 'a.txt', 'a2\n'); commit(clone, 'a.txt', 'a3\n'); git(clone, 'switch', '-q', '--detach'); },
+  });
+  assert.equal(status, 0, stderr);
 });
 
 test('stale work default branch commits: an open issue lists the default branch commits since the merge base that touch the changed files', () => {

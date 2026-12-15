@@ -6,7 +6,7 @@
 // one JSON value per line. With cached, it reads by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each
 // operation throws the runner's error, with gh's stderr, on a failed call.
 // A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
-export type ClosingPullRequest = { number: number; state: string; headRefName: string; isCrossRepository: boolean };
+export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
 
 export type IssueProvider = {
   // The issues of repo in state, newest first, with the gh issue list fields; label and search (GitHub's search syntax) filter them,
