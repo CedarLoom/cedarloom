@@ -239,8 +239,34 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Add a review bot only if you trust its text; a bot counts only when listed. Entries add up over the config layers.",
+      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Review bots go in reviewBots. Entries add up over the config layers.",
       "examples": [["dependabot[bot]"]]
+    },
+    "reviewBots": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings and the merge waits for them. A bot counts only when listed; unset or empty, no review bot is waited on. Entries add up over the config layers."
+        },
+        "fix": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routine": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends their threads to you." },
+            "elevated": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends their threads to you." },
+            "critical": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends their threads to you." }
+          },
+          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: the class its body's Risk line names, critical for work built as critical or without such a line."
+        }
+      },
+      "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",
+      "examples": [{ "logins": ["coderabbitai[bot]"] }]
     },
     "scoring": {
       "type": "object",

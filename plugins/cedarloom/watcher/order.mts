@@ -11,7 +11,7 @@ export type Work = (typeof WORK)[number];
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
 // How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and auto take a
-// recorded default for a capped worker's pull request without a red check, a failed build run (one retry) and answered review bot threads.
+// recorded default for a capped worker's pull request without a red check and a failed build run (one retry).
 export const OWNER_ASK = ['strict', 'balanced', 'auto'] as const;
 export type Level = (typeof OWNER_ASK)[number];
 // The level the watcher applies: a repository's, or bypass, which only the user config's top-level ownerAsk sets for every repository:
