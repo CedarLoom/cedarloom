@@ -1057,7 +1057,8 @@ function storedLine(): boolean {
 // The watcher script's resources: the plugin's watcher/resources.mts Resources; the CLI imports no plugin code.
 type Use = { rssBytes: number; cpuPercent: number; processes: number };
 type Resources = {
-  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number };
+  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes?: number; pressure: string | null; load: number; cores: number };
+  holds?: { compressedBytes: number; freeBytes: number };
   total: Use;
   components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
 };
