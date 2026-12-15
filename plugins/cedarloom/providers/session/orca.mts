@@ -312,8 +312,8 @@ function cleanup(id: string, mode: Mode) {
   const job = readJob(id);
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: `the worker is ${now}; stop it first` };
-  // Read before the checks, so the removal follows them at once.
-  const containers = jobContainers([job.worktree]);
+  // Read before the checks, so the removal follows them at once; a dry run removes none.
+  const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree]);
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   // Orca removes the worktree with git, closes its terminals and deletes the job's local branch, keeping one whose changes it cannot

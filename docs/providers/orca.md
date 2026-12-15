@@ -63,7 +63,7 @@ $ node providers/session/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 | `nudge` | `status`'s reads, then `orca terminal send --terminal=<the worker's terminal> --text=<nudge> --enter --wait-submit=20` |
 | `stop` | `orca terminal close --terminal=<the worker's terminal>` |
 | `continue` | `orca agent launch` in the job's worktree, as for `start` |
-| `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --delete-branch`, with `--force` after a salvage |
+| `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --force --delete-branch`: forced, as the refusals read the worktree through the git folder `start` recorded, and git's own clean check would read its `.git` file |
 
 The worker is found by its terminal's pane key, which survives an Orca restart, so another agent you open in the same worktree is not taken for it. The job's state is in `$XDG_STATE_HOME/cedarloom/session/orca/<job>/` (`~/.local/state` when `XDG_STATE_HOME` is unset): `job.json` and `brief.md`, the job's copy of its brief, which `continue` runs again. The provider creates no Orca automation: CedarLoom asks `status` itself.
 

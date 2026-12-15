@@ -197,14 +197,15 @@ const real = (path: string) => { try { return realpathSync(path); } catch { retu
 function repoint<T>({ worktree, gitDir }: Checkout, go: T): T {
   const file = join(worktree, '.git');
   if (!existsSync(worktree) || lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) return go;
-  if (regular(file) !== `gitdir: ${gitDir}\n`) {
+  if (readSmall(file) !== `gitdir: ${gitDir}\n`) {
     rmSync(file, { force: true });
     writeFileSync(file, `gitdir: ${gitDir}\n`, { flag: 'wx' });
   }
   return go;
 }
-// The text of a regular file a container can write, without following a link or waiting on a FIFO; null for anything else.
-function regular(path: string): string | null {
+// A small file a worker or its container can write: a link or a FIFO in its place is not followed or waited on. null when there is
+// no regular file.
+export function readSmall(path: string): string | null {
   let fd: number;
   try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
   try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }

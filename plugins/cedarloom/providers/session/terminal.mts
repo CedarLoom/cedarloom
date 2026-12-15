@@ -5,13 +5,13 @@
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
 import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
-import { cleanupMode, type Mode } from './salvage.mts';
+import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; pid?: number; started?: string };
@@ -39,13 +39,6 @@ function prefix(given: string | undefined): string[] {
   if (process.platform === 'darwin') return ['open', '-a', 'Terminal'];
   if (process.platform === 'linux') return ['x-terminal-emulator', '-e'];
   throw new Error(`no default terminal on ${process.platform}: set terminalCommand`);
-}
-
-// A small file the worker's hooks write: a link or a FIFO in its place is not followed or waited on. null when there is none.
-function readSmall(path: string): string | null {
-  let fd: number;
-  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
-  try { return fstatSync(fd).isFile() ? readFileSync(fd, 'utf8') : null; } finally { closeSync(fd); }
 }
 
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not

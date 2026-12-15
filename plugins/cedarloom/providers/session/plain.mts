@@ -1185,8 +1185,8 @@ export function stopContainers(found: Containers) {
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string }, mode: Mode = {}) {
   const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
   if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };
-  // Read before the checks, so the removal follows them at once.
-  const containers = jobContainers([job.worktree]);
+  // Read before the checks, so the removal follows them at once; a dry run removes none.
+  const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree]);
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   dropWorktree(job.repo, job.worktree, cloned(job));
