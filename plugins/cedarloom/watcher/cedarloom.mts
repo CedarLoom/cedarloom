@@ -3227,14 +3227,15 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
   const open = jobs.filter((j) => !j.closed);
   const tasks = [...new Set(open.flatMap((j) => keysOf(j, jobs)))].filter((k) => ENTRY.test(k));
   const items = new Map<string, LabelHistory | null>();
-  // One read per 50 tasks of one issue provider.
+  // One read per 50 tasks of one issue provider; a task whose providers cannot be read is left out, logged.
   const byProvider = new Map<string, { task: string; repo: string; number: number }[]>();
+  for (const task of tasks) {
+    const [, repo = '', n = ''] = ENTRY.exec(task) ?? [];
+    let name: string;
+    try { name = namesOf(repo).issues; } catch (e) { note(memory, `${task} ${UNCAPPED}`, `not read, its providers were not read: ${message(e)}`, 'warn'); continue; }
+    byProvider.set(name, [...(byProvider.get(name) ?? []), { task, repo, number: Number(n) }]);
+  }
   try {
-    for (const task of tasks) {
-      const [, repo = '', n = ''] = ENTRY.exec(task) ?? [];
-      const name = namesOf(repo).issues;
-      byProvider.set(name, [...(byProvider.get(name) ?? []), { task, repo, number: Number(n) }]);
-    }
     for (const group of byProvider.values()) for (let i = 0; i < group.length; i += 50) {
       const chunk = group.slice(i, i + 50);
       const found = trackerOf(chunk[0]?.repo ?? '').labelled(chunk);
