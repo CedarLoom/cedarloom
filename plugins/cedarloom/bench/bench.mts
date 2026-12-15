@@ -31,7 +31,7 @@ import { github, runner } from '../providers/repository/github.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
-import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
+import { configHome, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { doneItems, size } from '../skills/workflow/text.mts';
 import { CHECK } from '../skills/workflow/text-kinds.mts';
@@ -101,11 +101,13 @@ const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null &
 const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 const modelLabel = (m: Reviewer) => [m.agent, m.model, ...(m.effort === undefined ? [] : [m.effort])].join('/');
 export const labelOf = (c: Configuration) => `${modelLabel(c)}/${c.variant}${c.review === undefined ? '' : `+review:${modelLabel(c.review)}`}${c.version === undefined ? '' : `@${c.version}`}`;
-// A reviewer as a configuration names it: an agent that runs a worker, its model and effort; undefined when it is none.
+// A reviewer as a configuration names it: an agent that runs a worker, its model and effort; undefined when it is none, or when
+// models.review would refuse it (the effort Claude Code and Codex need).
 function reviewerOf(v: unknown): Reviewer | undefined {
   if (!isObject(v) || !(WORKERS as unknown[]).includes(v['agent']) || !text(v['model']) || !(v['effort'] === undefined || typeof v['effort'] === 'string')) return undefined;
   try { workerOf({ agent: v['agent'] as string, model: v['model'] as string, effort: v['effort'] }); } catch { return undefined; }
-  return { agent: v['agent'] as WorkerAgent, model: v['model'] as string, ...(v['effort'] === undefined ? {} : { effort: v['effort'] }) };
+  const reviewer = { agent: v['agent'] as WorkerAgent, model: v['model'] as string, ...(v['effort'] === undefined ? {} : { effort: v['effort'] }) };
+  return modelOnAgent(reviewer.agent, reviewer, 'review').length ? undefined : reviewer;
 }
 const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) === labelOf(b);
 // The tokens a cap and a cell count: input, output and cache writes.
@@ -750,8 +752,15 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
   const refs = preflight(suite, repo, origin, config, env, user);
-  // The reviewer of each run's final diff: the user config's first review candidate.
-  const reviewer = config.models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])).at(0);
+  // The reviewer of each run's final diff: the user config's first review candidate a judge call can run.
+  const reviewer = judgeOf({ candidates: config.models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])) }, null);
+  // The tokens of those reviews and their judges, which count toward maxTokens with the runs'.
+  let reviewed = 0;
+  const counted: Judge = (c, prompt) => {
+    const answer = runJudge(c, prompt);
+    if (answer.tokens) reviewed += answer.tokens.input + answer.tokens.output + answer.tokens.cacheWrite;
+    return answer;
+  };
   const file = join(stateFolder(env), 'bench.jsonl');
   const runs: Run[] = [];
   const refused = new Map<string, string>();
@@ -792,7 +801,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
       const judge = judgeOf(config.models.judge, c.agent);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
-        const used = runs.reduce((n, r) => n + spent(r.tokens), 0);
+        const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
         if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         try {
@@ -819,7 +828,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           if (ran.error === null) {
             try {
               git(clone, 'add', '-A');
-              findings = findingsLeft(task.prompt, git(clone, 'diff', '--cached', refs[t]!.start), reviewer, judge);
+              findings = findingsLeft(task.prompt, git(clone, 'diff', '--cached', refs[t]!.start), reviewer, judge, counted);
             } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not reviewed: ${said(e)}`); }
           }
           const checks: (number | null)[] = [];

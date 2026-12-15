@@ -323,7 +323,7 @@ function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?
 }
 
 // The errors of one model on agent at path: a candidate { agent, model, effort }, or a grade table row without agent.
-function modelOnAgent(agent: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
+export function modelOnAgent(agent: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
   const bad = unknownKeys(entry, at, [...(row ? [] : ['agent']), 'model', ...(agent === 'antigravity' ? [] : ['effort'])], ignored);
   if (bad.length) return bad;
   const { model, effort } = entry;
