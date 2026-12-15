@@ -36,5 +36,5 @@ Every view but Changes and Bench reads the output of the [`cedarloom` command](h
 
 - [Getting started](https://cedarloom.github.io/cedarloom/app/getting-started): the first run and where the app keeps its state
 - [Web UI](https://cedarloom.github.io/cedarloom/app/web-ui): each view, in the order of the app's navigation, with its screenshot
-- Development: [AGENTS.md](AGENTS.md) lists the commands and rules
+- Development: [AGENTS.md](AGENTS.md) lists the commands and rules, with area guides in [docs/agents](docs/agents)
 - Licenses: [REUSE.toml](REUSE.toml)
