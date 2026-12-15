@@ -383,6 +383,23 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
+test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the time and result of the watcher\'s last ping', () => {
+  const row = (config, last) => {
+    const { home, cli } = setup(config);
+    const state = join(home, 'state', 'cedarloom', 'watcher');
+    mkdirSync(state, { recursive: true });
+    if (last) writeFileSync(join(state, 'heartbeat.json'), JSON.stringify(last));
+    const c = JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.find((x) => x.id === 'heartbeat');
+    return [c.status, c.text];
+  };
+  const set = JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' } });
+  assert.equal(row('{}')[0], 'advice');
+  assert.match(row('{}')[1], /notify\.heartbeat is not set/);
+  assert.equal(row(set)[0], 'skipped');
+  assert.deepEqual(row(set, { at: '2026-12-15T10:00:00.000Z', result: 'sent' }), ['pass', 'notify.heartbeat: last ping 2026-12-15T10:00:00.000Z, sent']);
+  assert.deepEqual(row(set, { at: '2026-12-15T10:03:00.000Z', result: 'not sent: HTTP 404' }), ['fail', 'notify.heartbeat: last ping 2026-12-15T10:03:00.000Z, not sent: HTTP 404']);
+});
+
 test('cli: doctor prints each agent\'s usage lines and their source, and fails cswap lines it cannot read', () => {
   const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
   const bin = join(home, 'bin');

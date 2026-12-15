@@ -90,7 +90,7 @@ export const USAGE = `usage: cedarloom <command>
   setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
-  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
+  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, the heartbeat, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
@@ -1340,14 +1340,23 @@ async function doctor(json: boolean) {
     ];
     if (cfg.status === 0) {
       // The repositories the user config names; the rest of watch.owners need discovery, which the watcher does.
-      let doc: { repos?: Doc } = {};
+      let doc: { repos?: Doc; notify?: Doc } = {};
       try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
+      checks.push(heartbeat(doc.notify?.['heartbeat'] !== undefined));
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
       const [usage, rulesets, unlisted] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved)]);
       checks.push(...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
+  };
+  // notify.heartbeat of the user config, and the watcher's last ping, from heartbeat.json in its state folder.
+  const heartbeat = (set: boolean): Check => {
+    if (!set) return { id: 'heartbeat', status: 'advice', text: 'notify.heartbeat is not set, so a watcher that stops goes unnoticed: docs/watcher/scheduled.md#heartbeat' };
+    let last: unknown;
+    try { last = JSON.parse(readFileSync(join(stateFolder(), 'heartbeat.json'), 'utf8')); } catch { /* no ping yet */ }
+    if (!isObject(last) || typeof last['at'] !== 'string' || typeof last['result'] !== 'string') return line('heartbeat', null, 'notify.heartbeat is set; the watcher has sent no ping yet');
+    return line('heartbeat', last['result'] === 'sent', `notify.heartbeat: last ping ${last['at']}, ${last['result']}`);
   };
   const usageLines = async (resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];

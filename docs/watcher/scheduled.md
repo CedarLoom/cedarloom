@@ -108,6 +108,8 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 - After each finished poll, the watcher sends one HTTP GET to that URL, which follows no redirect. While a machine incident is open, it sends it to `<url>/fail` instead, so the service shows the failure too ([signaling failures](https://healthchecks.io/docs/signaling_failures/)). A poll that fails sends nothing.
 - A failed ping is logged as `heartbeat not sent` and the poll goes on. The log never names the URL.
 - Example with [healthchecks.io](https://healthchecks.io/), whose free plan monitors 20 checks: add a check with a period of 3 minutes, the watcher's poll interval, and a grace time of your choice, such as 15 minutes for a few missed polls. Set its ping URL, `https://hc-ping.com/<uuid>`, as `notify.heartbeat`, and pick how the service alerts you. The URL is the secret: anyone who has it can ping the check.
+- The watcher keeps the last ping's time and result (`sent`, else why not, without the URL) in `heartbeat.json` in its state folder. `cedarloom doctor` shows them in its heartbeat row, a failed ping as a failure, and notes a missing `notify.heartbeat`.
+- Route the service's alerts where you look: healthchecks.io sends them to an ntfy topic or a Slack channel through an integration of the check ([Slack integration](https://healthchecks.io/integrations/add_slack/)), so a dead watcher reaches the same place as its notices.
 
 ## Owner steps
 
@@ -119,6 +121,18 @@ The watcher sends one notice, after the poll, through the same notifications as 
 - **step failed**: its step on a pull request fails with an error.
 
 A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days.
+
+### needs-owner in Slack
+
+Slack needs no CedarLoom code to show owner steps: the GitHub app for Slack posts a repository's issues and pull requests to a channel, and its label filter keeps only those with `needs-owner` ([customize notifications](https://docs.github.com/en/integrations/how-tos/slack/customize-notifications)). In the channel:
+
+```text
+/github subscribe owner/repo issues pulls
+/github subscribe owner/repo +label:needs-owner
+```
+
+The app keeps one required label filter per repository; subscribing with another label replaces it.
+
 
 ## Limits
 

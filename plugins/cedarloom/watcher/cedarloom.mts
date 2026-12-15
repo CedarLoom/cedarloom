@@ -160,7 +160,7 @@ const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.
 const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-owner (Owned), by key(repo, n). The cedarloom command's overview reads both.
-const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
+const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json'), HEARTBEAT = join(DIR, 'heartbeat.json');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields with
 // updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
@@ -3642,9 +3642,12 @@ export async function checkMachine(machine: { incident: Incident | null }) {
 
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
+// heartbeat.json keeps the last ping's time and result (`sent`, else why not, without the URL), which `cedarloom doctor` shows.
 export async function heartbeat(userFile: string | undefined, failing: boolean) {
   const url = notifyUrl(userFile, 'heartbeat', 'heartbeat', log);
-  if (url) await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat', log);
+  if (!url) return;
+  const why = await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat', log);
+  try { writeJson(HEARTBEAT, { at: new Date().toISOString(), result: why === null ? 'sent' : `not sent: ${why}` }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
 }
 
 // The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.

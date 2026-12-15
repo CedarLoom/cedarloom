@@ -26,11 +26,15 @@ export function notifyUrl(userFile: string | undefined, key: 'ntfy' | 'heartbeat
   return undefined;
 }
 
-// One request to a notify URL. No redirect: one could send the secret elsewhere or in clear text. A failure is logged as `<what> not sent`.
-export async function send(url: string, init: RequestInit, what: string, log: Log) {
+// One request to a notify URL. No redirect: one could send the secret elsewhere or in clear text. A failure is logged as `<what> not sent`
+// and returned without the URL; null when it was sent.
+export async function send(url: string, init: RequestInit, what: string, log: Log): Promise<string | null> {
+  let why: string | null = null;
   try {
     const r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
     await r.body?.cancel();
-    if (!r.ok) log(`${what} not sent: HTTP ${r.status}`, 'warn');
-  } catch (e) { log(`${what} not sent: ${failure(e)}`, 'warn'); }
+    if (!r.ok) why = `HTTP ${r.status}`;
+  } catch (e) { why = failure(e); }
+  if (why !== null) log(`${what} not sent: ${why}`, 'warn');
+  return why;
 }
