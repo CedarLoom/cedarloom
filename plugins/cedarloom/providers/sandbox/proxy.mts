@@ -83,6 +83,8 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     upstream.on('response', (answer) => {
       upstream.setTimeout(IDLE_MS);
       res.writeHead(answer.statusCode ?? 502, forwardable(answer.headers));
+      // An answer cut off before its end ends the client's too, which would otherwise wait for the rest.
+      answer.once('close', () => { if (!answer.complete) res.destroy(); });
       answer.pipe(res);
     });
     upstream.on('timeout', () => upstream.destroy());

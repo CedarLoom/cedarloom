@@ -167,16 +167,19 @@ test('cli: config schema matches config set: each key and feature takes a value 
     return { object: Object.fromEntries((form.required ?? []).map((k) => [k, sample(form.properties[k])])), array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
   };
   const SCOPES = ['user', 'local', 'project'];
+  // sandboxDomains holds only a worker under sandbox srt, which the loader takes on macOS alone: its user case runs there, with srt set.
+  const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' } };
   const cases = [
-    ...Object.entries(schema.properties).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
+    ...Object.entries(schema.properties).filter(([key]) => !NEEDS[key]).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
     ...Object.entries(schema.properties.features.properties).flatMap(([name, form]) => [
       ...SCOPES.map((scope) => ({ key: `features.${name}`, scope, value: true, ok: form['x-scopes'].includes(scope) })),
       ...(form['x-on-only'] ? [{ key: `features.${name}`, scope: 'project', value: false, ok: false }] : []),
     ]),
+    ...Object.entries(NEEDS).flatMap(([key, { value, user }]) => SCOPES.filter((scope) => scope !== 'user' || process.platform === 'darwin').map((scope) => ({ key, scope, value, user, ok: schema.properties[key]['x-scopes'].includes(scope) }))),
   ];
   // Each call in a fresh user config and repository: a write would change what the next one is checked against.
-  const run = ({ key, scope, value }) => {
-    const { env } = setup('{}');
+  const run = ({ key, scope, value, user = '{}' }) => {
+    const { env } = setup(user);
     const { folder } = inRepository(env);
     return new Promise((done) => {
       const child = spawn(process.execPath, [CLI, 'config', 'set', '--scope', scope, key, JSON.stringify(value)], { cwd: folder, env });

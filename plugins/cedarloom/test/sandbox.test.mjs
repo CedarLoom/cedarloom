@@ -118,10 +118,15 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
   const { id, worktree } = cloneJob(state, clone);
   const install = 'npm install -g @anthropic-ai/sandbox-runtime@0.0.83';
   const writable = fakeSrt(join(state, 'cedarloom', 'tools'), '0.0.83');
+  // An srt outside, one of whose node_modules packages links into the state folder.
+  const linked = fakeSrt(join(root, 'linked'), '0.0.83');
+  mkdirSync(join(state, 'cedarloom', 'planted'), { recursive: true });
+  symlinkSync(join(state, 'cedarloom', 'planted'), join(root, 'linked', 'node_modules', 'planted'));
   const cases = [
     ['no srt', path, 'srt is in no absolute folder of PATH: install it with npm install -g @anthropic-ai/sandbox-runtime@0.0.83'],
     ['another version', `${fakeSrt(join(root, 'old'), '0.0.82').bin}${delimiter}${path}`, `srt --version prints 0.0.82, and CedarLoom runs srt 0.0.83 only: ${install}`],
     ['a folder a worker writes', `${writable.bin}${delimiter}${path}`, `srt's ${writable.cli} overlaps ${join(state, 'cedarloom')}, which a worker can write: install srt outside it, as with ${install}`],
+    ['a module linked into a folder a worker writes', `${linked.bin}${delimiter}${path}`, `srt's ${join(state, 'cedarloom', 'planted')} overlaps ${join(state, 'cedarloom')}, which a worker can write: install srt outside it, as with ${install}`],
     // The probe's output holds the GitHub token, which the reason shows replaced. Elsewhere the platform refusal comes after the checks above.
     ['a failing probe', `${fakeSrt(join(root, 'pinned'), '0.0.83').bin}${delimiter}${path}`, MAC ? 'the sandbox did not start for this job, exit code 71: probe failed [token]' : `srt runs workers on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`],
   ];
@@ -326,7 +331,13 @@ test('sandbox: srt\'s reach holds the system roots, the install folders of Claud
   writeFileSync(join(root, 'code', 'repoB', 'run.sh'), '#!/bin/sh\n', { mode: 0o755 });
   symlinkSync(join(root, 'code', 'repoA'), join(root, 'nvm', 'bin', 'proj'));
   symlinkSync(join(root, 'code', 'repoB', 'run.sh'), join(root, 'nvm', 'bin', 'run'));
-  const reach = srt.reach({ PATH: join(root, 'nvm', 'bin') }, [claude, gh], join(root, 'config'));
+  // PATH entries in or above a secret folder of the home, which an allow would reopen, with root/home as the home.
+  for (const folder of [join(root, 'home', '.ssh', 'bin'), join(root, 'home', '.aws')]) mkdirSync(folder, { recursive: true });
+  const was = process.env.HOME;
+  process.env.HOME = join(root, 'home');
+  let reach;
+  try { reach = srt.reach({ PATH: [join(root, 'nvm', 'bin'), join(root, 'home', '.ssh', 'bin'), join(root, 'home', '.aws')].join(delimiter) }, [claude, gh], join(root, 'config')); } finally { process.env.HOME = was; }
+  assert.deepEqual(reach.filter((folder) => folder.startsWith(`${join(root, 'home')}/`)), []);
   for (const folder of [...SYSTEM_ROOTS, join(root, 'lib', 'node_modules', '@anthropic-ai', 'claude-code'), join(root, 'Cellar', 'gh', '2.0', 'bin'), dirname(realpathSync(process.execPath)), join(root, 'nvm', 'bin'), join(root, 'nvm', 'lib', 'node_modules', 'npm')]) assert.ok(reach.includes(folder), folder);
   assert.deepEqual(reach.filter((folder) => folder === join(root, 'code') || folder.startsWith(`${join(root, 'code')}/`)), []);
 });
@@ -424,6 +435,8 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   let status;
   for (let i = 0; i < 300 && (status = JSON.parse(plain('status', id).stdout)).status === 'running'; i++) await new Promise((done) => setTimeout(done, 100));
   assert.deepEqual([status.status, status.sandbox, status.result?.summary], ['done', 'srt', 'ran inside']);
+  // done is out before the runner has closed its proxy: its listener goes within its own deadline.
+  for (let i = 0; i < 100 && listening(pid).length; i++) await new Promise((done) => setTimeout(done, 100));
   assert.deepEqual(listening(pid), []);
   assert.ok(statSync(join(worktree, '.git')).isDirectory());
   assert.equal(readFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), 'utf8').trim(), join(git, 'objects'));
@@ -595,7 +608,7 @@ test('sandbox: on macOS an srt worker gets its configured tokens from the guide\
   writeUser(config, sources);
   // sandboxDomains: srt's own proxy holds the worker to that list, and the runner hosts no proxy.
   const user = join(config, 'cedarloom', 'cedarloom.json');
-  writeFileSync(user, JSON.stringify({ ...JSON.parse(readFileSync(user, 'utf8')), sandboxDomains: ['example.org'] }));
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(readFileSync(user, 'utf8')), sandbox: 'srt', sandboxDomains: ['example.org'] }));
   // A global git config in the config folder, which the sandbox may not read.
   mkdirSync(join(config, 'git'));
   writeFileSync(join(config, 'git', 'config'), '[core]\n\tautocrlf = false\n');

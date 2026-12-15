@@ -819,7 +819,7 @@ test('config: sandbox config refusals', (t) => {
   assert.equal(resolveConfig(setup({ user: {} })).sandbox, 'none');
   assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxDomains, resolveConfig(setup({ user: { sandbox: 'srt', sandboxDomains: ['models.example.com', '*.example.org'] } })).sandboxDomains], [[], ['models.example.com', '*.example.org']]);
   assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
-  const domainRule = /sandboxDomains: must be a list of host names, as api\.example\.com or \*\.example\.com, with no scheme, port or path/;
+  const domainRule = /sandboxDomains: must be a non-empty list of host names, as api\.example\.com or \*\.example\.com, with no scheme, port or path; leave it out for the open network/;
   for (const [user, message] of [
     [{ sandbox: 'srt', session: 'orca' }, /sandbox: srt runs the plain session provider's workers only, and session is orca/],
     [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt runs the plain session provider's workers only, and session is terminal/],
@@ -828,6 +828,10 @@ test('config: sandbox config refusals', (t) => {
     [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
     [{ sandboxDomains: 'example.com' }, domainRule],
+    // An empty list would open the network it seems to close; a list without srt holds no worker to it.
+    [{ sandbox: 'srt', sandboxDomains: [] }, domainRule],
+    [{ sandboxDomains: ['example.com'] }, /sandboxDomains: only a worker with sandbox "srt" is held to these hosts/],
+    [{ sandbox: 'none', sandboxDomains: ['example.com'] }, /sandboxDomains: only a worker with sandbox "srt" is held to these hosts/],
   ]) assert.throws(() => resolveConfig(setup({ user })), message);
   assert.throws(() => resolveConfig(setup({ project: { sandboxDomains: ['example.com'] } })), /sandboxDomains: user-only, set it in the user config/);
   on('linux');

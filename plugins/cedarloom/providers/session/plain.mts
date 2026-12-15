@@ -242,7 +242,7 @@ export const CEDARLOOM = 'cedarloom@cedarloom';
 // and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
 // Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
 export function workerSettings(worktree: string, plugins: string[]) {
-  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }));
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
@@ -614,24 +614,35 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
-const PROBE_MS = 20_000;
+// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). Its timed calls: the credentials, 20 s together
+// (COMMANDS_MS); srt's version, 10 s; claude --version, 10 s; claude plugin list, 20 s; and the probe, 15 s twice, so 90 s at most. The
+// probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own calls in the rest.
+const BEGUN = Date.now();
+const START_MS = 100_000;
+const PROBE_MS = 15_000;
 // A sandbox's run of /usr/bin/true for job, with run's environment and the worker's folder, before the worker starts: srt's exit code
 // tells none of its own failures from the worker's. A proxied job's probe gets a proxy of its own for that time, in a thread that
 // serves while spawnSync blocks. One retry, as srt may abort once at startup. A wrap that throws or a run that does not exit 0 throws
 // a refusal with srt's output, each token replaced. The caller's catch rolls the worktree back: prepareJob removes it with the job
-// folder, and continueJob moves it back to the old job. Each run gets PROBE_MS: with srt's 10-second version check, a start stays well
-// under the watcher's 120 seconds, so a hung srt still reaches that rollback.
-function probe(box: SandboxProvider, boxJob: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
+// folder, and continueJob moves it back to the old job. First the CLI itself is wrapped, so a CLI whose real file no rule may open
+// (one in the home folder) refuses here, before a job id is out.
+function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tokens: Tokens, env: NodeJS.ProcessEnv) {
   let proxy: ReturnType<typeof proxyThread> | null = null;
   try { proxy = box.proxied?.(boxJob) ? proxyThread() : null; } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
-  try { probeWith(box, proxy ? { ...boxJob, port: proxy.port } : boxJob, tokens, env); } finally { proxy?.close(); }
+  try {
+    const job = proxy ? { ...boxJob, port: proxy.port } : boxJob;
+    try { box.wrap({ file: cli, args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
+    probeWith(box, job, tokens, env);
+  } finally { proxy?.close(); }
 }
 function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
   let why = '';
   for (let tries = 0; tries < 2; tries++) {
+    const left = BEGUN + START_MS - Date.now();
+    if (left < 1_000) { why ||= 'no time was left for it before the watcher\'s limit'; break; }
     let c: ReturnType<SandboxProvider['wrap']>;
     try { c = box.wrap({ file: '/usr/bin/true', args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
-    const ran = spawnSync(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: PROBE_MS, killSignal: 'SIGKILL', windowsHide: true });
+    const ran = spawnSync(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: Math.min(PROBE_MS, left), killSignal: 'SIGKILL', windowsHide: true });
     if (ran.status === 0) return;
     const out = `${ran.stderr ?? ''}${ran.stdout ?? ''}`.trim();
     why = `${ran.error ? ran.error.message : ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`}${out ? `: ${out.slice(-1000)}` : ''}`;
@@ -658,7 +669,7 @@ function refuseOldClaude(cli: string, worker: Worker, dir: string) {
   const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
   const min = version(String(manifest.engines?.['claude-code'] ?? ''));
   if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
-  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
   const below = !have || ((have[0] ?? 0) - (min[0] ?? 0) || (have[1] ?? 0) - (min[1] ?? 0) || (have[2] ?? 0) - (min[2] ?? 0)) < 0;
@@ -790,7 +801,7 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const runEnv = Object.fromEntries(Object.entries(env).filter(([k]) => RUN_ENV.test(k)));
-  if (credentials) probe(box, boxJob, credentials.tokens, runEnv);
+  if (credentials) probe(box, boxJob, cli, credentials.tokens, runEnv);
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a', 0o600);
   // The CLI's JSON output, with the run's token usage.

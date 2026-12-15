@@ -132,10 +132,13 @@ function linkedInstalls(dir: string, home: string, out: string[]) {
 
 // The folders a worker reads beside the system roots for the PATH of env and the programs it runs, Node.js always, as real paths: each
 // program's install folder, the active developer folder, each PATH entry outside the system roots and the installs its links lead to.
-// Also the PATH entries it keeps: every absolute one that resolves and holds neither home nor any of out.
+// Also the PATH entries it keeps: every absolute one that resolves, holds neither home nor any of out, and lies in no secret folder of
+// home nor holds one, which an allow on it would reopen.
 function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string, out: string[] = []) {
   const shut = [home, ...out];
-  const entries = [...new Set((env['PATH'] ?? '').split(':').filter((entry) => entry.startsWith('/')).map(real).filter((dir): dir is string => dir !== null && !shut.some((o) => within(o, dir))))];
+  const secret = SECRET_HOME.map((name) => join(home, name));
+  const kept = (dir: string | null): dir is string => dir !== null && !shut.some((o) => within(o, dir)) && !secret.some((s) => within(dir, s) || within(s, dir));
+  const entries = [...new Set((env['PATH'] ?? '').split(':').filter((entry) => entry.startsWith('/')).map(real).filter(kept))];
   const read = [...[...programs, process.execPath].map((file) => installOf(must(file))), ...developerFolder(), ...entries.filter((dir) => !SYSTEM.some((root) => within(dir, root))), ...entries.flatMap((dir) => linkedInstalls(dir, home, shut))];
   return { read: [...new Set(read)], entries };
 }
@@ -233,6 +236,18 @@ function prepare(dir: string) {
   writeFileSync(join(dir, 'bin', 'mktemp'), MKTEMP, { mode: 0o755 });
 }
 
+// The real path of a node_modules folder that exists, and of each package in it, scoped ones included, that is a link.
+function linkedModules(folder: string): string[] {
+  const at = real(folder);
+  if (!at) return [];
+  const links = (dir: string): string[] => {
+    try {
+      return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isSymbolicLink() ? [real(join(dir, e.name))].filter((p): p is string => p !== null) : e.isDirectory() && e.name.startsWith('@') ? links(join(dir, e.name)) : []));
+    } catch { return []; }
+  };
+  return [at, ...links(at)];
+}
+
 // Where root lies in or holds one of folders, the first such folder.
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
@@ -253,7 +268,8 @@ export const srt: SandboxProvider = {
       if (dir === '/') break;
     }
     const shut = [...writable, '/tmp/claude', '/private/tmp/claude'];
-    for (const path of [file, root, ...modules]) {
+    // Each node_modules folder by its own path and its real one, and the real folder of each package in it that is a link.
+    for (const path of [file, root, ...modules, ...modules.flatMap(linkedModules)]) {
       const folder = overlap(path, shut);
       if (folder !== undefined) return { refused: `srt's ${path} overlaps ${folder}, which a worker can write: install srt outside it, as with ${INSTALL}` };
     }

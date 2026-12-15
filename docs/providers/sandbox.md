@@ -41,7 +41,7 @@ By default a worker's network stays open, so web search, fetches and package ins
 - It forwards no WebSocket or h2c upgrade over plain HTTP. Over HTTPS the tunnel carries them.
 - While a job runs, any process of yours on this machine can use its proxy. It filters nothing, so that matters only for a tool you hold to a localhost allowlist.
 
-`sandboxDomains` in your user config turns the open network off. The worker then reaches only the hosts it lists, through srt's own proxy, and no CedarLoom proxy runs. Each entry is a host name in lowercase, or srt's `*.` wildcard in front of one, with no scheme, port or path. A list for a worker that builds, reviews and installs packages:
+`sandboxDomains` in your user config turns the open network off. The worker then reaches only the hosts it lists, through srt's own proxy, and no CedarLoom proxy runs. Only a missing key means the open network: the loader refuses an empty list, and a list with a `sandbox` other than `"srt"`. Each entry is a host name in lowercase, or srt's `*.` wildcard in front of one, with no scheme, port or path. A list for a worker that builds, reviews and installs packages:
 
 ```json
 {

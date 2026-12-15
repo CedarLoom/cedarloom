@@ -89,8 +89,9 @@ test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT 
 
 test('proxy: it refuses loopback, private, CGNAT, link-local and ULA destinations after resolving them, origin-form requests and upgrades', async (t) => {
   // A resolver that gives a public-looking name a private address, and one that gives another name a public and a private one.
-  const lookup = (host, options, done) => done(null, host === 'inside.example' ? [{ address: '192.168.1.10', family: 4 }] : host === 'mixed.example' ? [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }] : [{ address: '127.0.0.1', family: 4 }]);
-  const proxy = await startProxy({ lookup });
+  // Each literal resolves to itself with its own family, so each address rule is tested alone; the host's own networks are none.
+  const lookup = (host, options, done) => done(null, isIP(host) ? [{ address: host, family: isIP(host) }] : host === 'inside.example' ? [{ address: '192.168.1.10', family: 4 }] : host === 'mixed.example' ? [{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }] : [{ address: '127.0.0.1', family: 4 }]);
+  const proxy = await startProxy({ lookup, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   const port = await echo(t);
   for (const target of [`127.0.0.1:${port}`, '[::1]:443', '10.0.0.1:443', '172.16.0.1:443', '192.168.1.1:443', '100.64.0.1:443', '169.254.169.254:80', '[fc00::1]:443', '[fe80::1]:443', '[::ffff:10.0.0.1]:443', 'inside.example:443', 'mixed.example:443', `localhost:${port}`]) {
