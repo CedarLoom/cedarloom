@@ -25,7 +25,7 @@ The capacity gate checks whole-machine memory and load, not only its own workers
 | Reading | Holds every start (default) | Pauses running follow-ups (default) | `host.json` key |
 |---|---|---|---|
 | macOS VM compressor (`Pages occupied by compressor`) | at or above `25%` of total memory | at or above `35%` of total memory | `memory.compressorPct`, `memory.hardCompressorPct` |
-| Free memory (`Pages free` on macOS, `freemem` on Linux) | at or below `512 MiB` | at or below `128 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
+| Free memory (`Pages free` on macOS, `freemem` on Linux) | at or below `64 MiB` | at or below `16 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
 | 1-minute load average | at or above `1x` cores | at or above `2x` cores | `load.holdPerCore`, `load.hardPerCore` |
 | macOS VM memory pressure | `critical` (level 4; `warn` holds none) | `critical` (level 4) | none |
 | Swap growth and disk | swap growth past 4 GiB/min (or 8 GiB burst + 4 GiB/h drift); free disk at or below 20 GiB | none | none |

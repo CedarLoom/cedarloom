@@ -118,14 +118,14 @@ The memory the capacity check keeps free beside the workers.
   <div>
     <dt id="host-memory-minFreeMiB"><code>memory.minFreeMiB</code></dt>
     <dd>
-      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 · <strong>Default</strong> <code>512</code></p>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 · <strong>Default</strong> <code>64</code></p>
       <p>The free memory floor in MiB at or below which every new start is held.</p>
     </dd>
   </div>
   <div>
     <dt id="host-memory-hardMinFreeMiB"><code>memory.hardMinFreeMiB</code></dt>
     <dd>
-      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 (at most <code>memory.minFreeMiB</code>) · <strong>Default</strong> <code>128</code></p>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 0 to 65536 (at most <code>memory.minFreeMiB</code>) · <strong>Default</strong> <code>16</code></p>
       <p>The free memory floor in MiB at or below which running follow-ups pause until readings recover.</p>
     </dd>
   </div>

@@ -3203,7 +3203,7 @@ export function throttleFollowUps(
   act: (job: Job, command: 'pause' | 'resume') => { paused?: unknown; resumed?: unknown; reason?: unknown } = (j, cmd) => provider(j.sessionProvider, cmd, j.job) as { paused?: unknown; resumed?: unknown; reason?: unknown },
   now = Date.now(),
 ): boolean {
-  const followUps = jobs.filter((j) => !j.handled && !j.stopped && !j.outOfTime && !j.limited && !j.waitedOut && !j.regenerate && j.followUp === true && running.has(live(j)));
+  const followUps = jobs.filter((j) => !j.handled && !j.stopped && !j.outOfTime && !j.limited && !j.waitedOut && !j.regenerate && j.followUp === true && running.has(live(j)) && (j.paused || !waitsOn(j, 'owner')));
   if (!followUps.length) return false;
   const decision = followUpThrottle(host.machine, host.config, followUps);
   if (decision.action === 'none') return false;
@@ -3304,9 +3304,10 @@ export function cycle(memory: Memory) {
       // A follow-up paused past a hard machine threshold stays in its slot without spending active time or stalling until readings recover.
       if (job.paused && !job.stopped) {
         if (s === undefined) throw unread;
-        if (s.status === 'running') {
+        if (s.status === 'running' || s.status === 'needs-you') {
           delete job.ended;
           running.add(live(job));
+          if (s.status === 'needs-you') waiting.set(live(job), job);
           if (job.conflict) merging.add(job.repo.toLowerCase());
           continue;
         }

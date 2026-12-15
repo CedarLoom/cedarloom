@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, DEFAULTS, endContainers, estimate, followUpThrottle, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
+import { admit, capacity, endContainers, estimate, followUpThrottle, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
 import { throttleFollowUps } from '../watcher/cedarloom.mts';
 import { readAgent } from '../providers/agent/run.mts';
 
 const GiB = 2 ** 30;
 const MiB = 2 ** 20;
 const OFF = { state: 'off', why: 'usage.enabled is false' };
-const CONFIG = { ...DEFAULTS };
+const CONFIG = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdLoadPerCore: 1, hardLoadPerCore: 2, usage: 'auto' };
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
 const machine = (fields = {}) => ({ available: 2 * GiB, free: 2 * GiB, compressor: 0, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
@@ -360,6 +360,9 @@ test('host capacity: machine-wide reading holds every start and names the figure
   assert.match(held.line, /compressor 16\.0 GiB/);
   assert.match(held.line, /free 0\.0 GiB/);
   assert.match(held.line, /load 80\.0 of 18 cores/);
+  // A healthy Mac with ~115 MiB Pages free, 6.2 GiB inactive and 6.0 GiB compressor (16.5% of 36 GiB) still starts workers.
+  const healthyMac = machine({ total: 36 * GiB, available: 6.4 * GiB, free: 115 * MiB, compressor: 6 * GiB, load: 6, cores: 18 });
+  assert.equal(decide({ machine: healthyMac, working: 1 }).limit > 1, true);
   // Each machine-wide threshold holds on its own and names its figure in the binding reason.
   const base = machine({ total: 36 * GiB, available: 12 * GiB, free: 4 * GiB, compressor: 2 * GiB, load: 4, cores: 18 });
   assert.equal(decide({ machine: base, working: 5 }).limit > 5, true);
@@ -377,10 +380,10 @@ test('host capacity: machine-wide reading holds every start and names the figure
 test('host capacity: hard threshold pauses follow-ups and resumes them once readings recover', () => {
   const studio = (fields = {}) => machine({ total: 36 * GiB, available: 12 * GiB, free: 4 * GiB, compressor: 4 * GiB, load: 4, cores: 18, ...fields });
   const followUps = [{ job: 'f1' }, { job: 'f2' }];
-  // Healthy reading and readings between hold and hard (compressor 30%, free 256 MiB, load 24) pause nothing.
-  assert.equal(followUpThrottle(studio(), CONFIG, followUps).action, 'none');
-  assert.equal(followUpThrottle(studio({ compressor: 10.8 * GiB, free: 256 * MiB, load: 24 }), CONFIG, followUps).action, 'none');
-  // Past each hard threshold (compressor >= 35%, free <= 128 MiB, load >= 2x cores, critical pressure) pauses running follow-ups and names the figure.
+  // Healthy reading (including typical macOS 115 MiB Pages free) and readings between hold and hard (compressor 30%, free 32 MiB, load 24) pause nothing.
+  assert.equal(followUpThrottle(studio({ free: 115 * MiB, compressor: 6 * GiB }), CONFIG, followUps).action, 'none');
+  assert.equal(followUpThrottle(studio({ compressor: 10.8 * GiB, free: 32 * MiB, load: 24 }), CONFIG, followUps).action, 'none');
+  // Past each hard threshold (compressor >= 35%, free <= 16 MiB, load >= 2x cores, critical pressure) pauses running follow-ups and names the figure.
   const byCompressor = followUpThrottle(studio({ compressor: 16 * GiB }), CONFIG, followUps);
   assert.deepEqual([byCompressor.action, byCompressor.jobs], ['pause', ['f1', 'f2']]);
   assert.match(byCompressor.reason, /compressor 16\.0 GiB/);
@@ -394,22 +397,24 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   // Hysteresis: paused follow-ups stay paused while any reading stays in the hold band, and resume once all recover below hold.
   const paused = [{ job: 'f1', paused: true }, { job: 'f2', paused: true }];
   assert.equal(followUpThrottle(studio({ compressor: 10 * GiB }), CONFIG, paused).action, 'none');
-  assert.equal(followUpThrottle(studio({ free: 256 * MiB }), CONFIG, paused).action, 'none');
+  assert.equal(followUpThrottle(studio({ free: 32 * MiB }), CONFIG, paused).action, 'none');
   assert.equal(followUpThrottle(studio({ load: 20 }), CONFIG, paused).action, 'none');
-  const resumed = followUpThrottle(studio({ compressor: 6 * GiB, free: 2 * GiB, load: 8 }), CONFIG, paused);
+  const resumed = followUpThrottle(studio({ compressor: 6 * GiB, free: 115 * MiB, load: 8 }), CONFIG, paused);
   assert.deepEqual([resumed.action, resumed.jobs], ['resume', ['f1', 'f2']]);
-  // Watcher wiring: pauses only running follow-ups (never build workers), opens and closes their unwatched wait, and resumes them on recovery.
+  // Watcher wiring: pauses only running follow-ups (never build workers or follow-ups waiting on the owner), opens and closes their unwatched wait, and resumes them on recovery.
   const jobs = [
     { job: 'b1', sessionProvider: 'plain', repo: 'o/r', issue: 1, branch: 'feat/1-a', started: '2026-12-15T10:00:00.000Z' },
     { job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z' },
+    { job: 'f2', sessionProvider: 'terminal', repo: 'o/r', pr: 3, followUp: true, branch: 'feat/3-c', started: '2026-12-15T10:00:00.000Z', waited: [{ cause: 'owner', from: '2026-12-15T10:02:00.000Z' }] },
   ];
-  const running = new Set(['o/r:feat/1-a', 'o/r#2']);
+  const running = new Set(['o/r:feat/1-a', 'o/r#2', 'o/r#3']);
   const calls = [];
   const act = (job, cmd) => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
   assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio({ compressor: 16 * GiB, free: 0, load: 80 }) }, act, Date.parse('2026-12-15T10:05:00.000Z')), true);
   assert.deepEqual(calls, [['f1', 'pause']]);
   assert.equal(jobs[0].paused, undefined);
   assert.equal(jobs[1].paused, true);
+  assert.equal(jobs[2].paused, undefined);
   assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z' }]);
   // Still in hysteresis band: no resume call.
   assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio({ compressor: 10 * GiB }) }, act, Date.parse('2026-12-15T10:08:00.000Z')), false);

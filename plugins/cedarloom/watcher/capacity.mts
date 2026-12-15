@@ -35,7 +35,7 @@ const AGENTS = ['claude', 'codex', 'agy'];
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
 export type Machine = { available: number; free: number; compressor: number | null; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
 export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; compressorPct: number; hardCompressorPct: number; minFreeMiB: number; hardMinFreeMiB: number; holdLoadPerCore: number; hardLoadPerCore: number; usage: 'auto' | false };
-export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 512, hardMinFreeMiB: 128, holdLoadPerCore: 1, hardLoadPerCore: 2, usage: 'auto' };
+export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdLoadPerCore: 1, hardLoadPerCore: 2, usage: 'auto' };
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
 // A start reserved before its worker's session tree was sampled: when its start began and its job.
@@ -211,7 +211,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     const refusals: Term[] = [
       ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory' as const, reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
       ...(m.compressor !== null && m.compressor >= compressorLimit ? [{ value: working, by: 'memory' as const, reason: `compressor ${gib(m.compressor)} at or above ${gib(compressorLimit)} (${config.compressorPct}% of ${gib(m.total)})` }] : []),
-      ...(m.free <= freeFloor ? [{ value: working, by: 'memory' as const, reason: `free memory ${gib(m.free)} at or below ${gib(freeFloor)}` }] : []),
+      ...(m.free <= freeFloor ? [{ value: working, by: 'memory' as const, reason: `free memory ${gib(m.free)} at or below ${config.minFreeMiB} MiB` }] : []),
       ...(grown > allowed ? [{ value: working, by: 'memory' as const, reason: `${swap}, over ${gib(allowed)}` }] : []),
       ...(m.load >= loadLimit ? [{ value: working, by: 'load' as const, reason: `load ${m.load.toFixed(1)} at or above ${config.holdLoadPerCore === 1 ? `${m.cores} cores` : `${loadLimit.toFixed(1)} (${config.holdLoadPerCore}x ${m.cores} cores)`}` }] : []),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
@@ -287,7 +287,7 @@ export function followUpThrottle(machine: Machine | null, config: HostConfig | n
   const hard = [
     ...(machine.pressure !== null && machine.pressure >= 4 ? [`memory pressure ${PRESSURE[machine.pressure]}`] : []),
     ...(machine.compressor !== null && machine.compressor >= hardCompressor ? [`compressor ${gib(machine.compressor)} at or above ${gib(hardCompressor)} (${cfg.hardCompressorPct}% of ${gib(machine.total)})`] : []),
-    ...(machine.free <= hardFree ? [`free memory ${gib(machine.free)} at or below ${gib(hardFree)}`] : []),
+    ...(machine.free <= hardFree ? [`free memory ${gib(machine.free)} at or below ${cfg.hardMinFreeMiB} MiB`] : []),
     ...(machine.load >= hardLoad ? [`load ${machine.load.toFixed(1)} at or above ${hardLoad.toFixed(1)} (${cfg.hardLoadPerCore}x ${machine.cores} cores)`] : []),
   ];
   if (hard.length) {
