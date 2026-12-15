@@ -166,6 +166,21 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.agent} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
 });
 
+test('scan reads sandboxed job sessions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-sandbox-'));
+  const claude = join(root, 'state', 'cedarloom', 'session', 'plain', 'job-1', 'home', '.claude');
+  const folder = join(claude, 'projects', '-w-job-1');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ type: 'assistant', cwd: '/w/job-1', timestamp: '2026-12-02T08:00:00.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } })}\n`);
+  // The second run has the job's config folder as CLAUDE_CONFIG_DIR, as inside the sandbox: reached twice, it counts once.
+  for (const config of [join(root, 'none'), claude]) {
+    const r = spawn(ON, ['--agent', 'claude'], { CLAUDE_CONFIG_DIR: config, XDG_STATE_HOME: join(root, 'state') });
+    assert.equal(r.status, 0, r.stderr);
+    const report = JSON.parse(r.stdout);
+    assert.deepEqual([report.files, report.sessions, report.tokens.map((t) => `${t.session} ${t.input_tokens}`)], [1, 1, ['s1 10']]);
+  }
+});
+
 test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any agent, beside those of --worktree and --agent', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
   const transcript = (cwd, input, session, sub = '') => {

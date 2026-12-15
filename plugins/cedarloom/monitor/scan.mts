@@ -8,10 +8,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
-import { stateFolder } from '../core/state.mts';
+import { claudeProjects, stateFolder } from '../core/state.mts';
 
-const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
-Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
+const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects
+and in each sandboxed job's private home, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
 
 node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
@@ -217,9 +217,8 @@ async function scan(args: string[], scores: boolean) {
     }
   }
 
-  // Claude Code: <config dir>/projects/<project folder>/<session>.jsonl; a session's subagent transcripts lie under
-  // <session>/subagents/ and count for that session, marked as a subagent's.
-  const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
+  // Claude Code: <projects>/<project folder>/<session>.jsonl in each projects folder (claudeProjects); a session's subagent
+  // transcripts lie under <session>/subagents/ and count for that session, marked as a subagent's.
   const accounts = new Map<string, string>();
   const away = new Set<string>();
   const passed = new Set<string>(); // the sessions whose first working folder passed the check below
@@ -235,7 +234,7 @@ async function scan(args: string[], scores: boolean) {
   const tempPrefix = temp === undefined || folderOf(temp) === '-' ? '-' : `${folderOf(temp)}-`;
   // Every session counts, its working folder unchecked: no --worktree, and no other --agent.
   const any = values.worktree === undefined && wanted('claude');
-  for (const folder of scanned('claude') ? entries(claude, false) : []) {
+  for (const [claude, folder] of scanned('claude') ? claudeProjects().flatMap((root) => entries(root, false).map((f) => [root, f] as const)) : []) {
     // A session below --temp has a folder named as the temporary folder or a longer name starting with it.
     const tempFolder = temp !== undefined && (folder === folderOf(temp) || folder.startsWith(tempPrefix));
     if (!tempFolder && (!wanted('claude') || (values.worktree !== undefined && folder !== folderOf(values.worktree)))) continue;
