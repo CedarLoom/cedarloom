@@ -113,15 +113,15 @@ test('red tests fail on base: a branch test the merge base fails, while the bare
   assert.match(stdout, /red tests: the gate fails on the merge base \w+ with the branch's test files test\/lib\.test\.mjs .* and passes without them/);
 });
 
-test('red tests base cannot run: a gate that needs an ignored file of the checkout fails on the bare merge base too and exits 2', () => {
+test('red tests base cannot run: a gate that needs an ignored file of the checkout fails on the bare merge base too and exits 3', () => {
   const repo = redRepo(2);
   writeFileSync(join(repo, '.gitignore'), 'dep\n');
   writeFileSync(join(repo, 'dep'), '');
   gitAt(repo)('add', '.gitignore');
   gitAt(repo)('commit', '-qm', 'ignore dep');
   const { status, stdout } = gate(repo, ['--changed', 'main', '--red-tests', '--', 'node', '-e', "require('fs').statSync('dep'); require('child_process').execFileSync(process.execPath, ['--test'])"]);
-  assert.equal(status, 2, stdout);
-  assert.match(stdout, /red tests: the gate fails on the bare merge base \w+ too/);
+  assert.equal(status, 3, stdout);
+  assert.match(stdout, /red tests: the gate fails on the bare merge base \w+ too .*cannot judge/);
 });
 
 test('red tests none changed: a branch without an added or changed test file runs the gate once', () => {

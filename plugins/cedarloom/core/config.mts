@@ -30,6 +30,7 @@ import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text.mts';
+import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -150,7 +151,6 @@ const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
-export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const READY_LABEL = 'cl:ready';
@@ -836,22 +836,6 @@ function readJson(path: string, given?: string): unknown {
   }
 }
 
-// The owner/repo a remote URL names on gh's host (github.com, or GH_HOST), as gh reads it: a URL with a scheme, or the scp form
-// [user@]host:path, whose path is exactly owner/repo once the slashes around it and a .git suffix are dropped. An scp host without
-// a dot, or gh's host with a -suffix, is an ssh alias of it. Another host, a local path or a longer path names none.
-export function repoOfUrl(url: string, ghHost = 'github.com'): string | undefined {
-  const scheme = /^(?:https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([a-z0-9._-]*)(?::\d*)?(\/.*)?$/i.exec(url);
-  const scp = scheme || /^[a-z][a-z0-9+.-]*:\/\/|^[a-z]:[\\/]/i.test(url) ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(.*)$/.exec(url);
-  const host = (scheme?.[1] ?? scp?.[1])?.toLowerCase().replace(/^www\./, '');
-  const gh = ghHost.toLowerCase();
-  const alias = scp !== null && host !== undefined && !(host.startsWith(`${gh}-`) ? host.slice(gh.length) : host).includes('.');
-  if (host !== gh && !(gh === 'github.com' && host === 'ssh.github.com') && !alias) return undefined;
-  const parts = (scheme ? (scheme[2] ?? '') : scp?.[2])?.replace(/^\/+|\/+$/g, '').split('/');
-  if (parts?.length !== 2) return undefined;
-  const name = `${parts[0]}/${parts[1]?.replace(/\.git$/, '')}`;
-  return REPO_NAME.test(name) ? name : undefined;
-}
-
 // Variables that point git at another repository than the project's, and the -c settings of the command whose git hook runs this.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
@@ -863,12 +847,13 @@ export function gitEnv() {
 }
 export const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 
-// The owner/repo the project's origin names, or undefined without git, a repository or an origin.
+// The repository the project's origin names, as the repository provider parses it (GitHub's: the only one), or undefined without
+// git, a repository or an origin. The origin picks the user config's repos entry, and with it the providers, so it cannot wait for them.
 export function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
   try {
-    return repoOfUrl(runGit(git, project, ['remote', 'get-url', 'origin']), process.env['GH_HOST'] || 'github.com');
+    return githubLinks.parseRepository(runGit(git, project, ['remote', 'get-url', 'origin']));
   } catch (error) {
     // Exit 2: no remote named origin; 128: no git repository there.
     const status = (error as { status?: number }).status;

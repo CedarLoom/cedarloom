@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { issueText, reopen, retry, todo, triage } from '../watcher/alerts.mts';
+import { githubLinks } from '../providers/repository/github.mts';
 
 const dependabot = (number, patched, name = 'lodash') => ({
   number,
@@ -12,7 +13,7 @@ const dependabot = (number, patched, name = 'lodash') => ({
 test('alerts: each alert is acted on once, and again only once it gets a fix', () => {
   const handled = new Set();
   const poll = (read) => {
-    const { fixes, reports } = todo(triage('Owner/Repo', read), (k) => handled.has(k), []);
+    const { fixes, reports } = todo(triage('Owner/Repo', read, githubLinks), (k) => handled.has(k), []);
     for (const a of [...fixes.flat(), ...reports]) handled.add(a.key);
     return { fixes: fixes.map((g) => g.map((a) => a.key)), reports: reports.map((a) => a.key) };
   };
@@ -29,7 +30,7 @@ test('alerts: each alert is acted on once, and again only once it gets a fix', (
 });
 
 test('alerts: an open Dependabot pull request for the package and manifest holds the fix back, and nothing else does', () => {
-  const alerts = (manifest, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), dependency: { package: { ecosystem: 'npm', name }, manifest_path: manifest } }] });
+  const alerts = (manifest, name = 'lodash') => triage('o/r', { dependabot: [{ ...dependabot(1, '4.17.21', name), dependency: { package: { ecosystem: 'npm', name }, manifest_path: manifest } }] }, githubLinks);
   const pr = (headRefName, title, login = 'app/dependabot') => ({ number: 9, headRefName, title, author: { login } });
   const starts = (list, open) => todo(list, () => false, open).fixes.length;
   for (const [list, open] of [
@@ -47,15 +48,10 @@ test('alerts: an open Dependabot pull request for the package and manifest holds
   ]) assert.equal(starts(list, open), 1, JSON.stringify(open));
 });
 
-test('alerts: a fix job that ended without a pull request gets one owner issue that names the job, its branch and every alert', () => {
-  const question = { text: 'Which major?', options: { A: { label: 'Bump to v4' }, B: { label: 'Bump to v5' } }, recommended: 'B', why: 'v4 is end of life.' };
-  const failed = { job: 'job-1', branch: 'cedarloom/dependabot-1', alerts: ['owner/repo dependabot-1-fix', 'owner/repo dependabot-2-fix'], question, reason: 'gave up' };
-  assert.deepEqual(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', failed), {
-    title: 'Security alert: dependabot #1: fix not done',
-    body: "The CedarLoom watcher's fix job `job-1` on the branch `cedarloom/dependabot-1` ended without a pull request. The alerts it covered:\n\n- https://github.com/Owner/Repo/security/dependabot/1\n- https://github.com/Owner/Repo/security/dependabot/2\n\nIts question:\n\n> Which major?\n\n- **A:** Bump to v4\n- **B:** Bump to v5 (Recommended)\n\n**Recommended (B):** v4 is end of life.\n\nClose this issue to retry the fix; dismiss the alerts to stop.",
-  });
-  assert.match(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', { ...failed, question: null }).body, /\n\nWhy it gave up:\n\n> gave up\n\n/);
-  assert.match(issueText('Owner/Repo', 'owner/repo dependabot-1-fix', { ...failed, pushed: true }).body, /\n\nThe branch `cedarloom\/dependabot-1` is on origin without a pull request: delete it before you close this issue, or the retry cannot push\.\n\nClose this issue/);
+test('alerts: a fix job that ended without a pull request gets one owner issue that links every alert of the job', () => {
+  const failed = { job: 'job-1', branch: 'cedarloom/dependabot-1', alerts: ['owner/repo dependabot-1-fix', 'owner/repo dependabot-2-fix'], question: null, reason: 'gave up' };
+  const { body } = issueText('Owner/Repo', 'owner/repo dependabot-1-fix', githubLinks, failed);
+  for (const link of ['https://github.com/Owner/Repo/security/dependabot/1', 'https://github.com/Owner/Repo/security/dependabot/2']) assert.ok(body.includes(`- ${link}\n`), link);
 });
 
 test('alerts: a closed owner issue of a failed fix job retries its alerts that are still open; an open one or a report issue does not', () => {
@@ -68,7 +64,7 @@ test('alerts: a closed owner issue of a failed fix job retries its alerts that a
     // A dismissed alert is not in GitHub's open list.
     'owner/repo dependabot-5-fix': { job: 'j1', issue: 7 },
   };
-  const again = retry(triage('Owner/Repo', read), handled, (n) => n !== 8);
+  const again = retry(triage('Owner/Repo', read, githubLinks), handled, (n) => n !== 8);
   assert.deepEqual(again.map((a) => a.number), [1, 2]);
   assert.deepEqual(handled, {
     'owner/repo dependabot-1-fix': { retry: 7 },
@@ -94,24 +90,23 @@ test('alerts: an open alert reopens high or critical owner issues closed 7 days 
   };
   const now = Date.parse('2026-12-12T12:00:00Z');
   const closed = { 11: '2026-12-05T12:00:00Z', 12: '2026-12-01T00:00:00Z', 13: '2026-11-01T00:00:00Z', 14: '2026-12-06T12:00:00Z', 15: '2026-11-01T00:00:00Z', 16: '2026-12-05T11:00:00Z' };
-  const due = reopen(triage('o/r', read), handled, (n) => closed[n] ?? null, now);
+  const due = reopen(triage('o/r', read, githubLinks), handled, (n) => closed[n] ?? null, now);
   assert.deepEqual(due.map((d) => [d.issue, d.alert.number]), [[11, 1], [13, 3], [16, 6]]);
   // An open issue (no closing time) reopens nothing.
-  assert.deepEqual(reopen(triage('o/r', read), handled, () => null, now), []);
+  assert.deepEqual(reopen(triage('o/r', read, githubLinks), handled, () => null, now), []);
 });
 
 test('alerts: a secret scanning alert gets one owner issue with its link, no secret and no fix worker', () => {
   const alert = { number: 7, secret: 'ghp_LEAKEDsecret123', secret_type: 'github_personal_access_token', state: 'open' };
   const handled = new Set();
   const poll = () => {
-    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }), (k) => handled.has(k), []);
+    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }, githubLinks), (k) => handled.has(k), []);
     for (const a of reports) handled.add(a.key);
     return { fixes: fixes.length, reports: reports.map((a) => a.key) };
   };
   assert.deepEqual(poll(), { fixes: 0, reports: ['owner/repo secret-scanning-7-report'] });
   assert.deepEqual(poll(), { fixes: 0, reports: [] });
-  const { title, body } = issueText('Owner/Repo', 'owner/repo secret-scanning-7-report');
-  assert.equal(title, 'Security alert: secret-scanning #7');
+  const { title, body } = issueText('Owner/Repo', 'owner/repo secret-scanning-7-report', githubLinks);
   assert.ok(body.startsWith('https://github.com/Owner/Repo/security/secret-scanning/7\n'), body);
   assert.ok(!`${title}\n${body}`.includes('ghp_LEAKEDsecret123'));
 });

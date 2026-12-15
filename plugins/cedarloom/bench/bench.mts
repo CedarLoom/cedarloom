@@ -27,11 +27,11 @@ import { accountHash } from '../monitor/account.mts';
 import { judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, WORKERS, workerOf, type Worker, type WorkerAgent } from '../providers/agent/contract.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
-import { github, runner } from '../providers/repository/github.mts';
+import { github, REPO_NAME, runner } from '../providers/repository/github.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
-import { configHome, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
+import { configHome, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
@@ -336,6 +336,14 @@ function listIn(answer: string, key: string): unknown[] | undefined {
     if (isObject(value) && Array.isArray(value[key])) return value[key];
   }
   return undefined;
+}
+
+// The reviewer and judge of a run's final diff on builder: the first review candidate a judge call can run, and the judge role's first
+// candidate on another vendor than builder (else its first). findingsLeft runs neither unless both exist.
+export function diffReviewers(models: { review: ({ candidates: Candidate[] } | { command: string })[]; judge: { candidates: Candidate[] } }, builder: WorkerAgent): { reviewer: Candidate | undefined; judge: Candidate | undefined } {
+  const reviewer = judgeOf({ candidates: models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])) }, null);
+  const judge = judgeOf(models.judge, builder);
+  return { reviewer, judge };
 }
 
 // The valid findings left in a run's final diff: reviewer reviews the diff against the task, and judge keeps the findings it confirms;
@@ -752,9 +760,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
   const refs = preflight(suite, repo, origin, config, env, user);
-  // The reviewer of each run's final diff: the user config's first review candidate a judge call can run.
-  const reviewer = judgeOf({ candidates: config.models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])) }, null);
-  // The tokens of those reviews and their judges, which count toward maxTokens with the runs'.
+  // The tokens of the final-diff reviews and their judges, which count toward maxTokens with the runs'.
   let reviewed = 0;
   const counted: Judge = (c, prompt) => {
     const answer = runChild(c, prompt);
@@ -798,7 +804,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
       const loaded = pinned === undefined ? { version: c.agent === 'claude' ? installed : null } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt, c.review);
-      const judge = judgeOf(config.models.judge, c.agent);
+      const { reviewer, judge } = diffReviewers(config.models, c.agent);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
         const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
