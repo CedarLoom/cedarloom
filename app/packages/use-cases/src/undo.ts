@@ -13,13 +13,11 @@ import { type Applied, type ApplyRequest, type At, apply, fileKey, refusal, same
 import { entryAt, errorCode, type FileFound, fileAt, hashAt, removeEmptyFolder, sha256 } from './project-files.ts';
 import { type Operation, recover, unsettledBy } from './recover.ts';
 import type { NewChange, Opened, ChangeStore, ChangeView, StoreReads } from './store.ts';
-import { blockOnWay, inWriteRoots, isDenied, linkOnWay, type RootKind } from './write-roots.ts';
+import { blockOnWay, inWriteRoots, isDenied, linkOnWay } from './write-roots.ts';
 
 export interface UndoRequest {
   /** The project root, absolute; the change's paths are relative to it. */
   root: string;
-  /** What the root is; a project by default. */
-  kind?: RootKind | undefined;
   /** The id of the change to undo, as the caller gave it. */
   change: string;
   /** The hash of the undo plan the caller showed; undo refuses with plan.stale when the plan it makes now differs. */
@@ -82,7 +80,6 @@ const operation = (path: string, before: string | null, after: string | null): P
 
 interface Walk {
   root: string;
-  kind: RootKind | undefined;
   store: StoreReads;
   change: string;
   /** The change's started steps by position, oldest first. */
@@ -122,7 +119,7 @@ const fileState = (walk: Walk, path: string): FileState | Refusal => {
   const spellings = new Set<string>();
   const states: (string | null)[] = [];
   for (const [, op] of walk.started) {
-    const same = sameFile(walk.root, op.path, path, walk.kind);
+    const same = sameFile(walk.root, op.path, path);
     if (typeof same === 'object') return same;
     if (!same) continue;
     spellings.add(op.path);
@@ -232,7 +229,7 @@ const walked = (walk: Walk, change: Change): Refusal | undefined => {
 // change left unsettled, which stops any plan.
 const planFrom = (
   store: StoreReads,
-  { root, kind, change: id }: UndoRequest,
+  { root, change: id }: UndoRequest,
   findings: Finding[],
   unsettled: Refusal | undefined,
 ): UndoPlan => {
@@ -246,7 +243,6 @@ const planFrom = (
   const started = startedOf(change);
   const walk: Walk = {
     root,
-    kind,
     store,
     change: change.id,
     started,
@@ -281,10 +277,10 @@ export const previewUndo = (view: ChangeView, request: UndoRequest): Opened<Undo
   );
 
 // Deepest first, while each is a plain folder that holds nothing; a folder that stays keeps the ones above it.
-const removeMadeFolders = (root: string, change: Change, kind: RootKind | undefined): void => {
+const removeMadeFolders = (root: string, change: Change): void => {
   for (const { path, madeFolders } of change.operations.toReversed()) {
     // A journal path outside the write roots, as from an edited store, may climb out of the project.
-    if (!inWriteRoots(path, kind)) continue;
+    if (!inWriteRoots(path)) continue;
     let folder = dirname(path);
     // No more than the folders of the path, so a wrong count never reaches the project root.
     for (let left = Math.min(madeFolders, path.split('/').length - 1); left > 0; left -= 1, folder = dirname(folder)) {
@@ -296,9 +292,9 @@ const removeMadeFolders = (root: string, change: Change, kind: RootKind | undefi
 };
 
 // The undo is done once its files are; a folder the filesystem keeps from it stays.
-const tidy = (root: string, change: Change, kind: RootKind | undefined): void => {
+const tidy = (root: string, change: Change): void => {
   try {
-    removeMadeFolders(root, change, kind);
+    removeMadeFolders(root, change);
   } catch (error) {
     if (errorCode(error) === undefined) throw error;
   }
@@ -330,8 +326,8 @@ export const undo = (store: ChangeStore, request: UndoRequest, at?: At): Undone 
   const done =
     plan.operations.length === 0
       ? { ...recordDone(store, { ...change, planHash: plan.planHash }), findings }
-      : apply(store, { root: request.root, kind: request.kind, plan, change, earlier: findings, modes }, at);
+      : apply(store, { root: request.root, plan, change, earlier: findings, modes }, at);
   const undid = store.change(request.change);
-  if (done.refusal === null && undid !== undefined) tidy(request.root, undid, request.kind);
+  if (done.refusal === null && undid !== undefined) tidy(request.root, undid);
   return { ...done, plan };
 };

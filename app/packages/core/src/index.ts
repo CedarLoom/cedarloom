@@ -9,10 +9,9 @@ export {
   UndoApply,
   UndoPreview,
 } from './api.ts';
-export { type AttentionReads, attentionItems, attentionVerdict, type Verdict } from './attention.ts';
+export { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
 export {
   ChoiceLevel,
-  ChoiceMade,
   ChoiceQuery,
   ChoiceRisk,
   ChoicesDocument,
@@ -34,13 +33,11 @@ export {
   CommandOutput,
   ConfigCompare,
   ConfigFeatures,
-  ConfigLayer,
   ConfigScope,
   ConfigShow,
   ConfigThresholds,
   CostReport,
   CostWindow,
-  FeatureName,
   FeatureStates,
   FeatureSwitch,
   FeatureSwitched,
@@ -70,7 +67,6 @@ export {
   ReportData,
   RubricScores,
   SetupChecks,
-  SettingEffect,
   ShownFeature,
   scopeRefusal,
   StartQueue,
@@ -83,13 +79,12 @@ export {
   UsageReport,
   UsageResult,
   WAIT_CAUSES,
-  type WaitCause,
   WatchedRepos,
   WatcherOverview,
   WatcherOverviewResult,
   WatcherRuns,
 } from './cedarloom.ts';
-export { canonicalHash, canonicalJson, type Hasher, JsonValue } from './canonical-json.ts';
+export { JsonValue } from './canonical-json.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';
 export { type Language, languageOf, localeLanguage } from './language.js';
 export {
@@ -100,9 +95,8 @@ export {
   printableLines,
   printableStack,
 } from './message-text.ts';
-export type { MessagePlaceholders } from './messages/catalog.ts';
 export { nodeSupported } from './node-range.js';
-export { CreateFile, DeleteFile, Hash, PlanOperation, PlanPreview, planHash, ReplaceFile } from './plan.ts';
+export { Hash, PlanOperation, PlanPreview, planHash } from './plan.ts';
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
 export { type AccountUsage, type UsageMeter, usageMeters, usagePast } from './usage.ts';
@@ -116,7 +110,6 @@ export {
   SchemaNode,
   type SettingField,
   settingFields,
-  SettingPath,
   settingRefusal,
   valueRefusal,
   settingSection,

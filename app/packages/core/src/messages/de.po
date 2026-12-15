@@ -25,7 +25,7 @@ msgstr "Der Plan hat sich geändert, seit er angezeigt wurde. Prüfen Sie den ne
 
 #. js-lingui-explicit-id
 msgid "plan.path-outside-roots"
-msgstr "{path} liegt außerhalb der Ordner, in die CedarLoom schreibt: .claude/ und .cedarloom/workflows/ in einem Projekt sowie die Agent-Home-Ordner in ~/.orca/bots/."
+msgstr "{path} liegt außerhalb der Ordner, in die CedarLoom schreibt (.claude/ und .cedarloom/workflows/)."
 
 #. js-lingui-explicit-id
 msgid "plan.symlink"

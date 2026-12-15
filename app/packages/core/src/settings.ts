@@ -90,7 +90,7 @@ export const SettingsRead = z.strictObject({
 export type SettingsRead = z.infer<typeof SettingsRead>;
 
 /** A setting's path, its key's segments, without control characters; an owner/repo segment keeps its dots. */
-export const SettingPath = z
+const SettingPath = z
   .array(
     z
       .string()

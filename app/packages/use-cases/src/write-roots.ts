@@ -27,23 +27,10 @@ export const isCredentials = (path: string): boolean => {
 // "\\" and ":" separate paths and name alternate data streams on Windows.
 const isName = (part: string): boolean => part !== '' && part !== '.' && part !== '..' && !/[\\:\0]/.test(part);
 
-/**
- * What a change's root is: a project, or with `agentHome` the account's home folder, where only the agent home
- * `.orca/bots/<agentHome>/` of the change takes writes.
- */
-export type RootKind = 'project' | { agentHome: string };
-
-const inAgentHome = ([first, second, name, ...rest]: string[], agentHome: string): boolean =>
-  first === '.orca' && second === 'bots' && name === agentHome && rest.length > 0;
-
-/**
- * Whether a root-relative path is a file outside every `.git` folder and, in a project, below `.claude/` or
- * `.cedarloom/workflows/`, or with `agentHome` below `.orca/bots/<agentHome>/`.
- */
-export const inWriteRoots = (path: string, kind: RootKind = 'project'): boolean => {
+/** Whether a project-relative path is a file below `.claude/` or `.cedarloom/workflows/` and outside every `.git` folder. */
+export const inWriteRoots = (path: string): boolean => {
   const parts = path.split('/');
   if (!parts.every(isName) || parts.some(isGit)) return false;
-  if (kind !== 'project') return inAgentHome(parts, kind.agentHome);
   const [first, second] = parts;
   return (
     (first === '.claude' && parts.length > 1) || (first === '.cedarloom' && second === 'workflows' && parts.length > 2)

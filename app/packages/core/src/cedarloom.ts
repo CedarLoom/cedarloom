@@ -458,7 +458,6 @@ export type JobKind = (typeof JOB_KINDS)[number];
 const WaitHours = z.strictObject(WAIT_FIELDS);
 /** The wait causes a task's waits carry, in display order. */
 export const WAIT_CAUSES = WaitHours.keyof().options;
-export type WaitCause = (typeof WAIT_CAUSES)[number];
 
 // Hours of task time by cause: active work, then each wait cause.
 const TimeByCause = z.strictObject({ active: z.number().nonnegative(), ...WaitHours.shape });
@@ -705,7 +704,7 @@ export const Report = z.strictObject({
 export type Report = z.infer<typeof Report>;
 
 /** A feature switch's name, the key segment after `features.` that `cedarloom config set` writes. */
-export const FeatureName = z.string().regex(/^[a-z][A-Za-z]{0,31}$/);
+const FeatureName = z.string().regex(/^[a-z][A-Za-z]{0,31}$/);
 
 /** What a change of a setting affects beyond itself, as cedarloom's config schema marks it. */
 export const SettingEffect = z.enum(['security', 'merging']);

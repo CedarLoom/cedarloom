@@ -12,7 +12,7 @@ export type ChoiceLevel = z.infer<typeof ChoiceLevel>;
  * A default CedarLoom took in place of asking the owner: when (UTC), its task (`owner/repo#12`), why, the level that took
  * it, the loosest level that still asks, the choice, the comment that says it (null where none was read) and its risk.
  */
-export const ChoiceMade = z.object({
+const ChoiceMade = z.object({
   at: z.iso.datetime(),
   task: z.string(),
   reason: z.string(),

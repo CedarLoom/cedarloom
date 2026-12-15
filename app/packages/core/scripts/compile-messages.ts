@@ -74,7 +74,10 @@ await writeFile(
  */
 export const MESSAGE_IDS = [${ids.map((id) => JSON.stringify(id)).join(', ')}] as const;
 
-/** The ICU arguments of each message, by id: the parameter names of its code. */
+/**
+ * The ICU arguments of each message, by id: the parameter names of its code.
+ * @public a catalog lists every id's arguments, whether its package reads the map or not.
+ */
 export interface MessagePlaceholders {
 ${placeholders.join('\n')}
 }

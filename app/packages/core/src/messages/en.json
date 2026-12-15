@@ -222,7 +222,7 @@
     ],
     "plan.path-outside-roots": [
       ["path"],
-      " is outside the folders CedarLoom writes to: .claude/ and .cedarloom/workflows/ in a project, and the agent homes in ~/.orca/bots/."
+      " is outside the folders CedarLoom writes to (.claude/ and .cedarloom/workflows/)."
     ],
     "plan.path-through-file": [
       "A folder on the way to ",

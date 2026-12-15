@@ -26,7 +26,7 @@ export interface AttentionReads {
 }
 
 /** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
-export interface Verdict {
+interface Verdict {
   code: Code;
   params: Params;
 }

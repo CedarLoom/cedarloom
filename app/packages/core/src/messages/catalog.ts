@@ -89,7 +89,10 @@ export const MESSAGE_IDS = [
   'undo.unsettled',
 ] as const;
 
-/** The ICU arguments of each message, by id: the parameter names of its code. */
+/**
+ * The ICU arguments of each message, by id: the parameter names of its code.
+ * @public a catalog lists every id's arguments, whether its package reads the map or not.
+ */
 export interface MessagePlaceholders {
   'api.bad-fields': 'issues';
   'api.bad-request': never;
