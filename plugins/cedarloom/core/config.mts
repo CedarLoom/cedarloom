@@ -139,6 +139,13 @@ const RANGE = { minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret.
+export const SECRETS = ['githubToken', 'signingKey', 'claudeToken'] as const;
+type Secret = { file: string } | { command: string[] };
+const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+// Whether v names a secret by a file or a command, each by an absolute path. The error for it never shows v, which may be the secret.
+const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
+  && ((typeof v['file'] === 'string' && v['file'].startsWith('/')) || (isStrings(v['command']) && (v['command'] as string[])[0]?.startsWith('/') === true));
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -215,8 +222,8 @@ type Resolved = {
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   workerPermissionMode: string;
-  // The plugins a Claude worker loads besides CedarLoom.
-  workers: { plugins: string[] };
+  // The plugins a Claude worker loads besides CedarLoom, and the source of each credential of a sandboxed worker, null when unset.
+  workers: { plugins: string[] } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or seatbelt.
   sandbox: string;
@@ -684,9 +691,12 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const workers = doc['workers'];
   if (workers !== undefined) {
-    const bad = unknownKeys(workers, 'workers', ['plugins']);
+    const bad = unknownKeys(workers, 'workers', ['plugins', ...SECRETS]);
     if (bad.length || !isObject(workers)) found.push(...bad);
-    else if (workers['plugins'] !== undefined && !(Array.isArray(workers['plugins']) && workers['plugins'].every((id) => typeof id === 'string' && PLUGIN_ID.test(id)))) found.push('workers.plugins: must be a list of Claude Code plugin ids, each <name>@<marketplace>');
+    else {
+      if (workers['plugins'] !== undefined && !(Array.isArray(workers['plugins']) && workers['plugins'].every((id) => typeof id === 'string' && PLUGIN_ID.test(id)))) found.push('workers.plugins: must be a list of Claude Code plugin ids, each <name>@<marketplace>');
+      for (const key of SECRETS) if (workers[key] !== undefined && !isSecret(workers[key])) found.push(`workers.${key}: ${SECRET_RULE}`);
+    }
   }
   const session = doc['session'];
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
@@ -805,7 +815,9 @@ function readJson(path: string, given?: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Refused(`${named(path)}: not valid JSON: ${(error as Error).message}`);
+    // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
+    const at = /at position \d+(?: \(line \d+ column \d+\))?/.exec((error as Error).message)?.[0];
+    throw new Refused(`${named(path)}: not valid JSON${at ? ` ${at}` : ''}`);
   }
 }
 
@@ -1335,7 +1347,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
-    workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [] },
+    workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session: (user['session'] as string | undefined) ?? 'plain',
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
@@ -1468,8 +1480,13 @@ function printedOf(result: Resolved, repo: string | undefined) {
   const instructions = instructionLayers(result.features, process.env);
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
+  // A credential's command shows its program alone: its arguments stay out, as in the text.
+  const workers = { ...result.workers, ...Object.fromEntries(SECRETS.map((key) => {
+    const source = result.workers[key];
+    return [key, source && 'command' in source ? { command: source.command[0] ?? '' } : source];
+  })) };
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, featureDetails, instructions, repo: repo ?? null };
+  return { ...result, workers, featureDetails, instructions, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -1566,6 +1583,11 @@ function main() {
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`workers.plugins: ${list(result.workers.plugins)}`);
+  // The form and its path or program only: a command's arguments stay out.
+  for (const key of SECRETS) {
+    const source = result.workers[key];
+    console.log(`workers.${key}: ${!source ? 'not set' : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`}`);
+  }
   console.log(`session: ${shown(result.session)}`);
   console.log(`sandbox: ${result.sandbox}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
@@ -1624,6 +1646,11 @@ const EFFECTS: Record<string, Effect[]> = {
   watch: ['merging'],
 };
 type Schema = Record<string, unknown>;
+const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
+  githubToken: 'A sandboxed worker\'s fine-grained GitHub token, for the watched repositories.',
+  signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
+  claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
+};
 const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });
 const whole = ([minimum, maximum]: readonly [number, number], description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
 const pattern = (re: RegExp, description: string): Schema => ({ type: 'string', pattern: re.source, description });
@@ -1708,7 +1735,13 @@ function configSchema(): Schema {
     maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
-    workers: fields({ plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' } }, 'What a worker loads.'),
+    workers: fields({
+      plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' },
+      ...Object.fromEntries(SECRETS.map((key) => [key, { anyOf: [
+        { type: 'object', additionalProperties: false, required: ['file'], properties: { file: pattern(ABSOLUTE, 'The absolute path of a file only you can read.') } },
+        { type: 'object', additionalProperties: false, required: ['command'], properties: { command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that prints the secret.' } } },
+      ], description: SECRET_DESCRIPTIONS[key] }])),
+    }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
     sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or seatbelt (macOS, Claude workers only).' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
