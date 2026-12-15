@@ -8,7 +8,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Concepts',
-      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings'],
+      items: ['site/docs/concepts', 'site/docs/principles', 'site/docs/skills', 'site/docs/lifecycle', 'site/docs/settings', 'site/docs/extensions'],
     },
     'cli/README',
     {

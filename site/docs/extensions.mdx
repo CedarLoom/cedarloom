@@ -1,0 +1,56 @@
+---
+slug: /extensions
+title: Extensions
+description: The cedarloom-extension.json manifest, the pinned store, approval and the limits of an extension process.
+---
+
+# Extensions
+
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to.
+
+## The manifest
+
+`cedarloom-extension.json` sits at the root of the extension's repository. It holds:
+
+- `id`: the extension's name, unique in the store.
+- `version`: its own version, shown beside the pinned commit.
+- `description`: one sentence the approval prompt and the app show.
+- One list per contribution point, each optional:
+
+| Point | What each entry adds |
+|---|---|
+| `commands` | A command of the `cedarloom` CLI. |
+| `views` | An app view the app draws from data, of a kind `table`, `list`, `stat` or `chart`. |
+| `actions` | A button in a view; the app asks you before it runs one. |
+| `settings` | A setting, with a JSON Schema the value must pass, set with `cedarloom ext set`. |
+| `providers` | A provider of a capability, such as a session provider, that keeps its capability's contract ([0009](../../docs/decisions/0009-providers-by-capability.md)). |
+| `agentPlugins` | An agent plugin, with its skills and hooks, that workers load. |
+| `checks` | A check at the [flow points](../../docs/decisions/0010-flow-as-code.md) it names. |
+
+- Each entry that runs code names an `argv`: a program and its arguments, relative to the extension folder, run without a shell. It names a JSON Schema for its output, too.
+- A view names the command whose output it draws; the app runs no extension HTML or JavaScript.
+
+## The store
+
+- `cedarloom ext add` installs an extension in user scope only, in `$XDG_STATE_HOME/cedarloom/extensions/` (`~/.local/state/cedarloom/extensions/`), one folder per `id`.
+- Each extension is pinned to one full commit id. It never follows a branch.
+- A new commit or a changed manifest needs your approval again before it runs.
+- A project `cedarloom.json` may only request extensions: `doctor` and `setup` name the missing ones. It never installs or approves one.
+
+## Approval
+
+- An extension in the approved catalog installs with one confirm.
+- Any other shows a warning that it is not reviewed, and installs only once you type its `id` back, a typed confirm no script answers by accident.
+- `cedarloom ext list` shows each extension's commit and whether the catalog lists it.
+
+## The limits of an extension process
+
+Each call of extension code is one child process:
+
+- It gets a scrubbed environment, with no GitHub, agent or provider token.
+- It ends at its timeout, and output past the cap ends it too.
+- Its standard output must be JSON that passes the entry's schema; anything else is a failed call, and nothing of it reaches a view or a check.
+- It has no CedarLoom call that merges, releases, changes the GitHub guard or edits `cedarloom.json`.
+- A check only adds a hold, a finding or context at its flow point. It never skips, approves or merges.
+
+These limits are not a sandbox. The process runs as you, with your files and your network. They keep CedarLoom's secrets and decisions out of its reach; your approval of its code is what you trust it on.
