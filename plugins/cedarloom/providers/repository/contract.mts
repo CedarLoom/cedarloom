@@ -1,8 +1,13 @@
 // The repository providers (docs/decisions/0009-providers-by-capability.md): branches, commits, pull requests, reviews and review
 // threads, checks and CI runs, alerts, collaborators and permissions, the authenticated user and the rate limits. GitHub, in
-// github.mts beside this file, is the one implementation. A repository is named owner/name. A <T> operation hands back GitHub's
-// JSON, typed by the caller; one that takes jq shapes GitHub's answer with that gh filter, one JSON value per line. Each operation
-// throws the runner's error, with gh's stderr, on a failed call.
+// github.mts beside this file, is the one implementation, which REPOSITORY_PROVIDERS lists for the registry. A repository is named
+// owner/name. A <T> operation hands back GitHub's JSON, typed by the caller; one that takes jq shapes GitHub's answer with that gh
+// filter, one JSON value per line. Each operation throws the runner's error, with gh's stderr, on a failed call.
+import type { ProviderStatus } from '../../core/registry.mts';
+
+// The repository providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
+export const REPOSITORY_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
+
 export type RepositoryProvider = {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
