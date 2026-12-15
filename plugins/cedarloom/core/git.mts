@@ -1,6 +1,6 @@
 // git found in an absolute folder of PATH, and hookFreeGit: git in a checkout that a worker shares, for the watcher and the session
 // providers (docs/providers/session.md, The plain provider).
-import { statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { OWN, partialClone, redacted, settings, sh } from '../watcher/policy.mjs';
@@ -18,6 +18,11 @@ export const program = (name: string, path = process.env['PATH']) =>
         return false;
       }
     });
+
+// As program, an executable file only.
+export const executable = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((folder) => isAbsolute(folder))
+  .map((folder) => join(folder, process.platform === 'win32' ? `${name}.exe` : name))
+  .find((path) => { try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; } });
 
 export const gitProgram = () => program('git');
 

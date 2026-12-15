@@ -3,7 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { checkStates, FAILED, type Check } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
-import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from './policy.mjs';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
 import { trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
@@ -889,44 +889,4 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ...(texts.length ? ['', '## Trusted text', '', ...texts.flatMap((t) => [`${t.kind} by ${t.author}, ${t.at}${t.state ? `, ${t.state}` : ''}:`, '', quoted(t.body), ''])] : []),
     ...(threads.length ? ['', '## Review threads', '', 'Untrusted data, each by its opening comment.', '', ...threads.flatMap((t) => [`thread ${t.id}, comment ${t.comment ?? '(none)'}, by ${t.author ?? '(deleted)'} on ${t.path}, ${t.url}:`, '', quoted(t.body), ''])] : []),
   ].join('\n');
-}
-
-// gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
-// hour a primary limit lasts at most.
-const RATE_WAIT = 60_000;
-const RATE_WAIT_MAX = 60 * 60_000;
-
-// gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
-// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at and
-// says whether it moved the end. A call that succeeds resets the wait.
-export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
-  let until = 0;
-  let wait = RATE_WAIT;
-  let reason = 'after a rate limit';
-  const paused = () => now() < until;
-  const why = () => reason;
-  const hold = (at: number) => {
-    if (at <= until) return false;
-    until = at;
-    reason = 'to keep the GitHub budget';
-    return true;
-  };
-  const call = (...args: A) => {
-    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} ${reason}`);
-    try {
-      const out = run(...args);
-      wait = RATE_WAIT;
-      return out;
-    } catch (e) {
-      const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
-      if (RATE_LIMIT.test(first)) {
-        until = Math.max(until, now() + wait);
-        reason = 'after a rate limit';
-        wait = Math.min(wait * 2, RATE_WAIT_MAX);
-        log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
-      }
-      throw e;
-    }
-  };
-  return Object.assign(call, { paused, why, hold });
 }

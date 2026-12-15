@@ -9,11 +9,11 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, statSync } from 
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from '../../core/git.mts';
 import { stateFolder } from '../../core/state.mts';
 import { byAgent } from '../../watcher/thread.mjs';
 import { checkItem, filePlan, ghCli, items, plans, publicProblem, type Gh, type Item } from '../../watcher/plan.mts';
-import { sh } from '../../watcher/policy.mjs';
+import { childEnv } from '../../watcher/policy.mjs';
+import { github, runner, type Run } from '../../providers/repository/github.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
 import { FROM_IMPROVE, type Text } from '../../watcher/watch.mts';
 import { resolveConfig } from '../../core/config.mts';
@@ -66,12 +66,13 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
 }
 
 // The texts of pull request n, as the watcher reads them (watcher/cedarloom.mts texts).
-function texts(gh: (...args: string[]) => string, repo: string, n: number): Text[] {
+function texts(run: Run, repo: string, n: number): Text[] {
   const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body: (.body // ""), at: ${at}}`;
+  const repository = github(run);
   return [
-    ...lines<Text>(gh('api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', fields('.created_at'))).map((t) => ({ ...t, kind: 'comment' as const })),
-    ...lines<Text>(gh('api', `repos/${repo}/pulls/${n}/reviews`, '--paginate', '--jq', fields('.submitted_at'))).map((t) => ({ ...t, kind: 'review' as const })),
-    ...lines<Text>(gh('api', `repos/${repo}/pulls/${n}/comments`, '--paginate', '--jq', fields('.created_at'))).map((t) => ({ ...t, kind: 'review comment' as const })),
+    ...lines<Text>(run(['api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', fields('.created_at')])).map((t) => ({ ...t, kind: 'comment' as const })),
+    ...repository.reviews<Text>(repo, n, fields('.submitted_at'), false).map((t) => ({ ...t, kind: 'review' as const })),
+    ...repository.reviewComments<Text>(repo, n, fields('.created_at'), false).map((t) => ({ ...t, kind: 'review comment' as const })),
   ];
 }
 
@@ -79,7 +80,7 @@ function texts(gh: (...args: string[]) => string, repo: string, n: number): Text
 // the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
 // request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own, one with
 // the jobs it continued (first).
-function failures(from: string, until: string, gh: (...args: string[]) => string): Failure[] {
+function failures(from: string, until: string, run: Run): Failure[] {
   const inWindow = (t: string) => t >= from && t < until;
   const events = read(join(stateFolder(), 'watcher', 'tasks.jsonl'));
   const ended = events.filter((e): e is Extract<Event, { event: 'ended' }> => e.event === 'ended');
@@ -91,7 +92,7 @@ function failures(from: string, until: string, gh: (...args: string[]) => string
   };
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
   try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const self = gh('api', 'user', '--jq', '.login').trim();
+  const self = github(run).login();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
     ...scores.filter((r) => !r.passed && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
@@ -100,7 +101,7 @@ function failures(from: string, until: string, gh: (...args: string[]) => string
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
       run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions,
     })),
-    ...closed.flatMap((e) => feedback(texts(gh, e.repo, e.pr!), self).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
+    ...closed.flatMap((e) => feedback(texts(run, e.repo, e.pr!), self).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
   ];
 }
 
@@ -207,13 +208,6 @@ function report(from: string, until: string, gh: () => Gh) {
   return { window: { since: from, until }, causes, counts };
 }
 
-// gh as an absolute program, run in the current folder.
-function ghHere(): (...args: string[]) => string {
-  const gh = program('gh');
-  if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  return (...a) => sh(process.cwd(), gh, a);
-}
-
 function main(args: string[]) {
   const [command, ...rest] = args;
   if (command === 'report') {
@@ -226,7 +220,7 @@ function main(args: string[]) {
     const from = since(values.since ?? '7d');
     const until = values.until === undefined ? new Date().toISOString() : since(values.until);
     if (from >= until) throw new Error(`--since ${from} is not before --until ${until}`);
-    console.log(JSON.stringify({ window: { since: from, until }, failures: failures(from, until, ghHere()) }, null, 2));
+    console.log(JSON.stringify({ window: { since: from, until }, failures: failures(from, until, runner({ cwd: process.cwd(), env: childEnv })) }, null, 2));
   } else if (command === 'rank' && rest.length === 2) {
     const [found, given] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);

@@ -19,19 +19,19 @@ import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
+import { budget, calls, conditional, github, onRateLimit, parsed } from '../providers/repository/github.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { provider as registered } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, HARD_MAX, measure, reserved } from './capacity.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
-import { BRANCH, escaped, repoOf } from './policy.mjs';
+import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/text.mts';
-import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker } from './events.mts';
@@ -52,7 +52,7 @@ import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBri
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, mergeConflicts, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, checkKey, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, mergeConflicts, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, checkKey, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -190,69 +190,16 @@ const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr
 // The built-in providers store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
 const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 
-// The caller's repository variables would point git at another repository, GH_REPO gh at another repository.
-const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
-const env = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
-const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: env(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
-// The GitHub calls of the running poll by kind: unchanged counts the REST calls GitHub answered 304, which its rate limit does not count.
-// shortcut: gh's pr and issue commands count as one GraphQL call each, as gh makes most of them with one; count gh's own requests if that misleads.
-const calls = { rest: 0, graphql: 0, unchanged: 0 };
-const ghRun = rateGate((args: string[], input?: string) => {
-  calls[args[0] === 'pr' || args[0] === 'issue' || args[1] === 'graphql' ? 'graphql' : 'rest']++;
-  return exec(program('gh'), args, input);
-}, (line) => log(line, 'warn'));
-const gh = (...args: string[]) => ghRun(args);
-// Each line of a --paginate --jq that prints one JSON object per item.
-const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
+const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: watcherEnv(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+onRateLimit((line) => log(line, 'warn'));
+const repository = github(budget);
+// The issue calls, which the issue provider takes over, through the same budget.
+const gh = (...args: string[]) => budget(args);
 const lines = <T,>(...args: string[]) => parsed<T>(gh(...args));
-// Sets key to value as the newest entry of map, dropping the oldest above KEPT.
-// shortcut: a bound by count, about 4 entries per handled pull request; prune by pull request if the watcher's memory grows.
-const KEPT = 500;
-const keep = <K, V>(map: Map<K, V>, key: K, value: V) => {
-  map.delete(key);
-  map.set(key, value);
-  for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
-  return value;
-};
-// The page size of a conditional read, GitHub's largest.
-const PAGE = 100;
-// The ETag and --jq output of each conditional read, by its path and filter.
-const answers = new Map<string, { etag: string; out: string }>();
-// Each line of a GET of path through --jq jq, as lines gives it, by a conditional request: it sends the ETag of its last answer, and a
-// 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304 of
-// the first page says nothing of the next, where a new item of these oldest-first lists lands. An answer that is an object, such as a
-// list of workflow runs, is one page: its length counts its keys.
-export function conditional<T>(path: string, jq: string): T[] {
-  const url = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}`;
-  const key = `${url} ${jq}`;
-  const known = answers.get(key);
-  let out: string;
-  try {
-    // The page's length first, then the filter's lines.
-    out = gh('api', '-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), url, '--jq', `length, (${jq})`);
-  } catch (e) {
-    // With --jq, gh fails on the empty body of a 304 and prints its status line on stdout.
-    if (!known || !/^HTTP\/\S+ 304\b/.test(String((e as { stdout?: unknown }).stdout ?? ''))) throw e;
-    calls.unchanged++;
-    return parsed<T>(keep(answers, key, known).out);
-  }
-  const split = /\r?\n\r?\n/.exec(out);
-  const head = split ? out.slice(0, split.index) : out;
-  const [length = '', ...items] = (split ? out.slice(split.index + split[0].length) : '').split('\n');
-  if (Number(length) >= PAGE) {
-    answers.delete(key);
-    return lines<T>('api', '--paginate', url, '--jq', jq);
-  }
-  const body = items.join('\n');
-  const etag = /^etag:[ \t]*(\S.*?)[ \t]*$/im.exec(head)?.[1];
-  if (etag) keep(answers, key, { etag, out: body });
-  else answers.delete(key);
-  return parsed<T>(body);
-}
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
 const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
-  ?? keep(dates, `${repo.toLowerCase()} ${sha}`, gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim());
+  ?? keep(dates, `${repo.toLowerCase()} ${sha}`, repository.commitDate(repo, sha));
 // A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
@@ -397,7 +344,7 @@ const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.jso
 // The loader's JSON.
 const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 
-const comment = (repo: string, n: number, body: string) => ghRun(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
+const comment = (repo: string, n: number, body: string) => budget(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
 // A count comment; one whose reasons take one more follow-up past the safety stop at bypass (moreOf) is a default taken. once: no
 // later poll posts it again, so a failed post still records the default, without a link.
 const counted = (repo: string, n: number, body: string, once = false) => {
@@ -442,7 +389,7 @@ function dropLabel(repo: string, n: number, name: string) {
   }
 }
 // The label events of issue or pull request n, oldest first.
-const labelEvents = (repo: string, n: number) => conditional<{ event: string; label: string; at: string }>(`repos/${repo}/issues/${n}/events`, '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
+const labelEvents = (repo: string, n: number) => conditional<{ event: string; label: string; at: string }>(budget, `repos/${repo}/issues/${n}/events`, '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
 // The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n.
 function labelTimes(repo: string, n: number) {
   const events = labelEvents(repo, n);
@@ -453,24 +400,21 @@ function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
   const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body, at: ${at}, url: .html_url${at === '.submitted_at' ? ', state' : ''}}`;
   return [
-    ...conditional<Text>(`repos/${repo}/issues/${n}/comments`, fields('.created_at')).map(of('comment')),
-    ...conditional<Text>(`repos/${repo}/pulls/${n}/reviews`, fields('.submitted_at')).map(of('review')),
-    ...conditional<Text>(`repos/${repo}/pulls/${n}/comments`, fields('.created_at')).map(of('review comment')),
+    ...conditional<Text>(budget, `repos/${repo}/issues/${n}/comments`, fields('.created_at')).map(of('comment')),
+    ...repository.reviews<Text>(repo, n, fields('.submitted_at'), true).map(of('review')),
+    ...repository.reviewComments<Text>(repo, n, fields('.created_at'), true).map(of('review comment')),
   ];
 }
 
 // The pull request's unresolved review threads, each by its opening comment; one without a readable author counts as a person's.
-function reviewThreads(repo: string, n: number): Thread[] {
-  const [owner = '', name = ''] = repo.split('/');
-  return lines<Thread>('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq', UNRESOLVED);
-}
+const reviewThreads = (repo: string, n: number) => repository.unresolvedThreads<Thread>(repo, n);
 
 // Whether the rules of a branch (rulesets, not classic branch protection) require signed commits.
-const signedOnly = (repo: string, branch: string) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n').includes('required_signatures');
+const signedOnly = (repo: string, branch: string) => repository.ruleTypes(repo, branch).includes('required_signatures');
 // Whether a commit of the pull request may have no verified signature. GitHub lists a pull request's first 250 commits only, so a
 // full listing counts too: its worker checks every commit locally and re-signs.
 function unverified(repo: string, n: number) {
-  const verified = gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified').split('\n').filter(Boolean);
+  const verified = repository.commitVerifications(repo, n);
   return verified.length >= 250 || verified.includes('false');
 }
 
@@ -484,12 +428,12 @@ const COMPARED_FILES = 300;
 // (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
 function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
-  const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${pr.number}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
+  const { head, merge } = repository.testMerge(repo, pr.number);
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
   if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
-  const parents = gh('api', `repos/${repo}/commits/${merge}`, '--jq', '.parents[].sha').split('\n').filter(Boolean);
+  const parents = repository.commitParents(repo, merge);
   if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
-  const files = JSON.parse(gh('api', `repos/${repo}/compare/${baseTip}...${merge}`, '--jq', '.files')) as ComparedFile[] | null;
+  const files = repository.comparedFiles<ComparedFile>(repo, baseTip, merge);
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return files;
@@ -497,7 +441,7 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | st
 
 // The tip of base, read from GitHub when a merge is decided: the poll's read of the default branch can be minutes old.
 function baseTipOf(repo: string, base: string): string {
-  const tip = gh('api', `repos/${repo}/git/ref/heads/${base.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim();
+  const tip = repository.branchTip(repo, base);
   if (!COMMIT.test(tip)) throw new Error(`not merged: the tip of ${base} has no commit id`);
   return tip;
 }
@@ -505,15 +449,15 @@ function baseTipOf(repo: string, base: string): string {
 // The links of the base's tip as [path, read] pairs for sensitiveFiles (read gives a link's target), or the reason there are none to
 // judge. From GitHub, pinned to the commit, for the reason landedFiles gives; a tree GitHub truncates cannot be judged.
 function baseLinks(repo: string, baseTip: string): [string, () => string][] | string {
-  const tree = JSON.parse(gh('api', `repos/${repo}/git/trees/${baseTip}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] };
+  const tree = repository.treeLinks(repo, baseTip);
   if (tree.truncated) return `the tree of ${baseTip.slice(0, 7)} is more than GitHub lists`;
-  return tree.links.map(([path, sha]) => [path, () => Buffer.from(gh('api', `repos/${repo}/git/blobs/${sha}`, '--jq', '.content'), 'base64').toString()]);
+  return tree.links.map(([path, sha]) => [path, () => repository.blobText(repo, sha)]);
 }
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 export function merge(repo: string, n: number, head: string, base: string): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
-  const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'number,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus')) as Pr;
+  const now = repository.pullRequest<Pr>(repo, n, 'number,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus');
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
   const checks = checkStates(own(repo, now.statusCheckRollup));
@@ -523,10 +467,10 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
   if (checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
   let failed = '';
-  try { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); } catch (e) { failed = message(e); }
-  const after = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
+  try { repository.mergePullRequest(repo, n, head); } catch (e) { failed = message(e); }
+  const after = repository.pullRequest<{ state: string; autoMergeRequest: unknown }>(repo, n, 'state,autoMergeRequest');
   if (after.autoMergeRequest) {
-    gh('pr', 'merge', String(n), '-R', repo, '--disable-auto');
+    repository.disableAutoMerge(repo, n);
     const line = `not merged: the merge command turned on auto-merge, turned off again; labelled ${NEEDS_OWNER}`;
     ownerLabel(repo, n, line);
     return line;
@@ -702,7 +646,7 @@ function runHead(repo: string, id: number): string | null {
     return kept;
   }
   try {
-    const head = gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim();
+    const head = repository.runHeadRepository(repo, id);
     runHeads.set(id, head);
     stored.set(id, { repo: head, at: new Date().toISOString() });
     try { writeJson(RUN_HEADS, Object.fromEntries(stored)); } catch (e) { log(`run-heads.json not written: ${message(e)}`, 'warn'); }
@@ -728,7 +672,7 @@ const prCheckKeys = new Map<string, Set<string>>();
 function prChecks(repo: string): Set<string> {
   const [owner = '', name = ''] = repo.split('/');
   try {
-    const keys = new Set(lines<Context>('api', 'graphql', '-f', `query=${PR_CHECKS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]')
+    const keys = new Set(parsed<Context>(repository.graphql(PR_CHECKS, { owner, name }, { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' }))
       .filter((c) => c.conclusion !== 'SKIPPED').map((c) => checkKey(c.context !== undefined ? { context: c.context } : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '' })));
     prCheckKeys.set(repo.toLowerCase(), keys);
     return keys;
@@ -746,7 +690,7 @@ function ownState(repo: string, oid: string, state: string | null): { state: str
   const [owner = '', name = ''] = repo.split('/');
   try {
     const unread = () => { throw new Error('a run not read'); };
-    const checks = ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS()}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]').map(checkOf), repo, (id) => runHead(repo, id) ?? unread());
+    const checks = ownChecks(parsed<Context>(repository.graphql(CONTEXTS(), { owner, name, oid }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf), repo, (id) => runHead(repo, id) ?? unread());
     return headState(checks, prChecks(repo));
   } catch { return { state, pushOnly: null }; }
 }
@@ -755,7 +699,7 @@ function ownState(repo: string, oid: string, state: string | null): { state: str
 type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string; status: string; head_repository?: { full_name: string } | null };
 function newestRuns(repo: string, head: string): Listing[] {
   const newest = new Map<string, Listing>();
-  for (const r of lines<Listing>('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')) {
+  for (const r of repository.headRuns<Listing>(repo, head)) {
     if (r.head_repository?.full_name.toLowerCase() !== repo.toLowerCase()) continue;
     const k = `${r.workflow_id} ${r.event}`;
     if (!newest.has(k) || (newest.get(k)?.created_at ?? '') < r.created_at) newest.set(k, r);
@@ -766,13 +710,13 @@ function newestRuns(repo: string, head: string): Listing[] {
 // The runs of newest that did not pass, with their jobs.
 function failedRuns(repo: string, newest: Listing[]): WorkflowRun[] {
   return newest.filter((r) => NOT_PASSED.includes(r.conclusion ?? ''))
-    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: lines<RunJob>('api', '--paginate', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs[]') }));
+    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: repository.runJobs<RunJob>(repo, r.id) }));
 }
 
 // runs with the log of each job with a failed step, or why it was not read (expired, say); a log read before stays.
 const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => runs.map((r) => ({ ...r, jobs: r.jobs.map((j) => {
   if (!failedStep(j) || j.log !== undefined || j.unread !== undefined) return j;
-  try { return { ...j, log: gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${j.id}/logs`) }; } catch (e) { return { ...j, unread: message(e) }; }
+  try { return { ...j, log: repository.jobLog(repo, j.id) }; } catch (e) { return { ...j, unread: message(e) }; }
 }) }));
 // runs with the logs that can decide a rerun (a lost runner): read only while each run is on its first attempt, as infraReruns needs.
 const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.run_attempt === 1) ? withLogs(repo, runs) : runs);
@@ -780,7 +724,7 @@ const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.ru
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
 function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string): WorkflowRun[] {
   try {
-    for (const r of runs) gh('run', 'rerun', String(r.id), '--failed', '-R', repo);
+    for (const r of runs) repository.rerunFailed(repo, r.id);
     return runs;
   } catch (e) {
     note(poll, `${at} rerun`, `refused: ${message(e)}`, 'warn');
@@ -855,7 +799,7 @@ function issueState(repo: string, n: number): string | null {
   }
 }
 // The commit of the job's branch on origin, or null when origin has no such branch: a new fix job on it could not push without force.
-const headOf = (job: Pick<Job, 'repo' | 'branch'>) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${job.branch}`)?.object.sha ?? null;
+const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repository.branchHead(job.repo, job.branch);
 
 // The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
 // the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
@@ -868,9 +812,9 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
     : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
   const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
   if (found && again) gh('issue', 'reopen', String(found.number), '-R', repo);
-  if (found && (found.state === 'OPEN' || again)) ghRun(['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  if (found && (found.state === 'OPEN' || again)) budget(['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
   if (found) return found.number;
-  const url = ghRun(['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
+  const url = budget(['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
   if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
   return n;
@@ -968,12 +912,12 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     const cached = mark.contains?.get(pr.headRefOid);
     if (cached !== undefined) return cached;
     try {
-      const status = gh('api', `repos/${repo}/compare/${oid}...${pr.headRefOid}?per_page=1`, '--jq', '.status').trim();
+      const status = repository.compareStatus(repo, oid, pr.headRefOid, true);
       const has = status === 'ahead';
       (mark.contains ??= new Map()).set(pr.headRefOid, has);
       return has;
     } catch (e) {
-      if (ghRun.paused()) throw e;
+      if (budget.paused()) throw e;
       note(poll, `${repo}#${pr.number} compare`, `not compared with ${oid.slice(0, 7)}: ${message(e)}`);
       unknown = true;
       return false;
@@ -1026,7 +970,7 @@ const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $
 // The newest commit of repo's default branch, or null for a repository with no commits.
 function newestOid(repo: string): string | null {
   const [owner = '', name = ''] = repo.split('/');
-  return (JSON.parse(gh('api', 'graphql', '-f', `query=${HEAD_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: { defaultBranchRef: { target: { oid?: string } | null } | null } } }).data.repository.defaultBranchRef?.target?.oid ?? null;
+  return (JSON.parse(repository.graphql(HEAD_QUERY, { owner, name })) as { data: { repository: { defaultBranchRef: { target: { oid?: string } | null } | null } } }).data.repository.defaultBranchRef?.target?.oid ?? null;
 }
 
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
@@ -1086,12 +1030,12 @@ function workflowText(run: BranchRun, logs: StepLog[]) {
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
 function pollWorkflows(repo: string, base: string, poll: Poll) {
   const newest = new Map<number, BranchRun>();
-  for (const r of conditional<BranchRun>(`repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed`, '.workflow_runs[]')) {
+  for (const r of repository.completedRuns<BranchRun>(repo, base)) {
     if (OFF_HEAD.includes(r.event) && (newest.get(r.workflow_id)?.created_at ?? '') < r.created_at) newest.set(r.workflow_id, r);
   }
   if (!newest.size) return;
   // shortcut: the first 100 workflows only (one conditional page); page further once a watched repository has more.
-  const active = new Set(conditional<number>(`repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'));
+  const active = new Set(repository.activeWorkflows(repo));
   for (const id of newest.keys()) if (!active.has(id)) newest.delete(id);
   if (!newest.size) return;
   const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${WORKFLOW_FAILED}" author:@me`, '--json', 'number,title,state,body', '--limit', '100')) as { number: number; title: string; state: string; body: string }[];
@@ -1114,7 +1058,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
-      read[kind] = conditional<RawAlert>(`repos/${repo}/${path}`, '.[]');
+      read[kind] = repository.alerts<RawAlert>(repo, path);
       note(poll, `${repo} ${kind} alerts`, 'read');
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
@@ -1170,22 +1114,22 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     closings ??= new Map((JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'closed', '--search', 'in:title "Security alert" author:@me', '--json', 'number,state,closedAt', '--limit', '1000')) as { number: number; state: string; closedAt: string }[]).filter((i) => i.state === 'CLOSED').map((i) => [i.number, i.closedAt]));
     return closings.get(n) ?? null;
   };
-  let budget = ISSUES_PER_POLL;
+  let issuesLeft = ISSUES_PER_POLL;
   let due: ReturnType<typeof reopen> = [];
   try { due = reopen(alerts, handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`, 'warn'); }
   for (const { issue, alert } of due) {
     const at = `${repo} ${alert.kind} alert #${alert.number}`;
-    if (budget <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
-    budget--;
+    if (issuesLeft <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
+    issuesLeft--;
     try {
       gh('issue', 'reopen', String(issue), '-R', repo);
-      ghRun(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], agentPost(reopenText(repo, alert.key)));
+      budget(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], agentPost(reopenText(repo, alert.key)));
       note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
     } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
   }
   for (const [i, a] of reports.entries()) {
     const at = `${repo} ${a.kind} alert #${a.number}`;
-    if (i >= budget) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
+    if (i >= issuesLeft) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
       const issue = ownerIssue(repo, issueText(repo, a.key));
       done([a], { issue });
@@ -1233,7 +1177,7 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   const { file } = found;
   const { logins, teams } = codeOwners(found.text);
   for (const [org, team] of teams) {
-    try { logins.push(...gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login').split('\n').filter(Boolean)); } catch (e) {
+    try { logins.push(...repository.teamMembers(org, team)); } catch (e) {
       note(poll, `${repo} ${file}`, `team @${org}/${team} left out: ${message(e)}`, 'warn');
     }
   }
@@ -1249,33 +1193,33 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   // Set first: a request that fails is logged and not repeated on the next poll.
   poll.reviewsAsked.set(at, pr.headRefOid);
   const owner = (repo.split('/')[0] ?? '').toLowerCase();
-  const files = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/files?per_page=100`, '--jq', '.[] | .filename, (.previous_filename // empty)').split('\n').filter(Boolean);
+  const files = repository.pullRequestFiles(repo, pr.number);
   const coded = changedOwners(codeowners?.text ?? '', files);
   let account: { type: string; id: number } | undefined;
-  const ownerAccount = () => (account ??= JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number });
+  const ownerAccount = () => (account ??= repository.ownerAccount(repo));
   // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
   let required: RequiredReviewer[] = [];
-  try { required = lines<RequiredReviewer>('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?'); } catch (e) {
+  try { required = repository.requiredReviewers<RequiredReviewer>(repo, pr.baseRefName); } catch (e) {
     note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`, 'warn');
   }
   // A team that cannot be read is left out and logged, as in ownersOf.
   const ruled = rulesetTeams(required, files).flatMap((id) => {
-    try { return [gh('api', `organizations/${ownerAccount().id}/team/${id}`, '--jq', '.slug').trim()]; } catch (e) {
+    try { return [repository.teamSlug(ownerAccount().id, id)]; } catch (e) {
       note(poll, `${at} team ${id}`, `left out: ${message(e)}`, 'warn');
       return [];
     }
   });
   const teams = [...coded.teams.filter(([org]) => org.toLowerCase() === owner).map(([, team]) => team), ...ruled];
-  const requested = JSON.parse(gh('api', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] };
+  const requested = repository.requestedReviewers(repo, pr.number);
   // Reviewed: an approval or change request of this head that stands; a comment, a dismissed review or one of an earlier head leaves its author to ask again.
-  const reviewed = gh('api', '--paginate', `repos/${repo}/pulls/${pr.number}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${pr.headRefOid}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`).split('\n').filter(Boolean);
+  const reviewed = repository.reviewersAt(repo, pr.number, pr.headRefOid);
   // An organization's admins include its owners; a user's repository has its owner alone.
-  const fallback = () => ownerAccount().type === 'User' ? [owner] : gh('api', '--paginate', `repos/${repo}/collaborators?permission=admin&per_page=100`, '--jq', '.[].login').split('\n').filter(Boolean);
+  const fallback = () => ownerAccount().type === 'User' ? [owner] : repository.admins(repo);
   const r = reviewers(pr, { owners: { logins: coded.logins, teams }, fallback, requested, reviewed });
   // Each reviewer's name for the log and its request field.
   const asks: [string, string][] = [...r.users.map((u): [string, string] => [u, `reviewers[]=${u}`]), ...r.teams.map((t): [string, string] => [`@${owner}/${t}`, `team_reviewers[]=${t}`])];
   if (asks.length) {
-    const ask = (field: string[]) => gh('api', '-X', 'POST', `repos/${repo}/pulls/${pr.number}/requested_reviewers`, ...field.flatMap((f) => ['-f', f]));
+    const ask = (field: string[]) => repository.requestReviewers(repo, pr.number, field);
     // GitHub refuses the whole request for one reviewer it refuses (no access, say): then each goes on its own.
     let asked = asks.map(([name]) => name);
     const refused: string[] = [];
@@ -1323,9 +1267,9 @@ function startAll(poll: Poll) {
   const ran = startInOrder(poll.starts, (s) => {
     let held: string | null = null, failed: string | null = null;
     let kind: Hold | null = s.work === 'red' ? 'merges' : 'start';
-    if (ghRun.paused()) {
+    if (budget.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      held = `held: GitHub calls paused ${ghRun.why()}, it waits for the next poll`;
+      held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
     } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
@@ -1437,7 +1381,7 @@ const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json'
 // know are ignored and logged.
 function repoConfig(repo: string) {
   const [owner = '', name = ''] = repo.split('/');
-  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${REPO_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null; history?: { nodes: { oid: string; author: { email: string | null } | null }[] } } | null } | null } } }).data.repository;
+  const found = (JSON.parse(repository.graphql(REPO_QUERY, { owner, name })) as { data: { repository: Record<string, Blob> & { defaultBranchRef?: { name: string; target?: { oid?: string; statusCheckRollup?: { state: string } | null; history?: { nodes: { oid: string; author: { email: string | null } | null }[] } } | null } | null } } }).data.repository;
   const base = defaultBranch(found.defaultBranchRef);
   if (base === null) return null;
   const target = found.defaultBranchRef?.target;
@@ -1511,7 +1455,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
     const known = memory.discovered.get(owner.toLowerCase());
     if (known && Date.now() - known.at < DISCOVERY) continue;
     try {
-      memory.discovered.set(owner.toLowerCase(), { at: Date.now(), listed: lines<Listed>('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]') });
+      memory.discovered.set(owner.toLowerCase(), { at: Date.now(), listed: parsed<Listed>(repository.graphql(DISCOVER, { owner }, { paginate: true, jq: '.data.repositoryOwner.repositories.nodes[]' })) });
       memory.seen.delete(`${owner} listing`);
       listed = true;
     } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`, 'warn'); }
@@ -1527,7 +1471,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // By this poll's count of them (readHeads): none costs no call, and a list of the count plus 10 one GraphQL point up to 49 asked, where 100 cost three
   // (GitHub prices a list by the number it asks for). A list the count leaves full, or one without a count, is read up to 200.
-  const list = (limit: number) => JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt,files,changedFiles')) as Pr[];
+  const list = (limit: number) => repository.pullRequests<Pr>(repo, { state: 'open', limit }, 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt,files,changedFiles');
   const count = poll.open?.get(repo.toLowerCase());
   const limit = count === undefined ? 200 : Math.min(200, count + 10);
   // The list the count query brought (readHeads), where it holds all of them.
@@ -1544,7 +1488,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     && (poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
   // A full list may leave out some of the workers' own: the watcher's are read on their own, up to 1000, the highest
   // maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll changes on it counts.
-  const mine = (prs.length < 200 ? prs : (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--author', '@me', '--limit', '1000', '--json', 'number,labels,headRefName,isCrossRepository')) as Pick<Pr, 'number' | 'labels' | 'headRefName' | 'isCrossRepository'>[]).map((o) => prs.find((pr) => pr.number === o.number) ?? o)).filter(worker);
+  const mine = (prs.length < 200 ? prs : repository.pullRequests<Pick<Pr, 'number' | 'labels' | 'headRefName' | 'isCrossRepository'>>(repo, { state: 'open', author: '@me', limit: 1000 }, 'number,labels,headRefName,isCrossRepository').map((o) => prs.find((pr) => pr.number === o.number) ?? o)).filter(worker);
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
@@ -1590,7 +1534,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     }
     poll.labelled.add(repo.toLowerCase());
   }
-  const writes = writers(repo, (_cmd, args) => ghRun(args));
+  const writes = writers((login) => repository.permission(repo, login));
   // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
@@ -1671,7 +1615,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const mergedNumbers = new Set<number>();
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
-    if (ghRun.paused()) throw new Error(`GitHub calls paused ${ghRun.why()}, the rest of this repository waits for the next poll`);
+    if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
     try {
       // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
@@ -1709,7 +1653,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
         // gh pr list reads the first 100 checks only, gh pr view all of them. Keep pr.statusCheckRollup raw for pulls.json so a transient
         // run-head lookup failure never persists a synthetic IN_PROGRESS check there.
-        const rollup = (pr.statusCheckRollup?.length ?? 0) < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(pr.number), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+        const rollup = (pr.statusCheckRollup?.length ?? 0) < 100 ? pr.statusCheckRollup : repository.pullRequest<Pick<Pr, 'statusCheckRollup'>>(repo, pr.number, 'statusCheckRollup').statusCheckRollup;
         const judged: Pr = { ...pr, statusCheckRollup: own(repo, rollup) };
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
@@ -1794,7 +1738,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The comment first: a failed resolve leaves the threads open, and the comment at this head sends them to the owner next poll.
         const said = d.comment;
         defaulted({ repo, n: pr.number, kind: 'threads', ask: d.ask, reason: d.reason }, () => comment(repo, pr.number, said));
-        for (const id of d.threads) gh('api', 'graphql', '-f', `query=${RESOLVE}`, '-f', `id=${id}`);
+        for (const id of d.threads) repository.resolveThread(id);
       } else if (d.action === 'lift') {
         ownerLift(repo, pr.number);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
@@ -1886,9 +1830,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
 // Each open plan of repo with the owner's PLAN_ACCEPTED label (plan.mts acceptPlan): its accepted items filed as issues, labelled
 // readyIssues.label where readyIssues is on and the item passes the ready check, else cl:plan; then the plan closes. Each is logged.
 function pollPlans(repo: string, cfg: Config) {
-  for (const n of acceptedPlans(repo, ghRun)) {
+  for (const n of acceptedPlans(repo, budget)) {
     try {
-      const r = acceptPlan({ repo, n, gh: ghRun, readyLabel: cfg.readyIssues.enabled ? cfg.readyIssues.label : null, trustedAuthors: cfg.trustedAuthors });
+      const r = acceptPlan({ repo, n, gh: budget, readyLabel: cfg.readyIssues.enabled ? cfg.readyIssues.label : null, trustedAuthors: cfg.trustedAuthors });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
@@ -1898,12 +1842,12 @@ function pollPlans(repo: string, cfg: Config) {
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
 // its label events.
 function closeTask(repo: string, n: number, issue: number | null): Event {
-  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'createdAt,closedAt,mergedAt,headRefName,commits')) as { createdAt: string; closedAt: string; mergedAt: string | null; headRefName: string; commits: { oid: string }[] };
+  const pr = repository.pullRequest<{ createdAt: string; closedAt: string; mergedAt: string | null; headRefName: string; commits: { oid: string }[] }>(repo, n, 'createdAt,closedAt,mergedAt,headRefName,commits');
   const oids = new Set(pr.commits.map((c) => c.oid));
   // Runs that cannot be read (a token without Actions access, Actions off) leave the task without CI rounds, logged.
   let runs: { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null }[] = [];
   if (BRANCH.test(pr.headRefName)) {
-    try { runs = lines<(typeof runs)[number]>('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(pr.headRefName)}&per_page=100`, '--jq', '.workflow_runs[] | {head_sha, created_at, updated_at, status, conclusion}').filter((r) => oids.has(r.head_sha)); } catch (e) {
+    try { runs = repository.branchRuns<(typeof runs)[number]>(repo, pr.headRefName, '.workflow_runs[] | {head_sha, created_at, updated_at, status, conclusion}').filter((r) => oids.has(r.head_sha)); } catch (e) {
       log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
@@ -1928,7 +1872,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
     try {
-      const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
+      const { state } = repository.pullRequest<{ state: string }>(repo, job.pr, 'state');
       if (state === 'OPEN') continue;
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
@@ -2149,7 +2093,7 @@ function readyComments(repo: string, issues: { number: number; body: string; que
         note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
         continue;
       }
-      ghRun(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
+      budget(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
       mine[number] = hash;
     } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`, 'warn'); }
   }
@@ -2162,7 +2106,7 @@ function readyComments(repo: string, issues: { number: number; body: string; que
 function treeOf(repo: string, head: string | undefined, base: string, poll: Pick<Poll, 'trees'>): string[] {
   const kept = (poll.trees ??= new Map()).get(repo.toLowerCase());
   if (head !== undefined && kept?.head === head) return kept.files;
-  const tracked = gh('api', `repos/${repo}/git/trees/${encodeURIComponent(head ?? base)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path').split('\n').filter(Boolean);
+  const tracked = repository.treeFiles(repo, head ?? base);
   if (head !== undefined) poll.trees.set(repo.toLowerCase(), { head, files: tracked });
   return tracked;
 }
@@ -2174,7 +2118,7 @@ export function readPrFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>
     const [owner = '', name = ''] = repo.split('/');
     // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${unread.map((pr) => `p${pr.number}: pullRequest(number: ${pr.number}) { headRefOid files(first: 100) { nodes { path } } }`).join(' ')} } }`;
-    const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, { headRefOid: string; files: { nodes: { path: string }[] } | null } | null> } }).data.repository;
+    const found = (JSON.parse(repository.graphql(query, { owner, name })) as { data: { repository: Record<string, { headRefOid: string; files: { nodes: { path: string }[] } | null } | null> } }).data.repository;
     for (const pr of unread) {
       const got = found[`p${pr.number}`];
       if (got) poll.prFiles.set(key(repo, pr.number), { head: got.headRefOid, files: (got.files?.nodes ?? []).map((f) => f.path) });
@@ -2302,7 +2246,7 @@ function analysisBrief(repo: string): string | null {
 // them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the brief's rows name, each as owner/repo,
 // by its name and by its owner, the owners watch.owners lists and the watcher's login; all but the analysis repository, its name and its owner.
 function privateNames(cfg: Config, memory: Memory): string[] {
-  memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+  memory.self ||= repository.login();
   const listed = watched(cfg, memory).map(([r]) => r);
   const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
@@ -2321,7 +2265,7 @@ function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
     const { causes } = mishapCauses();
     const { file, dropped } = toFile(s.result.drafts ?? [], { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(job.repo)), private: privateNames(cfg, memory) });
     const lines = file.map((d) => {
-      try { return `${d.slug} filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', d.title, '--label', PLAN, '--body-file', '-'], agentPost(draftBody(d))).trim()}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
+      try { return `${d.slug} filed as ${budget(['issue', 'create', '-R', job.repo, '--title', d.title, '--label', PLAN, '--body-file', '-'], agentPost(draftBody(d))).trim()}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
     });
     const out = [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)];
     return out.length ? out.join('; ') : `no draft${s.result.summary ? `: ${s.result.summary.slice(0, 300)}` : ''}`;
@@ -2338,7 +2282,7 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
   const first = summary.split('\n')[0]!.slice(0, 300);
   if (!PLANS[job.schedule]) return `done, its plan issue is its report: ${first}`;
   try {
-    const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: ghRun, now: new Date() });
+    const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: budget, now: new Date() });
     const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
     return [first, filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
   } catch (e) { return `plan not filed: ${message(e)}`; }
@@ -2487,9 +2431,9 @@ function unfinished(repo: string, n: number): boolean {
 // `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to that issue. Another author's text stays as it
 // is. The log line, or null when nothing changed.
 export function closeLine(repo: string, n: number, issue: number, self: string): string | null {
-  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,author,body,closingIssuesReferences')) as { state: string; author: { login: string } | null; body: string; closingIssuesReferences: { number: number; repository: { name: string; owner: { login: string } } }[] };
+  const pr = repository.pullRequest<{ state: string; author: { login: string } | null; body: string; closingIssuesReferences: { number: number; repository: { name: string; owner: { login: string } } }[] }>(repo, n, 'state,author,body,closingIssuesReferences');
   if (pr.state !== 'OPEN' || pr.author?.login.toLowerCase() !== self.toLowerCase() || pr.closingIssuesReferences.some((i) => i.number === issue && `${i.repository.owner.login}/${i.repository.name}`.toLowerCase() === repo.toLowerCase())) return null;
-  ghRun(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
+  repository.editPullRequestBody(repo, n, `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
   return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
 }
 
@@ -2503,11 +2447,11 @@ function toOwner(repo: string, n: number, why: string | null, ready: string, que
   if (bypass && why !== null) {
     const posts = lines<{ author: string | null; body: string | null; at: string }>('api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body, at: .created_at}');
     const said = posts.some((p) => p.author?.toLowerCase() === bypass.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(BYPASS) && Date.parse(p.at) >= Date.parse(bypass.since));
-    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'bypass', reason: why }, () => ghRun(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${NEEDS_OWNER}\`.${quoted}`)));
+    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'bypass', reason: why }, () => budget(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${NEEDS_OWNER}\`.${quoted}`)));
     return;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
-  if (why !== null) ghRun(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${why}, so it waits for you. To retry, remove \`${NEEDS_OWNER}\`${retry}.${quoted}`));
+  if (why !== null) budget(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${why}, so it waits for you. To retry, remove \`${NEEDS_OWNER}\`${retry}.${quoted}`));
   label(repo, n);
 }
 
@@ -2531,17 +2475,17 @@ function closeDone(job: Job, sha: string): string | null {
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
   const item = JSON.parse(gh('api', `repos/${job.repo}/issues/${job.issue}`)) as Item;
-  if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers(job.repo, (_cmd, args) => ghRun(args)))(item)) return null;
+  if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers((login) => repository.permission(job.repo, login)))(item)) return null;
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
-  try { status = gh('api', `repos/${job.repo}/compare/${sha}...${found.base}`, '--jq', '.status').trim(); } catch { return null; }
+  try { status = repository.compareStatus(job.repo, sha, found.base, false); } catch { return null; }
   if (status !== 'ahead' && status !== 'identical') return null;
   dropLabel(job.repo, job.issue, SESSION);
   dropLabel(job.repo, job.issue, job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
   defaulted({ repo: job.repo, n, kind: 'close', ask: 'bypass', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, () => {
-    ghRun(['issue', 'close', String(n), '-R', job.repo, '--reason', 'completed', '--comment', agentPost(`${BYPASS} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`)]);
+    budget(['issue', 'close', String(n), '-R', job.repo, '--reason', 'completed', '--comment', agentPost(`${BYPASS} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`)]);
     return item.html_url;
   });
   return `closed as completed at ${sha.slice(0, 7)} by ownerAsk bypass`;
@@ -2579,7 +2523,7 @@ function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self
   dropLabel(job.repo, job.issue, SESSION);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => ghRun(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${NEEDS_OWNER}\`.`)));
+  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => budget(['issue', 'comment', String(n), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${NEEDS_OWNER}\`.`)));
   return true;
 }
 
@@ -2587,7 +2531,7 @@ function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self
 // which could name any pull request, nor an earlier attempt's on a reused branch: one opened before the job started (10 minutes allowed
 // for this machine's clock) or closed before it. True when there is one.
 function prOf(job: Job): boolean {
-  const prs = JSON.parse(gh('pr', 'list', '-R', job.repo, '--head', job.branch, '--state', 'all', '--json', 'number,headRefName,isCrossRepository,createdAt,closedAt')) as { number: number; headRefName: string; isCrossRepository: boolean; createdAt: string; closedAt: string | null }[];
+  const prs = repository.pullRequests<{ number: number; headRefName: string; isCrossRepository: boolean; createdAt: string; closedAt: string | null }>(job.repo, { state: 'all', head: job.branch }, 'number,headRefName,isCrossRepository,createdAt,closedAt');
   const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000 && !(pr.closedAt && Date.parse(pr.closedAt) < Date.parse(job.started)));
   if (opened) job.pr = opened.number;
   return opened !== undefined;
@@ -2606,14 +2550,14 @@ function openAfter5xx(job: Job, s: Status): boolean {
   if (job.stopped || job.prTried || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
   const sha = headOf(job);
   if (sha === null) return false;
-  const { commit } = JSON.parse(gh('api', `repos/${job.repo}/commits/${sha}`)) as { commit: { message: string; committer: { date: string } | null } };
+  const { commit } = repository.commit<{ commit: { message: string; committer: { date: string } | null } }>(job.repo, sha);
   if (!commit.committer || Date.parse(commit.committer.date) < Date.parse(job.started) - 10 * 60_000) return false;
   // Kept in jobs.json, written after the loop also when this end fails part-way.
   job.prTried = true;
   try {
     const title = commit.message.split(/\r?\n/)[0]!.trim();
     const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
-    const url = ghRun(['pr', 'create', '-R', job.repo, '--head', job.branch, '--title', title, '--body-file', '-'], agentPost(body)).trim();
+    const url = repository.createPullRequest(job.repo, job.branch, title, agentPost(body)).trim();
     const n = Number(/\/pull\/(\d+)$/.exec(url)?.[1]);
     if (!Number.isInteger(n) || n <= 0) throw new Error(`gh pr create named no pull request: ${url}`);
     job.pr = n;
@@ -2858,7 +2802,7 @@ function lastWrite(worktree: string, dirs: string[]): number | null {
 // A queued issue: its state, text, labels and the pull requests that close it.
 const QUEUED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-const openBlockers = (repo: string, n: number) => conditional<{ number: number; repo: string }>(`repos/${repo}/issues/${n}/dependencies/blocked_by`, '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
+const openBlockers = (repo: string, n: number) => conditional<{ number: number; repo: string }>(budget, `repos/${repo}/issues/${n}/dependencies/blocked_by`, '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
   .map((b) => `${b.repo}#${b.number}`);
 
 // The state of pull request ref (owner/repo#number), read on every ready read: a merge need not change the issue that waits for it. A
@@ -2867,8 +2811,8 @@ const openBlockers = (repo: string, n: number) => conditional<{ number: number; 
 function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string } {
   const [, repo = '', n = ''] = /^(.+)#(\d+)$/.exec(ref) ?? [];
   try {
-    const [state, merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');
-    return merged === 'true' ? 'merged' : state === 'open' ? 'open' : 'closed';
+    const { state, merged } = repository.pullRequestState(repo, n);
+    return merged ? 'merged' : state === 'open' ? 'open' : 'closed';
   } catch (e) { return { unread: String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' }; }
 }
 
@@ -2961,7 +2905,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
       return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${prs} defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
     }).join(' ')} }`;
     try {
-      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
+      const found = (JSON.parse(repository.graphql(query)) as { data: Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
       part.forEach(([repo], j) => {
         const count = found[`r${j}`]?.pullRequests?.totalCount;
         if (typeof count === 'number') open.set(repo.toLowerCase(), count);
@@ -3100,7 +3044,7 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       const added = item.timelineItems.nodes.filter((e) => e?.label?.name.toLowerCase() === UNCAPPED).at(-1);
       const login = added?.actor?.login ?? null;
       const repo = job.repo.toLowerCase();
-      if (!writes.has(repo)) writes.set(repo, writers(job.repo, (_cmd, args) => ghRun(args)));
+      if (!writes.has(repo)) writes.set(repo, writers((login) => repository.permission(job.repo, login)));
       if (!added) {
         note(memory, at, 'ignored: its addition is not among the last 50 label events', 'warn');
         continue;
@@ -3133,7 +3077,7 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
         log(`${at}: added by ${login}, the usage caps of its task are lifted`);
       } else if (!owner.unlimited) continue;
       if (job.capped === undefined || job.pr === undefined || !job.handled) continue;
-      memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+      memory.self ||= repository.login();
       const last = labelTimes(job.repo, job.pr);
       if (capStopped(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, job.started)) {
         unlabel(job.repo, job.pr);
@@ -3273,7 +3217,7 @@ export function cycle(memory: Memory) {
       // Someone answered a waiting worker where it runs: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
-          memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+          memory.self ||= repository.login();
           const last = labelTimes(job.repo, job.pr);
           if (labelComment(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, QUESTION)) {
             ownerLift(job.repo, job.pr);
@@ -3350,13 +3294,13 @@ export function cycle(memory: Memory) {
           : [s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'met a GitHub 5xx' : null;
         // A question goes to the owner at every level; a stop by `cedarloom stop` is the owner's own.
         const ask = question || job.stopped ? 'strict' : askOf(job.repo);
-        if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= gh('api', 'user', '--jq', '.login').trim()))) {
+        if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= repository.login()))) {
           job.handled = true;
           ended(job, outcomeOf(job, s) ?? 'failed', s);
           log(`${job.repo} ${job.branch}: worker ${job.job} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
           continue;
         }
-        settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null, ask === 'bypass' ? (memory.self ||= gh('api', 'user', '--jq', '.login').trim()) : undefined);
+        settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null, ask === 'bypass' ? (memory.self ||= repository.login()) : undefined);
         // Nobody would answer a waiting one with no pull request to ask on.
         if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
         job.handled = true;
@@ -3372,7 +3316,7 @@ export function cycle(memory: Memory) {
         // every worker out of time does, also with a red check and after answering trusted text.
         const level = askOf(job.repo);
         const ask = level === 'bypass' || (job.capped !== undefined && !job.requested) ? level : 'strict';
-        const view = ask === 'strict' ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', job.repo, '--json', 'statusCheckRollup,labels')) as Pick<Pr, 'statusCheckRollup' | 'labels'>;
+        const view = ask === 'strict' ? null : repository.pullRequest<Pick<Pr, 'statusCheckRollup' | 'labels'>>(job.repo, job.pr, 'statusCheckRollup,labels');
         if (view && ask !== 'strict' && capDefault(ask, view)) {
           // cl:session and the issue's claim go first, as for a worker that ended, so held() lets the usual rules go on; a failed call
           // keeps the job for the next poll.
@@ -3471,7 +3415,7 @@ export function cycle(memory: Memory) {
   for (const [repo, path] of repos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
-      memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+      memory.self ||= repository.login();
       if (!memory.self) throw new Error('gh names no login');
       pollRepo(repo, path, { ...poll, self: memory.self });
       poll.seen.delete(repo);
@@ -3484,7 +3428,7 @@ export function cycle(memory: Memory) {
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {
     try {
-      retireClosed(repo, JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,headRefName,isCrossRepository')) as Pr[], poll);
+      retireClosed(repo, repository.pullRequests<Pr>(repo, { state: 'open', limit: 200 }, 'number,headRefName,isCrossRepository'), poll);
       poll.seen.delete(`${repo} jobs`);
     } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`, 'warn'); }
   }
@@ -3509,7 +3453,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     return;
   }
   // A podman on no folder of PATH fails Podman answers.
-  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
   const now = readings(run, process.platform === 'linux');
   for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`, 'warn');
   const { incident, notification } = step(machine.incident, now);
@@ -3517,7 +3461,7 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
     incident.started = true;
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
-    try { execFile(program('podman'), ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
+    try { execFile(program('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
   if (notification) await notify(notification, cfg.files.user);
 }
@@ -3635,7 +3579,7 @@ function cleanPlan(): CleanRow[] {
       const { daysKept: days } = loader(['--repo', job.repo]);
       const s = provider(job.sessionProvider, 'status', job.job) as Status;
       const bytes = size(s.worktree);
-      const pr = job.pr === undefined ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', job.repo, '--json', 'state,closedAt')) as { state: string; closedAt: string | null };
+      const pr = job.pr === undefined ? null : repository.pullRequest<{ state: string; closedAt: string | null }>(job.repo, job.pr, 'state,closedAt');
       const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, now, days) : null;
       if (why) {
         const out = dry(job.sessionProvider, job.job);
@@ -3714,7 +3658,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
             }
             throw e;
           }
-          const pr = job.pr === undefined ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state,closedAt')) as { state: string; closedAt: string | null };
+          const pr = job.pr === undefined ? null : repository.pullRequest<{ state: string; closedAt: string | null }>(repo, job.pr, 'state,closedAt');
           const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
           if (why) {
             // The provider refuses a running worker, an unfinished git operation and a worktree with uncommitted, untracked or unpushed
@@ -3742,7 +3686,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       const prunable = git('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0'))
         .filter((lines) => lines.some((l) => l.startsWith('prunable'))).map((lines) => lines[0]?.slice('worktree '.length));
       if (prunable.length) { git('worktree', 'prune'); log(`${at}: pruned worktrees ${prunable.join(', ')}`); }
-      const mergedOf = (branch: string) => (JSON.parse(gh('pr', 'list', '-R', repo, '--head', branch, '--state', 'merged', '--json', 'number,headRefName,headRefOid,isCrossRepository')) as Pr[])
+      const mergedOf = (branch: string) => repository.pullRequests<Pr>(repo, { state: 'merged', head: branch }, 'number,headRefName,headRefOid,isCrossRepository')
         .filter((pr) => pr.headRefName === branch && !pr.isCrossRepository && COMMIT.test(pr.headRefOid));
       try {
         const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
@@ -3815,7 +3759,7 @@ type RateLimits = Record<'core' | 'graphql', { limit: number; remaining: number;
 // The account's core and GraphQL rate limits, reset in epoch ms; null when the read fails. GitHub does not count this read.
 function rateLimits(): RateLimits | null {
   try {
-    const r = JSON.parse(exec(program('gh'), ['api', 'rate_limit', '--jq', '.resources | {core, graphql}'])) as Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
+    const r = repository.rateLimits();
     return { core: { ...r.core, reset: r.core.reset * 1000 }, graphql: { ...r.graphql, reset: r.graphql.reset * 1000 } };
   } catch { return null; }
 }
@@ -3892,8 +3836,8 @@ async function run(level: LogLevel) {
   const wake = waker();
   const probe = prober((repo, query) => {
     const [owner, name] = repo.split('/') as [string, string];
-    return gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`);
-  }, (line) => log(line, 'warn'), ghRun.paused);
+    return repository.graphql(query, { owner, name });
+  }, (line) => log(line, 'warn'), budget.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
   // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
   const last = readJson<Watcher | null>(WATCHER, null)?.polled;
@@ -3936,7 +3880,7 @@ async function run(level: LogLevel) {
     const after = rateLimits();
     const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
-    if (after && wait > POLL && ghRun.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
+    if (after && wait > POLL && budget.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
     await wake.sleep(POLL, HINT_GAP, probe.changed);
   }
 }
@@ -4203,7 +4147,7 @@ function capCommand(target: string, value: string) {
   if (job.capped === undefined || job.pr === undefined) return out;
   if (!job.handled) return { ...out, needsOwner: 'not removed: the watcher still ends the stopped job; once its needs-owner is on, remove it yourself' };
   try {
-    const self = gh('api', 'user', '--jq', '.login').trim();
+    const self = repository.login();
     const last = labelTimes(job.repo, job.pr);
     if (!capStopped(texts(job.repo, job.pr), self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, job.started)) return { ...out, needsOwner: 'kept: it is off, or a reason other than the cap stop set it' };
     unlabel(job.repo, job.pr);

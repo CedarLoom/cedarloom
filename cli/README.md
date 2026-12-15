@@ -157,7 +157,7 @@ Sets `merge` in the repository's section of the user config.
 
 ### `cedarloom merge`
 
-In a terminal only: lists the `merge` steps of `todo` without `needs-owner`, numbered, those that change the watcher's own code (`plugins/cedarloom/watcher/`, or more changed files than the 40 it reads) last, and asks once which to merge: `all`, numbers (`1 3`), or `none` (an empty answer).
+In a terminal only: lists the `merge` steps of `todo` without `needs-owner`, numbered, those that change the watcher's own code (`plugins/cedarloom/watcher/` or `plugins/cedarloom/providers/repository/`, or more changed files than the 40 it reads) last, and asks once which to merge: `all`, numbers (`1 3`), or `none` (an empty answer).
 
 - Any other answer merges nothing.
 - It merges them in that order, each read again first: a head or base other than the listed one, a pull request that is no longer such a step (labelled `needs-owner` meanwhile, say), or a failed merge stops the run, which names the steps not merged, and it exits 1.

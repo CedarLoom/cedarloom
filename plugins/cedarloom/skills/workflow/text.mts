@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hookFreeGit, program } from '../../core/git.mts';
+import { ghProgram, github, runner } from '../../providers/repository/github.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
@@ -314,7 +315,7 @@ const notFound = (error: unknown) => /HTTP 404/.test(String((error as { stderr?:
 // default in <owner>/.github, read through gh; either in any case of the name, a pull request's in .github/, the root or docs/.
 // A checkout with issue templates of its own and no work.md among them gets none: GitHub then shows no default of the owner.
 // failed: why a read of the owner's templates failed, where one did.
-export function template(kind: 'pr' | 'issue', owner: string | undefined, folder = '.', gh = program('gh')): { text: string; from: string } | { text: null; note: string; failed?: string } {
+export function template(kind: 'pr' | 'issue', owner: string | undefined, folder = '.', gh = ghProgram()): { text: string; from: string } | { text: null; note: string; failed?: string } {
   const name = kind === 'pr' ? 'pull_request_template.md' : 'work.md';
   const places = kind === 'pr' ? ['.github', '', 'docs'] : ['.github/ISSUE_TEMPLATE'];
   const body = (text: string) => (kind === 'issue' ? text.replace(FRONT_MATTER, '') : text);
@@ -326,14 +327,13 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
   if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
   if (owner === undefined) return { text: null, note: `the checkout has no GitHub origin to name an owner whose default to read: ${fallback}` };
   if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github was not read: ${fallback}` };
-  const api = (path: string, raw: boolean) => execFileSync(gh, ['api', ...(raw ? ['-H', 'Accept: application/vnd.github.raw+json'] : []), `repos/${owner}/.github/contents/${path}`], {
-    env: { ...process.env, GH_PROMPT_DISABLED: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true,
-  });
+  const repository = github(runner({ program: gh, env: () => ({ ...process.env, GH_PROMPT_DISABLED: '1' }), timeout: 30_000, maxBuffer: 1 << 20 }));
+  const defaults = `${owner}/.github`;
   try {
     for (const place of places) {
       let listed: unknown;
       try {
-        listed = JSON.parse(api(place, false));
+        listed = repository.contents(defaults, place);
       } catch (error) {
         if (notFound(error)) continue;
         throw error;
@@ -341,7 +341,7 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
       const found = Array.isArray(listed) ? (listed as { name?: unknown; type?: unknown }[]).find((entry) => entry.type === 'file' && String(entry.name).toLowerCase() === name)?.name : undefined;
       if (typeof found !== 'string') continue;
       const path = place ? `${place}/${found}` : found;
-      return { text: body(api(path, true)), from: `${owner}/.github/${path}` };
+      return { text: body(repository.rawFile(defaults, path)), from: `${defaults}/${path}` };
     }
     return { text: null, note: `neither the checkout nor ${owner}/.github has a ${kind === 'pr' ? 'pull request' : 'work issue'} template: ${fallback}` };
   } catch (error) {
@@ -412,7 +412,7 @@ export function fillTemplate(template: string, values: Values): { text: string; 
 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
 // checked as check does; without either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
-export function pullRequest(values: Values, issue?: string, folder = '.', gh = program('gh')): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
+export function pullRequest(values: Values, issue?: string, folder = '.', gh = ghProgram()): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
   const found = template('pr', originOwner(folder), folder, gh);
   if (found.text === null) {
     if (found.failed) throw new Error(found.failed);
