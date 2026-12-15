@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { hookSettings } from '../../../core/config.mts';
 import { holds, readLog } from '../../../watcher/log.mts';
 import { firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../../../watcher/tasks.mts';
+import { help } from '../../../core/help.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -128,7 +129,9 @@ function main(args: string[]) {
   console.log(JSON.stringify(out, null, 2));
 }
 
-try { main(process.argv.slice(2)); } catch (e) {
-  console.error(`kaizen: ${(e as Error).message}`);
-  process.exitCode = 1;
+if (!help(import.meta.url, process.argv.slice(2))) {
+  try { main(process.argv.slice(2)); } catch (e) {
+    console.error(`kaizen: ${(e as Error).message}`);
+    process.exitCode = 1;
+  }
 }

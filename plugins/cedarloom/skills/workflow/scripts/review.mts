@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
 import { AGENTS, type Agent } from '../../../providers/agent/contract.mts';
 import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]';
 
@@ -93,7 +94,7 @@ async function main(): Promise<number> {
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   main().then((code) => { process.exitCode = code; }, (error: unknown) => {
     const code = (error as { code?: unknown }).code;
     if (!(error instanceof Refused) && code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;

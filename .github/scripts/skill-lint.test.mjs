@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from './main.mjs';
-import { bareLaunches, descriptionWarnings, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
+import { bareLaunches, descriptionWarnings, helpErrors, literalModels, lintAgent, lintSkill, orphanAtSize, ownAgents, ownSkills, pluginFiles, skillNames, wordBudget } from './skill-lint.mjs';
 import { skillEntry } from './skills-doc.mjs';
 
 const YAML = (implicit) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: ${implicit}\n`;
@@ -24,6 +24,17 @@ test('a valid skill passes', () => {
   mkdirSync(join(dir, 'references'));
   writeFileSync(join(dir, 'references', 'ref.md'), '# X\n');
   assert.deepEqual(lintSkill(dir), []);
+});
+test('a script that reads its arguments answers --help with a usage line and exit 0', () => {
+  const dir = skill('a');
+  mkdirSync(join(dir, 'scripts'));
+  const script = (name, text) => writeFileSync(join(dir, 'scripts', name), text);
+  script('lib.mts', 'export const x = 1;\n');
+  script('good.mts', "if (process.argv.includes('--help')) console.log('Usage: node good.mts <x>');\n");
+  script('silent.mts', 'process.exitCode = process.argv.length > 9 ? 0 : 2;\n');
+  script('vague.mts', "if (process.argv.includes('--help')) console.log('Runs a.');\n");
+  script('other.mts', "if (process.argv.includes('--help')) console.log('Usage: node pre-other.mts');\n");
+  assert.deepEqual(helpErrors(dir).map((e) => e.split(':')[0].split(sep).pop()), ['other.mts', 'silent.mts', 'vague.mts']);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
 test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
@@ -57,6 +68,25 @@ test('a path after a skill folder placeholder resolves from that skill', () => {
   writeFileSync(join(dir, 'scripts', 'run.mts'), '');
   writeFileSync(join(dir, '..', 'b', 'scripts', 'go.mts'), '');
   assert.deepEqual(lintSkill(dir), []);
+});
+test('references are one level deep: SKILL.md links each, a reference links only SKILL.md, a long one opens with its contents', () => {
+  const at = (body, files) => {
+    const dir = skill('a', { body });
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    return lintSkill(dir).join('\n');
+  };
+  const long = `# R\n\n${'word '.repeat(1001)}\n\n## Part\n`;
+  assert.equal(at('[r](references/r.md) [s](references/s.md) [t](assets/t.md)', { 'references/r.md': 'Back to [SKILL.md](../SKILL.md); then `s.md`.\n', 'references/s.md': `# S\n\nContents: [Part](#part).\n\n${long}`, 'assets/t.md': 'x\n' }), '');
+  assert.match(at('[r](references/r.md) [s](references/s.md)', { 'references/r.md': 'Then [s.md](s.md#x).\n', 'references/s.md': '# S\n' }), /r\.md:1: links s\.md; a reference links only SKILL\.md/);
+  assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', 'assets/t.md': 'x\n' }), /SKILL\.md links no assets\/t\.md/);
+  assert.match(at('[r](references/r.md)', { 'references/r.md': long }), /words without a "Contents: \[\.\.\.\]\(#\.\.\.\)" line/);
+  // A reference may link its own sections by its file name, and SKILL.md may link a file whose name needs percent-encoding.
+  assert.equal(at('[r](references/my%20r.md)', { 'references/my r.md': '# R\n\nSee [Rules](my%20r.md#rules).\n\n## Rules\n' }), '');
+  // An assets file instead of a folder is a layout error, not a crash.
+  assert.match(at('[r](references/r.md)', { 'references/r.md': 'x\n', assets: 'x\n' }), /assets: must be a folder/);
 });
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "Does a. Use when asked."' })).join(), /differs from the folder/));
 test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "Does a. Use when asked."' })).join(), /name must be a as written/));

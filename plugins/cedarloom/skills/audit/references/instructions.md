@@ -1,5 +1,7 @@
 # Lens: agent instructions
 
+Contents: [Patterns](#patterns), [One rule file](#one-rule-file), [Not findings](#not-findings).
+
 ## Patterns
 
 | Pattern | The text | Action |

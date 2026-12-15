@@ -20,9 +20,9 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 
 ## Structure
 
-- A skill folder holds the [Agent Skills layout](https://agentskills.io/specification#directory-structure): `SKILL.md`, `agents/` with the Codex `openai.yaml`, `scripts/` for its `.mts` scripts, `references/` for the Markdown it links and `assets/` for the templates it hands on. Skill text names a script from a skill folder placeholder, such as `<skill folder>/scripts/<name>.mts`, and the lint checks that each such path resolves.
-- `SKILL.md` is the overview: when the skill applies, its steps, and a link to each reference file. Reference files link from `SKILL.md` only, one level deep, so the model reads each one whole instead of following a chain.
-- A file over 1,000 words opens with a contents list, so a partial read still shows what the file holds.
+- A skill folder holds the [Agent Skills layout](https://agentskills.io/specification#directory-structure): `SKILL.md`, `agents/` with the Codex `openai.yaml`, `scripts/` for its `.mts` scripts, `references/` for the Markdown it links and `assets/` for the templates it hands on. Skill text names a script from a skill folder placeholder, such as `<skill folder>/scripts/<name>.mts`, and the lint checks that each such path resolves. A script's opening comment is its usage: `help()` of `core/help.mts` prints it for `--help` as the first argument, and the lint runs each script that reads its arguments (`process.argv` or `parseArgs`) with `--help` in an empty folder, wanting exit 0 and a usage line that names `node <script>`.
+- `SKILL.md` is the overview: when the skill applies, its steps, and a link to each file in `references/` and `assets/` with when to read it. Those files link no Markdown file but `SKILL.md`, and name another reference by its file name: one level deep ([file references](https://agentskills.io/specification#file-references)), so the model reads each one whole instead of following a chain. The lint checks both.
+- A reference file over 1,000 words opens with a `Contents:` line of links to its sections, so a partial read still shows what the file holds.
 - One job per skill.
 - Text that must survive a long session goes in the first 5,000 tokens of a skill: after compaction, Claude Code attaches each invoked skill again, cut to that length.
 

@@ -33,5 +33,5 @@ Options: keep, simplify, merge, defer, reject, give context
 
 - Batch the cards by theme as the interaction control says. The user may answer several by ID, answer some and defer the rest.
 - Record each answer and its rationale in the ledger. Ask again only when the evidence changes materially.
-- A feature the user keeps against your recommendation stays: record the rationale and improve the issue ([refine.md](refine.md)).
+- A feature the user keeps against your recommendation stays: record the rationale and improve the issue (`refine.md`).
 - Close a feature as not planned only on the user's rejection or a recorded delegation that covers it. The closing note on GitHub is neutral: the decision and its reason in one or two factual sentences, never the card's critique.

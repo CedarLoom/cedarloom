@@ -8,6 +8,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { github, runner } from '../../../providers/repository/github.mts';
 import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
+import { help } from '../../../core/help.mts';
 
 const run = runner({ stderr: 'inherit' });
 const repository = github((args, input) => {
@@ -22,7 +23,7 @@ const NUMBER = /^[1-9]\d*$/;
 const NODE_ID = /^[\w+/=-]+$/;
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const [command, ...rest] = process.argv.slice(2);
   const [pr = '', comment = '', file = ''] = rest;
   if (command === 'list' && rest.length === 1 && NUMBER.test(pr)) {

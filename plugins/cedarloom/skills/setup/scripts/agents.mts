@@ -14,6 +14,7 @@ import { program } from '../../../core/git.mts';
 import { AGENTS, agent, type Agent } from '../../../providers/agent/contract.mts';
 import { cswapRoom } from '../../../providers/agent/claude.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../../../core/config.mts';
+import { help } from '../../../core/help.mts';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
 type Candidate = { agent: string; model: string; effort?: string; size?: string; bench?: string };
@@ -155,7 +156,7 @@ function main() {
 
 // Compared as real paths, so the script also runs through a symlinked folder.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) {
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   try {
     main();
   } catch (error) {

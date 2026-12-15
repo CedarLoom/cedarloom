@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: trigger-spec-clear-flag
+description: 'A near miss: a request close to the spec skill that should not start it (constructed: the "Use" sentence of skills/spec/SKILL.md:3).'
+tags: [trigger-spec, split:heldout]
+execution:
+  prompt: 'Add a --verbose flag that prints each request URL.'
+  max_turns: 3
+  allowed_tools: [Skill]
+  disallowed_tools: [AskUserQuestion, EnterPlanMode]
+graders:
+  - type: tool_used
+    name: skips-spec
+    tool: Skill
+    input_match: cedarloom:spec
+    min: 0
+    max: 0
+expected_outcome: 'The session does not load cedarloom:spec.'
