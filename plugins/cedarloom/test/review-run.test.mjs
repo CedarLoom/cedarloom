@@ -10,8 +10,8 @@ import { initRepo } from './git-repo.mjs';
 const script = fileURLToPath(new URL('../skills/workflow/review.mts', import.meta.url));
 
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex on PATH, which echoes
-// its arguments and its stdin; runs review.mts run main with a brief there.
-function review(reviewers) {
+// its arguments and its stdin; runs review.mts run main with a brief there and the given options.
+function review(reviewers, options = ['--risk', 'routine']) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -25,7 +25,7 @@ function review(reviewers) {
   writeFileSync(join(bin, 'codex'), '#!/bin/sh\n[ "$1" = app-server ] && exit 1\necho "codex $*"\ncat\n', { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, 'Review the README change.\n');
-  return spawnSync(process.execPath, [script, 'run', 'main', brief], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` } });
 }
 
 test('review run: a command and a Codex candidate review the brief and the diff, each with its exit code', () => {
@@ -43,4 +43,26 @@ test('review run failure: a reviewer that exits non-zero fails the call, its err
   assert.equal(status, 1);
   assert.match(stdout, /^== command `cat >\/dev\/null; echo quota gone >&2; exit 3`: exit 3\n-- stderr\nquota gone\n/m);
   assert.match(stdout, /^== codex gpt-x high: exit 0$/m);
+});
+
+test('review run: fix rounds by risk: a second routine or elevated fix round exits 2 and names the limit, a critical one runs, a third none', () => {
+  const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
+  for (const risk of ['routine', 'elevated']) {
+    const { status, stderr, stdout } = review(reviewers, ['--risk', risk, '--round', '2', '--blocking-fixed']);
+    assert.deepEqual([status, stdout], [2, ''], risk);
+    assert.match(stderr, new RegExp(`fix round 2 is past the 1 a ${risk} change allows`));
+  }
+  assert.equal(review(reviewers, ['--risk', 'critical', '--round', '2']).status, 0);
+  assert.match(review(reviewers, ['--risk', 'critical', '--round', '3']).stderr, /fix round 3 is past the 2 a critical change allows/);
+  // No risk class is a usage error.
+  assert.equal(review(reviewers, []).status, 2);
+});
+
+test('review run: recheck only after blocking: a routine recheck runs after a fix round that fixed a Blocking finding, else exits 2; a critical one always runs', () => {
+  const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
+  const without = review(reviewers, ['--risk', 'routine', '--round', '1']);
+  assert.equal(without.status, 2);
+  assert.match(without.stderr, /a routine change gets a recheck only after a fix round that fixed a Blocking finding/);
+  assert.equal(review(reviewers, ['--risk', 'routine', '--round', '1', '--blocking-fixed']).status, 0);
+  assert.equal(review(reviewers, ['--risk', 'critical', '--round', '1']).status, 0);
 });

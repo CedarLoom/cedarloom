@@ -37,7 +37,7 @@ In depth: [The risk line](../../docs/workflow.md#the-risk-line)
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-- **Default flow** (routine and elevated): one review, then up to two fix rounds, each fix reviewed by the reviewers that raised its findings, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
+- **Default flow** (routine and elevated): one review, then one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
 - **Critical flow**: a spec with an acceptance table; after the build, one completion check where the review marks each row met or not met, with up to 2 rounds and a security review.
 
 | Helper | What it does |
@@ -159,7 +159,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Risk class | Routine, elevated or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
-| Default flow, critical flow | The two ways a change is checked: one review and up to two fix rounds for routine and elevated, a spec and a completion check against it for critical ([above](#the-two-flows)). |
+| Default flow, critical flow | The two ways a change is checked: one review and one fix round for routine and elevated, a spec and a completion check against it for critical ([above](#the-two-flows)). |
 | Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 

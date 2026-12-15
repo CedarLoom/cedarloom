@@ -1,10 +1,12 @@
-// Usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]
-// Run in the repository's checkout. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
+// Usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode]
+// Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
+// which FLOW.gates (core/flow.mts) allows per risk class: a round past its fixRounds, or a recheck its recheck rule leaves out (one
+// after a round that fixed no Blocking finding, which --blocking-fixed says it did), is refused with exit 2 before anything runs. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
-// error, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
+// error, a round FLOW.gates refuses, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
 // pickReviewer). The reviewers run in the call's process group: stopping the group
 // stops them.
 import { execFileSync, spawn } from 'node:child_process';
@@ -15,9 +17,18 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../core/git.mts';
 import { AGENTS, type Agent } from '../../providers/agent/contract.mts';
+import { FLOW, RISKS, type Risk } from '../../core/flow.mts';
 import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../core/config.mts';
 
-const USAGE = 'usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]';
+const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode]';
+
+// Why FLOW.gates refuses the review run of round (0: the review; n: the recheck of fix round n) of a change of risk, or null.
+function refusal(risk: Risk, round: number, blockingFixed: boolean): string | null {
+  const gate = FLOW.gates[risk];
+  if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (FLOW.gates in core/flow.mts): the findings left go to the owner`;
+  if (round > 0 && gate.recheck === 'blocking' && !blockingFixed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding (FLOW.gates in core/flow.mts); --blocking-fixed says it did`;
+  return null;
+}
 
 // One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate) or not (a
 // command's run line, which reads the file itself).
@@ -60,11 +71,14 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
   const agent = values.agent as Agent;
+  const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
-  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent)) throw new Refused(USAGE);
+  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
+  const refused = refusal(risk, Number(values.round), values['blocking-fixed']);
+  if (refused) throw new Refused(refused);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
   const git = gitProgram();
