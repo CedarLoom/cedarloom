@@ -5,19 +5,21 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
+const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
 
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
 // to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
 // message, printed twice); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
-// FAKE_OUTSIDE and writes test/check.sh there, which exits 0.
+// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A print call of the review of a run's diff finds nothing.
 const FAKE = `
 const { appendFileSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
+if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JSON.stringify({ result: '{"findings": []}', usage: {} })); process.exit(0); }
 if (process.argv.includes('plugin')) {
   const at = process.argv.indexOf('--plugin-dir');
   let listed = [{ id: 'cedarloom@cedarloom', enabled: true, installPath: process.env.FAKE_INSTALLED }];
@@ -370,7 +372,7 @@ test('bench: reference tests grade a run: the pull request\'s test files replace
 
 test('bench: report intervals, each configuration\'s solve rate clustered by task and the paired difference', () => {
   const rules = { ...CLAUDE, variant: 'no-rules' };
-  const run = (task, configuration, solved, more = {}) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, ...more });
+  const run = (task, configuration, solved, more = {}) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, tokens: NO_TOKENS, ...more });
   const runs = [
     run('t1', CLAUDE, true), run('t1', CLAUDE, true), run('t1', CLAUDE, true), run('t2', CLAUDE, true), run('t2', CLAUDE, false), run('t3', CLAUDE, false), run('t3', CLAUDE, false),
     run('t1', rules, true), run('t1', rules, false), run('t2', rules, false), run('t2', rules, false), run('t3', rules, false), run('t3', rules, false),
@@ -396,9 +398,36 @@ test('bench: report intervals, each configuration\'s solve rate clustered by tas
   ]);
 });
 
+test('bench: report valid findings per run and tokens per solved task beside solved/k, over the runs whose diff was reviewed', () => {
+  const state = mkdtempSync(join(tmpdir(), 'bench-report-'));
+  mkdirSync(join(state, 'cedarloom'));
+  const recheck = { ...CLAUDE, variant: 'no-recheck' };
+  const tokens = (input_tokens) => ({ ...NO_TOKENS, input_tokens });
+  const run = (task, configuration, solved, input, findings) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration, solved, error: null, tokens: tokens(input), ...(findings === undefined ? {} : { findings }) });
+  // full: 2 of 3 solved for 900 tokens, findings 0, 1 and one run not reviewed (null). no-recheck: 1 of 2 solved for 400, a line
+  // before findings (none) and 3.
+  const runs = [run('t1', CLAUDE, true, 300, 0), run('t2', CLAUDE, true, 300, 1), run('t3', CLAUDE, false, 300, null), run('t1', recheck, true, 200), run('t2', recheck, false, 200, 3)];
+  writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), runs.map((r) => JSON.stringify({ repo: 'acme/widget', started: r.at, planned: 5, plugin: { version: null }, claudeCode: null, run: 1, capped: false, timedOut: false, checks: [], account: null, wallMs: 1000, ...r })).join('\n'));
+  const out = spawnSync(process.execPath, [BENCH, 'report'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const rows = out.stdout.split('\n').filter((l) => l.startsWith('claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
+  assert.deepEqual(rows.map((r) => [r[0], r[2], r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00']]);
+});
+
+test('bench: findings left: the reviewer\'s findings on the diff that the judge confirms, 0 with none found, null without a list', () => {
+  const reviewer = { agent: 'claude', model: 'sonnet' }, judge = { agent: 'codex', model: 'gpt' };
+  const calls = [];
+  const answers = (review, confirm) => (c, prompt) => { calls.push([c.agent, prompt.includes('Fix the parser.') && prompt.includes('+bug')]); return { text: c === reviewer ? review : confirm, tokens: null }; };
+  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('Done.\n{"findings": ["a.js:1: off by one", "a.js:2: null read", "b.js:3: no test"]}', '{"confirmed": [1, 3, 3, 9]}')), 2);
+  assert.deepEqual(calls, [['claude', true], ['codex', true]]);
+  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('{"findings": []}', '')), 0);
+  assert.equal(findingsLeft('Fix the parser.', '+bug', reviewer, judge, answers('no JSON', '')), null);
+  assert.equal(findingsLeft('Fix the parser.', '+bug', undefined, judge, answers('{"findings": ["x"]}', '{"confirmed": [1]}')), null);
+});
+
 test('bench: report keeps a task apart by repository and suite, a line without repo in its title\'s repository, and pairs only the same task', () => {
   const rules = { ...CLAUDE, variant: 'no-rules' };
-  const run = (repo, suite, task, configuration, solved) => ({ at: '2026-12-02T00:00:00.000Z', ...(repo === undefined ? {} : { repo }), suite, task, configuration, solved, error: null });
+  const run = (repo, suite, task, configuration, solved) => ({ at: '2026-12-02T00:00:00.000Z', ...(repo === undefined ? {} : { repo }), suite, task, configuration, solved, error: null, tokens: NO_TOKENS });
   const runs = [
     // full: fix of acme/a in core 1/1, of acme/b in core 0/3, of acme/a in nightly 0/1; acme/a#5 1/2, one line without repo.
     run('acme/a', 'core', 'fix', CLAUDE, true), ...Array.from({ length: 3 }, () => run('acme/b', 'core', 'fix', CLAUDE, false)), run('acme/a', 'nightly', 'fix', CLAUDE, false),
@@ -416,7 +445,7 @@ test('bench: a candidate is within the margin of the first only where, on 6 task
   const FIRST = { agent: 'claude', model: 'opus', effort: 'high' }, OTHER = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   // Per task i, k runs of each configuration, solved first[i] and other[i] times; the other configuration's runs first where otherFirst.
   const runs = (k, first, other, { variant = 'full', version, otherFirst = false } = {}) => {
-    const of = (c, solved, i) => Array.from({ length: k }, (_, r) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: r < solved, error: null }));
+    const of = (c, solved, i) => Array.from({ length: k }, (_, r) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: r < solved, error: null, tokens: NO_TOKENS }));
     const o = other.flatMap((s, i) => of({ ...OTHER, variant, ...(version === undefined ? {} : { version }) }, s, i)), f = first.flatMap((s, i) => of({ ...FIRST, variant: 'full' }, s, i));
     return otherFirst ? [...o, ...f] : [...f, ...o];
   };
@@ -451,7 +480,7 @@ test('bench: report calls the same difference on every task separable only from 
   // full solves each task, no-rules none: a difference of 1 on each, SE 0 and an interval 1 to 1. The sign test's p is
   // 2 * 0.5^5 = 0.0625 on 5 tasks, 2 * 0.5^6 = 0.03125 on 6.
   for (const [n, separable] of [[5, false], [6, true]]) {
-    const runs = Array.from({ length: n }, (_, i) => [CLAUDE, rules].map((c) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: c === CLAUDE, error: null }))).flat();
+    const runs = Array.from({ length: n }, (_, i) => [CLAUDE, rules].map((c) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: c === CLAUDE, error: null, tokens: NO_TOKENS }))).flat();
     const [d] = report(runs).differences;
     assert.deepEqual([d.difference, d.se, d.low, d.high, d.separable], [1, 0, 1, 1, separable]);
   }

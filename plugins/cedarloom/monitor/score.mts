@@ -35,11 +35,11 @@ const JUDGE_ARGS: Record<string, (c: Candidate) => string[]> = {
   codex: (c) => ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
 };
 
-type Candidate = { agent: string; model: string; effort?: string };
+export type Candidate = { agent: string; model: string; effort?: string };
 // The tokens of one judge call: input without cache reads, output, and cache writes.
 type Tokens = { input: number; output: number; cacheWrite: number };
 // A judge answers a prompt on a candidate with its text and its call's tokens, null where they were not read.
-type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
+export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 // Why scores report gives no kaizen tokens: the kaizen step's model runs as a subagent of the user's session, which no script reads.
 const KAIZEN_TOKENS = 'the kaizen step runs in your own session; its tokens are recorded once CedarLoom/cedarloom#1485 runs it as a child process';
 // One graded run: a watcher job (job and repo set) or a local session (both null).
@@ -184,7 +184,7 @@ function claudeAnswer(out: string): { text: string; tokens: Tokens | null } {
 
 // The judge on its agent's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
 // shortcut: a Codex judge's tokens are not read (null); read them from codex exec --json once Codex judges are common.
-const runJudge: Judge = (c, text) => {
+export const runJudge: Judge = (c, text) => {
   const { program: name } = agent(c.agent as Agent);
   const file = program(name);
   if (!file) throw new Error(`${c.agent}: its program ${name} is not on PATH`);
