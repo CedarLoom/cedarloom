@@ -14,7 +14,7 @@ const END = '<!-- /generated:skills -->';
 const row = (cells) => `| ${cells.join(' | ')} |`;
 const unquote = (v) => (v ?? '').replace(/^"(.*)"$/, '$1');
 
-// One skill's row fields; the "when" comes from `metadata.when`, else from the description after its first sentence.
+// One skill's row fields; the "when" is the description after its first sentence, its "Use when" trigger.
 /** @param {string} text @param {string} plugin */
 export function skillEntry(text, plugin) {
   const fm = frontMatter(text);
@@ -26,8 +26,8 @@ export function skillEntry(text, plugin) {
   const description = unquote(fm.description), end = /\.(?:\s+|$)/.exec(description);
   if (!end) throw new Error(`${name}: the description needs a sentence that ends with a period`);
   const purpose = description.slice(0, end.index + 1), rest = description.slice(end.index + end[0].length);
-  const when = unquote(metadata.when) || rest;
-  if (!when) throw new Error(`${name}: needs metadata.when or a second sentence in the description`);
+  const when = rest;
+  if (!when) throw new Error(`${name}: needs a second sentence in the description, its "Use when" trigger`);
   const user = flag(fm, 'disable-model-invocation') === true;
   const agents = ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`, OpenCode \`@${plugin}-${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.

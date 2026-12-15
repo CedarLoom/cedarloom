@@ -1,9 +1,8 @@
 ---
 name: audit
-description: "Audits instructions, docs, code or doc drift, reporting findings with file and line evidence; fix applies each on approval."
+description: "Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. Use when asked, or before a cleanup or release."
 argument-hint: "[fix] <path | instructions | docs | drift [path] | code> [token budget]"
 metadata:
-  when: "On request, before a cleanup or a release, after instruction files or docs grew, or after you wrote or changed a rule file. With fix: after an audit, or when instruction files or docs are above a token budget."
   writes: "Report: nothing, a numbered list of findings in the conversation. Fix: the approved cuts and diffs in the working tree, uncommitted; the protect list, the baseline and, for a target outside the default, include in .github/token-budget.json; a cut plan in a temporary folder."
 ---
 

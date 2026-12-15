@@ -23,14 +23,14 @@ test('every plugin skill has its row', () => {
   const page = readFileSync(join(root, 'docs/skills.md'), 'utf8');
   for (const s of sources()) assert.match(page, new RegExp(`^\\| \\[${s.name}\\]`, 'm'));
 });
-test('the when column comes from the field, else from the description after its first sentence', () => {
+test('the when column is the description after its first sentence', () => {
   const agent = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'metadata:', '  writes: "c"']));
   assert.deepEqual([agent.purpose, agent.when, agent.writes], ['Does a.', 'Use when b.', 'c']);
   assert.match(agent.start, /^the agent/);
   const agentOnly = skillEntry(skill(['name: a', 'description: "Does a. Use when b."', 'user-invocable: false', 'metadata:', '  writes: "c"']), 'cedarloom');
   assert.equal(agentOnly.start, 'the agent');
-  const user = skillEntry(skill(['name: u', 'description: "Does u."', 'disable-model-invocation: true', 'metadata:', '  when: "On request."', '  writes: "x"']), 'cedarloom');
-  assert.equal(user.when, 'On request.');
+  const user = skillEntry(skill(['name: u', 'description: "Does u. Use when asked."', 'disable-model-invocation: true', 'metadata:', '  writes: "x"']), 'cedarloom');
+  assert.equal(user.when, 'Use when asked.');
   assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
 });
 test('the first sentence ends where the earlier /^(.*?\\.)(?:\\s+(.*))?$/ ended it', () => {
@@ -40,7 +40,7 @@ test('the first sentence ends where the earlier /^(.*?\\.)(?:\\s+(.*))?$/ ended 
     const e = skillEntry(skill(['name: a', `description: "${d}"`, 'metadata:', '  writes: "c"']));
     assert.deepEqual([e.purpose, e.when], [purpose, rest], d);
   }
-  // No second sentence: the earlier match had no rest, and without metadata.when the skill fails.
+  // No second sentence: the earlier match had no rest, and the skill fails.
   for (const d of ['Does a.', 'Does a. ']) {
     assert.ok(!FIRST.exec(d)[2], d);
     assert.throws(() => skillEntry(skill(['name: a', `description: "${d}"`, 'metadata:', '  writes: "c"'])), /when/, d);

@@ -177,6 +177,10 @@ export function skillFindings(file: string, text: string, folder: string): Findi
   const name = read(fm.fields, 'name');
   if (name !== undefined && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64)) out.push(warning('skill-name', file, at('name'), 'name must be at most 64 lowercase letters, digits and hyphens in the Agent Skills format'));
   if (name !== undefined && name !== folder) out.push(warning('skill-name', file, at('name'), `name "${name}" differs from the folder "${folder}", which the Agent Skills format requires`));
+  // Claude Code falls back to the folder and the first paragraph; the Agent Skills format requires both fields.
+  for (const key of ['name', 'description']) if (!filled(fm, key)) out.push(warning(key === 'name' ? 'skill-name' : 'skill-value', file, at(key), `${key} missing, which the Agent Skills format requires`));
+  const compatibility = read(fm.fields, 'compatibility');
+  if (compatibility !== undefined && (!compatibility.trim() || compatibility.length > 500)) out.push(warning('skill-value', file, at('compatibility'), 'compatibility must be 1 to 500 characters in the Agent Skills format'));
   // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
   if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true')
     out.push(error('skill-value', file, at('user-invocable'), 'user-invocable: false with disable-model-invocation: true leaves no way to start the skill'));

@@ -1,10 +1,9 @@
 ---
 name: away
-description: "Works alone in every session of your user account on this machine: refuses the question tool and plan mode until off or for a span. Off comes back and asks up to 5 queued owner questions."
+description: "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks up to 5 queued owner questions. Use when the user leaves the terminal, and with off on return, in each project's clone."
 disable-model-invocation: true
 argument-hint: "[30|30m|2h|until HH:MM|off]"
 metadata:
-  when: "On request: when you leave the terminal, and with off when you are back. Off asks the queue of this folder's repository and local queue: run it in each project's clone."
   writes: "One machine-wide file in the plugin's data folder (ask/all.json: the away span's end and the folder and process that set it), and one per Claude Code process (ask/<process id>.json: the away the mode starts the session in, or here once off ends it). Off also writes a comment and new labels on each issue you answer or defer in this repository, a close as not planned of each one you reject, and the cl:deferred label there when it lacks it; status and answer lines in the local queue."
 ---
 
