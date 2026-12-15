@@ -893,6 +893,24 @@ esac
   assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
 });
 
+test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: `b${n}`, baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/o/r/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
+  // #1 closes two issues that block 2 open issues between them; #2 and #3 close none.
+  const blocks = { data: { r0: { n1: { closingIssuesReferences: { nodes: [{ issueDependenciesSummary: { blocking: 1 } }, { issueDependenciesSummary: { blocking: 1 } }] } }, n2: { closingIssuesReferences: { nodes: [] } }, n3: { closingIssuesReferences: { nodes: [] } } } } };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3 $4" in
+  "api graphql -f "*issueOrPullRequest*) echo '${JSON.stringify(blocks)}';;
+  ${graphqlCase(bin, { 'o/r': [pr(3, 'CLEAN'), pr(2, 'DIRTY'), pr(1, 'DIRTY')] }, { 1: 'o/r', 2: 'o/r', 3: 'o/r' }).replace('"api graphql -f")', '"api graphql -f "*)')}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-owner', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-owner', 'o/r#2', undefined]]);
+});
+
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');

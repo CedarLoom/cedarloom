@@ -20,7 +20,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 5. An audit that `schedules` switches on runs at its time ([Scheduled runs](scheduled.md#scheduled-runs)).
 6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `features.bench` or `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 
-Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a build worker needs room under `maxOpenPullRequests`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `needs-owner`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
+Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a build worker needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `needs-owner`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
 
 ## Start and stop
 

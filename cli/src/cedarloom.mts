@@ -1860,7 +1860,7 @@ function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
@@ -2482,10 +2482,31 @@ async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): P
   }));
   return found.flat();
 }
+// steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
+// it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. One GraphQL
+// query per 50 repositories reads them; a repository not read is named to notRead and its steps count none.
+async function byUnblocked(steps: Step[], notRead: (text: string) => void): Promise<Step[]> {
+  const numbers = new Map<string, Set<number>>();
+  for (const s of steps) {
+    const m = /^(.+)#(\d+)$/.exec(s.target);
+    if (m?.[1] && REPO.test(m[1])) numbers.set(m[1], (numbers.get(m[1]) ?? new Set()).add(Number(m[2])));
+  }
+  type Item = { issueDependenciesSummary?: { blocking: number }; closingIssuesReferences?: { nodes: { issueDependenciesSummary: { blocking: number } }[] } } | null;
+  const blocks = new Map<string, number>();
+  await eachRepository<Record<string, Item>>([...numbers.keys()], (repo) => [...numbers.get(repo) ?? []].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { issueDependenciesSummary { blocking } } ... on PullRequest { closingIssuesReferences(first: 25) { nodes { issueDependenciesSummary { blocking } } } } }`).join(' '), (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: blocked issues not read: ${error}`);
+    for (const n of numbers.get(repo) ?? []) {
+      const item = answer[`n${n}`];
+      blocks.set(`${repo}#${n}`, item?.issueDependenciesSummary?.blocking ?? (item?.closingIssuesReferences?.nodes ?? []).reduce((sum, i) => sum + i.issueDependenciesSummary.blocking, 0));
+    }
+  });
+  const rank = (s: Step) => (s.target ? s.unblocks ?? 0 : Number.MAX_SAFE_INTEGER);
+  return steps.map((s) => { const n = blocks.get(s.target) ?? 0; return n ? { ...s, unblocks: n } : s; }).sort((a, b) => rank(b) - rank(a));
+}
 // A step that cedarloom merge takes, not the script.
 const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefined;
 
-const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
+const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
@@ -2530,7 +2551,7 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await openSteps(warn, c.refresh);
+  const steps = await byUnblocked(await openSteps(warn, c.refresh), warn);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
