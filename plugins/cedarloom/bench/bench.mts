@@ -361,7 +361,7 @@ export function benchLines(env: Env): Run[] {
     const c = r['configuration'];
     const worker = () => { try { return isObject(c) && !!workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch { return false; } };
     const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['review'] === undefined || reviewerOf(c['review']) !== undefined) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version'])));
-    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) ? [r as Run] : [];
+    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' && isObject(r['tokens']) && ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'].every((k) => typeof (r['tokens'] as Doc)[k] === 'number') && (r['findings'] === undefined || r['findings'] === null || Number.isSafeInteger(r['findings'])) ? [r as Run] : [];
   });
 }
 
