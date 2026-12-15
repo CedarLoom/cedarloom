@@ -1004,7 +1004,7 @@ esac
   assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 
   // A fresh entry without its checks is no clean pull request without checks: its repository reads GitHub.
-  const { checks, ...unchecked } = polledPr(1, 'CLEAN', ['needs-owner']);
+  const unchecked = { ...polledPr(1, 'CLEAN', ['needs-owner']), checks: undefined };
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
     pulls: { 'o/r#1': unchecked },
