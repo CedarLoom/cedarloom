@@ -756,6 +756,25 @@ test('cli: status names bypass while the user config sets it, which config set w
   assert.ok(status().includes('ownerAsk: bypass'));
 });
 
+test('cli: status shows the compressor, free memory and load from the machine-wide readings', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  writeFileSync(join(state, 'status-line.json'), JSON.stringify({ at: new Date().toISOString(), running: 1, steps: 0, next: null }));
+  const GiB = 2 ** 30;
+  const machine = { free: 0, available: 2 * GiB, compressor: 16.4 * GiB, total: 36 * GiB, pressure: 4, swapped: 0, load: 87.8, cores: 18, diskFree: 50 * GiB };
+  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ machine }));
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /^machine: free 0\.0 GiB of 36\.0 GiB, available 2\.0 GiB, compressor 16\.4 GiB, load 87\.8 of 18 cores, pressure critical, disk 50\.0 GiB free$/m);
+  const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).machine, machine);
+});
+
 test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page, read together', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
   const bin = join(home, 'bin');
@@ -1598,17 +1617,32 @@ test('cli: scores of a scope count only the rows of the named repositories or ow
   assert.equal(cli('scores', '--repo', 'not-a-repo').status, 1);
 });
 
-test('cli: scores tokens sums the judge tokens of the window, counts the rows without them, and names why kaizen has none', () => {
+test('cli: scores tokens sums the judge and kaizen group tokens of the window and counts runs without them', () => {
   const { home, cli } = setup('{}');
   mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
   const row = (at, tokens) => ({ at, scorer: 'efficiency', label: 'good', score: 1, passed: true, reason: 'Fine.', repo: 'acme/widget', issue: 1, pr: null, job: 'a1', tokens });
   const rows = [row('2026-11-01T10:00:00.000Z', { input: 1200, output: 80, cacheWrite: 300 }), row('2026-11-01T11:00:00.000Z', { input: 900, output: 40, cacheWrite: 0 }), row('2026-11-01T12:00:00.000Z', null), row('2026-10-01T10:00:00.000Z', { input: 5, output: 5, cacheWrite: 5 })];
   writeFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const group = (at, tokens) => ({ at, kind: 'group', window: null, improve: { agent: 'claude', model: 'sonnet', effort: 'medium' }, tokens });
+  const improved = [
+    group('2026-11-01T10:30:00.000Z', { input: 2500, output: 150, cacheWrite: 400 }),
+    group('2026-11-02T10:30:00.000Z', { input: 1000, output: 80, cacheWrite: 300 }),
+    group('2026-11-03T10:30:00.000Z', null),
+    group('2026-10-01T10:30:00.000Z', { input: 7, output: 7, cacheWrite: 7 }),
+    // Ranked cause rows in improvements.jsonl do not count as group runs.
+    { at: '2026-11-01T10:31:00.000Z', cause: 'retries', surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal: true, reason: 'seen in 2 runs', change: 'x', title: 'improve: retries in skills/workflow/SKILL.md' },
+  ];
+  writeFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), improved.map((r) => JSON.stringify(r)).join('\n') + '\n');
   const out = cli('scores', '--json', '--since', '2026-11-01');
   assert.equal(out.status, 0, out.stderr);
   const { tokens } = JSON.parse(out.stdout);
-  assert.deepEqual([tokens.judge, tokens.kaizen], [{ input: 2100, output: 120, cacheWrite: 300, unread: 1 }, null]);
-  assert.match(tokens.reasons.kaizen, /CedarLoom\/cedarloom#1485/);
+  assert.deepEqual(tokens, {
+    judge: { input: 2100, output: 120, cacheWrite: 300, unread: 1 },
+    kaizen: { input: 3500, output: 230, cacheWrite: 700, unread: 1 },
+  });
+  const text = cli('scores', '--since', '2026-11-01');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /kaizen tokens: input 3500, output 230, cache write 700, 1 runs unread/);
 });
 
 // A machine where acme/app#7 has two ended build jobs with Claude Code transcripts, b1 (of pull request #8) and b2, a follow-up job f1

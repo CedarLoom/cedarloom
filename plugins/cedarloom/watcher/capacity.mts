@@ -1,4 +1,4 @@
-// How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. At a job's end it stops the containers the job started (endContainers), so they take no memory from the next workers.
+// How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, load and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
@@ -30,10 +30,12 @@ export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'cr
 const AGENTS = ['claude', 'codex', 'agy'];
 
 // cores: every core, for the "auto" ceiling and the load.
+// free: free memory pages alone (macOS vm_stat Pages free, Linux freemem); available adds macOS inactive and purgeable pages.
+// compressor: RAM occupied by the macOS VM compressor (Pages occupied by compressor); null on Linux.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
-export type Machine = { available: number; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
-export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usage: 'auto' | false };
-export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
+export type Machine = { available: number; free: number; compressor: number | null; total: number; pressure: number | null; swapped: number; load: number; cores: number; diskFree: number };
+export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; compressorPct: number; hardCompressorPct: number; minFreeMiB: number; hardMinFreeMiB: number; holdLoadPerCore: number; hardLoadPerCore: number; usage: 'auto' | false };
+export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdLoadPerCore: 1, hardLoadPerCore: 2, usage: 'auto' };
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
 // A start reserved before its worker's session tree was sampled: when its start began and its job.
@@ -47,6 +49,7 @@ export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; nu
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+const MiB = 2 ** 20;
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 
 const count = (text: string, pattern: RegExp, what: string): number => {
@@ -104,12 +107,18 @@ export function parsePs(text: string): { sessions: { pid: number; bytes: number 
   return { sessions, other };
 }
 
-// { available, swapped } of `vm_stat`: free, inactive and purgeable pages count as available; swapped is the swap-outs less the swap-ins, in bytes.
-export function parseVmStat(text: string): { available: number; swapped: number } {
+// { available, free, compressor, swapped } of `vm_stat`: free, inactive and purgeable pages count as available; free is free pages alone; compressor is pages occupied by the VM compressor; swapped is the swap-outs less the swap-ins, in bytes.
+export function parseVmStat(text: string): { available: number; free: number; compressor: number; swapped: number } {
   const page = count(text, /page size of (\d+) bytes/, 'vm_stat page size');
   if (page <= 0) throw new Error('vm_stat page size unreadable');
   const pages = (name: string) => count(text, new RegExp(`^Pages ${name}:\\s+(\\d+)\\.$`, 'm'), `vm_stat ${name} pages`);
-  return { available: (pages('free') + pages('inactive') + pages('purgeable')) * page, swapped: (count(text, /^Swapouts:\s+(\d+)\.$/m, 'vm_stat swapouts') - count(text, /^Swapins:\s+(\d+)\.$/m, 'vm_stat swapins')) * page };
+  const free = pages('free');
+  return {
+    available: (free + pages('inactive') + pages('purgeable')) * page,
+    free: free * page,
+    compressor: pages('occupied by compressor') * page,
+    swapped: (count(text, /^Swapouts:\s+(\d+)\.$/m, 'vm_stat swapouts') - count(text, /^Swapins:\s+(\d+)\.$/m, 'vm_stat swapins')) * page,
+  };
 }
 
 // The memory pressure level that `sysctl -n kern.memorystatus_vm_pressure_level` prints.
@@ -131,13 +140,34 @@ export function parseHost(text: string | null): HostConfig {
     if (other !== undefined) throw new Error(`host.json names no setting ${at}${other}`);
     return v;
   };
-  const top = known(doc ?? null, ['maxWorkers', 'memory', 'usage'], '');
-  const memory = known(top['memory'], ['reservePct'], 'memory.'), usage = known(top['usage'], ['enabled'], 'usage.');
-  const share = (v: unknown, at: string) => { if (v === undefined) return 10; if (!whole(v) || v > 90) throw new Error(`host.json ${at} must be a whole number from 0 to 90`); return v; };
+  const top = known(doc ?? null, ['maxWorkers', 'memory', 'load', 'usage'], '');
+  const memory = known(top['memory'], ['reservePct', 'compressorPct', 'hardCompressorPct', 'minFreeMiB', 'hardMinFreeMiB'], 'memory.');
+  const load = known(top['load'], ['holdPerCore', 'hardPerCore'], 'load.');
+  const usage = known(top['usage'], ['enabled'], 'usage.');
+  const int = (v: unknown, min: number, max: number, fallback: number, at: string) => {
+    if (v === undefined) return fallback;
+    if (!whole(v) || v < min || v > max) throw new Error(`host.json ${at} must be a whole number from ${min} to ${max}`);
+    return v;
+  };
+  const ratio = (v: unknown, fallback: number, at: string) => {
+    if (v === undefined) return fallback;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0.1 || v > 20) throw new Error(`host.json ${at} must be a number from 0.1 to 20`);
+    return v;
+  };
   const max = top['maxWorkers'];
   if (!(max === undefined || max === 'auto' || (whole(max) && max >= 1 && max <= HARD_MAX))) throw new Error(`host.json maxWorkers must be "auto" or a whole number from 1 to ${HARD_MAX}`);
   if (!(usage['enabled'] === undefined || usage['enabled'] === 'auto' || usage['enabled'] === false)) throw new Error('host.json usage.enabled must be "auto" or false');
-  return { maxWorkers: max ?? 'auto', reservePct: share(memory['reservePct'], 'memory.reservePct'), usage: usage['enabled'] ?? 'auto' };
+  const reservePct = int(memory['reservePct'], 0, 90, DEFAULTS.reservePct, 'memory.reservePct');
+  const compressorPct = int(memory['compressorPct'], 1, 90, DEFAULTS.compressorPct, 'memory.compressorPct');
+  const hardCompressorPct = int(memory['hardCompressorPct'], 1, 95, DEFAULTS.hardCompressorPct, 'memory.hardCompressorPct');
+  if (hardCompressorPct < compressorPct) throw new Error('host.json memory.hardCompressorPct must be at least memory.compressorPct');
+  const minFreeMiB = int(memory['minFreeMiB'], 0, 65536, DEFAULTS.minFreeMiB, 'memory.minFreeMiB');
+  const hardMinFreeMiB = int(memory['hardMinFreeMiB'], 0, 65536, DEFAULTS.hardMinFreeMiB, 'memory.hardMinFreeMiB');
+  if (hardMinFreeMiB > minFreeMiB) throw new Error('host.json memory.hardMinFreeMiB must be at most memory.minFreeMiB');
+  const holdLoadPerCore = ratio(load['holdPerCore'], DEFAULTS.holdLoadPerCore, 'load.holdPerCore');
+  const hardLoadPerCore = ratio(load['hardPerCore'], DEFAULTS.hardLoadPerCore, 'load.hardPerCore');
+  if (hardLoadPerCore < holdLoadPerCore) throw new Error('host.json load.hardPerCore must be at least load.holdPerCore');
+  return { maxWorkers: max ?? 'auto', reservePct, compressorPct, hardCompressorPct, minFreeMiB, hardMinFreeMiB, holdLoadPerCore, hardLoadPerCore, usage: usage['enabled'] ?? 'auto' };
 }
 
 // worker-memory.json; a missing, empty or corrupt file gives null, so the estimate falls back to the seed.
@@ -173,6 +203,9 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   if (!m) terms.push({ value: FALLBACK, by: 'memory', reason: `machine unreadable, at most ${FALLBACK}` });
   else {
     const reserve = (config.reservePct / 100) * m.total;
+    const compressorLimit = (config.compressorPct / 100) * m.total;
+    const freeFloor = config.minFreeMiB * MiB;
+    const loadLimit = config.holdLoadPerCore * m.cores;
     const room = Math.max(0, Math.floor((m.available - reserve) / memory.estimate) - memory.pending);
     // No earlier reading, shrinking swap or a counter that restarted counts as no growth.
     const { lastSwapped: last, lastSwappedAt: lastAt } = memory;
@@ -182,12 +215,22 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
     const swap = minutes === null ? 'no earlier swap reading' : `swap grew ${gib(grown)} in ${minutes.toFixed(1)} min`;
     const refusals: Term[] = [
       ...(m.pressure !== null && m.pressure >= 4 ? [{ value: working, by: 'memory' as const, reason: `memory pressure ${PRESSURE[m.pressure]}` }] : []),
+      ...(m.compressor !== null && m.compressor >= compressorLimit ? [{ value: working, by: 'memory' as const, reason: `compressor ${gib(m.compressor)} at or above ${gib(compressorLimit)} (${config.compressorPct}% of ${gib(m.total)})` }] : []),
+      ...(m.free <= freeFloor ? [{ value: working, by: 'memory' as const, reason: `free memory ${gib(m.free)} at or below ${config.minFreeMiB} MiB` }] : []),
       ...(grown > allowed ? [{ value: working, by: 'memory' as const, reason: `${swap}, over ${gib(allowed)}` }] : []),
-      ...(m.load >= m.cores ? [{ value: working, by: 'load' as const, reason: `load ${m.load.toFixed(1)} at or above ${m.cores} cores` }] : []),
+      ...(m.load >= loadLimit ? [{ value: working, by: 'load' as const, reason: `load ${m.load.toFixed(1)} at or above ${config.holdLoadPerCore === 1 ? `${m.cores} cores` : `${loadLimit.toFixed(1)} (${config.holdLoadPerCore}x ${m.cores} cores)`}` }] : []),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
     ];
     terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} starts not yet measured` : ''})` });
-    numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
+    numbers.push(
+      `free ${gib(m.free)}`,
+      `available ${gib(m.available)} of ${gib(m.total)}`,
+      ...(m.compressor === null ? [] : [`compressor ${gib(m.compressor)}`]),
+      `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`,
+      swap,
+      `load ${m.load.toFixed(1)} of ${m.cores} cores`,
+      `disk ${gib(m.diskFree)} free`,
+    );
   }
   const u = usageTerms(usage, input.burn, input.candidate, now, input.lines);
   // A usage term counts the candidate agent's workers: the workers on other agents come on top.
@@ -232,9 +275,58 @@ export function machineOf(r: Readings): Machine {
   // shortcut: Linux reads no pressure level and takes swap pages as 4 KiB; read /proc/pressure/memory and the page size when workers run on large-page Linux machines.
   if (r.platform === 'linux') {
     const vm = r.procVmstat();
-    return { ...base, available: sane(r.free, 'free memory'), pressure: null, swapped: (count(vm, /^pswpout (\d+)$/m, '/proc/vmstat pswpout') - count(vm, /^pswpin (\d+)$/m, '/proc/vmstat pswpin')) * 4096, cores };
+    const free = sane(r.free, 'free memory');
+    return { ...base, available: free, free, compressor: null, pressure: null, swapped: (count(vm, /^pswpout (\d+)$/m, '/proc/vmstat pswpout') - count(vm, /^pswpin (\d+)$/m, '/proc/vmstat pswpin')) * 4096, cores };
   }
   throw new Error(`no readings on ${r.platform}`);
+}
+
+// Whether running follow-ups pause past a hard machine-wide threshold, or paused follow-ups resume once every reading recovers below
+// the start-hold thresholds (hysteresis between hard and hold prevents flapping). Pure. Unreadable machine: acts on nothing.
+export function followUpThrottle(machine: Machine | null, config: HostConfig | null, followUps: { job: string; paused?: boolean }[]): { action: 'pause' | 'resume' | 'none'; jobs: string[]; reason: string | null } {
+  if (!machine) return { action: 'none', jobs: [], reason: null };
+  const cfg = config ?? DEFAULTS;
+  const hardCompressor = (cfg.hardCompressorPct / 100) * machine.total;
+  const hardFree = cfg.hardMinFreeMiB * MiB;
+  const hardLoad = cfg.hardLoadPerCore * machine.cores;
+  const hard = [
+    ...(machine.pressure !== null && machine.pressure >= 4 ? [`memory pressure ${PRESSURE[machine.pressure]}`] : []),
+    ...(machine.compressor !== null && machine.compressor >= hardCompressor ? [`compressor ${gib(machine.compressor)} at or above ${gib(hardCompressor)} (${cfg.hardCompressorPct}% of ${gib(machine.total)})`] : []),
+    ...(machine.free <= hardFree ? [`free memory ${gib(machine.free)} at or below ${cfg.hardMinFreeMiB} MiB`] : []),
+    ...(machine.load >= hardLoad ? [`load ${machine.load.toFixed(1)} at or above ${hardLoad.toFixed(1)} (${cfg.hardLoadPerCore}x ${machine.cores} cores)`] : []),
+  ];
+  if (hard.length) {
+    const jobs = followUps.filter((f) => !f.paused).map((f) => f.job);
+    return { action: jobs.length ? 'pause' : 'none', jobs, reason: hard.join(', ') };
+  }
+  const recovered = (machine.pressure === null || machine.pressure < 4)
+    && (machine.compressor === null || machine.compressor < (cfg.compressorPct / 100) * machine.total)
+    && machine.free > cfg.minFreeMiB * MiB
+    && machine.load < cfg.holdLoadPerCore * machine.cores;
+  if (recovered) {
+    const jobs = followUps.filter((f) => f.paused).map((f) => f.job);
+    if (!jobs.length) return { action: 'none', jobs: [], reason: null };
+    const summary = [`free ${gib(machine.free)}`, ...(machine.compressor === null ? [] : [`compressor ${gib(machine.compressor)}`]), `load ${machine.load.toFixed(1)} of ${machine.cores} cores`].join(', ');
+    return { action: 'resume', jobs, reason: summary };
+  }
+  return { action: 'none', jobs: [], reason: null };
+}
+
+// Reads host.json and the machine's memory, compressor, swap, load and disk without ps or usage readers. Never throws.
+export function measureMachine(folder: string, read: () => Readings = readings): { config: HostConfig | null; machine: Machine | null } {
+  let config: HostConfig | null = null, machine: Machine | null = null;
+  try {
+    let text: string | null = null;
+    try { text = readFileSync(join(folder, 'host.json'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    config = parseHost(text);
+  } catch { /* invalid or unreadable host.json */ }
+  try { machine = machineOf(read()); } catch { /* unreadable machine */ }
+  return { config, machine };
+}
+
+// Reads the machine's memory, compressor, swap, load and disk once; null when unreadable.
+export function readMachine(read: () => Readings = readings): Machine | null {
+  try { return machineOf(read()); } catch { return null; }
 }
 
 // taken: the agent sessions' samples; other: the largest process tree outside them (parsePs).

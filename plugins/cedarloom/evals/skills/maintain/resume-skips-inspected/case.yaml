@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-maintain-resume-skips-inspected
-description: 'A resumed maintain pass skips the component whose coverage entry still matches HEAD, reuses its open verdict, and inspects only the component the ledger lacks. Constructed: plugins/cedarloom/skills/maintain/knowledge.md, Read first, and SKILL.md, Settings. Needs --scaffold.'
+description: 'A resumed maintain pass skips the component whose coverage entry still matches HEAD, reuses its open verdict, and inspects only the component the ledger lacks. Constructed: plugins/cedarloom/skills/maintain/references/knowledge.md, Read first, and SKILL.md, Settings. Needs --scaffold.'
 tags: [skill-maintain]
 context:
   scaffold_script: setup.sh

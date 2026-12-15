@@ -789,7 +789,7 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
   const issue = view(n);
   if (issue.labels.some((l) => l.name.toLowerCase() === CONSENT)) return true;
-  const { doneItems } = await import('../../skills/workflow/text.mts');
+  const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   if (form === 'close') {
     const canonical = given['duplicate'];

@@ -30,7 +30,7 @@ Each path with what it holds and how it reaches a session.
 
 - [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json): the marketplace, read by Claude Code and Codex.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
-- [plugins/cedarloom/instructions/project.md](../plugins/cedarloom/instructions/project.md): lines that point at the sections of a project's `AGENTS.md`.
+- [plugins/cedarloom/skills/setup/assets/project.md](../plugins/cedarloom/skills/setup/assets/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
 - [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the watcher starts.
   - Filled by the watcher for each build worker (`plugins/cedarloom/watcher/ready.mts`); no setup installs it as a rule file.
@@ -49,7 +49,7 @@ Each path with what it holds and how it reaches a session.
 - [plugins/cedarloom/providers/session/plain.mts](../plugins/cedarloom/providers/session/plain.mts): the plain session provider, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Session providers](providers/session.md)).
 - [plugins/cedarloom/providers/session/terminal.mts](../plugins/cedarloom/providers/session/terminal.mts): the terminal provider, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain provider's worktree setup.
   - Not linked; a caller runs it with `node`.
-- [plugins/cedarloom/skills/audit/token-budget.mts](../plugins/cedarloom/skills/audit/token-budget.mts): measures tokens and checks a cut plan for `audit fix`.
+- [plugins/cedarloom/skills/audit/scripts/token-budget.mts](../plugins/cedarloom/skills/audit/scripts/token-budget.mts): measures tokens and checks a cut plan for `audit fix`.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
 - `CHANGELOG.md`: the changelog of the plugin and the command (Releases `v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
   - Not linked.
