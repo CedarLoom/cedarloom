@@ -11,7 +11,7 @@ import { continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, plugins
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 
 // nudged: nudge sent the worker its one nudge.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -214,7 +214,8 @@ function start(argv: string[]) {
     // No agent here: a Claude Code worker's settings go into the worktree before its agent starts. No automation is made: CedarLoom asks status itself.
     // --setup=skip: the branch's orca.yaml setup scripts would run on the host, outside the worker's hooks.
     created = orca<{ worktree: { id: string; path: string } }>('worktree', 'create', `--repo=path:${repo}`, `--name=${name}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent', '--setup=skip');
-    const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: '', branch, stopped: false };
+    // The worktree's git folder, read before anything runs in it: cleanup's git goes through it (salvage.mts Checkout).
+    const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, gitDir: git(created.worktree.path, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false };
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
     if (merge !== undefined) mergeInto(record.worktree, merge);

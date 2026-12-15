@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
-import { initRepo } from './git-repo.mjs';
+import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const { readResult, startTime } = await import(SCRIPT);
@@ -294,7 +294,7 @@ test('plain provider: cleanup of a finished job removes the containers started f
     execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
     const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, branch: 'main' }));
+    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, gitDir: execFileSync('git', ['-C', worktree, 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trim(), branch: 'main' }));
     return worktree;
   };
   const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
@@ -345,6 +345,26 @@ test('plain provider: cleanup of a finished job removes the containers started f
   assert.deepEqual(cleanup(c), { code: 1, out: { job: c, removed: false, reason: 'uncommitted changes in 1 paths' } });
   assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
   assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
+});
+
+test('plain provider: cleanup rewritten git file: a job whose worktree .git file points at another git folder, whose core.worktree names a host folder, is checked and removed through its own git folder, and the host folder is neither read nor touched', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-rewritten-')));
+  const state = join(root, 'state');
+  const clone = clonedRepo(root);
+  const { id, worktree } = plainJob(state, clone);
+  // A host folder with work of its own, and the .git file a container command wrote to reach it.
+  const host = join(root, 'host');
+  mkdirSync(host);
+  initRepo(host);
+  writeFileSync(join(host, 'secret.txt'), 'host only\n');
+  gitAt(host)('config', 'core.worktree', host);
+  writeFileSync(join(worktree, '.git'), `gitdir: ${join(host, '.git')}\n`);
+  const salvage = join(root, 'salvage');
+  const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id, '--salvage', salvage], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.equal(r.stderr, '');
+  assert.deepEqual(JSON.parse(r.stdout), { job: id, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } });
+  assert.deepEqual([existsSync(worktree), existsSync(salvage), readFileSync(join(host, 'secret.txt'), 'utf8')], [false, false, 'host only\n']);
+  assert.equal(gitAt(host)('status', '--porcelain').toString(), '?? secret.txt\n');
 });
 
 // A Claude Code session id, as Claude Code names one.

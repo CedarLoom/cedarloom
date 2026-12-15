@@ -14,7 +14,7 @@ import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readRe
 import { cleanupMode, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
-type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; pid?: number; started?: string };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -63,7 +63,7 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
@@ -105,7 +105,7 @@ function start(argv: string[]) {
       `exec ${[cli, ...agent(worker.agent).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
-    writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
+    writeJob(jobsDir(), { job, repo, worktree, gitDir, branch } satisfies Job);
     // Detached and never waited on: some terminals' commands (kitty <script>) run as long as the window stays open. Status, stop and
     // cleanup follow the recorded worker, never this process.
     const log = openSync(join(dir, 'launch.log'), 'a');
