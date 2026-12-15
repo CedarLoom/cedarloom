@@ -4,6 +4,7 @@ export const OWNER_ONLY_NAMES: string[];
 export const BRANCH: RegExp;
 export const RATE_LIMIT: RegExp;
 export function escaped(text: string, to?: string | ((c: string) => string)): string;
+export const PROVIDER_ENV: Record<string, import('../core/registry.mts').ProviderEnv>;
 export function childEnv(): NodeJS.ProcessEnv;
 export function watcherEnv(): NodeJS.ProcessEnv;
 export function keep<K, V>(map: Map<K, V>, key: K, value: V): V;

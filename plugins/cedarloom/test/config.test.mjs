@@ -830,15 +830,17 @@ test('config: sandbox config refusals', (t) => {
 });
 
 test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
-  const workers = { githubToken: { file: '/s/gh' }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
+  const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
   assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { plugins: [], ...workers, claudeToken: null });
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
-    assert.throws(() => resolveConfig(setup({ user: { workers: { githubToken: bad } } })), (e) => {
-      assert.match(e.message, /workers\.githubToken/, JSON.stringify(bad));
+    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
+      assert.match(e.message, /workers\.tokens\.github/, JSON.stringify(bad));
       assert.equal(e.message.includes('test-gh-token-XYZ'), false, JSON.stringify(bad));
       return true;
     });
   }
+  // A token is named by a provider the registry lists.
+  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { gitlab: { file: '/s/gl' } } } } })), /workers\.tokens\.gitlab: unknown key, expected one of github/);
 });
 
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {

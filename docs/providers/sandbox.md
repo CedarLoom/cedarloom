@@ -16,19 +16,19 @@ The loader refuses a `sandbox` other than `"none"` with another session provider
 
 ## The keys
 
-Three keys of `workers` in the user config, each read only for a worker whose sandbox is not `none`:
+These keys of `workers` in the user config, each read only for a worker whose sandbox is not `none`:
 
 | Key | What it gives the worker |
 |---|---|
 | `workers.claudeToken` | the token its Claude Code runs on, from `claude setup-token` |
-| `workers.githubToken` | a fine-grained GitHub token, which `gh` and git push with |
+| `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses. `workers.tokens.github` is a fine-grained GitHub token, which `gh` and git push with |
 | `workers.signingKey` | the private SSH key it signs commits and tags with, without a passphrase |
 
 Each value names where the secret is, never the secret itself:
 
 - `{ "file": "<absolute path>" }`: a regular file of yours with mode `600` or stricter, of 64 KiB at most. A link is refused, also one a dotfile manager such as stow or chezmoi makes: name the real file. Access control lists on macOS are not checked.
 - `{ "command": ["<absolute program>", "<arg>", ...] }`: a program that prints the secret, as `["/usr/bin/security", "find-generic-password", "-s", "<item>", "-w"]` for a Keychain item. It runs as its real file, in your home folder with no shell, no input and only `PATH`, `HOME`, `USER` and `LANG`. Its stderr is dropped, and it may print up to 64 KiB. Its arguments show in the process list: make them references, such as a Keychain item's name, never a secret.
-- Each command runs for 10 seconds at most, and the three credential commands share 20 seconds. The fetch that follows has its own timeout.
+- Each command runs for 10 seconds at most, and the credential commands of one start share 20 seconds. The fetch that follows has its own timeout.
 
 The loader refuses a string, a relative path, an empty command and a program named without its absolute path. Tokens lose the spaces and line breaks around them; the key is used as it is.
 
@@ -39,7 +39,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
   "sandbox": "seatbelt",
   "workers": {
     "claudeToken": { "file": "/Users/me/.local/share/cedarloom-secrets/claude-token" },
-    "githubToken": { "file": "/Users/me/.local/share/cedarloom-secrets/github-token" },
+    "tokens": { "github": { "file": "/Users/me/.local/share/cedarloom-secrets/github-token" } },
     "signingKey": { "file": "/Users/me/.local/share/cedarloom-secrets/sandbox-signing" }
   }
 }
@@ -51,7 +51,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.
 2. **The Claude token.** Run `claude setup-token`. Save the token it prints in `claude-token` in that folder, with mode `600`.
-3. **The GitHub token.** Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`.
+3. **The GitHub token**, `workers.tokens.github`. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`.
 4. **The signing key.** Make a key for the sandbox alone, never one of your own:
 
    ```sh
@@ -63,7 +63,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 ## When a worker starts
 
-`start` and `continue` read the three secrets again each time, on the host, before any worktree is made or moved. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
+`start` and `continue` read the secrets again each time, on the host, before any worktree is made or moved: the Claude token, the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
 
 - a key that is not set, or a user config the loader refuses;
 - a file in a folder a worker reads or writes, or a program in a folder a worker writes;
@@ -75,13 +75,13 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 - no `user.name` or `user.email` in the clone's git config, read without any `GIT_CONFIG_*` variable of the watcher's;
 - an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
 
-Only your user config is read: a project config, which a worker can change, cannot fail the start. The values stay in memory. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone.
+Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The values stay in memory. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone.
 
 Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 
 ## Inside the sandbox
 
-- `CLAUDE_CODE_OAUTH_TOKEN` and `GH_TOKEN` hold the configured tokens; `GH_ENTERPRISE_TOKEN` takes the GitHub token's place when `GH_HOST` is neither `github.com` nor a `ghe.com` host. Your own tokens never enter.
+- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token, and each provider's token goes into the variable its CLI reads it from: GitHub's into `GH_TOKEN`, or `GH_ENTERPRISE_TOKEN` when `GH_HOST` is neither `github.com` nor a `ghe.com` host. Each provider's host variable passes when set, as `GH_HOST`. Your own tokens never enter.
 - `GIT_CONFIG_GLOBAL` is `/dev/null`: your global git config lies in a folder the sandbox denies.
 - `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` set git up. These settings outrank every config file, and nothing is written into the job's git config:
   - an empty `credential.helper`, which drops macOS's keychain helper, then `gh auth git-credential` for `https://github.com`, or the `GH_HOST` host;

@@ -5,10 +5,12 @@
 // fields, goes through the repository provider's graphql. A <T> operation hands back GitHub's JSON, typed by the caller. One that
 // takes jq shapes GitHub's answer with that gh filter, one JSON value per line. With cached, it reads by a conditional request, which
 // a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's stderr, on a failed call.
-import type { ProviderStatus } from '../../core/registry.mts';
+import type { HostedProvider } from '../../core/registry.mts';
+import { GH_ENV } from '../repository/contract.mts';
 
-// The issue providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
-export const ISSUE_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
+// The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
+// of its CLI.
+export const ISSUE_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
 
 // A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
 export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };

@@ -565,7 +565,7 @@ env | sort
   const open = join(root, 'open');
   writeFileSync(open, 'test-gh-token-XYZ\n', { mode: 0o644 });
   mkdirSync(join(env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { githubToken: { file: open }, claudeToken: { command: ['/bin/sh', '-c', 'exit 1'] }, signingKey: { file: join(root, 'none') } } }));
+  writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { tokens: { github: { file: open } }, claudeToken: { command: ['/bin/sh', '-c', 'exit 1'] }, signingKey: { file: join(root, 'none') } } }));
   const after = await recorded();
   expect(before);
   expect(after);

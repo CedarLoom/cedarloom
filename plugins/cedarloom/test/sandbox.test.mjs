@@ -21,9 +21,12 @@ const stagedKey = (path, key) => {
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const { seatbelt, seatbeltProfile } = await import('../providers/sandbox/seatbelt.mts');
+const { GH_ENV } = await import('../providers/repository/contract.mts');
 const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
 const TOKENS = { claude: 'test-claude-token-XYZ', github: 'test-gh-token-XYZ' };
+// The tokens as plain.mts hands them to wrap: the GitHub token in the variable gh reads on github.com.
+const WRAP_TOKENS = { claude: TOKENS.claude, env: { GH_TOKEN: TOKENS.github } };
 // The real gh where its installers put it, which a live seatbelt worker pushes with.
 const GH = ['/opt/homebrew/bin/gh', '/usr/local/bin/gh'].find((file) => existsSync(file));
 
@@ -41,7 +44,7 @@ function credentials(root) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, 'claude'), `${TOKENS.claude}\n`, { mode: 0o600 });
   writeFileSync(join(dir, 'gh'), `  ${TOKENS.github}\n`, { mode: 0o600 });
-  return { dir, sources: { claudeToken: { file: join(dir, 'claude') }, githubToken: { file: join(dir, 'gh') }, signingKey: { file: signingKey(dir) } } };
+  return { dir, sources: { claudeToken: { file: join(dir, 'claude') }, tokens: { github: { file: join(dir, 'gh') } }, signingKey: { file: signingKey(dir) } } };
 }
 const writeUser = (configHome, workers) => {
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
@@ -128,25 +131,25 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
   const fifo = join(secrets, 'fifo');
   execFileSync('/usr/bin/mkfifo', ['-m', '600', fifo]);
   const link = join(secrets, 'link');
-  symlinkSync(sources.githubToken.file, link);
+  symlinkSync(sources.tokens.github.file, link);
   // Each script a constant: the token comes in as $0.
   const sh = (script, arg = 'x') => ({ command: ['/bin/sh', '-c', script, arg] });
   const cases = [
-    { githubToken: undefined },
+    { tokens: {} },
     { claudeToken: undefined },
     { signingKey: undefined },
-    { githubToken: { file: join(secrets, 'none') } },
-    { githubToken: { file: reached } },
-    { githubToken: { command: [swapped] } },
+    { tokens: { github: { file: join(secrets, 'none') } } },
+    { tokens: { github: { file: reached } } },
+    { tokens: { github: { command: [swapped] } } },
     // Root reads any file: the case holds for every other user.
-    ...(process.getuid() === 0 ? [] : [{ githubToken: file('unreadable', 0o000) }]),
-    { githubToken: file('group', 0o640) },
+    ...(process.getuid() === 0 ? [] : [{ tokens: { github: file('unreadable', 0o000) } }]),
+    { tokens: { github: file('group', 0o640) } },
     { claudeToken: file('world', 0o604) },
-    { githubToken: { file: fifo } },
-    { githubToken: { file: link } },
-    { githubToken: sh('echo "$0"; echo leaked-stderr-XYZ >&2; exit 4', TOKENS.github) },
+    { tokens: { github: { file: fifo } } },
+    { tokens: { github: { file: link } } },
+    { tokens: { github: sh('echo "$0"; echo leaked-stderr-XYZ >&2; exit 4', TOKENS.github) } },
     { claudeToken: sh('echo "$0"; exec sleep 30', TOKENS.claude) },
-    { githubToken: sh('echo leaked-stderr-XYZ >&2') },
+    { tokens: { github: sh('echo leaked-stderr-XYZ >&2') } },
     { signingKey: { file: signingKey(secrets, 'test-passphrase') } },
   ];
   const key = readFileSync(sources.signingKey.file, 'utf8');
@@ -155,7 +158,8 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
     const refused = plain(start);
     const at = JSON.stringify(change);
     assert.equal(refused.status, 3, `${at}: ${refused.stderr}`);
-    assert.ok(refused.stderr.includes(`workers.${Object.keys(change)[0]}`), `${at}: ${refused.stderr}`);
+    const named = 'tokens' in change ? 'tokens.github' : Object.keys(change)[0];
+    assert.ok(refused.stderr.includes(`workers.${named}`), `${at}: ${refused.stderr}`);
     for (const secret of [TOKENS.claude, TOKENS.github, 'leaked-stderr-XYZ', 'test-passphrase', key.split('\n')[2]]) assert.equal(refused.stderr.includes(secret), false, at);
     assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1], at);
   }
@@ -195,7 +199,7 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra: rules } }));
   const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
   assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job));
-  const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, job, TOKENS);
+  const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, job, WRAP_TOKENS);
   for (const token of Object.values(TOKENS)) assert.equal(wrapped.args.some((a) => a.includes(token)), false);
   const reads = wrapped.args.filter((a) => /^READ_\d+=/.test(a)).map((a) => a.slice(a.indexOf('=') + 1));
   assert.deepEqual([join(configHome, 'cedarloom', 'cedarloom.json'), rules].map((file) => reads.includes(file)), [true, true]);
@@ -215,9 +219,10 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
     GIT_CONFIG_COUNT: '9', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
     CEDARLOOM_SANDBOX: 'seatbelt',
   });
-  // A GitHub Enterprise Server host takes the GitHub token as GH_ENTERPRISE_TOKEN, which gh reads there.
-  const enterprise = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, TOKENS).env;
-  assert.deepEqual([enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1], [TOKENS.github, undefined, 'credential.https://git.example.com.helper']);
+  // A GitHub Enterprise Server host keeps GH_HOST, and gh reads the GitHub token there from GH_ENTERPRISE_TOKEN.
+  const enterprise = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, { claude: TOKENS.claude, env: { GH_ENTERPRISE_TOKEN: TOKENS.github } }).env;
+  assert.deepEqual([enterprise.GH_HOST, enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1], ['git.example.com', TOKENS.github, undefined, 'credential.https://git.example.com.helper']);
+  assert.deepEqual([undefined, 'github.com', 'acme.ghe.com', 'git.example.com'].map(GH_ENV.token), ['GH_TOKEN', 'GH_TOKEN', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN']);
 });
 
 test('sandbox: the seatbelt profile denies by default, writes only the job\'s own clone, home and temp folder, and reads the shared git folder', () => {
@@ -359,7 +364,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
     child.stderr.on('data', (b) => { out += b; });
     child.on('close', (code) => resolve({ code, out }));
   });
-  const inBox = (argv, cwd) => ran(seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, sandboxed, TOKENS), cwd);
+  const inBox = (argv, cwd) => ran(seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, sandboxed, WRAP_TOKENS), cwd);
   const denied = async (...argv) => {
     const r = await inBox(argv);
     assert.notEqual(r.code, 0, argv.join(' '));
@@ -432,7 +437,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   const claude = [join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude'].find((file) => existsSync(file));
   await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && 'claude is not on PATH' }, () => {
     // The test token: its model call fails, after the init event.
-    const c = seatbelt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, job, TOKENS);
+    const c = seatbelt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, job, WRAP_TOKENS);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });
     const init = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
     assert.ok(init?.plugins?.some((p) => p.name === 'cedarloom' && p.path === PLUGIN), r.stdout.slice(0, 2000) + r.stderr);
@@ -545,7 +550,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   const fill = script('fill', "printf 'protocol=https\\nhost=github.com\\n\\n' | GIT_TERMINAL_PROMPT=0 /usr/bin/git credential fill");
   const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [], read: [sh], configHome: config, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com' } };
   const inBox = (argv) => new Promise((resolve) => {
-    const c = seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, job, TOKENS);
+    const c = seatbelt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, job, WRAP_TOKENS);
     const child = spawn(c.file, c.args, { cwd: worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', (b) => { out += b; });
@@ -560,7 +565,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   assert.match(verified.stderr, /^Good "git" signature for owner@example\.com with ED25519 key /m);
   assert.equal(gitAt(worktree)('log', '-1', '--format=%s|%an <%ae>|%cn <%ce>').toString(), 'signed|Owner Name <owner@example.com>|Owner Name <owner@example.com>\n');
   const signing = join(dir, 'signing');
-  for (const argv of [[put, staged], ['/bin/rm', '-f', staged], ['/bin/mv', staged, join(home, 'key')], ['/bin/ln', '-sf', '/etc/hosts', staged], ['/bin/chmod', '600', staged], ['/bin/ln', '-s', '/etc/hosts', join(signing, 'other')], ['/bin/mv', signing, join(dir, 'moved')], ['/bin/rm', '-rf', signing], ['/bin/cat', sources.githubToken.file]]) {
+  for (const argv of [[put, staged], ['/bin/rm', '-f', staged], ['/bin/mv', staged, join(home, 'key')], ['/bin/ln', '-sf', '/etc/hosts', staged], ['/bin/chmod', '600', staged], ['/bin/ln', '-s', '/etc/hosts', join(signing, 'other')], ['/bin/mv', signing, join(dir, 'moved')], ['/bin/rm', '-rf', signing], ['/bin/cat', sources.tokens.github.file]]) {
     const r = await inBox(argv);
     assert.notEqual(r.code, 0, argv.join(' '));
     assert.match(r.out, /Operation not permitted/, argv.join(' '));

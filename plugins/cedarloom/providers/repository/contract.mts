@@ -3,10 +3,20 @@
 // github.mts beside this file, is the one implementation, which REPOSITORY_PROVIDERS lists for the registry. A repository is named
 // owner/name. A <T> operation hands back GitHub's JSON, typed by the caller; one that takes jq shapes GitHub's answer with that gh
 // filter, one JSON value per line. Each operation throws the runner's error, with gh's stderr, on a failed call.
-import type { ProviderStatus } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
 
-// The repository providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
-export const REPOSITORY_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
+// gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
+// Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
+export const GH_ENV: ProviderEnv = {
+  token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
+  host: 'GH_HOST',
+  config: ['GH_CONFIG_DIR'],
+  repo: ['GH_REPO'],
+};
+
+// The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the
+// variables of its CLI.
+export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
 
 export type RepositoryProvider = {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
