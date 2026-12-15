@@ -245,7 +245,7 @@ export const githubLinks: RepositoryLinks = {
 // The provider over run, a runner or the budget.
 export const github = (run: Run): RepositoryProvider => {
   const gh = (...args: string[]) => run(args);
-  const graphql: RepositoryProvider['graphql'] = (query, variables = {}, read = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
+  const graphql = (query: string, variables: Record<string, string | number> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
   return {
@@ -392,6 +392,6 @@ export const github = (run: Run): RepositoryProvider => {
     },
     pullRequestDigest: (repo, numbers) => graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${DIGEST} }`).join(' ')} } }`, ownerName(repo)),
 
-    graphql,
+    graphql: (query, variables) => graphql(query, variables),
   };
 };

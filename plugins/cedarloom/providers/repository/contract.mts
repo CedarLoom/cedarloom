@@ -220,7 +220,6 @@ export type RepositoryProvider = RepositoryLinks & {
   // or the count of its checks in each state changes. Only a comparison with an earlier digest of the same numbers means anything.
   pullRequestDigest(repo: string, numbers: number[]): string;
 
-  // A GraphQL query of the caller's own shape, gh's output. A number variable goes as JSON (-F), a string as text (-f); paginate
-  // follows $endCursor, jq filters the answer.
-  graphql(query: string, variables?: Record<string, string | number>, read?: { paginate?: boolean; jq?: string }): string;
+  // A GraphQL query of the caller's own shape, the response JSON. A number variable goes as JSON (-F), a string as text (-f).
+  graphql(query: string, variables?: Record<string, string | number>): string;
 };
