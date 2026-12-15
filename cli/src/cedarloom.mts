@@ -2027,8 +2027,8 @@ const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 
 const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>) => !labelled(pr, 'cl:session') && !pr.isDraft;
 const ownersStep = (pr: PrHead) => isOwnersStep({ ...pr, labels: pr.labels.nodes });
 const mergeStep = (pr: PrHead) => isMergeStep({ ...pr, labels: pr.labels.nodes });
-// The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields
-// with updatedAt and its checks. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
+// The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
+// its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');

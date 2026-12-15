@@ -164,8 +164,8 @@ const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-owner (Owned), by key(repo, n). The cedarloom command's overview reads both.
 const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
-// pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields with
-// updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
+// pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
+// checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
 const PULLS = join(DIR, 'pulls.json'), RUN_HEADS = join(DIR, 'run-heads.json');
 // The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
@@ -4029,7 +4029,7 @@ function rateLimits(): RateLimits | null {
 const budgetsOf = (after: RateLimits): Budget[] => [{ ...after.core, spent: calls.rest - calls.unchanged }, { ...after.graphql, spent: calls.graphql }];
 
 // pulls.json: per watched repository its poll time and config, per discovered watch.owners login its poll time, and per open pull
-// request (owner/repo#n) its gh pr list fields with updatedAt. A watched repository whose poll failed this cycle keeps its previous
+// request (owner/repo#n) its listed fields, its checks and updatedAt. A watched repository whose poll failed this cycle keeps its previous
 // entry with its old poll time so it ages out after two polls; an unwatched repository is dropped.
 function writePulls(cfg: Config, repos: [string, string | undefined][], polled: Map<string, PolledRepo>, discovered: Memory['discovered']) {
   const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));

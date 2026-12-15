@@ -211,8 +211,7 @@ export type RepositoryProvider = RepositoryLinks & {
   openPullRequests(asks: { repo: string; list: number }[]): (OpenPullRequests | null)[];
   // The checks of commit sha in repo, all pages.
   commitChecks(repo: string, sha: string): Check[];
-  // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each: name,
-  // workflowName and conclusion of a check run, context of a status.
+  // The checks on the heads of repo's 20 most recently updated open or merged pull requests, the first 100 of each.
   recentPullRequestChecks(repo: string): Check[];
   // In one read, the head and the paths of the first 100 files of each of pull requests numbers; one the answer lacks is left out.
   headFiles(repo: string, numbers: number[]): { number: number; head: string; files: string[] }[];

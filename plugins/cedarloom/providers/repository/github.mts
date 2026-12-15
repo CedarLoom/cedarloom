@@ -11,10 +11,11 @@ type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: strin
 export const ghProgram = () => executable('gh');
 // A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's, either without GH_FORCE_TTY. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
+// default the caller's, either without GH_FORCE_TTY and CLICOLOR_FORCE. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
 // gets gh's stderr of each call that ran, one gh ended with 0 too; a failed call throws with gh's status, stdout and stderr.
-// The child's environment without GH_FORCE_TTY, under which gh indents and colors what --jq prints, which parsed reads one line at a time.
-const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined });
+// The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
+// reads one line at a time.
+const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
 export const runner = ({ program: file, env, stderr = 'pipe', stderrOf, ...limits }: RunOptions = {}): Run => (args, input) => {
   const gh = file ?? ghProgram();
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
@@ -289,7 +290,7 @@ export const github = (run: Run): RepositoryProvider => {
       return { ...rest, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), closedAt: time(rest.closedAt), mergedAt: time(rest.mergedAt), autoMerge: Boolean(autoMergeRequest), mergeCommit: mergeCommit?.oid ?? null };
     },
     pullRequestCommits: (repo, n) => listed(gh('pr', 'view', String(n), '-R', repo, '--json', 'commits', '--jq', '.commits[].oid')),
-    closingIssues: (repo, n) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'closingIssuesReferences', '--jq', '[.closingIssuesReferences[] | {repo: "\(.repository.owner.login)/\(.repository.name)", number}]')) as { repo: string; number: number }[],
+    closingIssues: (repo, n) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'closingIssuesReferences', '--jq', '[.closingIssuesReferences[] | {repo: (.repository.owner.login + "/" + .repository.name), number}]')) as { repo: string; number: number }[],
     pullRequestState: (repo, n) => {
       const [state = '', merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');
       return { state, merged: merged === 'true' };
@@ -379,7 +380,7 @@ export const github = (run: Run): RepositoryProvider => {
         return { count: typeof r.pullRequests?.totalCount === 'number' ? r.pullRequests.totalCount : null, prs: list > 0 && r.pullRequests?.nodes ? r.pullRequests.nodes.map(listedPr) : null, head: target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null } };
       });
     },
-    commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf),
+    commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     headFiles: (repo, numbers) => {
       // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.
