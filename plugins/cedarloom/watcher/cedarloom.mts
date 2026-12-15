@@ -3744,12 +3744,13 @@ export async function checkMachine(machine: { incident: Incident | null }) {
 
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
-// heartbeat.json keeps the last ping's time and result (`sent`, else why not, without the URL), which `cedarloom doctor` shows.
+// heartbeat.json keeps the last ping's time and whether it was sent, which `cedarloom doctor` shows; why one failed is in the log only,
+// so no text of the response reaches the file.
 export async function heartbeat(userFile: string | undefined, failing: boolean) {
   const url = notifyUrl(userFile, 'heartbeat', 'heartbeat', log);
   if (!url) return;
   const why = await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat', log);
-  try { writeJson(HEARTBEAT, { at: new Date().toISOString(), result: why === null ? 'sent' : `not sent: ${why}` }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
+  try { writeJson(HEARTBEAT, { at: new Date().toISOString(), sent: why === null }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
 }
 
 // The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.

@@ -1376,8 +1376,8 @@ async function doctor(json: boolean) {
     if (!set) return { id: 'heartbeat', status: 'advice', text: 'notify.heartbeat is not set, so a watcher that stops goes unnoticed: docs/watcher/scheduled.md#heartbeat' };
     let last: unknown;
     try { last = JSON.parse(readFileSync(join(stateFolder(), 'heartbeat.json'), 'utf8')); } catch { /* no ping yet */ }
-    if (!isObject(last) || typeof last['at'] !== 'string' || typeof last['result'] !== 'string') return line('heartbeat', null, 'notify.heartbeat is set; the watcher has sent no ping yet');
-    return line('heartbeat', last['result'] === 'sent', `notify.heartbeat: last ping ${last['at']}, ${last['result']}`);
+    if (!isObject(last) || typeof last['at'] !== 'string' || typeof last['sent'] !== 'boolean') return line('heartbeat', null, 'notify.heartbeat is set; the watcher has sent no ping yet');
+    return line('heartbeat', last['sent'], `notify.heartbeat: last ping ${last['at']}, ${last['sent'] ? 'sent' : 'not sent: watcher.log says why'}`);
   };
   const usageLines = async (resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];

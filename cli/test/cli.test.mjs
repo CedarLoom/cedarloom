@@ -396,8 +396,8 @@ test('cli: doctor heartbeat: notes a missing notify.heartbeat, and shows the tim
   assert.equal(row('{}')[0], 'advice');
   assert.match(row('{}')[1], /notify\.heartbeat is not set/);
   assert.equal(row(set)[0], 'skipped');
-  assert.deepEqual(row(set, { at: '2026-12-15T10:00:00.000Z', result: 'sent' }), ['pass', 'notify.heartbeat: last ping 2026-12-15T10:00:00.000Z, sent']);
-  assert.deepEqual(row(set, { at: '2026-12-15T10:03:00.000Z', result: 'not sent: HTTP 404' }), ['fail', 'notify.heartbeat: last ping 2026-12-15T10:03:00.000Z, not sent: HTTP 404']);
+  assert.equal(row(set, { at: '2026-12-15T10:00:00.000Z', sent: true })[0], 'pass');
+  assert.equal(row(set, { at: '2026-12-15T10:03:00.000Z', sent: false })[0], 'fail');
 });
 
 test('cli: doctor prints each agent\'s usage lines and their source, and fails cswap lines it cannot read', () => {

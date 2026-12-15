@@ -40,7 +40,7 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   assert.ok(existsSync(join(state, 'notices.json')));
 });
 
-test('watcher heartbeat keeps the last ping: its time and result in heartbeat.json, without the URL', async (t) => {
+test('watcher heartbeat keeps the last ping: its time and whether it was sent in heartbeat.json, without the URL', async (t) => {
   const { heartbeat } = await import('../watcher/cedarloom.mts');
   const user = join(root, 'heartbeat.json');
   writeFileSync(user, JSON.stringify({ notify: { heartbeat: 'https://hc-ping.com/secret-uuid' } }));
@@ -49,9 +49,9 @@ test('watcher heartbeat keeps the last ping: its time and result in heartbeat.js
   t.mock.method(globalThis, 'fetch', async () => answer);
   const last = () => JSON.parse(readFileSync(join(state, 'heartbeat.json'), 'utf8'));
   await heartbeat(user, false);
-  assert.equal(last().result, 'sent');
+  assert.equal(last().sent, true);
   answer = new Response('', { status: 404 });
   await heartbeat(user, false);
-  assert.equal(last().result, 'not sent: HTTP 404');
+  assert.equal(last().sent, false);
   assert.ok(!Number.isNaN(Date.parse(last().at)));
 });
