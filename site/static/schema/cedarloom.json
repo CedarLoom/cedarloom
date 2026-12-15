@@ -268,7 +268,7 @@
             "elevated": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off." },
             "critical": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends them to you. Off where any layer turns it off." }
           },
-          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class its build issue's Risk line names, else the first line of its body that starts with Risk, else critical."
+          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class the first line that starts with Risk names in its build issue, else in its body, else critical."
         }
       },
       "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",

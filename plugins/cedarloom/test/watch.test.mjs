@@ -222,7 +222,8 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   // Review threads by a person stay open, unread by any worker, with no needs-owner.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
-  assert.deepEqual(['action', 'took'].map((k) => decide(blocked, ctx({ threads: () => [person], ...bypass }))[k]), ['wait', { kind: 'outside threads', reason: '1 review thread(s) by a person or an app whose findings no follow-up fixes stay open; no worker reads them' }]);
+  const kept = decide(blocked, ctx({ threads: () => [person], ...bypass }));
+  assert.deepEqual([kept.action, kept.took?.kind], ['wait', 'outside threads']);
   // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
   const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...bypass }));
   assert.ok(outside.comment?.startsWith(`CedarLoom bypass: took leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
@@ -304,6 +305,9 @@ test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups
   // Its inline comment's follow-up answers its thread too.
   const minor = decide(pr(), ctx({ ...bots, texts: [minorText], threads: () => [thread] }));
   assert.deepEqual([minor.action, minor.texts, minor.threads], ['follow-up', [minorText], [thread]]);
+  // Still open at the same head after that follow-up: no second follow-up for it.
+  const combined = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: ${minor.reasons.join('; ')}. A worker is on it.${AGENT}`, '2026-12-01T10:10:00Z');
+  assert.equal(decide(blocked, ctx({ ...bots, texts: [minorText, combined], threads: () => [thread] })).action, 'needs-owner');
   for (const state of [blocked, pr()]) assert.equal(decide(state, ctx({ ...bots, threads: () => [thread] })).action, 'follow-up', state.mergeStateStatus);
   // A person's text alone never asks whether follow-ups fix the review bots' findings.
   assert.equal(decide(pr(), ctx({ texts: [say('collab', 'COLLABORATOR', 'add a test', '2026-12-01T10:01:00Z', 'review comment')], fixBots: () => { throw new Error('asked'); } })).action, 'follow-up');
@@ -317,11 +321,14 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const thread = (author) => ({ id: 'PRRT_1', comment: '41', bot: true, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: null });
   assert.equal(decide(blocked, ctx({ ...off, threads: () => [thread('rabbit[bot]')] })).action, 'needs-owner');
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText] })).action, 'needs-owner');
+  // Also once a newer head (another follow-up's push) came after the text.
+  for (const headDate of ['2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z']) assert.equal(decide(pr(), ctx({ ...off, texts: [minorText], headDate })).action, 'needs-owner', headDate);
   const bypassed = decide(pr(), ctx({ ...off, texts: [minorText], ownerAsk: 'bypass' }));
   assert.deepEqual([bypassed.action, bypassed.took?.kind], ['wait', 'outside threads']);
   const said = say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: see below.${AGENT}`, '2026-12-01T10:05:00Z');
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said] })).action, 'merge');
+  // Said: the label follows until GitHub shows it added after the comment; once you remove it, the pull request goes on.
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said] })).action, 'needs-owner');
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said], needsOwner: { labelled: '2026-12-01T10:05:01Z', unlabelled: '2026-12-01T12:00:00Z' } })).action, 'merge');
   assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-owner');
   // fix by risk class: critical for work built as critical, else the build issue's class, else the first body line that starts with
   // Risk, else critical; issue and body are read only where the classes differ.
@@ -329,7 +336,7 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
   const none = () => null;
   assert.equal(fixesBots(fix, false, none, () => 'Risk: routine (docs only)'), false);
   assert.equal(fixesBots(fix, false, none, () => '**Risk:** Elevated'), true);
-  assert.equal(fixesBots(fix, false, () => 'Size: small. Risk: elevated (shared code)', () => 'Risk: routine'), true);
+  assert.equal(fixesBots(fix, false, () => 'It keeps the Risk: routine wording.\n**Risk:** elevated (shared code)', () => 'Risk: routine'), true);
   assert.equal(fixesBots(fix, false, none, () => 'It keeps the Risk: routine wording.\nRisk: elevated'), true);
   assert.equal(fixesBots({ ...fix, critical: false }, false, none, () => 'no class here'), false);
   assert.equal(fixesBots({ ...fix, critical: false }, true, none, () => 'Risk: elevated'), false);
