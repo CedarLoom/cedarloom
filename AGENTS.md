@@ -13,7 +13,7 @@ The changed-files check: `node .github/scripts/check.mjs --changed origin/main`.
 ## Before you push
 
 - Run `node .github/scripts/check.mjs --changed origin/main` after your last edit, right before every push. Never use `--no-verify`.
-- Don't poll CI: wait with `gh run watch <run-id> --interval 30 --compact --exit-status` or `node plugins/cedarloom/skills/workflow/wait-checks.mts <pr>`.
+- Don't poll CI: wait with `gh run watch <run-id> --interval 30 --compact --exit-status` or `node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr>`.
 - main stays releasable. A red main is fixed before anything else merges.
 
 ## Tests

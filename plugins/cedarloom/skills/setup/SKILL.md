@@ -14,7 +14,7 @@ Run in the repository root. $ARGUMENTS (Codex: the text after the skill name) pi
 - None: `cedarloom setup`, then every section below.
 - `agents-md`: [1](#1-stack), the question of [2](#2-where-the-agent-runs-ask) without its dev container offer, and [3](#3-agentsmd-and-claudemd) without its release offer.
 - `devcontainer`: [1](#1-stack) and [2](#2-where-the-agent-runs-ask) with its offer; the report names `agents-md` where the Commands need the `devcontainer exec` prefix.
-- `release`: [1](#1-stack) and [release.md](release.md).
+- `release`: [1](#1-stack) and [release.md](references/release.md).
 - Anything else: name the forms and stop.
 
 On a repository that already has devcontainer configuration or `AGENTS.md`, every step compares the current state with what it would create and proposes only the differences. Each file is an offer the user accepts or declines.
@@ -44,20 +44,20 @@ Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agen
 - `host-agent`: the agent on the host, project commands in the dev container.
 - `host`: no container.
 
-For Antigravity, follow [its rules](devcontainer.md#antigravity). For `container` and `host-agent`, offer the dev container: [devcontainer.md](devcontainer.md).
+For Antigravity, follow [its rules](references/devcontainer.md#antigravity). For `container` and `host-agent`, offer the dev container: [devcontainer.md](references/devcontainer.md).
 
 ## 3. AGENTS.md and CLAUDE.md
 
-Follow [agents-md.md](agents-md.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app.
+Follow [agents-md.md](references/agents-md.md): the offer of `AGENTS.md` and, with Claude Code, `CLAUDE.md`, the deploy on merge question, the issue template and the skill on how to run the app.
 
-Releases: where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), offer [release.md](release.md).
+Releases: where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), offer [release.md](references/release.md).
 
 ## Review
 
 After the apply step, give the diff (`git diff` against the default branch plus untracked files) and the plan to a review subagent. It reports each failed item with the file and line:
 - Every command and tool in the touched `AGENTS.md` files exists where that file says it runs (container or host).
 - Statements in `AGENTS.md` that the run checked (commands, test status, build output, reproducibility) match the checks.
-- Each link in a touched `AGENTS.md` resolves. `node <skill folder>/../../lint.mts` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`) exits 0, or 1 for errors in untouched files. A new `AGENTS.md` has its sections in the order of [agents-md.md](agents-md.md), and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
+- Each link in a touched `AGENTS.md` resolves. `node <skill folder>/../../lint.mts` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`) exits 0, or 1 for errors in untouched files. A new `AGENTS.md` has its sections in the order of [agents-md.md](references/agents-md.md), and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
 - A folder `AGENTS.md` or `CLAUDE.md` added inside a docs or site source folder is excluded from that build (for example `exclude_docs` in MkDocs).
 - The branch merges cleanly into the default branch. Otherwise merge it in and resolve the conflicts before pushing.
 

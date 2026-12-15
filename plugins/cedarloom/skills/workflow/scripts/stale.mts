@@ -7,10 +7,10 @@
 // or a failed gh or git call.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { hookFreeGit } from '../../core/git.mts';
-import type { ClosingPullRequest } from '../../providers/issues/contract.mts';
-import { githubIssues } from '../../providers/issues/github.mts';
-import { standalone } from '../../providers/repository/github.mts';
+import { hookFreeGit } from '../../../core/git.mts';
+import type { ClosingPullRequest } from '../../../providers/issues/contract.mts';
+import { githubIssues } from '../../../providers/issues/github.mts';
+import { standalone } from '../../../providers/repository/github.mts';
 
 const ISSUE = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
 

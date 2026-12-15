@@ -1,12 +1,12 @@
 # Fix mode
 
-The target is the one of [SKILL.md](SKILL.md), with an optional budget in tokens after it. Fix mode runs in the session, since it asks for approval.
+The target is the one of [SKILL.md](../SKILL.md), with an optional budget in tokens after it. Fix mode runs in the session, since it asks for approval.
 
-`tb` below is `node <skill folder>/token-budget.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It runs from the repository root.
+`tb` below is `node <skill folder>/scripts/token-budget.mts` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It runs from the repository root.
 
 ## Rules
 
-The rules of [SKILL.md](SKILL.md) hold here too.
+The rules of [SKILL.md](../SKILL.md) hold here too.
 
 - Protected text is never cut, removed or reworded: prohibitions and Never rules, safety and security rules, legal and license text, recorded decisions. Drop a cut that removes it. A diff there stays a `flag` unless the user gives the new wording. Only the user removes an entry from the protect list.
 - Front matter is never cut. A skill or agent description changes only through a diff that keeps every trigger and boundary sentence ("Use when", "Use only when", "Do not use", "Prefer ... over"). A shorter description is never the reason for a change.
@@ -19,7 +19,7 @@ The rules of [SKILL.md](SKILL.md) hold here too.
 
 ## Steps: findings
 
-Use the audit of this target from this conversation. No audit, or the files changed since: for a cut request (a token budget, or text that says nothing), the cuts plan from their own patterns; otherwise run the [report mode](SKILL.md#report-mode) first. `rewrite`, `move` and `add` findings go to the diffs. `remove` findings go to the cuts, in code to the code steps.
+Use the audit of this target from this conversation. No audit, or the files changed since: for a cut request (a token budget, or text that says nothing), the cuts plan from their own patterns; otherwise run the [report mode](../SKILL.md#report-mode) first. `rewrite`, `move` and `add` findings go to the diffs. `remove` findings go to the cuts, in code to the code steps.
 
 Apply the approved diffs before you plan the cuts: a cut shifts the lines a diff cites, and `tb cut` refuses a plan made for an older file.
 

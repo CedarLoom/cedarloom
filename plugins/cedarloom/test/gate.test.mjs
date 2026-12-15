@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gitAt, initRepo } from './git-repo.mjs';
 
-const script = fileURLToPath(new URL('../skills/workflow/gate.mts', import.meta.url));
+const script = fileURLToPath(new URL('../skills/workflow/scripts/gate.mts', import.meta.url));
 // Without NODE_TEST_CONTEXT, so a gate's own node --test runs on its own rather than reporting into this run.
 const { NODE_TEST_CONTEXT: _, ...env } = process.env;
 const gate = (repo, args, risk = 'routine') => spawnSync(process.execPath, [script, '--risk', risk, ...args], { cwd: repo, encoding: 'utf8', env });

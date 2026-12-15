@@ -105,7 +105,7 @@ Example: a UI change of many steps splits into parts, one of which changes a per
 
 ## The critical flow
 
-A critical change replaces steps 2 to 4 of the default flow with four steps, then runs step 5. Its text: [critical.md](../plugins/cedarloom/skills/workflow/critical.md).
+A critical change replaces steps 2 to 4 of the default flow with four steps, then runs step 5. Its text: [critical.md](../plugins/cedarloom/skills/workflow/references/critical.md).
 
 1. **Acceptance table**: a ready issue's Done when is the acceptance table. Without a ready issue, or with an unclear request, the session settles goal, scope and risks ([Settle](#settle)) and writes a spec outside the repository. The spec holds the steps, every place the change must reach, and an acceptance table.
    - Each row of the table names the requirement, the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed.
@@ -122,7 +122,7 @@ Fails when: a finding survives round 2 (it goes to the owner, and the pull reque
 
 ## Settle
 
-An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/settle.md).
+An interview that settles a task before work starts: for critical work without a ready issue, or a request that reads two ways. Its text: [settle.md](../plugins/cedarloom/skills/workflow/references/settle.md).
 
 It settles four points:
 
@@ -142,7 +142,7 @@ Fails when: nobody answers terminal questions. The session then asks nothing in 
 
 ## Docs pass
 
-READMEs, docs sites, changelogs, skill texts and product copy: several documents checked against the code. Its text: [docs.md](../plugins/cedarloom/skills/workflow/docs.md).
+READMEs, docs sites, changelogs, skill texts and product copy: several documents checked against the code. Its text: [docs.md](../plugins/cedarloom/skills/workflow/references/docs.md).
 
 1. **Inventory**: the session lists each document, its generator when it has one, and the facts it states. It also lists each topic of those documents with its quick and its in-depth document, or "none". For a generated document, the session edits its source, then regenerates it.
 2. **Analysts**: the configured reviewers, run as in the [review loop](review-loop.md#reviewers), read the documents separately; a Claude analyst is a general subagent on its model and effort. Each gets the documents with the code they describe, the repository's `AGENTS.md` and its writing rules. With one reviewer, two instances of it run. They return findings in one format (id, document and line, kind, current text, evidence, proposed change) and edit nothing.
@@ -179,7 +179,7 @@ Example: "which of two queue libraries supports retries with backoff" runs one r
 
 ## Diagnose
 
-A bug whose cause is unknown runs these steps before its flow. Its text: [diagnose.md](../plugins/cedarloom/skills/workflow/diagnose.md).
+A bug whose cause is unknown runs these steps before its flow. Its text: [diagnose.md](../plugins/cedarloom/skills/workflow/references/diagnose.md).
 
 1. **Reproduce**: before any change, one command that shows the symptom and fails, fast enough to rerun after every step. When no such command can exist (missing data, an account, hardware), the session names the blocker and asks. Where nobody answers, the question goes to the task's issue with what the session tried, and the task waits.
 2. **Narrow**: the session reads the code path the command runs. When the command passed at an earlier commit, `git bisect run` finds the commit that broke it, and `git bisect reset` follows, also when the step ends early. Temporary debug output comes only where neither settles it.

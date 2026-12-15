@@ -16,10 +16,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '../../core/git.mts';
-import { AGENTS, type Agent } from '../../providers/agent/contract.mts';
-import { FLOW, RISKS, type Risk } from '../../core/flow.mts';
-import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../core/config.mts';
+import { gitProgram, program } from '../../../core/git.mts';
+import { AGENTS, type Agent } from '../../../providers/agent/contract.mts';
+import { FLOW, RISKS, type Risk } from '../../../core/flow.mts';
+import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...';
 

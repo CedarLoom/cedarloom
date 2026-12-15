@@ -6,9 +6,9 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { programOf } from '../backlog/backlog.mts';
-import type { RepositoryProvider } from '../../providers/repository/contract.mts';
-import { ghProgram, github, runner } from '../../providers/repository/github.mts';
+import { programOf } from '../../backlog/scripts/backlog.mts';
+import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
+import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 
 type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.

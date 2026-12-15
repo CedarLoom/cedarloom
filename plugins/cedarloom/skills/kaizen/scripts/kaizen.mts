@@ -6,9 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookSettings } from '../../core/config.mts';
-import { holds, readLog } from '../../watcher/log.mts';
-import { firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
+import { hookSettings } from '../../../core/config.mts';
+import { holds, readLog } from '../../../watcher/log.mts';
+import { firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../../../watcher/tasks.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

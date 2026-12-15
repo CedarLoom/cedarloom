@@ -11,13 +11,13 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpath
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { RATE_LIMIT } from '../../watcher/policy.mjs';
-import { github, runner } from '../../providers/repository/github.mts';
-import type { IssueProvider } from '../../providers/issues/contract.mts';
-import { githubIssues } from '../../providers/issues/github.mts';
-import { FROM_BACKLOG } from '../../watcher/watch.mts';
-import { checkItem, filePlan, type Item } from '../../watcher/plan.mts';
-import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
+import { RATE_LIMIT } from '../../../watcher/policy.mjs';
+import { github, runner } from '../../../providers/repository/github.mts';
+import type { IssueProvider } from '../../../providers/issues/contract.mts';
+import { githubIssues } from '../../../providers/issues/github.mts';
+import { FROM_BACKLOG } from '../../../watcher/watch.mts';
+import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
+import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../../audit/scripts/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';

@@ -19,10 +19,10 @@ import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, r
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram, hookFreeGit, program } from '../../core/git.mts';
-import { gitEnv, plainFile, preGateOf, Refused, resolveConfig } from '../../core/config.mts';
-import { RISKS, type Risk } from '../../core/flow.mts';
-import { TEST_FILE } from '../../core/test-files.mts';
+import { gitProgram, hookFreeGit, program } from '../../../core/git.mts';
+import { gitEnv, plainFile, preGateOf, Refused, resolveConfig } from '../../../core/config.mts';
+import { RISKS, type Risk } from '../../../core/flow.mts';
+import { TEST_FILE } from '../../../core/test-files.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>';
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.

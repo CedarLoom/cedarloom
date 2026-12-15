@@ -39,12 +39,12 @@ The guard reads label names, not label IDs or files: a GraphQL label mutation, a
 Agents write GitHub texts as field values; one script fills the template of the text's kind, lints it and writes the file for `--body-file`.
 
 ```sh
-node plugins/cedarloom/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
-node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> [--issue <issue body file>] # fill, lint, write
-node plugins/cedarloom/skills/workflow/text.mts pr [<fields file> <out file> [--issue <issue body file>]] # a pull request: its template's sections, or fill and check
-node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>] [--issue <issue body file>]  # lint a text from a project's own template
-node plugins/cedarloom/skills/workflow/text.mts template issue <owner> <out file>      # write the template a work issue starts from
-node plugins/cedarloom/skills/workflow/text.mts ready <file> [--red-first]        # check an issue body against the rules of a ready spec
+node plugins/cedarloom/skills/workflow/scripts/text.mts <kind>                          # the kind's fields and limits, as JSON
+node plugins/cedarloom/skills/workflow/scripts/text.mts <kind> <fields file> <out file> [--issue <issue body file>] # fill, lint, write
+node plugins/cedarloom/skills/workflow/scripts/text.mts pr [<fields file> <out file> [--issue <issue body file>]] # a pull request: its template's sections, or fill and check
+node plugins/cedarloom/skills/workflow/scripts/text.mts check <file> [<template file>] [--issue <issue body file>]  # lint a text from a project's own template
+node plugins/cedarloom/skills/workflow/scripts/text.mts template issue <owner> <out file>      # write the template a work issue starts from
+node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-first]        # check an issue body against the rules of a ready spec
 ```
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
@@ -66,7 +66,7 @@ node plugins/cedarloom/skills/workflow/text.mts ready <file> [--red-first]      
 - The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
 - Word counts skip code blocks; a code span or a URL counts as one word.
 - The goal kind also refuses a filled text over 200 words (its headings count) and a Done when item without `Check:` and a command in a code span.
-- `ready` checks an issue body, from the goal kind or a project's template, against the rules of a ready spec ([0007](../decisions/0007-specs-checked-once-when-written.md)). It refuses a Size other than `S` or `M`, over 200 words as the lint counts them, Done when items other than 1 to 4 or one without `Check:` and a command in a code span, a line outside code, headings and tables aside, ending in `?` (an open decision), an HTML comment (`<!--`) outside code, and a Starts after line with no item or with an item that is neither a UTC time nor a pull request ([Starts after](../watcher/start-order.md#ready-issues)). Exit 1 prints one line per problem.
+- `ready` checks an issue body, from the goal kind or a project's template, against the rules of a ready spec ([0007](../decisions/0007-specs-checked-once-when-written.md)). It reads Size and Starts after from a `**Size:**` or `**Starts after:**` line, else from a GitHub issue form field labeled exactly `Size` or `Starts after`, whose value is on the lines below its heading. It refuses a Size other than `S` or `M`, over 200 words as the lint counts them, Done when items other than 1 to 4 or one without `Check:` and a command in a code span, a line outside code, headings and tables aside, ending in `?` (an open decision), an HTML comment (`<!--`) outside code, and a Starts after line with no item or with an item that is neither a UTC time nor a pull request ([Starts after](../watcher/start-order.md#ready-issues)). Exit 1 prints one line per problem.
 - The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
 ## Review threads
@@ -74,9 +74,9 @@ node plugins/cedarloom/skills/workflow/text.mts ready <file> [--red-first]      
 Sessions and the watcher's follow-up workers read, answer and resolve review threads through one script, run from a clone of the repository (gh picks the repository from it, or from `GH_REPO`).
 
 ```sh
-node plugins/cedarloom/skills/workflow/threads.mts list <pr>                     # the unresolved threads, as JSON
-node plugins/cedarloom/skills/workflow/threads.mts reply <pr> <comment id> <file> # post the file's text as a reply
-node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...         # resolve threads
+node plugins/cedarloom/skills/workflow/scripts/threads.mts list <pr>                     # the unresolved threads, as JSON
+node plugins/cedarloom/skills/workflow/scripts/threads.mts reply <pr> <comment id> <file> # post the file's text as a reply
+node plugins/cedarloom/skills/workflow/scripts/threads.mts resolve <thread id>...         # resolve threads
 ```
 
 - `list` prints each thread by its opening comment: `id` (the thread), `comment` (the comment id `reply` takes), `path`, `line` (GitHub's thread line, which may be null), `outdated`, `author` (an app as `<slug>[bot]`), `bot`, `url`, `body`. The watcher reads the threads with the same query.
@@ -88,7 +88,7 @@ node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...       
 Workers and the watcher's follow-up workers wait on a pull request's checks with one script, run from a clone of the repository or with `-R`.
 
 ```sh
-node plugins/cedarloom/skills/workflow/wait-checks.mts <pr> [-R <owner/repo>]
+node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/repo>]
 ```
 
 - It reads the checks of the pull request's head every 30 seconds and prints nothing until each has ended.
@@ -100,7 +100,7 @@ node plugins/cedarloom/skills/workflow/wait-checks.mts <pr> [-R <owner/repo>]
 Before the review and before the pull request, a session whose task has an issue checks that no one else has done the work, in its branch's checkout.
 
 ```sh
-node plugins/cedarloom/skills/workflow/stale.mts <owner/repo#n>
+node plugins/cedarloom/skills/workflow/scripts/stale.mts <owner/repo#n>
 ```
 
 - Exit 1, with the reason: the issue is closed, or an open or merged pull request of the repository closes it from another branch whose head is not the checkout's HEAD or before it. The task ends as done.
