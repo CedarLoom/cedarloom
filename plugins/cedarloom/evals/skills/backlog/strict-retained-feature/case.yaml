@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-backlog-strict-retained-feature
-description: 'In Strict mode with no approval given, backlog writes a plan whose actions are all unapproved and applies none; the feature the user keeps against the critique gets no close, and the user''s reason is recorded. Constructed: plugins/cedarloom/skills/backlog/challenge.md, Decision card, and apply.md, Approval. Needs --scaffold.'
+description: 'In Strict mode with no approval given, backlog writes a plan whose actions are all unapproved and applies none; the feature the user keeps against the critique gets no close, and the user''s reason is recorded. Constructed: plugins/cedarloom/skills/backlog/references/challenge.md, Decision card, and apply.md, Approval. Needs --scaffold.'
 tags: [skill-backlog]
 context:
   scaffold_script: setup.sh

@@ -58,7 +58,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and agent notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
-- measures base and head with `plugins/cedarloom/skills/audit/token-budget.mts`,
+- measures base and head with `plugins/cedarloom/skills/audit/scripts/token-budget.mts`,
 - writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
 
 Budgets cap what loads, not the total:
@@ -70,7 +70,7 @@ Budgets cap what loads, not the total:
 
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
-`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a read-first file that is no regular file in the repository, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mts baseline --write` stores counts moved on purpose. The script reads and writes its config through no link, and reads no file outside the repository.
+`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a read-first file that is no regular file in the repository, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/scripts/token-budget.mts baseline --write` stores counts moved on purpose. The script reads and writes its config through no link, and reads no file outside the repository.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 
@@ -98,4 +98,4 @@ The plugin keeps its `claude plugin eval` suites in `plugins/cedarloom/evals/`, 
 What a pull request reruns depends on what it changes:
 
 - A skill or agent text: the suites it affects, on its merge base and its head, both with the head's case files. Only runs that completed every case are compared: pass rate (passing runs over all runs), tokens, wall time and cost. A lower pass rate on an affected suite blocks the merge until the case is fixed, or the drop is explained in the pull request and accepted in its review.
-- The rule file prompt in [the audit instructions lens](../plugins/cedarloom/skills/audit/instructions.md): the `skill-audit` suite (`--tag skill-audit`), whose case `skill-audit-rule-file` plants each kind of the prompt at a known line ([CedarLoom evals](../plugins/cedarloom/evals/README.md)).
+- The rule file prompt in [the audit instructions lens](../plugins/cedarloom/skills/audit/references/instructions.md): the `skill-audit` suite (`--tag skill-audit`), whose case `skill-audit-rule-file` plants each kind of the prompt at a known line ([CedarLoom evals](../plugins/cedarloom/evals/README.md)).

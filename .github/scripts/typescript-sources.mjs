@@ -15,7 +15,6 @@ const UNCONVERTED = [
   'plugins/cedarloom/watcher/policy.mjs',
   'plugins/cedarloom/watcher/precheck.mjs',
   'plugins/cedarloom/watcher/thread.mjs',
-  'plugins/cedarloom/skills/setup/labels.mjs',
 ];
 
 const tracked = new Set(execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean));

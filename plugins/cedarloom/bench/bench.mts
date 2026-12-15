@@ -32,8 +32,8 @@ import { ENTRY } from '../watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
 import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
-import { doneItems, size } from '../skills/workflow/text.mts';
-import { CHECK } from '../skills/workflow/text-kinds.mts';
+import { doneItems, size } from '../skills/workflow/scripts/text.mts';
+import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;

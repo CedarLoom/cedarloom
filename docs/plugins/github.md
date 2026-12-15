@@ -39,12 +39,12 @@ The guard reads label names, not label IDs or files: a GraphQL label mutation, a
 Agents write GitHub texts as field values; one script fills the template of the text's kind, lints it and writes the file for `--body-file`.
 
 ```sh
-node plugins/cedarloom/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
-node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> [--issue <issue body file>] # fill, lint, write
-node plugins/cedarloom/skills/workflow/text.mts pr [<fields file> <out file> [--issue <issue body file>]] # a pull request: its template's sections, or fill and check
-node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>] [--issue <issue body file>]  # lint a text from a project's own template
-node plugins/cedarloom/skills/workflow/text.mts template issue <owner> <out file>      # write the template a work issue starts from
-node plugins/cedarloom/skills/workflow/text.mts ready <file> [--red-first]        # check an issue body against the rules of a ready spec
+node plugins/cedarloom/skills/workflow/scripts/text.mts <kind>                          # the kind's fields and limits, as JSON
+node plugins/cedarloom/skills/workflow/scripts/text.mts <kind> <fields file> <out file> [--issue <issue body file>] # fill, lint, write
+node plugins/cedarloom/skills/workflow/scripts/text.mts pr [<fields file> <out file> [--issue <issue body file>]] # a pull request: its template's sections, or fill and check
+node plugins/cedarloom/skills/workflow/scripts/text.mts check <file> [<template file>] [--issue <issue body file>]  # lint a text from a project's own template
+node plugins/cedarloom/skills/workflow/scripts/text.mts template issue <owner> <out file>      # write the template a work issue starts from
+node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-first]        # check an issue body against the rules of a ready spec
 ```
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
@@ -74,9 +74,9 @@ node plugins/cedarloom/skills/workflow/text.mts ready <file> [--red-first]      
 Sessions and the watcher's follow-up workers read, answer and resolve review threads through one script, run from a clone of the repository (gh picks the repository from it, or from `GH_REPO`).
 
 ```sh
-node plugins/cedarloom/skills/workflow/threads.mts list <pr>                     # the unresolved threads, as JSON
-node plugins/cedarloom/skills/workflow/threads.mts reply <pr> <comment id> <file> # post the file's text as a reply
-node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...         # resolve threads
+node plugins/cedarloom/skills/workflow/scripts/threads.mts list <pr>                     # the unresolved threads, as JSON
+node plugins/cedarloom/skills/workflow/scripts/threads.mts reply <pr> <comment id> <file> # post the file's text as a reply
+node plugins/cedarloom/skills/workflow/scripts/threads.mts resolve <thread id>...         # resolve threads
 ```
 
 - `list` prints each thread by its opening comment: `id` (the thread), `comment` (the comment id `reply` takes), `path`, `line` (GitHub's thread line, which may be null), `outdated`, `author` (an app as `<slug>[bot]`), `bot`, `url`, `body`. The watcher reads the threads with the same query.
@@ -88,7 +88,7 @@ node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...       
 Workers and the watcher's follow-up workers wait on a pull request's checks with one script, run from a clone of the repository or with `-R`.
 
 ```sh
-node plugins/cedarloom/skills/workflow/wait-checks.mts <pr> [-R <owner/repo>]
+node plugins/cedarloom/skills/workflow/scripts/wait-checks.mts <pr> [-R <owner/repo>]
 ```
 
 - It reads the checks of the pull request's head every 30 seconds and prints nothing until each has ended.

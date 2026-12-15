@@ -18,19 +18,41 @@ function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when
 }
 
 test('a valid skill passes', () => {
-  const dir = skill('good-one', { body: '[ref](ref.md#x)' });
-  writeFileSync(join(dir, 'ref.md'), '# X\n');
+  const dir = skill('good-one', { body: '[ref](references/ref.md#x)' });
+  mkdirSync(join(dir, 'references'));
+  writeFileSync(join(dir, 'references', 'ref.md'), '# X\n');
   assert.deepEqual(lintSkill(dir), []);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
 test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
 test('a link with a title or angle brackets and a reference definition are checked', () => {
-  const body = '[a](one.md "Title")\n[b](<two words.md>)\n[c]: three.md\n  [d]: <four.md> \'Title\'\n[e]:\n  five.md';
-  const targets = ['one.md', 'two words.md', 'three.md', 'four.md', 'five.md'];
+  const body = '[a](assets/one.md "Title")\n[b](<assets/two words.md>)\n[c]: assets/three.md\n  [d]: <assets/four.md> \'Title\'\n[e]:\n  assets/five.md';
+  const targets = ['assets/one.md', 'assets/two words.md', 'assets/three.md', 'assets/four.md', 'assets/five.md'];
   const errors = lintSkill(skill('a', { body })).join('\n');
   for (const target of targets) assert.match(errors, new RegExp(`link target ${target} not found`), target);
   const dir = skill('a', { body });
+  mkdirSync(join(dir, 'assets'));
   for (const target of targets) writeFileSync(join(dir, target), 'x');
+  assert.deepEqual(lintSkill(dir), []);
+});
+test('a skill folder holds only the Agent Skills layout: .mts scripts, Markdown references, openai.yaml in agents/', () => {
+  const dir = skill('a');
+  assert.deepEqual(lintSkill(dir), []);
+  for (const [path, message] of [['notes.md', /holds only SKILL\.md, agents\/, scripts\/, references\/ and assets\//], ['scripts/run.mjs', /scripts\/ holds only \.mts scripts/], ['references/data.json', /references\/ holds only Markdown/], ['agents/claude.yaml', /agents\/ holds only openai\.yaml/]]) {
+    const at = skill('a');
+    mkdirSync(join(at, path, '..'), { recursive: true });
+    writeFileSync(join(at, path), 'x');
+    assert.match(lintSkill(at).join(), message, path);
+  }
+});
+test('a path after a skill folder placeholder resolves from that skill', () => {
+  const dir = skill('a', { body: '`node <this skill\'s folder>/scripts/run.mts`, `node <b>/scripts/go.mts` and `<scratch>/x.json`' });
+  mkdirSync(join(dir, '..', 'b', 'scripts'), { recursive: true });
+  assert.match(lintSkill(dir).join(), /<this skill's folder>\/scripts\/run\.mts names no file/);
+  assert.match(lintSkill(dir).join(), /<b>\/scripts\/go\.mts names no file/);
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, 'scripts', 'run.mts'), '');
+  writeFileSync(join(dir, '..', 'b', 'scripts', 'go.mts'), '');
   assert.deepEqual(lintSkill(dir), []);
 });
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "x"' })).join(), /differs from the folder/));
@@ -160,7 +182,7 @@ const classes = [
   ['plugins/p/skills/s/SKILL.md', 'SKILL.md', 1200, 3000],
   ['plugins/p/skills/s/ref.md', 'skill reference file', 1500, 3000],
   ['plugins/cedarloom/skills/workflow/SKILL.md', 'workflow entry skill file', 450, 900],
-  ['plugins/cedarloom/skills/workflow/critical.md', 'workflow entry skill file', 450, 900],
+  ['plugins/cedarloom/skills/workflow/references/critical.md', 'workflow entry skill file', 450, 900],
   ['plugins/cedarloom/skills/workflow/references/x.md', 'workflow entry skill file', 450, 900],
   ['plugins/p/claude-code/agents/a.md', 'subagent prompt', 400, 600],
   ['plugins/p/instructions/r.md', 'rules file', 450, 600],

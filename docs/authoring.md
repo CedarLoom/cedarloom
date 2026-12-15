@@ -20,6 +20,7 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 
 ## Structure
 
+- A skill folder holds the [Agent Skills layout](https://agentskills.io/specification#directory-structure): `SKILL.md`, `agents/openai.yaml`, `scripts/` for its `.mts` scripts, `references/` for the Markdown it links and `assets/` for the templates it hands on. Skill text names a script as `<this skill's folder>/scripts/<name>.mts`, and the lint checks that each such path resolves.
 - `SKILL.md` is the overview: when the skill applies, its steps, and a link to each reference file. Reference files link from `SKILL.md` only, one level deep, so the model reads each one whole instead of following a chain.
 - A file over 1,000 words opens with a contents list, so a partial read still shows what the file holds.
 - One job per skill.
