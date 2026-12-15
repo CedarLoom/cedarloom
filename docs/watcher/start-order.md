@@ -16,7 +16,21 @@ Each start checks its room under the worker cap and the [limits per scope](#limi
 
 ## Worker cap
 
-Before each start, in the [start order](#start-order), the watcher runs the host capacity check of its `capacity.mts` with its state folder as the host folder: memory, swap, load, disk and the usage room of each build candidate's agent, from that agent's own reader. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder sets `maxWorkers`, `memory.reservePct` and `usage.enabled` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)).
+Before each start, in the [start order](#start-order), the watcher runs the host capacity check of its `capacity.mts` with its state folder as the host folder: machine-wide memory (`free`, `available` and macOS `compressor`), swap, load, disk and the usage room of each build candidate's agent, from that agent's own reader. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder sets `maxWorkers`, `memory`, `load` and `usage.enabled` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)).
+
+### Machine-wide thresholds
+
+The capacity gate checks whole-machine memory and load, not only its own workers' estimates, so processes outside the watcher (other agents, builds, container VMs) count too. Every held log line names the machine-wide figures (`free`, `available`, `compressor` on macOS, `pressure`, `swap`, `load` and `disk`), and each poll writes the latest reading to `watcher.json` for `cedarloom status`.
+
+| Reading | Holds every start (default) | Pauses running follow-ups (default) | `host.json` key |
+|---|---|---|---|
+| macOS VM compressor (`Pages occupied by compressor`) | at or above `25%` of total memory | at or above `35%` of total memory | `memory.compressorPct`, `memory.hardCompressorPct` |
+| Free memory (`Pages free` on macOS, `freemem` on Linux) | at or below `512 MiB` | at or below `128 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
+| 1-minute load average | at or above `1x` cores | at or above `2x` cores | `load.holdPerCore`, `load.hardPerCore` |
+| macOS VM memory pressure | `critical` (level 4; `warn` holds none) | `critical` (level 4) | none |
+| Swap growth and disk | swap growth past 4 GiB/min (or 8 GiB burst + 4 GiB/h drift); free disk at or below 20 GiB | none | none |
+
+Past a hard threshold, the watcher pauses running follow-up workers through their session provider (`SIGSTOP` to the worker's process group in the plain provider, or to its process in the terminal provider) and logs the figure that crossed it. Paused follow-ups keep their slots so no second follow-up starts on their pull request, show as `paused` in `cedarloom list`, and accumulate neither active time nor stall minutes (counted as an `unwatched` wait). They resume (`SIGCONT`) once every machine-wide reading recovers below the start-hold thresholds, so the band between hold and hard prevents flapping.
 
 ### Usage lines
 

@@ -685,12 +685,26 @@ function statusOf(id: string, job: Job) {
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!running(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
+  // Resume a paused group first so SIGTERM reaches it immediately instead of waiting for SIGKILL.
+  signalGroup(job.pid, 'SIGCONT');
   signalGroup(job.pid, 'SIGTERM');
   // Ten seconds for the worker and every process it started in its group, then SIGKILL for what ignores SIGTERM.
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 500);
   signalGroup(job.pid, 'SIGKILL');
   return { job: id, stopped: true };
+}
+
+function pause(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (!running(job) || !signalGroup(job.pid, 'SIGSTOP')) return { job: id, paused: false, reason: 'the worker is not running' };
+  return { job: id, paused: true };
+}
+
+function resume(id: string) {
+  const job = readJob<Job>(jobsDir(), id);
+  if (!running(job) || !signalGroup(job.pid, 'SIGCONT')) return { job: id, resumed: false, reason: 'the worker is not running' };
+  return { job: id, resumed: true };
 }
 
 // The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
@@ -899,9 +913,11 @@ function main() {
       : command === 'regenerate' ? regenerate(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
+      : command === 'pause' ? pause(rest[0] ?? '')
+      : command === 'resume' ? resume(rest[0] ?? '')
       : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
-      : (() => { throw new Error('usage: plain.mts start|regenerate|status|stop|cleanup|continue'); })();
+      : (() => { throw new Error('usage: plain.mts start|regenerate|status|stop|pause|resume|cleanup|continue'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {

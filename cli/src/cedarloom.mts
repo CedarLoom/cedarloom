@@ -1035,6 +1035,25 @@ function storedLine(): boolean {
   return true;
 }
 
+// macOS kern.memorystatus_vm_pressure_level labels, as capacity.mts names them.
+const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
+// One status line for the machine-wide readings from watcher status; null when absent or unreadable.
+function machineLine(m: unknown): string | null {
+  if (!isObject(m)) return null;
+  const { free, available, compressor, total, pressure, load, cores, diskFree } = m;
+  if (typeof free !== 'number' || typeof total !== 'number' || typeof load !== 'number' || typeof cores !== 'number') return null;
+  const gib = (n: number) => `${(n / 2 ** 30).toFixed(1)} GiB`;
+  const parts = [
+    `free ${gib(free)} of ${gib(total)}`,
+    ...(typeof available === 'number' && available !== free ? [`available ${gib(available)}`] : []),
+    ...(typeof compressor === 'number' ? [`compressor ${gib(compressor)}`] : []),
+    `load ${load.toFixed(1)} of ${cores} cores`,
+    ...(typeof pressure === 'number' && pressure in PRESSURE ? [`pressure ${PRESSURE[pressure]}`] : []),
+    ...(typeof diskFree === 'number' ? [`disk ${gib(diskFree)} free`] : []),
+  ];
+  return `machine: ${parts.join(', ')}`;
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
@@ -1048,6 +1067,8 @@ async function status(json: boolean) {
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
+  const host = machineLine(s['machine']);
+  if (host) console.log(host);
   console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
   const agent = pluginAgent();
@@ -1165,8 +1186,8 @@ function issueNew(repo: string, file: string) {
   console.log(`${repo}#${out.stdout.trim()}`);
 }
 
-// The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
-export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
+// The jobs an update keeps running: a worker or scheduled run that runs, is paused or waits for an answer.
+export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you' || j.status === 'paused');
 
 function stop() {
   const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; leftover?: string }>('stop');

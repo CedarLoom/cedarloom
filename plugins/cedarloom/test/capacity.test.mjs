@@ -4,15 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, endContainers, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
+import { admit, capacity, DEFAULTS, endContainers, estimate, followUpThrottle, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
+import { throttleFollowUps } from '../watcher/cedarloom.mts';
 import { readAgent } from '../providers/agent/run.mts';
 
 const GiB = 2 ** 30;
+const MiB = 2 ** 20;
 const OFF = { state: 'off', why: 'usage.enabled is false' };
-const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
+const CONFIG = { ...DEFAULTS };
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
-const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
+const machine = (fields = {}) => ({ available: 2 * GiB, free: 2 * GiB, compressor: 0, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
 const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { agent: 'claude', model: 'opus' }, lines: LINES, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the cores', () => {
@@ -75,8 +77,15 @@ test('host capacity: an unreadable machine allows at most 2, an invalid host.jso
 
 test('host capacity: host.json is optional, and an unknown setting or a bad value is refused', () => {
   assert.deepEqual(parseHost(null), CONFIG);
-  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15}, "usage": {"enabled": false}}'), { maxWorkers: 4, reservePct: 15, usage: false });
-  for (const text of ['', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}', '{"memory": {"reservePct": 95}}', '{"usage": {"enabled": true}}', '{"projects": {"alpha": {"maxWorkers": 2}}}']) assert.throws(() => parseHost(text), Error, text);
+  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15, "compressorPct": 20, "hardCompressorPct": 30, "minFreeMiB": 256, "hardMinFreeMiB": 64}, "load": {"holdPerCore": 1.5, "hardPerCore": 3}, "usage": {"enabled": false}}'), {
+    maxWorkers: 4, reservePct: 15, compressorPct: 20, hardCompressorPct: 30, minFreeMiB: 256, hardMinFreeMiB: 64, holdLoadPerCore: 1.5, hardLoadPerCore: 3, usage: false,
+  });
+  for (const text of [
+    '', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}',
+    '{"memory": {"reservePct": 95}}', '{"memory": {"compressorPct": 0}}', '{"memory": {"compressorPct": 40, "hardCompressorPct": 35}}',
+    '{"memory": {"minFreeMiB": 128, "hardMinFreeMiB": 256}}', '{"load": {"holdPerCore": 3, "hardPerCore": 2}}', '{"load": {"holdPerCore": 0}}',
+    '{"usage": {"enabled": true}}', '{"projects": {"alpha": {"maxWorkers": 2}}}',
+  ]) assert.throws(() => parseHost(text), Error, text);
 });
 
 test('host capacity: the estimate is the 90th percentile of each session\'s peak, and follows the samples', () => {
@@ -113,16 +122,17 @@ test('host capacity: ps gives one sample per outermost agent session, summing it
   assert.throws(() => parsePs(''));
 });
 
-test('host capacity: vm_stat and sysctl give available memory, swap and pressure, and refuse anything else', () => {
-  const vm = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                     7352.\nPages active:                                 411965.\nPages inactive:                               408998.\nPages purgeable:                                   2.\nSwapins:                                  3180000000.\nSwapouts:                                 3199343323.\n';
-  assert.deepEqual(parseVmStat(vm), { available: (7352 + 408998 + 2) * 16384, swapped: 19343323 * 16384 });
+test('host capacity: vm_stat and sysctl give available memory, free, compressor, swap and pressure, and refuse anything else', () => {
+  const vm = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                     7352.\nPages active:                                 411965.\nPages inactive:                               408998.\nPages purgeable:                                   2.\nPages occupied by compressor:                 390145.\nSwapins:                                  3180000000.\nSwapouts:                                 3199343323.\n';
+  assert.deepEqual(parseVmStat(vm), { available: (7352 + 408998 + 2) * 16384, free: 7352 * 16384, compressor: 390145 * 16384, swapped: 19343323 * 16384 });
   assert.throws(() => parseVmStat(vm.replace('page size of 16384 bytes', '')));
+  assert.throws(() => parseVmStat(vm.replace('Pages occupied by compressor:                 390145.\n', '')));
   assert.equal(parseSysctl('2\n'), 2);
   for (const text of ['3\n', '1\n6\n', '', 'sysctl: unknown oid']) assert.throws(() => parseSysctl(text), Error, text);
 });
 
 // The readings of a macOS machine with 10 GiB of memory, a 1 GiB reserve, room for the given number of 1 GiB workers and no usage reader.
-const VM = (gib, swapouts) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: 0.\nPages purgeable: 0.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
+const VM = (gib, swapouts, compressor = 0, inactive = 0) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: ${inactive * 65536}.\nPages purgeable: 0.\nPages occupied by compressor: ${compressor * 65536}.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
 const reader = ({ room = 1, swapouts = 100, vmStat, ps = '1 0 1000 /sbin/launchd\n', usage = (agents) => agents.map((agent) => ({ agent, reader: 'none', state: 'unknown', why: 'not on PATH' })) } = {}) => () => ({
   platform: 'darwin', ps: () => ps, vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
 });
@@ -339,4 +349,73 @@ test('host capacity: a usage term holds the candidate agent\'s workers alone, be
   // One Claude worker runs: the Claude start is held.
   const held = decide({ ...fields, working: 1, others: 0 });
   assert.deepEqual([held.limit, held.limitedBy], [1, 'usage-5h']);
+});
+
+test('host capacity: machine-wide reading holds every start and names the figure', () => {
+  // Mac Studio (36 GiB, 18 cores) with plenty of inactive pages (10 GiB available) so the per-job memory estimate alone would admit starts,
+  // while the whole machine sits at compressor 16 GiB, free 0 and load 80.
+  const studio = { ...reader()(), total: 36 * GiB, parallelism: 18, load: 80, vmStat: () => VM(0, 100, 16, 10) };
+  const held = check(folder({ 'worker-memory.json': SAMPLED }), () => studio, 5);
+  assert.deepEqual([held.fits, held.limit, held.limitedBy], [false, 5, 'memory']);
+  assert.match(held.line, /compressor 16\.0 GiB/);
+  assert.match(held.line, /free 0\.0 GiB/);
+  assert.match(held.line, /load 80\.0 of 18 cores/);
+  // Each machine-wide threshold holds on its own and names its figure in the binding reason.
+  const base = machine({ total: 36 * GiB, available: 12 * GiB, free: 4 * GiB, compressor: 2 * GiB, load: 4, cores: 18 });
+  assert.equal(decide({ machine: base, working: 5 }).limit > 5, true);
+  const byCompressor = decide({ machine: { ...base, compressor: 16 * GiB }, working: 5 });
+  assert.deepEqual([byCompressor.limit, byCompressor.limitedBy], [5, 'memory']);
+  assert.match(byCompressor.reason, /compressor 16\.0 GiB/);
+  const byFree = decide({ machine: { ...base, free: 0 }, working: 5 });
+  assert.deepEqual([byFree.limit, byFree.limitedBy], [5, 'memory']);
+  assert.match(byFree.reason, /free memory 0\.0 GiB/);
+  const byLoad = decide({ machine: { ...base, load: 80 }, working: 5 });
+  assert.deepEqual([byLoad.limit, byLoad.limitedBy], [5, 'load']);
+  assert.match(byLoad.reason, /load 80\.0 at or above 18 cores/);
+});
+
+test('host capacity: hard threshold pauses follow-ups and resumes them once readings recover', () => {
+  const studio = (fields = {}) => machine({ total: 36 * GiB, available: 12 * GiB, free: 4 * GiB, compressor: 4 * GiB, load: 4, cores: 18, ...fields });
+  const followUps = [{ job: 'f1' }, { job: 'f2' }];
+  // Healthy reading and readings between hold and hard (compressor 30%, free 256 MiB, load 24) pause nothing.
+  assert.equal(followUpThrottle(studio(), CONFIG, followUps).action, 'none');
+  assert.equal(followUpThrottle(studio({ compressor: 10.8 * GiB, free: 256 * MiB, load: 24 }), CONFIG, followUps).action, 'none');
+  // Past each hard threshold (compressor >= 35%, free <= 128 MiB, load >= 2x cores, critical pressure) pauses running follow-ups and names the figure.
+  const byCompressor = followUpThrottle(studio({ compressor: 16 * GiB }), CONFIG, followUps);
+  assert.deepEqual([byCompressor.action, byCompressor.jobs], ['pause', ['f1', 'f2']]);
+  assert.match(byCompressor.reason, /compressor 16\.0 GiB/);
+  const byFree = followUpThrottle(studio({ free: 0 }), CONFIG, followUps);
+  assert.deepEqual([byFree.action, byFree.jobs], ['pause', ['f1', 'f2']]);
+  assert.match(byFree.reason, /free memory 0\.0 GiB/);
+  const byLoad = followUpThrottle(studio({ load: 80 }), CONFIG, followUps);
+  assert.deepEqual([byLoad.action, byLoad.jobs], ['pause', ['f1', 'f2']]);
+  assert.match(byLoad.reason, /load 80\.0 at or above 36\.0/);
+  assert.equal(followUpThrottle(studio({ pressure: 4 }), CONFIG, followUps).action, 'pause');
+  // Hysteresis: paused follow-ups stay paused while any reading stays in the hold band, and resume once all recover below hold.
+  const paused = [{ job: 'f1', paused: true }, { job: 'f2', paused: true }];
+  assert.equal(followUpThrottle(studio({ compressor: 10 * GiB }), CONFIG, paused).action, 'none');
+  assert.equal(followUpThrottle(studio({ free: 256 * MiB }), CONFIG, paused).action, 'none');
+  assert.equal(followUpThrottle(studio({ load: 20 }), CONFIG, paused).action, 'none');
+  const resumed = followUpThrottle(studio({ compressor: 6 * GiB, free: 2 * GiB, load: 8 }), CONFIG, paused);
+  assert.deepEqual([resumed.action, resumed.jobs], ['resume', ['f1', 'f2']]);
+  // Watcher wiring: pauses only running follow-ups (never build workers), opens and closes their unwatched wait, and resumes them on recovery.
+  const jobs = [
+    { job: 'b1', sessionProvider: 'plain', repo: 'o/r', issue: 1, branch: 'feat/1-a', started: '2026-12-15T10:00:00.000Z' },
+    { job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z' },
+  ];
+  const running = new Set(['o/r:feat/1-a', 'o/r#2']);
+  const calls = [];
+  const act = (job, cmd) => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
+  assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio({ compressor: 16 * GiB, free: 0, load: 80 }) }, act, Date.parse('2026-12-15T10:05:00.000Z')), true);
+  assert.deepEqual(calls, [['f1', 'pause']]);
+  assert.equal(jobs[0].paused, undefined);
+  assert.equal(jobs[1].paused, true);
+  assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z' }]);
+  // Still in hysteresis band: no resume call.
+  assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio({ compressor: 10 * GiB }) }, act, Date.parse('2026-12-15T10:08:00.000Z')), false);
+  // Readings recover: resumes f1 and closes its wait.
+  assert.equal(throttleFollowUps(jobs, running, { config: CONFIG, machine: studio() }, act, Date.parse('2026-12-15T10:11:00.000Z')), true);
+  assert.deepEqual(calls, [['f1', 'pause'], ['f1', 'resume']]);
+  assert.equal(jobs[1].paused, undefined);
+  assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
 });
