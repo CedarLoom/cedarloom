@@ -157,10 +157,13 @@ const flagFindings = (file: string, fm: FrontMatter, rule: string) => ['disable-
   try { flag(fm.fields, key); return []; } catch (e) { return [error(rule, file, fm.lines[key] ?? null, (e as Error).message)]; }
 });
 
+// A field's text; a block scalar by its lines without their indentation.
+const fieldText = (fm: FrontMatter, key: string) => {
+  const raw = fm.fields[key];
+  return typeof raw === 'string' && /^[|>]/.test(raw) ? (fm.blocks[key] ?? []).map((l) => l.trim()).join(raw[0] === '|' ? '\n' : ' ') : read(fm.fields, key);
+};
 const tooLong = (file: string, fm: FrontMatter, rule: string) => {
-  const raw = fm.fields['description'];
-  // A block scalar, measured by its lines without their indentation.
-  const value = typeof raw === 'string' && /^[|>]/.test(raw) ? (fm.blocks['description'] ?? []).map((l) => l.trim()).join(raw[0] === '|' ? '\n' : ' ') : read(fm.fields, 'description');
+  const value = fieldText(fm, 'description');
   return (value?.length ?? 0) > 1024 ? [error(rule, file, fm.lines['description'] ?? null, 'description longer than 1024 characters')] : [];
 };
 
@@ -179,7 +182,7 @@ export function skillFindings(file: string, text: string, folder: string): Findi
   if (name !== undefined && name !== folder) out.push(warning('skill-name', file, at('name'), `name "${name}" differs from the folder "${folder}", which the Agent Skills format requires`));
   // Claude Code falls back to the folder and the first paragraph; the Agent Skills format requires both fields.
   for (const key of ['name', 'description']) if (!filled(fm, key)) out.push(warning(key === 'name' ? 'skill-name' : 'skill-value', file, at(key), `${key} missing, which the Agent Skills format requires`));
-  const compatibility = read(fm.fields, 'compatibility');
+  const compatibility = fieldText(fm, 'compatibility');
   if (compatibility !== undefined && (!compatibility.trim() || compatibility.length > 500)) out.push(warning('skill-value', file, at('compatibility'), 'compatibility must be 1 to 500 characters in the Agent Skills format'));
   // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
   if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true')

@@ -6,7 +6,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
-import { loadConfig } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { loadConfig, yamlChild } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -62,21 +63,19 @@ function placeholderErrors(dir, files) {
   }));
 }
 
-// A description says what the skill does in the third person, then when to use it in a sentence of its own, which the model's
-// listing, the / menu and docs/skills.md all show (https://agentskills.io/skill-creation/optimizing-descriptions).
-const TRIGGER = /(?:^|[.;:]\s+)Use (?:when|before|for)\b/;
-const PERSON = /\b(?:I|[Mm]y|[Yy]ou|[Yy]ours?)\b/;
+// A description says what the skill does in the third person, then when to use it (skills-doc.mjs splitDescription,
+// https://agentskills.io/skill-creation/optimizing-descriptions).
+const PERSON = /(?:^|\s)I(?=[\s']|$)|\b(?:[Mm]y|[Yy]ou|[Yy]our\w*)\b/;
 const descriptionErrors = (file, description) => [
-  ...(TRIGGER.test(description) ? [] : [`${file}: description needs a sentence that starts with "Use when", "Use before" or "Use for"`]),
+  ...(splitDescription(description) ? [] : [`${file}: description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`]),
   ...(PERSON.test(description) ? [`${file}: description is in the third person, without I, my, you or your`] : []),
 ];
 
 // Codex shows interface.display_name and short_description in its skill picker, and loads a skill on its own only where
 // policy.allow_implicit_invocation is true (https://developers.openai.com/codex/skills): false exactly for a user-only skill.
-const yamlKey = (text, map, key, value) => new RegExp(`^${map}:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+${key}: ${value}[ \t]*$`, 'm').test(text);
 const yamlErrors = (yaml, text, user) => [
-  ...['display_name', 'short_description'].filter((key) => !yamlKey(text, 'interface', key, '"[^"]+"')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
-  ...(yamlKey(text, 'policy', 'allow_implicit_invocation', String(!user)) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
+  ...['display_name', 'short_description'].filter((key) => !/^"[^"]+"$/.test(yamlChild(text, 'interface', key) ?? '')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
+  ...(yamlChild(text, 'policy', 'allow_implicit_invocation') === String(!user) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
 ];
 
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.

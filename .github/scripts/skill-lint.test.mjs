@@ -101,7 +101,6 @@ test('the skills table reads the start flags as the lint does', () => {
 test('own front matter fields go under metadata as quoted strings of the known keys', () => {
   const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "Does a. Use when asked."\n${fields}` })).join();
   assert.equal(lint('metadata:\n  writes: "Nothing."'), '');
-  assert.match(lint('metadata:\n  when: "On request."\n  writes: "Nothing."'), /metadata\.when is not one of writes/);
   assert.match(lint('writes: "Nothing."'), /writes is no skill front matter key/);
   assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of writes/);
   assert.match(lint('metadata:\n  writes: "Updates "README.md"."'), /metadata\.writes must be one complete double-quoted string/);
@@ -109,14 +108,18 @@ test('own front matter fields go under metadata as quoted strings of the known k
 });
 test('a description says what the skill does in the third person, then when to use it', () => {
   const lint = (description) => lintSkill(skill('a', { fm: `name: a\ndescription: "${description}"` })).join();
-  for (const ok of ['Does a. Use when asked.', 'Picks a flow. Use before the first edit.', 'Does a; Use for b.']) assert.equal(lint(ok), '', ok);
-  assert.match(lint('Does a when asked.'), /needs a sentence that starts with "Use when"/);
-  for (const person of ['Answers you. Use when asked.', 'Does a for your repo. Use when asked.', 'Does what I say. Use when asked.']) assert.match(lint(person), /third person/, person);
+  for (const ok of ['Does a. Use when asked.', 'Picks a flow. Use before the first edit.', 'Profiles disk I/O. Use when asked.']) assert.equal(lint(ok), '', ok);
+  for (const bad of ['Does a when asked.', 'Use when asked. Does a.', 'Does a; Use for b.']) assert.match(lint(bad), /after what the skill does, a sentence that starts with "Use when"/, bad);
+  for (const person of ['Answers you. Use when asked.', 'Sets it up for yourself. Use when asked.', 'Does what I say. Use when asked.']) assert.match(lint(person), /third person/, person);
 });
 test('openai.yaml names the skill for the Codex picker and allows implicit invocation exactly when the model may load it', () => {
   assert.match(lintSkill(skill('a', { yaml: 'interface:\n  display_name: "X"\npolicy:\n  allow_implicit_invocation: true\n' })).join(), /needs interface\.short_description/);
   assert.match(lintSkill(skill('a', { yaml: 'interface:\n  display_name: "X"\n  short_description: "Does x"\n' })).join(), /needs policy\.allow_implicit_invocation: true/);
   assert.match(lintSkill(skill('a', { yaml: USER_YAML })).join(), /needs policy\.allow_implicit_invocation: true/);
+  // Only a direct child of policy counts; blank and comment lines between keys do not end the map.
+  const yaml = (policy) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n${policy}`;
+  assert.match(lintSkill(skill('a', { yaml: yaml('  x:\n    allow_implicit_invocation: true\n') })).join(), /needs policy\.allow_implicit_invocation: true/);
+  assert.equal(lintSkill(skill('a', { yaml: yaml('  # on its own\n\n  allow_implicit_invocation: true # yes\n') })).join(), '');
 });
 test('issue text handed to a worker needs the author filter', () => {
   const body = 'Send the worker the issue with all its comments.';

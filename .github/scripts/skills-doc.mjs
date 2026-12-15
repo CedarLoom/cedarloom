@@ -14,7 +14,16 @@ const END = '<!-- /generated:skills -->';
 const row = (cells) => `| ${cells.join(' | ')} |`;
 const unquote = (v) => (v ?? '').replace(/^"(.*)"$/, '$1');
 
-// One skill's row fields; the "when" is the description after its first sentence, its "Use when" trigger.
+// A description is what the skill does, then its trigger: the sentence that starts with "Use when", "Use before" or "Use for"
+// after a period, and all text after it. The model's listing, the / menu and docs/skills.md show both.
+const TRIGGER = /\.\s+(?=Use (?:when|before|for)\b)/;
+/** @param {string} description */
+export function splitDescription(description) {
+  const at = TRIGGER.exec(description);
+  return at ? { purpose: description.slice(0, at.index + 1), when: description.slice(at.index + at[0].length) } : undefined;
+}
+
+// One skill's row fields.
 /** @param {string} text @param {string} plugin */
 export function skillEntry(text, plugin) {
   const fm = frontMatter(text);
@@ -22,12 +31,9 @@ export function skillEntry(text, plugin) {
   const metadata = fm?.metadata ?? {};
   const writes = unquote(metadata.writes);
   if (!name || !fm.description || !writes) throw new Error(`${name ?? 'a skill'}: front matter needs name, description and metadata.writes`);
-  // The first sentence ends at the first period followed by white space or the end.
-  const description = unquote(fm.description), end = /\.(?:\s+|$)/.exec(description);
-  if (!end) throw new Error(`${name}: the description needs a sentence that ends with a period`);
-  const purpose = description.slice(0, end.index + 1), rest = description.slice(end.index + end[0].length);
-  const when = rest;
-  if (!when) throw new Error(`${name}: needs a second sentence in the description, its "Use when" trigger`);
+  const parts = splitDescription(unquote(fm.description));
+  if (!parts) throw new Error(`${name}: the description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`);
+  const { purpose, when } = parts;
   const user = flag(fm, 'disable-model-invocation') === true;
   const agents = ` (Codex \`$${plugin}:${name}\`, Antigravity \`/${name}\`, OpenCode \`@${plugin}-${name}\`)`;
   // The bare form first; the skill lint keeps it free of built-in commands, and the namespaced form starts the skill too.
