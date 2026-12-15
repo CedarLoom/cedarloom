@@ -29,7 +29,7 @@ import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage 
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { processCwds, readResources, type Resources } from './resources.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
-import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
+import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -402,7 +402,7 @@ export function ownerStep(step: OwnerStep, repo: string, n: number) {
   all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
   all[id] = new Date().toISOString();
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
-  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} https://github.com/${repo}/issues/${n}`);
+  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} ${repository.webUrl(repo, { kind: 'issue', number: n })}`);
 }
 // Sends the queued notices through the notify providers.
 export async function sendNotices(userFile: string | undefined) {
@@ -951,8 +951,9 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
   }
   if (found) return found.number;
   const url = tracker.create(repo, title, [NEEDS_OWNER], agentPost(body));
-  const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
-  if (!Number.isInteger(n)) throw new Error(`gh issue create printed no issue: ${url}`);
+  const created = repository.parseWebUrl(url);
+  if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${url}`);
+  const n = created.number;
   ownerStep(step, repo, n);
   return n;
 }
@@ -979,7 +980,7 @@ function redText(repo: string, oid: string, state: RedState) {
   else what = `A CedarLoom fix worker starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
   return {
     title: `${MAIN_RED} ${oid.slice(0, 7)}`,
-    body: `The newest commit of the default branch, https://github.com/${repo}/commit/${oid}, has a failed check: https://github.com/${repo}/commit/${oid}/checks\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
+    body: `The newest commit of the default branch, ${repository.webUrl(repo, { kind: 'commit', sha: oid })}, has a failed check: ${repository.webUrl(repo, { kind: 'checks', sha: oid })}\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
   };
 }
 
@@ -989,7 +990,7 @@ const GREEN_AGAIN = 'The default branch is green again at';
 function closeRed(repo: string, at: string, oid: string) {
   const listed = tracker.list<{ number: number; title: string; body: string }>(repo, { state: 'open', search: `in:title "${MAIN_RED}" author:@me`, limit: 100 }, 'number,title,body');
   const mine = listed.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && byAgent(i.body));
-  for (const i of mine) tracker.close(repo, i.number, { comment: agentPost(`${GREEN_AGAIN} https://github.com/${repo}/commit/${oid}`) });
+  for (const i of mine) tracker.close(repo, i.number, { comment: agentPost(`${GREEN_AGAIN} ${repository.webUrl(repo, { kind: 'commit', sha: oid })}`) });
   if (mine.length) log(`${at}: green at ${oid.slice(0, 7)}, owner issues closed: ${mine.map((i) => `#${i.number}`).join(', ')}`);
 }
 // Whether the watcher closed issue n as green (closeRed), its last comment: the same commit red again reopens it, as no owner closed it.
@@ -1093,7 +1094,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict' }), { repo, branch, red: oid, issue: n }, base, room, poll);
+      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repository.webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict' }), { repo, branch, red: oid, issue: n }, base, room, poll);
       poll.running.add(live(job));
       mark.fixed = true;
       noteHeld(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`, 'merges');
@@ -1199,7 +1200,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
   const handled = readJson<Handled>(ALERTS, {});
-  const alerts = triage(repo, read);
+  const alerts = triage(repo, read, repository);
   const closed = (n: number) => {
     let state: string | null;
     try { state = issueState(repo, n); } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`, 'warn'); return false; }
@@ -1259,7 +1260,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     issuesLeft--;
     try {
       tracker.reopen(repo, issue);
-      tracker.comment(repo, issue, agentPost(reopenText(repo, alert.key)));
+      tracker.comment(repo, issue, agentPost(reopenText(repo, alert.key, repository)));
       note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
     } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
   }
@@ -1267,7 +1268,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     const at = `${repo} ${a.kind} alert #${a.number}`;
     if (i >= issuesLeft) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
-      const issue = ownerIssue(repo, issueText(repo, a.key));
+      const issue = ownerIssue(repo, issueText(repo, a.key, repository));
       done([a], { issue });
       note(poll, at, `owner issue #${issue}`);
     } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
@@ -1567,10 +1568,11 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
       // Each time: git init leaves a repository as it is and completes one an earlier init left half made.
       git()('init', '--quiet');
       if (fresh) log(`${repo}: clone made at ${dir}`);
-      if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', `https://${process.env['GH_HOST'] || 'github.com'}/${repo}.git`);
+      if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', repository.cloneUrl(repo));
     } catch (e) { throw new Error(`no clone made at ${dir}, tried again next poll: ${message(e)}`); }
   } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
-  const origin = repoOf(git()('remote', 'get-url', 'origin').trim());
+  const origin = repository.parseRepository(git()('remote', 'get-url', 'origin').trim());
+  if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
   if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
 }
@@ -1687,7 +1689,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // A failed push-only run on the newest commit holds no merge and gets no fix worker: it is one owner step (cedarloom todo), said
   // until a read of the newest commit finds none; a read that failed (pushOnly null) changes nothing.
   const pushAt = `${repo} ${base} push-only`;
-  const checksPage = `https://github.com/${repo}/commit/${defaultHead?.oid}/checks`;
+  const checksPage = defaultHead && repository.webUrl(repo, { kind: 'checks', sha: defaultHead.oid });
   if (configRead && pushOnly?.length) note(poll, pushAt, `failed at ${defaultHead?.oid.slice(0, 7)}, merges go on: ${pushOnly.map((p) => `${p.workflow} ${p.url || checksPage}`).join(', ')}`, 'warn', 'owner');
   else if (configRead && pushOnly && poll.seen.has(pushAt)) {
     note(poll, pushAt, `none failed at ${defaultHead?.oid.slice(0, 7)}`);
@@ -2775,8 +2777,9 @@ function openAfter5xx(job: Job, s: Status): boolean {
     const title = commit.message.split(/\r?\n/)[0]!.trim();
     const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
     const url = repository.createPullRequest(job.repo, job.branch, title, agentPost(body)).trim();
-    const n = Number(/\/pull\/(\d+)$/.exec(url)?.[1]);
-    if (!Number.isInteger(n) || n <= 0) throw new Error(`gh pr create named no pull request: ${url}`);
+    const created = repository.parseWebUrl(url);
+    if (created?.kind !== 'pullRequest') throw new Error(`gh pr create named no pull request: ${url}`);
+    const n = created.number;
     job.pr = n;
     log(`${job.repo}#${n}: worker ${job.job} pushed ${job.branch} without a pull request after a GitHub 5xx, pull request opened`);
     return true;
@@ -2806,7 +2809,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
   const question = job.stopped ? null : s.result?.question ?? (status === 'needs-you' ? s.reason || null : null);
   const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
-  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
+  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', repository, { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
   writeJson(ALERTS, handled);
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;

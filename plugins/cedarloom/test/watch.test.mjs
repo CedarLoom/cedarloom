@@ -124,7 +124,7 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
   assert.equal(decide(pr({ labels: [{ name: 'needs-owner' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
   // The fix worker pushes to the branch decide lets through, closes the owner issue, and holds a critical fix for the owner.
-  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md', ownerAsk: 'strict' });
+  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), checks: 'https://github.com/o/r/commit/b/checks', branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md', ownerAsk: 'strict' });
   for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`']) assert.ok(text.includes(part), part);
 });
 

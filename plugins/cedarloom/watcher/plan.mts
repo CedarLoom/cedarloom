@@ -229,7 +229,9 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
     const body = issueBody(repo, n, i);
     const label = readyLabel && !ready(body).length ? readyLabel : PLAN;
     const url = tracker.create(repo, i.title, [label], body);
-    i.issue = Number(url.split('/').at(-1));
+    const created = github(gh).parseWebUrl(url);
+    if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${url}`);
+    i.issue = created.number;
     tracker.edit(repo, n, { body: planBody(list) });
   }
   const dropped = list.filter((i) => !accepted.includes(i));

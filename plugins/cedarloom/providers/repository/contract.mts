@@ -1,14 +1,31 @@
 // The repository providers (docs/decisions/0009-providers-by-capability.md): branches, commits, pull requests, reviews and review
 // threads, checks and CI runs, alerts, collaborators and permissions, the authenticated user and the rate limits. GitHub, in
-// github.mts beside this file, is the one implementation, which REPOSITORY_PROVIDERS lists for the registry. A repository is named
-// owner/name. A <T> operation hands back GitHub's JSON, typed by the caller; one that takes jq shapes GitHub's answer with that gh
-// filter, one JSON value per line. Each operation throws the runner's error, with gh's stderr, on a failed call.
+// github.mts beside this file, is the one implementation, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
+// the provider names and parses (parseRepository): the caller keeps it as it is. A <T> operation hands back GitHub's JSON, typed by
+// the caller; one that takes jq shapes GitHub's answer with that gh filter, one JSON value per line. Each operation throws the
+// runner's error, with gh's stderr, on a failed call.
 import type { ProviderStatus } from '../../core/registry.mts';
 
 // The repository providers by name: whether each is experimental and whether the guard refuses its owner steps (guarded).
 export const REPOSITORY_PROVIDERS: Record<string, ProviderStatus> = { github: { experimental: false, guarded: true } };
 
-export type RepositoryProvider = {
+// A web page of a repository: an issue, a pull request, a commit, the checks of a commit, or a security alert by its kind
+// (dependabot, code-scanning, secret-scanning) and number.
+export type Page = { kind: 'issue' | 'pullRequest'; number: number } | { kind: 'commit' | 'checks'; sha: string } | { kind: 'alert'; alert: string; number: number };
+
+// The provider's links, which need no call: they read the provider's host from the environment at each call.
+export type RepositoryLinks = {
+  // The link of a page of repo, and the URL git clones repo from.
+  webUrl(repo: string, page: Page): string;
+  cloneUrl(repo: string): string;
+  // The repository an origin URL names on the provider's host; undefined for another host, a local path or a URL that names none.
+  parseRepository(url: string): string | undefined;
+  // The repository and the issue or pull request a link on the provider's host names, as the provider returns one; undefined for
+  // any other link.
+  parseWebUrl(url: string): { repo: string; kind: 'issue' | 'pullRequest'; number: number } | undefined;
+};
+
+export type RepositoryProvider = RepositoryLinks & {
   // The authenticated user: its login, and the permission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ) it has on repo.
   login(): string;
   viewerPermission(repo: string): string;

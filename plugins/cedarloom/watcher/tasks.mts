@@ -7,7 +7,8 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings, LOGIN, REPO_NAME } from '../core/config.mts';
+import { hookSettings, LOGIN } from '../core/config.mts';
+import { REPO_NAME } from '../providers/repository/github.mts';
 import { stateFolder } from '../core/state.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
