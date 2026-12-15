@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.40.0](https://github.com/CedarLoom/cedarloom/compare/v0.39.0...v0.40.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** a worker's question carries lettered options and a recommendation ([#1615](https://github.com/CedarLoom/cedarloom/issues/1615))
+* **skills:** skills take the Agent Skills layout, with scripts/, references/ and assets/ ([#1595](https://github.com/CedarLoom/cedarloom/issues/1595))
+* **release:** tags are v<version>, and each release is named cedarloom v<version> with one flat list of notes ([#1527](https://github.com/CedarLoom/cedarloom/issues/1527))
+* **maintain:** a scheduled maintain run files one plan issue for the owner to accept ([#1506](https://github.com/CedarLoom/cedarloom/issues/1506))
+* monitor and bench folders ([#1494](https://github.com/CedarLoom/cedarloom/issues/1494))
+* core folder for config, state, git and the provider registry ([#1491](https://github.com/CedarLoom/cedarloom/issues/1491))
+
+### Features
+
+* batch 2 of 2026-12-15 (notify command, failure reason classes, fast lane docs, four hosts) ([#1614](https://github.com/CedarLoom/cedarloom/issues/1614)) ([d753dd9](https://github.com/CedarLoom/cedarloom/commit/d753dd95d5f91b9cc63e17baeb43bcec8b915e95))
+* batch 2026-12-15: follow-up caps, owner notices, review depth per risk, red tests, stale work and bench findings ([#1610](https://github.com/CedarLoom/cedarloom/issues/1610)) ([c43ec5e](https://github.com/CedarLoom/cedarloom/commit/c43ec5ee78b82c407cde43034caaee8ea09b948b))
+* **bench:** the bench runs Codex and Antigravity configurations ([#1508](https://github.com/CedarLoom/cedarloom/issues/1508)) ([1762854](https://github.com/CedarLoom/cedarloom/commit/1762854760c29f5ee27451642bd07b1fa86a116f))
+* **cli:** cedarloom merge merges the merge steps you confirm in a terminal, the watcher's own code last ([#1481](https://github.com/CedarLoom/cedarloom/issues/1481)) ([d7c7775](https://github.com/CedarLoom/cedarloom/commit/d7c777593944b8bc796fa52e60297c107a1f82a5))
+* **cli:** doctor notes a signed-in agent missing from the user config's agents ([#1490](https://github.com/CedarLoom/cedarloom/issues/1490)) ([342665d](https://github.com/CedarLoom/cedarloom/commit/342665d98cd6bebdffc8671b870c41b7fe37ead3))
+* **cli:** status and resources show what CedarLoom uses, in total and by component ([#1594](https://github.com/CedarLoom/cedarloom/issues/1594)) ([d1ce1f9](https://github.com/CedarLoom/cedarloom/commit/d1ce1f99fe7f47389b2c8785cc71cd459723ed99))
+* **maintain:** a scheduled maintain run files one plan issue for the owner to accept ([#1506](https://github.com/CedarLoom/cedarloom/issues/1506)) ([6ca7436](https://github.com/CedarLoom/cedarloom/commit/6ca7436c90b1b4331cc8370f69f076b6718efa19))
+* **monitor:** kaizen groups causes in a child run on the improve role, recording its tokens ([#1586](https://github.com/CedarLoom/cedarloom/issues/1586)) ([0b46d13](https://github.com/CedarLoom/cedarloom/commit/0b46d13c9cb483aa5c119c2efcdd820667c4625b))
+* **sandbox:** a SandboxProvider contract with none and seatbelt, refusing instead of running unsandboxed ([#1529](https://github.com/CedarLoom/cedarloom/issues/1529)) ([c087394](https://github.com/CedarLoom/cedarloom/commit/c0873943b0e22b1ac4ba6a8643634e73d9682c4b))
+* **sandbox:** sandboxed workers push with a repository-scoped token and sign with a dedicated bot key ([#1592](https://github.com/CedarLoom/cedarloom/issues/1592)) ([45908a2](https://github.com/CedarLoom/cedarloom/commit/45908a290e5379094b57640c238fc05f9c4e3a41))
+* **scan:** count sandboxed job sessions, and document the sandbox and its limits ([#1612](https://github.com/CedarLoom/cedarloom/issues/1612)) ([705d457](https://github.com/CedarLoom/cedarloom/commit/705d457a314b1d0fd02b2956f6085ebaa6a43824))
+* **skills:** skills take the Agent Skills layout, with scripts/, references/ and assets/ ([#1595](https://github.com/CedarLoom/cedarloom/issues/1595)) ([ca8df57](https://github.com/CedarLoom/cedarloom/commit/ca8df578a62dcdf6913b9a3f35bb4f5dccc64e27))
+* strict tsconfigs, scores by scope with judge tokens, cedarloom score for one task, owner issues in todo ([#1492](https://github.com/CedarLoom/cedarloom/issues/1492)) ([81b8016](https://github.com/CedarLoom/cedarloom/commit/81b8016c611b79600157b076f2d167260ed440d7))
+* **watcher:** a conflict in generated files alone is regenerated in the dev container, no worker ([#1516](https://github.com/CedarLoom/cedarloom/issues/1516)) ([c04b9f0](https://github.com/CedarLoom/cedarloom/commit/c04b9f0d6af11f435bc1399a8b0b6b23aa604639))
+* **watcher:** a failed build worker's retry starts on the first build candidate ([#1512](https://github.com/CedarLoom/cedarloom/issues/1512)) ([6f0e332](https://github.com/CedarLoom/cedarloom/commit/6f0e332cf206ac0db569a7626333deeca09da717))
+* **watcher:** a ready issue of Risk: critical starts on the first build candidate alone ([#1488](https://github.com/CedarLoom/cedarloom/issues/1488)) ([0e9cc39](https://github.com/CedarLoom/cedarloom/commit/0e9cc39ffc511f5396ff2cf5a09d1b46963bc6b3))
+* **watcher:** a worker's question carries lettered options and a recommendation ([#1615](https://github.com/CedarLoom/cedarloom/issues/1615)) ([3453ece](https://github.com/CedarLoom/cedarloom/commit/3453ece3ee4e3c687ae982d5646543a3212ae4d6))
+* **watcher:** an ended job frees its disk, a closed pull request's worker goes salvaged, and cedarloom clean --dry-run lists the plan ([#1504](https://github.com/CedarLoom/cedarloom/issues/1504)) ([066c355](https://github.com/CedarLoom/cedarloom/commit/066c355a6309bb6835f43db9b8781f601d710821))
+* **watcher:** capacity gate counts machine-wide memory and load and pauses follow-ups past hard thresholds ([#1596](https://github.com/CedarLoom/cedarloom/issues/1596)) ([b8c628e](https://github.com/CedarLoom/cedarloom/commit/b8c628e35a1127b425b63ba5629978ad6c44b724))
+* **watcher:** critical work opens to a build candidate the bench shows within a fixed margin of the first ([#1522](https://github.com/CedarLoom/cedarloom/issues/1522)) ([552fa97](https://github.com/CedarLoom/cedarloom/commit/552fa9764ffe7936cec8801395c153eaaf6af8ae))
+* **watcher:** graded candidates go by weekly room per hour to reset ([#1525](https://github.com/CedarLoom/cedarloom/issues/1525)) ([f5dc68e](https://github.com/CedarLoom/cedarloom/commit/f5dc68e2e19e1bcafabec3c6357407d66598ec2e))
+* **watcher:** graded roles start on the agent with the most usage room ([#1482](https://github.com/CedarLoom/cedarloom/issues/1482)) ([ce89111](https://github.com/CedarLoom/cedarloom/commit/ce8911117a68d428882e2e960eae76c8dfc03a12))
+
+
+### Bug fixes
+
+* **monitor:** serialize scoring across processes ([#1587](https://github.com/CedarLoom/cedarloom/issues/1587)) ([fe6715a](https://github.com/CedarLoom/cedarloom/commit/fe6715a51d7bfd8e4ae13f163e4d75c4f67355f6))
+* **providers:** plain and terminal refuse a Codex worker whose CedarLoom hooks are off ([#1486](https://github.com/CedarLoom/cedarloom/issues/1486)) ([6b1f69e](https://github.com/CedarLoom/cedarloom/commit/6b1f69e2a0fd7533f18783d8d4263a3087613109))
+* **text:** read Size and Starts after from a GitHub issue form ([#1605](https://github.com/CedarLoom/cedarloom/issues/1605)) ([ea3490e](https://github.com/CedarLoom/cedarloom/commit/ea3490e220c74533ec7ecf6d282370535ae4c014))
+* **watcher:** waiting critical and retried issues in one area take no slot ([#1591](https://github.com/CedarLoom/cedarloom/issues/1591)) ([ecf1676](https://github.com/CedarLoom/cedarloom/commit/ecf16763fb2c3df5cb0298151b413feb9f9ccfc4))
+
+
+### Documentation
+
+* **instructions:** the always-loaded working rules shed their reasons and repeated labels ([#1585](https://github.com/CedarLoom/cedarloom/issues/1585)) ([84484ae](https://github.com/CedarLoom/cedarloom/commit/84484aea077a90d15c337ca528c68c50e0f44c59))
+* pages in folders by topic, one section per command and topic ([#1505](https://github.com/CedarLoom/cedarloom/issues/1505)) ([0b6085c](https://github.com/CedarLoom/cedarloom/commit/0b6085c2f646ec9d90c7dc91d280381ea641738d))
+
+
+### Refactoring
+
+* core folder for config, state, git and the provider registry ([#1491](https://github.com/CedarLoom/cedarloom/issues/1491)) ([00b4860](https://github.com/CedarLoom/cedarloom/commit/00b48602cd27ca70d528483a32f94238cb83cc16))
+* monitor and bench folders ([#1494](https://github.com/CedarLoom/cedarloom/issues/1494)) ([f798e8f](https://github.com/CedarLoom/cedarloom/commit/f798e8f6740e83704b7490bc2a8b896674558248))
+
+
+### CI
+
+* **release:** tags are v&lt;version&gt;, and each release is named cedarloom v&lt;version&gt; with one flat list of notes ([#1527](https://github.com/CedarLoom/cedarloom/issues/1527)) ([ef7be31](https://github.com/CedarLoom/cedarloom/commit/ef7be31f1b20941ff8c5471a0cce74faea93ea24))
+
 ## [0.39.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.38.0...cedarloom-v0.39.0) (2026-12-14)
 
 
