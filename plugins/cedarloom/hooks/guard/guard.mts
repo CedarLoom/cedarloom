@@ -1,6 +1,6 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the calls that are the owner's to make on the repository and issue hosts
 // (admin settings, merges outside the merge path, releases, host tokens, removals without the owner's consent, owner labels). It reads
-// the shell command into calls and gives each to the judge of its program: one per host CLI (gh, in github.mts), git's for the calls
+// the shell command into calls and gives each to the judge of its program: one per host CLI (gh in github.mts, glab in gitlab.mts), git's for the calls
 // that print the stored credentials, the cedarloom CLI's, and the HTTP clients' (http.mts) for requests to a provider's API host. It
 // refuses only what it recognizes; a command it cannot read within its budget, and any error of its own, it refuses (agents block on
 // its failure too). A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
@@ -8,7 +8,8 @@
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
 import { CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, mutations, runGh, type Mutations } from './github.mts';
+import { consented, dispatchAllowed, ghCategory, runGh } from './github.mts';
+import { glabCategory } from './gitlab.mts';
 import { CLIENTS, httpCategory } from './http.mts';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
@@ -517,14 +518,15 @@ function gitCategory(args: string[]) {
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
 const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? CLI_MERGE : null);
 
-// The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. whole: the
-// mutations of the whole tool command; allow: allowRemovals.
-type Judge = (args: string[], whole: Mutations, allow: boolean) => string | null;
+// The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
+// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals.
+type Judge = (args: string[], command: string, allow: boolean) => string | null;
 const JUDGES: Record<string, Judge> = {
   gh: ghCategory,
+  glab: glabCategory,
   git: gitCategory,
   cedarloom: cliCategory,
-  ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, whole, allow) => httpCategory(name, args, whole, allow)])),
+  ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 
 // The refusal for a tool command, or null. allow: allowRemovals; consent: whether the owner consented to the command's removal.
@@ -536,12 +538,10 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
     if (error !== OVER) throw error;
     return "CedarLoom guard refused a command too long for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
   }
-  // The whole tool command is read for mutations once, so a query in a here-document counts too.
-  const whole = mutations(command);
   for (const words of calls) {
-    const found = JUDGES[program(words[0] ?? '')]?.(words.slice(1), whole, allow) ?? null;
+    const found = JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, allow) ?? null;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
-    if (found) return `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this on GitHub.'}`;
+    if (found) return `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`;
   }
   return null;
 }

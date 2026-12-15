@@ -17,8 +17,8 @@ const BODY_MUTATION = /\bupdateIssue\b/;
 const BODY_FIELD = /\bbody\b/;
 const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
 const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
-export type Mutations = { mutation: boolean; merge: boolean; admin: boolean; removal: boolean; body: boolean };
-export const mutations = (text: string): Mutations => ({
+type Mutations = { mutation: boolean; merge: boolean; admin: boolean; removal: boolean; body: boolean };
+const mutations = (text: string): Mutations => ({
   mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text),
   removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
 });
@@ -29,11 +29,11 @@ const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 
 // The positional words of a gh call without its empty words, option values and options; its help flags; and its arguments
-// without the first positional word. Without values only the -R/--repo value is skipped. With values every --name without = and
+// without the first positional word, for gh and for glab, which reads options as gh does. Without values only the -R/--repo value is skipped. With values every --name without = and
 // every two-letter -x takes the next word, as cobra finds the subcommand (stripFlags: an option it does not know as a bool takes
 // a value). gh prints help and exits on -h or --help (cobra Command.execute, pflag ErrHelp). A help flag counts before -- and
 // without --help=, and not after a word that may make it a value: an option, a word the shell fills in, or a word holding < or >.
-function positionals(args: string[], values: boolean) {
+export function positionals(args: string[], values: boolean) {
   const words: string[] = [];
   const help = new Set<string>();
   let options = true;
@@ -87,18 +87,19 @@ function ghRequest(args: string[]): ApiRequest {
   return { method: method || (body ? 'POST' : 'GET'), endpoint, fields, input, unread, own: args.join(' ') };
 }
 
-// The category of a request to GitHub's API, or null. graphql is judged on whole, the mutations of the whole tool command, so a
+// The category of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
 // query in a here-document counts too, and on the request's own text. An unread query is refused unless the command shows a merge or
 // admin mutation. Unless allow (allowRemovals) holds, a removal mutation and a write of an issue's state_reason other than completed
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
-export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, whole: Mutations, allow: boolean) {
+export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
   const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
   if (parts.join('/') === 'graphql') {
     const own = mutations(text);
+    const whole = mutations(command);
     const mutation = whole.mutation || own.mutation;
     if (mutation && (whole.merge || own.merge)) return MERGE;
     if (mutation && (whole.admin || own.admin)) return ADMIN;
@@ -136,11 +137,11 @@ export function githubEndpoint(host: string, path: string) {
   return host === gh && /^\/api\//i.test(path) ? path : null;
 }
 
-// Whether a gh auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
-const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
+// Whether a gh or glab auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
+export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
 
-// The values a gh call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v.
-function optionValues(args: string[], short: string, long: string): string[] {
+// The values a gh or glab call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v.
+export function optionValues(args: string[], short: string, long: string): string[] {
   const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
@@ -153,7 +154,7 @@ function optionValues(args: string[], short: string, long: string): string[] {
 }
 // Whether label values (each a comma-separated list) name an owner's label: PLAN_ACCEPTED, UNCAPPED, or CONSENT unless allow
 // (allowRemovals) holds.
-const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || name.trim() === UNCAPPED || (!allow && name.trim() === CONSENT)));
+export const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || name.trim() === UNCAPPED || (!allow && name.trim() === CONSENT)));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
 
@@ -169,11 +170,11 @@ function issueCategory(sub: string | undefined, rest: string[], allow: boolean) 
 }
 
 // The category of one reading of a gh call, or null.
-function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: Mutations, allow: boolean) {
+function judge({ words, help, rest }: ReturnType<typeof positionals>, command: string, allow: boolean) {
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return apiCategory(ghRequest(rest), whole, allow);
+  if (group === 'api') return apiCategory(ghRequest(rest), command, allow);
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest, allow)) return LABEL;
@@ -187,8 +188,8 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: Mut
 
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
-export function ghCategory(args: string[], whole: Mutations, allow: boolean) {
-  return judge(positionals(args, false), whole, allow) ?? judge(positionals(args, true), whole, allow);
+export function ghCategory(args: string[], command: string, allow: boolean) {
+  return judge(positionals(args, false), command, allow) ?? judge(positionals(args, true), command, allow);
 }
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the

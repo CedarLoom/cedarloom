@@ -2,11 +2,12 @@
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
 import { FILLED } from './categories.mts';
-import { apiCategory, githubEndpoint, type Mutations } from './github.mts';
+import { apiCategory, githubEndpoint } from './github.mts';
+import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
 
-// The API judges: a provider's endpoint for a URL's host and path, null where the host is not its API's, and its category of a
-// request there.
-const APIS = [{ endpoint: githubEndpoint, category: apiCategory }];
+// The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
+// category of a request there.
+const APIS = [{ endpoint: githubEndpoint, category: apiCategory }, { endpoint: gitlabEndpoint, category: gitlabApiCategory }];
 
 // A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
 // part stays unread, its GraphQL query where the body names one, and the body's raw texts.
@@ -227,9 +228,10 @@ function httpie(args: string[]): Request[] {
 // The clients by program name.
 export const CLIENTS: Record<string, (args: string[]) => Request[]> = { curl, wget, http: httpie, https: httpie };
 
-// A URL's host in lower case without a trailing dot, and its path with dot segments resolved and percent escapes decoded, as the
-// server reads them; a URL without a scheme reads as http, as the clients take it. null for a URL that does not parse.
-function target(url: string): { host: string; path: string } | null {
+// A URL's host in lower case without a trailing dot, its path with dot segments resolved and percent escapes decoded, as the server
+// reads them, and its query string (?... or ''); a URL without a scheme reads as http, as the clients take it. null for a URL that does
+// not parse.
+function target(url: string): { host: string; path: string; query: string } | null {
   try {
     const parsed = new URL(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(url) ? url : `http://${url}`);
     let path = parsed.pathname;
@@ -238,23 +240,23 @@ function target(url: string): { host: string; path: string } | null {
     } catch {
       // A malformed escape stays as written.
     }
-    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path };
+    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path, query: parsed.search };
   } catch {
     return null;
   }
 }
 
-// The category of an HTTP client call (its program and words after it), or null: the first refused request's. whole: the mutations of
-// the whole tool command; allow: allowRemovals.
-export function httpCategory(program: string, args: string[], whole: Mutations, allow: boolean) {
+// The category of an HTTP client call (its program and words after it), or null: the first refused request's. command: the whole
+// tool command; allow: allowRemovals.
+export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
   for (const request of CLIENTS[program]?.(args) ?? []) {
     const at = target(request.url);
     if (!at) continue;
     for (const api of APIS) {
-      const endpoint = api.endpoint(at.host, at.path);
+      const endpoint = api.endpoint(at.host, at.path, at.query);
       if (endpoint === null) continue;
       const unread = request.input || (request.raw.length > 0 && request.query === null);
-      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, whole, allow);
+      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, command, allow);
       if (found) return found;
     }
   }

@@ -13,6 +13,13 @@ export const REMOVAL = "a removal of an issue without the owner's consent (a clo
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
 export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
+// GitLab's (gitlab.mts): no consent path, so a removal or description edit needs allowRemovals. GL_UNREAD: a text GitLab may run quick
+// actions from (a description or note) or a request body that may set labels, which the guard cannot read.
+export const GL_ADMIN = 'a GitLab admin operation';
+export const GL_TOKEN = 'a command that prints or changes a GitLab token or CI secret';
+export const GL_REMOVAL = "a removal of a GitLab issue without the owner's consent (a delete, a move, a promotion or a close as a duplicate)";
+export const GL_BODY = 'a GitLab issue description edit that may drop Done when items';
+export const GL_UNREAD = 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)';
 export const CONSENT = 'cl:removal-ok';
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 export const UNCAPPED = 'cl:uncapped';
@@ -20,8 +27,11 @@ export const UNCAPPED = 'cl:uncapped';
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
-  [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}, on GitHub.`,
+  [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}.`,
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
+  [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',
+  [GL_BODY]: 'Ask the owner: they edit it on GitLab, or set allowRemovals in the user config.',
+  [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
 };
 // The mark the shell reader puts at the end of a word holding query= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
