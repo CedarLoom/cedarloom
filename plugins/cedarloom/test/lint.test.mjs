@@ -36,6 +36,9 @@ const RULES = [
   ['a skill without a name', { [SKILL]: '---\ndescription: Does s.\n---\n' }, 'warning skill-name .claude/skills/s/SKILL.md', skill('')],
   ['a compatibility over 500 characters', skill(`compatibility: ${'c'.repeat(501)}\n`), 'warning skill-value .claude/skills/s/SKILL.md:4', skill(`compatibility: ${'c'.repeat(500)}\n`)],
   ['a block compatibility over 500 characters', skill(`compatibility: >-\n  ${'c'.repeat(300)}\n  ${'c'.repeat(300)}\n`), 'warning skill-value .claude/skills/s/SKILL.md:4', skill(`compatibility: >-\n  ${'c'.repeat(250)}\n  ${'c'.repeat(249)}\n`)],
+  // A block scalar's blank lines and indented # lines are its text.
+  ['a literal compatibility over 500 characters with a blank line', skill(`compatibility: |-\n  ${'c'.repeat(250)}\n\n  ${'c'.repeat(249)}\n`), 'warning skill-value .claude/skills/s/SKILL.md:4', skill('compatibility: |-\n  #x\n')],
+  ['an empty block description', { [SKILL]: '---\nname: s\ndescription: >-\n---\n' }, 'warning skill-value .claude/skills/s/SKILL.md:3', { [SKILL]: '---\nname: s\ndescription: >-\n  Does s.\n---\n' }],
   ['an unreadable value', skill('when_to_use: Use when: asked\n'), 'error front-matter .claude/skills/s/SKILL.md:4', { ...skill('when_to_use: "Use when: asked" # quoted\n'), '.claude/skills/t/SKILL.md': '---\nname: t\ndescription: Does\n  t # over two lines\n---\n' }],
   ['an unknown skill key', skill('writes: x\n'), 'error skill-key .claude/skills/s/SKILL.md:4', skill('metadata:\n  writes: x\n')],
   ['metadata that is no map', skill('metadata: x\n'), 'error skill-value .claude/skills/s/SKILL.md:4', { ...skill('metadata:\n  example.org/owner: x\n'), '.claude/skills/t/SKILL.md': '---\nname: t\ndescription: Does t.\nmetadata: {}\n---\n' }],

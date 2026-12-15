@@ -120,6 +120,9 @@ test('openai.yaml names the skill for the Codex picker and allows implicit invoc
   const yaml = (policy) => `interface:\n  display_name: "X"\n  short_description: "Does x"\npolicy:\n${policy}`;
   assert.match(lintSkill(skill('a', { yaml: yaml('  x:\n    allow_implicit_invocation: true\n') })).join(), /needs policy\.allow_implicit_invocation: true/);
   assert.equal(lintSkill(skill('a', { yaml: yaml('  # on its own\n\n  allow_implicit_invocation: true # yes\n') })).join(), '');
+  // A # starts a comment only after a space: true#yes is a string to YAML.
+  assert.match(lintSkill(skill('a', { yaml: yaml('  allow_implicit_invocation: true#yes\n') })).join(), /needs policy\.allow_implicit_invocation: true/);
+  assert.equal(lintSkill(skill('a', { yaml: 'interface:\n  display_name: "Say \\"X\\""\n  short_description: "Does x"\npolicy:\n  allow_implicit_invocation: true\n' })).join(), '');
 });
 test('issue text handed to a worker needs the author filter', () => {
   const body = 'Send the worker the issue with all its comments.';

@@ -5,14 +5,15 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from '../../plugins/cedarloom/lint.mts';
+import { flag, frontMatter, scalar } from '../../plugins/cedarloom/lint.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const START = '<!-- generated:skills -->';
 const END = '<!-- /generated:skills -->';
 
 const row = (cells) => `| ${cells.join(' | ')} |`;
-const unquote = (v) => (v ?? '').replace(/^"(.*)"$/, '$1');
+// A value as YAML reads it, the way the skill lint reads it.
+const yamlText = (v) => (typeof v === 'string' && scalar(v)) || '';
 
 // A description is what the skill does, then its trigger: the sentence that starts with "Use when", "Use before" or "Use for"
 // after a period, and all text after it. The model's listing, the / menu and docs/skills.md show both.
@@ -29,9 +30,9 @@ export function skillEntry(text, plugin) {
   const fm = frontMatter(text);
   const name = typeof fm?.name === 'string' ? fm.name : undefined;
   const metadata = fm?.metadata ?? {};
-  const writes = unquote(metadata.writes);
+  const writes = yamlText(metadata.writes);
   if (!name || !fm.description || !writes) throw new Error(`${name ?? 'a skill'}: front matter needs name, description and metadata.writes`);
-  const parts = splitDescription(unquote(fm.description));
+  const parts = splitDescription(yamlText(fm.description));
   if (!parts) throw new Error(`${name}: the description needs, after what the skill does, a sentence that starts with "Use when", "Use before" or "Use for"`);
   const { purpose, when } = parts;
   const user = flag(fm, 'disable-model-invocation') === true;

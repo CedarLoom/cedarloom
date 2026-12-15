@@ -232,7 +232,7 @@ export const AGENT = /(^|\/)(\.claude|plugins\/[^/]+(\/claude-code)?)\/agents\/.
 export const COMMAND = /^\.claude\/commands\/.+\.md$/;
 
 // The value of `key` as a direct child of the top-level map `map` in a YAML text, as written: a double-quoted string with its
-// quotes, else up to a comment. Blank and comment lines are skipped. Undefined when the key is not there.
+// quotes, else up to a comment, which starts at a # after a space. Blank and comment lines are skipped. Undefined when the key is not there.
 export function yamlChild(text: string, map: string, key: string) {
   let inMap = false;
   let indent: number | undefined;
@@ -241,7 +241,7 @@ export function yamlChild(text: string, map: string, key: string) {
     const lead = /^ */.exec(line)![0].length;
     if (!lead) { inMap = line.replace(/\s*(#.*)?$/, '') === `${map}:`; indent = undefined; continue; }
     if (!inMap || lead !== (indent ??= lead)) continue;
-    const value = /^\s*([\w-]+):\s*("[^"]*"|[^#]*?)\s*(#.*)?$/.exec(line);
+    const value = /^\s*([\w-]+):\s*("(?:[^"\\]|\\.)*"|.*?)(?:\s+#.*)?\s*$/.exec(line);
     if (value?.[1] === key) return value[2];
   }
   return undefined;

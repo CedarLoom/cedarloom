@@ -39,6 +39,7 @@ test('the when column starts at the "Use" sentence after what the skill does', (
     ['Checks tools, e.g. linters. Use when asked.', 'Checks tools, e.g. linters.', 'Use when asked.'],
     ['Does a. Handles b. Use before c.', 'Does a. Handles b.', 'Use before c.'],
     ['Does a.  Use for b. Not c.', 'Does a.', 'Use for b. Not c.'],
+    ['Does \\"a\\".\\u0020Use when b.', 'Does "a".', 'Use when b.'],
   ]) assert.deepEqual([entry(d).purpose, entry(d).when], [purpose, when], d);
   for (const d of ['Does a.', 'Use when asked. Does a.', 'Does a; Use for b.', 'No period']) assert.throws(() => entry(d), /Use when/, d);
 });

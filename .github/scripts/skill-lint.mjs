@@ -74,7 +74,7 @@ const descriptionErrors = (file, description) => [
 // Codex shows interface.display_name and short_description in its skill picker, and loads a skill on its own only where
 // policy.allow_implicit_invocation is true (https://developers.openai.com/codex/skills): false exactly for a user-only skill.
 const yamlErrors = (yaml, text, user) => [
-  ...['display_name', 'short_description'].filter((key) => !/^"[^"]+"$/.test(yamlChild(text, 'interface', key) ?? '')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
+  ...['display_name', 'short_description'].filter((key) => !/^"(?:[^"\\]|\\.)+"$/.test(yamlChild(text, 'interface', key) ?? '')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
   ...(yamlChild(text, 'policy', 'allow_implicit_invocation') === String(!user) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
 ];
 
