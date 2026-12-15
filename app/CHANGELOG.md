@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/CedarLoom/app/compare/v0.10.0...v0.11.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** add Score action with token confirmation and tune and scorer tokens ([#386](https://github.com/CedarLoom/app/issues/386)) ([d110f27](https://github.com/CedarLoom/app/commit/d110f279c7f1df65d200429962024a9983798ccc))
+
 ## [0.10.0](https://github.com/CedarLoom/app/compare/v0.9.0...v0.10.0) (2026-12-15)
 
 
