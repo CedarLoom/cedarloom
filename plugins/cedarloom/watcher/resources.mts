@@ -48,6 +48,12 @@ const inside = (folder: string | undefined, root: string) => folder !== undefine
 const sum = (rows: Row[]): Use => ({ rssBytes: rows.reduce((s, r) => s + r.bytes, 0), cpuPercent: Math.round(rows.reduce((s, r) => s + r.cpu, 0) * 10) / 10, processes: rows.length });
 const total = (uses: Use[]): Use => ({ rssBytes: uses.reduce((s, u) => s + u.rssBytes, 0), cpuPercent: Math.round(uses.reduce((s, u) => s + u.cpuPercent, 0) * 10) / 10, processes: uses.reduce((s, u) => s + u.processes, 0) });
 
+// Whether command names path as a whole path, not the start of a longer name: a reused slot's .../1 is the start of .../10.
+const names = (command: string, path: string) => {
+  for (let at = command.indexOf(path); at >= 0; at = command.indexOf(path, at + 1)) if (/^(?:$|[\s/'"])/.test(command.slice(at + path.length, at + path.length + 1))) return true;
+  return false;
+};
+
 // The components of the process table, in this order; the first that claims a process keeps it, with its descendants not claimed yet:
 // workers (per job, each process whose command names the job's id or worktree or whose working folder, cwd, is in its worktree), the
 // watcher (its supervisor and run process alone, then their other descendants: gh, git), the app server, the sandbox runtime (Podman's
@@ -70,7 +76,7 @@ export function attribute(rows: Row[], c: { jobs: (JobOf & { real?: string | nul
     return got;
   };
   claim(rows.filter((r) => c.self.includes(r.pid)));
-  const ofJob = (j: JobOf & { real?: string | null }) => (r: Row) => r.command.includes(j.job) || (j.worktree !== null && isAbsolute(j.worktree) && (r.command.includes(j.worktree) || [j.worktree, j.real].some((w) => w && inside(c.cwd.get(r.pid), w))));
+  const ofJob = (j: JobOf & { real?: string | null }) => (r: Row) => r.command.includes(j.job) || (j.worktree !== null && isAbsolute(j.worktree) && (names(r.command, j.worktree) || [j.worktree, j.real].some((w) => w && inside(c.cwd.get(r.pid), w))));
   const workers = c.jobs.map((j) => ({ j, rows: claim(rows.filter(ofJob(j))) })).filter(({ rows: mine }) => mine.length)
     .map(({ j: { job, repo, number, agent, model, started }, rows: mine }) => ({ job, repo, number, agent, model, started, ...sum(mine) }));
   const own = (pid: number | null) => claim(rows.filter((r) => r.pid === pid), false);
