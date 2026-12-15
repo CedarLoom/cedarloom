@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 
 const IMPROVE = fileURLToPath(new URL('../skills/kaizen/improve.mts', import.meta.url));
 const WINDOW = { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' };
@@ -16,16 +17,16 @@ const FAILURES = {
   ],
 };
 
-function setup(config) {
+function setup(config, { failures = FAILURES, cwd, extraEnv = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'improve-group-'));
   const bin = join(home, 'bin');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { kaizen: true }, ...config }));
   const failuresFile = join(home, 'failures.json');
-  writeFileSync(failuresFile, JSON.stringify(FAILURES));
-  const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), PATH: `${bin}:${process.env.PATH}` };
-  const run = (...args) => spawnSync(process.execPath, [IMPROVE, ...args], { env, encoding: 'utf8' });
+  writeFileSync(failuresFile, JSON.stringify(failures));
+  const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), PATH: `${bin}:${process.env.PATH}`, ...extraEnv };
+  const run = (...args) => spawnSync(process.execPath, [IMPROVE, ...args], { ...(cwd ? { cwd } : {}), env, encoding: 'utf8' });
   const rows = () => readFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   return { home, bin, failuresFile, run, rows };
 }
@@ -130,4 +131,124 @@ console.log(JSON.stringify({ type: 'result', result: JSON.stringify([{ cause: 'b
   });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), []);
+});
+
+test('kaizen group applies the session repository local improve override while excluding project config', () => {
+  const repoDir = mkdtempSync(join(tmpdir(), 'improve-repo-'));
+  initRepo(repoDir)('remote', 'add', 'origin', 'https://github.com/acme/widget.git');
+  // A project config with a forbidden models.improve key would fail if read; skipProject keeps it excluded.
+  writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({ models: { improve: [{ agent: 'claude', model: 'haiku', effort: 'medium' }] } }));
+
+  const s = setup({
+    models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] },
+    repos: { 'acme/widget': { models: { improve: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } },
+  }, { cwd: repoDir });
+  const seen = join(s.home, 'seen.json');
+  writeFileSync(join(s.bin, 'claude'), `#!${process.execPath}
+const fs = require('node:fs');
+fs.readFileSync(0, 'utf8');
+fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));
+console.log(JSON.stringify({ type: 'result', result: '[]', usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 0 } }));
+`, { mode: 0o755 });
+
+  const grouped = s.run('group', s.failuresFile);
+  assert.equal(grouped.status, 0, grouped.stderr);
+  assert.deepEqual(JSON.parse(grouped.stdout), []);
+  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), [
+    '-p', '--output-format', 'json', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', 'opus', '--effort', 'high', '--tools', '',
+  ]);
+  assert.deepEqual(s.rows()[0].improve, { agent: 'claude', model: 'opus', effort: 'high' });
+});
+
+test('kaizen read keeps job failure reasons, and group passes bounded condensed job transcripts alongside score and review evidence', () => {
+  const s = setup({ models: { improve: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] } });
+  // Stub gh for improve.mts read (login + no closed PRs).
+  writeFileSync(join(s.bin, 'gh'), `#!${process.execPath}
+const args = process.argv.slice(2);
+if (args[0] === 'api' && args[1] === 'user') console.log('owner');
+else console.log('[]');
+`, { mode: 0o755 });
+
+  const watcherDir = join(s.home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcherDir, { recursive: true });
+  writeFileSync(join(watcherDir, 'tasks.jsonl'), `${JSON.stringify({
+    event: 'ended',
+    at: '2026-11-05T12:00:00.000Z',
+    repo: 'acme/widget',
+    issue: 10,
+    pr: null,
+    job: 'j-fail',
+    kind: 'build',
+    start: '2026-11-05T11:00:00.000Z',
+    exitAt: '2026-11-05T11:55:00.000Z',
+    active: 55,
+    waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 },
+    ownerWaits: [],
+    outcome: 'failed',
+    sessionProvider: 'plain',
+    agent: 'claude',
+    model: 'sonnet',
+    effort: 'high',
+    tokens: [],
+    sessions: ['sess-1'],
+    calls: null,
+    reason: { class: 'other', text: 'API 503 outage during check' },
+  })}\n`);
+
+  const readOut = s.run('read', '--since', '2026-11-01T00:00:00.000Z', '--until', '2026-11-08T00:00:00.000Z');
+  assert.equal(readOut.status, 0, readOut.stderr);
+  const readDoc = JSON.parse(readOut.stdout);
+  assert.equal(readDoc.failures.length, 1);
+  assert.deepEqual(readDoc.failures[0].reason, { class: 'other', text: 'API 503 outage during check' });
+
+  // Write a Claude Code transcript for sess-1 with an error line and enough filler to verify bounding.
+  const projectDir = join(s.home, 'claude', 'projects', '-work-acme');
+  mkdirSync(projectDir, { recursive: true });
+  const transcriptLines = [
+    { type: 'user', message: { content: 'Start task: fix the widget' } },
+    ...Array.from({ length: 12 }, (_, i) => ({ type: 'assistant', message: { content: `step ${i}: ${'x'.repeat(1200)}` } })),
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'HTTP 503 Service Unavailable from upstream' }] } },
+  ];
+  writeFileSync(join(projectDir, 'sess-1.jsonl'), transcriptLines.map((l) => JSON.stringify(l)).join('\n'));
+
+  const mixedFile = join(s.home, 'mixed.json');
+  writeFileSync(mixedFile, JSON.stringify({
+    window: WINDOW,
+    failures: [
+      ...readDoc.failures,
+      { run: 'acme/widget#11', source: 'score', repo: 'acme/widget', pr: 11, scorer: 'efficiency', label: 'fail', reason: 'repeated failing test runs' },
+      { run: 'acme/widget#12', source: 'review', repo: 'acme/widget', pr: 12, surface: 'claude-code/agents/review.md', review: '1. **Blocking: wrong claim.**', reply: 'That file does exist.', at: '2026-11-05T13:00:00.000Z' },
+    ],
+  }));
+
+  const promptFile = join(s.home, 'prompt.txt');
+  const argsFile = join(s.home, 'args.json');
+  writeFileSync(join(s.bin, 'claude'), `#!${process.execPath}
+const fs = require('node:fs');
+fs.writeFileSync(${JSON.stringify(promptFile)}, fs.readFileSync(0, 'utf8'));
+fs.writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));
+console.log(JSON.stringify({ type: 'result', result: '[]', usage: { input_tokens: 500, output_tokens: 10, cache_creation_input_tokens: 0 } }));
+`, { mode: 0o755 });
+
+  const grouped = s.run('group', mixedFile);
+  assert.equal(grouped.status, 0, grouped.stderr);
+  assert.deepEqual(JSON.parse(grouped.stdout), []);
+  assert.ok(JSON.parse(readFileSync(argsFile, 'utf8')).includes('--tools'));
+
+  const prompt = readFileSync(promptFile, 'utf8');
+  const match = /<failures>\n([\s\S]*?)\n<\/failures>/.exec(prompt);
+  assert.ok(match, 'prompt contains <failures> block');
+  const sent = JSON.parse(match[1]);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[0].reason, { class: 'other', text: 'API 503 outage during check' });
+  assert.equal(typeof sent[0].transcript, 'string');
+  assert.ok(sent[0].transcript.length <= 8000, `transcript bounded: ${sent[0].transcript.length}`);
+  assert.match(sent[0].transcript, /session sess-1:/);
+  assert.match(sent[0].transcript, /Start task: fix the widget/);
+  assert.match(sent[0].transcript, /characters left out/);
+  assert.match(sent[0].transcript, /HTTP 503 Service Unavailable from upstream/);
+  assert.equal(sent[1].reason, 'repeated failing test runs');
+  assert.equal(sent[2].review, '1. **Blocking: wrong claim.**');
+  assert.equal(sent[2].reply, 'That file does exist.');
 });

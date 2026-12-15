@@ -221,7 +221,8 @@ export const runChild: Judge = (c, text) => {
 };
 
 // The transcript of a Claude Code session id in the config folder's projects, or undefined.
-function transcriptOf(env: Env, id: string): string | undefined {
+export function transcriptOf(env: Env, id: string): string | undefined {
+  if (!SESSION.test(id)) return undefined;
   const projects = join(claudeDir(env), 'projects');
   let folders: string[];
   try { folders = readdirSync(projects); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw e; }
@@ -346,7 +347,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
   const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => e.repo.toLowerCase() === task.repo.toLowerCase() && (e.issue === task.n || e.pr === task.n))));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
-      const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : SESSION.test(s) ? transcriptOf(env, s) : undefined;
+      const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : transcriptOf(env, s);
       if (transcript === undefined) throw new Error(`--session ${s}: no Claude Code transcript of that id`);
       return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
     })
@@ -358,7 +359,7 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
       if (e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
       const chain = e.first ?? e.job;
       const ids = [...new Set(ended.filter((x) => x.repo === e.repo && (x.first ?? x.job) === chain).flatMap((x) => (Array.isArray(x.sessions) ? x.sessions : [])))];
-      const transcripts = ids.map((id) => (SESSION.test(id) ? transcriptOf(env, id) : undefined));
+      const transcripts = ids.map((id) => transcriptOf(env, id));
       if (transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions is gone, not graded`); return []; }
       return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, transcripts: transcripts as string[] }];
     });
