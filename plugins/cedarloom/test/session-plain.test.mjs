@@ -288,7 +288,10 @@ test('plain provider: cleanup of a finished job removes the containers started f
   assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
 });
 
-// A Claude Code fake that ends each turn without a result file, with a result object on session s1: one of a stopped subagent when the
+// A Claude Code session id, as Claude Code names one.
+const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
+// A Claude Code fake that ends each turn without a result file, with a result object on session SESSION, or on a session id of
+// another form when the brief is "odd": one of a stopped subagent when the
 // brief starts with "subagent", one of a usage limit when it is "limit". Run resumed on s1, it writes the result file when the brief ends
 // with "once". Each run writes its arguments, one per line, to first.args or resumed.args in root. finished starts a job on a brief of
 // its text and returns its status once it ended.
@@ -305,13 +308,14 @@ function resumeRig(name) {
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
 brief=$(cat .cedarloom/brief.md)
-case "$*" in *"--resume s1 "*) printf '%s\\n' "$@" > '${root}/resumed.args'
+case "$*" in *"--resume ${SESSION} "*) printf '%s\\n' "$@" > '${root}/resumed.args'
   case "$brief" in *once) printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json; exit 0 ;; esac ;;
 *) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
 case "$brief" in
-subagent*) echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}' ;;
-limit) echo '{"type":"result","session_id":"s1","is_error":true,"result":"You\u2019ve hit your limit · resets 2pm"}' ;;
-*) echo '{"type":"result","session_id":"s1"}' ;;
+subagent*) echo '{"type":"result","session_id":"${SESSION}","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}' ;;
+limit) echo '{"type":"result","session_id":"${SESSION}","is_error":true,"result":"You\u2019ve hit your limit · resets 2pm"}' ;;
+odd) echo '{"type":"result","session_id":"test-gh-token-XYZ"}' ;;
+*) echo '{"type":"result","session_id":"${SESSION}"}' ;;
 esac
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
@@ -336,22 +340,25 @@ test('plain provider: a Claude Code worker that ends its turn while a subagent r
   assert.equal(resumed.status, 'done');
   const settings = join(root, 'state', 'cedarloom', 'session', 'plain', resumed.job, 'settings.json');
   assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings]);
-  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings, '--resume', 's1', '--allow-account-switch']);
+  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings, '--resume', SESSION, '--allow-account-switch']);
   const stopped = await finished('subagent twice');
   assert.equal(stopped.status, 'failed');
   assert.match(stopped.reason, /subagent/);
 });
 
-test('plain provider: a Claude Code worker resumes once after an end without result on its session, and one at its usage limit is not resumed', async () => {
+test('plain provider: a Claude Code worker resumes once after an end without result on its session, and one at its usage limit or with a session id of another form is not resumed', async () => {
   const { root, finished, argv } = resumeRig('plain-nudge-');
   const nudged = await finished('once');
   assert.equal(nudged.status, 'done');
-  assert.deepEqual(argv('resumed.args').slice(-3), ['--resume', 's1', '--allow-account-switch']);
+  assert.deepEqual(argv('resumed.args').slice(-3), ['--resume', SESSION, '--allow-account-switch']);
   const again = await finished('twice');
   assert.deepEqual([again.status, again.limit], ['failed', undefined]);
   rmSync(join(root, 'resumed.args'));
   const limited = await finished('limit');
   assert.equal(limited.limit.agent, 'claude');
+  assert.equal(existsSync(join(root, 'resumed.args')), false);
+  // A session id of another form, which the worker's output can set to anything, never reaches --resume.
+  assert.equal((await finished('odd')).status, 'failed');
   assert.equal(existsSync(join(root, 'resumed.args')), false);
 });
 

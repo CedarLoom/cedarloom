@@ -747,7 +747,8 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   // Another write since the plan may have set what it plans, which setup never changes once set: a new plan decides.
   if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run cedarloom setup again`);
   let doc: unknown;
-  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
+  // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
+  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON${/ at position \d+(?: \(line \d+ column \d+\))?/.exec((e as Error).message)?.[0] ?? ''}, fix it first`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const repos = isObject(doc['repos']) ? doc['repos'] : {};
   let edited: Doc;

@@ -815,7 +815,9 @@ function readJson(path: string, given?: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Refused(`${named(path)}: not valid JSON: ${(error as Error).message}`);
+    // Its place only: the parser's message can quote the text, which may hold a secret put there by mistake.
+    const at = /at position \d+(?: \(line \d+ column \d+\))?/.exec((error as Error).message)?.[0];
+    throw new Refused(`${named(path)}: not valid JSON${at ? ` ${at}` : ''}`);
   }
 }
 
@@ -1478,8 +1480,13 @@ function printedOf(result: Resolved, repo: string | undefined) {
   const instructions = instructionLayers(result.features, process.env);
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
+  // A credential's command shows its program alone: its arguments stay out, as in the text.
+  const workers = { ...result.workers, ...Object.fromEntries(SECRETS.map((key) => {
+    const source = result.workers[key];
+    return [key, source && 'command' in source ? { command: source.command[0] ?? '' } : source];
+  })) };
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, featureDetails, instructions, repo: repo ?? null };
+  return { ...result, workers, featureDetails, instructions, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as

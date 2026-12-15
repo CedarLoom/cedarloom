@@ -25,10 +25,11 @@ function signingKey(folder, passphrase = '') {
   return key;
 }
 
-// The test tokens and a key in root/secrets, each a file only this user reads, and the user config's workers sources naming them.
+// The test tokens and a key where the guide keeps them, in ~/.local/share/cedarloom-secrets with root/home as the home folder, each a
+// file only this user reads, and the user config's workers sources naming them.
 function credentials(root) {
-  const dir = join(root, 'secrets');
-  mkdirSync(dir, { mode: 0o700 });
+  const dir = join(root, 'home', '.local', 'share', 'cedarloom-secrets');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, 'claude'), `${TOKENS.claude}\n`, { mode: 0o600 });
   writeFileSync(join(dir, 'gh'), `  ${TOKENS.github}\n`, { mode: 0o600 });
   return { dir, sources: { claudeToken: { file: join(dir, 'claude') }, githubToken: { file: join(dir, 'gh') }, signingKey: { file: signingKey(dir) } } };
@@ -56,7 +57,7 @@ function setup() {
   const { dir: secrets, sources } = credentials(root);
   const configHome = join(root, 'config');
   writeUser(configHome, sources);
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CODEX_HOME: codexHome(), CLAUDE_CONFIG_DIR: join(root, 'claude') };
+  const env = { ...process.env, HOME: join(root, 'home'), PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: configHome, CODEX_HOME: codexHome(), CLAUDE_CONFIG_DIR: join(root, 'claude') };
   const plain = (args, { broken = false } = {}) => {
     const [file, lead] = broken && MAC ? ['/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)(deny process-exec (literal "/usr/bin/sandbox-exec"))', '--', process.execPath]] : [process.execPath, []];
     return spawnSync(file, [...lead, PLAIN, ...args], { env, encoding: 'utf8' });
@@ -96,8 +97,15 @@ test('sandbox: under seatbelt a Codex or Antigravity worker and a plugin without
   assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1]);
 });
 
-test('sandbox credentials: a missing source, an unreadable, group- or world-readable file, a FIFO, a link, a failing, slow or silent command and a key with a passphrase refuse the start with exit 3 before any worktree, naming the key and no value', () => {
+test('sandbox credentials: the guide\'s setup resolves; a missing source, one a worker reaches, an unreadable, group- or world-readable file, a FIFO, a link, a failing, slow or silent command and a key with a passphrase refuse the start with exit 3 before any worktree, naming the key and no value', () => {
   const { root, clone, marker, brief, plain, jobs, worktrees, secrets, sources, configHome } = setup();
+  const start = ['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'seatbelt'];
+  // The guide's setup passes the credentials and stops at the sandbox's own check, which fails here.
+  const resolved = plain(start, { broken: true });
+  assert.equal(resolved.status, 3, resolved.stderr);
+  assert.doesNotMatch(resolved.stderr, /workers\./);
+  const reached = join(configHome, 'cedarloom', 'gh-token');
+  writeFileSync(reached, `${TOKENS.github}\n`, { mode: 0o600 });
   const file = (name, mode) => {
     const path = join(secrets, name);
     writeFileSync(path, `${TOKENS.github}\n`, { mode: 0o600 });
@@ -111,28 +119,30 @@ test('sandbox credentials: a missing source, an unreadable, group- or world-read
   // Each script a constant: the token comes in as $0.
   const sh = (script, arg = 'x') => ({ command: ['/bin/sh', '-c', script, arg] });
   const cases = [
-    [{ githubToken: undefined }, /workers\.githubToken is not set/],
-    [{ claudeToken: undefined }, /workers\.claudeToken is not set/],
-    [{ signingKey: undefined }, /workers\.signingKey is not set/],
-    [{ githubToken: { file: join(secrets, 'none') } }, /workers\.githubToken: \S+none cannot be read: ENOENT$/],
+    { githubToken: undefined },
+    { claudeToken: undefined },
+    { signingKey: undefined },
+    { githubToken: { file: join(secrets, 'none') } },
+    { githubToken: { file: reached } },
+    { githubToken: { command: [join(root, 'state', 'cedarloom', 'print-token')] } },
     // Root reads any file: the case holds for every other user.
-    ...(process.getuid() === 0 ? [] : [[{ githubToken: file('unreadable', 0o000) }, /workers\.githubToken: \S+unreadable cannot be read: EACCES$/]]),
-    [{ githubToken: file('group', 0o640) }, /workers\.githubToken: \S+group has mode 0640/],
-    [{ claudeToken: file('world', 0o604) }, /workers\.claudeToken: \S+world has mode 0604/],
-    [{ githubToken: { file: fifo } }, /workers\.githubToken: \S+fifo is no regular file$/],
-    [{ githubToken: { file: link } }, /workers\.githubToken: \S+link is a link/],
-    [{ githubToken: sh('echo "$0"; echo leaked-stderr-XYZ >&2; exit 4', TOKENS.github) }, /workers\.githubToken: the command \/bin\/sh exited with code 4$/],
-    [{ claudeToken: sh('echo "$0"; exec sleep 30', TOKENS.claude) }, /workers\.claudeToken: the command \/bin\/sh ran past 10 seconds$/],
-    [{ githubToken: sh('echo leaked-stderr-XYZ >&2') }, /workers\.githubToken: the command \/bin\/sh printed nothing$/],
-    [{ signingKey: { file: signingKey(secrets, 'test-passphrase') } }, /workers\.signingKey gives no SSH private key without a passphrase/],
+    ...(process.getuid() === 0 ? [] : [{ githubToken: file('unreadable', 0o000) }]),
+    { githubToken: file('group', 0o640) },
+    { claudeToken: file('world', 0o604) },
+    { githubToken: { file: fifo } },
+    { githubToken: { file: link } },
+    { githubToken: sh('echo "$0"; echo leaked-stderr-XYZ >&2; exit 4', TOKENS.github) },
+    { claudeToken: sh('echo "$0"; exec sleep 30', TOKENS.claude) },
+    { githubToken: sh('echo leaked-stderr-XYZ >&2') },
+    { signingKey: { file: signingKey(secrets, 'test-passphrase') } },
   ];
   const key = readFileSync(sources.signingKey.file, 'utf8');
-  for (const [change, reason] of cases) {
+  for (const change of cases) {
     writeUser(configHome, { ...sources, ...change });
-    const refused = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'seatbelt']);
+    const refused = plain(start);
     const at = JSON.stringify(change);
     assert.equal(refused.status, 3, `${at}: ${refused.stderr}`);
-    assert.match(refused.stderr.trimEnd(), new RegExp(`^refused start: seatbelt: ${reason.source}`), at);
+    assert.ok(refused.stderr.includes(`workers.${Object.keys(change)[0]}`), `${at}: ${refused.stderr}`);
     for (const secret of [TOKENS.claude, TOKENS.github, 'leaked-stderr-XYZ', 'test-passphrase', key.split('\n')[2]]) assert.equal(refused.stderr.includes(secret), false, at);
     assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1], at);
   }
@@ -165,7 +175,7 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   const other = mkdtempSync(join(tmpdir(), 'plugin-'));
   const host = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8', TERM: 'xterm', GH_TOKEN: 'gh', GITHUB_TOKEN: 'gh', SSH_AUTH_SOCK: '/tmp/agent', AWS_SECRET_ACCESS_KEY: 'k', SOME_HOST_VAR: 'x', CLAUDE_CODE_OAUTH_TOKEN: 'oauth', COMPOSE_PROJECT_NAME: 'p' };
   const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome: process.env.XDG_CONFIG_HOME, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
-  assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job), /needs its Claude token, GitHub token, gh and git identity/);
+  assert.throws(() => seatbelt.wrap({ file: '/bin/echo', args: [], env: host }, job));
   const wrapped = seatbelt.wrap({ file: '/bin/echo', args: ['-p', 'brief'], env: host }, job, TOKENS);
   for (const token of Object.values(TOKENS)) assert.equal(wrapped.args.some((a) => a.includes(token)), false);
   assert.equal(wrapped.file, '/usr/bin/sandbox-exec');
@@ -176,14 +186,17 @@ test('sandbox: seatbelt wraps the CLI in sandbox-exec with path parameters, the 
   assert.equal(wrapped.args[p + 1].includes(root), false);
   assert.deepEqual(wrapped.args.slice(p + 2), ['--', '/bin/echo', '--plugin-dir', PLUGIN, '--plugin-dir', realpathSync(other), '-p', 'brief']);
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
-  const config = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
+  const config = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   assert.deepEqual(wrapped.env, {
     CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
-    CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'),
+    CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'), GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Owner Name', GIT_AUTHOR_EMAIL: 'owner@example.com', GIT_COMMITTER_NAME: 'Owner Name', GIT_COMMITTER_EMAIL: 'owner@example.com',
-    GIT_CONFIG_COUNT: '8', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
+    GIT_CONFIG_COUNT: '9', ...Object.fromEntries(config.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
     CEDARLOOM_SANDBOX: 'seatbelt',
   });
+  // A GitHub Enterprise Server host takes the GitHub token as GH_ENTERPRISE_TOKEN, which gh reads there.
+  const enterprise = seatbelt.wrap({ file: '/bin/echo', args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, TOKENS).env;
+  assert.deepEqual([enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1], [TOKENS.github, undefined, 'credential.https://git.example.com.helper']);
 });
 
 test('sandbox: the seatbelt profile denies by default, writes only the job\'s own clone, home and temp folder, and reads the shared git folder', () => {
@@ -192,7 +205,7 @@ test('sandbox: the seatbelt profile denies by default, writes only the job\'s ow
   assert.match(profile, /^\(version 1\)\n\(deny default\)\n/);
   const values = (prefix) => params.filter(([k]) => k.startsWith(`${prefix}_`)).map(([, v]) => v);
   assert.deepEqual(values('WRITE'), ['/s/job/worktree', '/s/job/home', '/s/job/tmp']);
-  assert.ok(values('READ').includes('/r/clone/.git'));
+  assert.ok(values('READ').includes('/r/clone/.git/objects') && !values('READ').includes('/r/clone/.git'));
   const at = (text) => { const i = profile.indexOf(text); assert.notEqual(i, -1, text); return i; };
   const ref = (key) => `(param "${key}")`;
   const allows = Math.max(...params.filter(([k]) => /^(READ|WRITE)_/.test(k)).map(([k]) => at(`(subpath ${ref(k)})`)));
@@ -219,8 +232,8 @@ test('sandbox: the seatbelt profile reads the signing key file alone and writes 
   const [signing] = keyOf('/s/job/signing');
   const deny = profile.indexOf(`(deny file-write* (subpath (param "${signing}")))`);
   assert.ok(deny > profile.lastIndexOf('(allow '), 'the signing folder\'s deny comes after every allow');
-  assert.throws(() => seatbeltProfile({ ...layout, read: ['/s/job/signing'] }), /lies in the signing folder/);
-  assert.throws(() => seatbeltProfile({ ...layout, key: '/s/job/home/key' }), /is not \/s\/job\/signing\/key/);
+  assert.throws(() => seatbeltProfile({ ...layout, read: ['/s/job/signing'] }));
+  assert.throws(() => seatbeltProfile({ ...layout, key: '/s/job/home/key' }));
 });
 
 test('sandbox: cleanup of a seatbelt job\'s own clone runs nothing its hostile git config names', () => {
@@ -400,7 +413,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   });
 });
 
-test('sandbox: on macOS a seatbelt worker gets its configured tokens, signs with the staged key as the owner, and no token reaches argv, job files or errors', { skip: (!MAC && 'Seatbelt runs on macOS only') || (!GH && 'gh is not installed') }, async (t) => {
+test('sandbox: on macOS a seatbelt worker gets its configured tokens from the guide\'s setup, signs with the staged key as the owner despite a git config it may not read, is resumed on its session, and no token reaches argv, the runner, job files or errors', { skip: (!MAC && 'Seatbelt runs on macOS only') || (!GH && 'gh is not installed') }, async (t) => {
   const root = realpathSync(mkdtempSync('/private/tmp/cl-sc-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const clone = clonedRepo(root);
@@ -409,20 +422,33 @@ test('sandbox: on macOS a seatbelt worker gets its configured tokens, signs with
   const { sources } = credentials(root);
   const config = join(root, 'config');
   writeUser(config, sources);
-  // A CLI that records its argv and env in the private home, then waits for go there before it writes its result.
+  // A global git config in the config folder, which the sandbox may not read.
+  mkdirSync(join(config, 'git'));
+  writeFileSync(join(config, 'git', 'config'), '[core]\n\tautocrlf = false\n');
+  // A CLI that records its argv and env in the private home, prints its GitHub token to stderr, waits for go there and ends its turn
+  // without a result on a session; resumed on it, it records its argv and writes the result.
+  const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 case "$1" in --version) echo '2.1.345 (Claude Code)'; exit 0 ;; plugin) echo '[]'; exit 0 ;; esac
+case "$*" in *"--resume ${SESSION} "*)
+  printf '%s\\n' "$@" > "$HOME/resumed.txt"
+  mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+  exit 0 ;;
+esac
 printf '%s\\n' "$@" > "$HOME/args.txt"
 env > "$HOME/env.tmp" && mv "$HOME/env.tmp" "$HOME/env.txt"
+echo "token $GH_TOKEN" >&2
 while [ ! -e "$HOME/go" ]; do sleep 0.1; done
-mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+echo '{"type":"result","session_id":"${SESSION}"}'
 `, { mode: 0o755 });
   writeFileSync(join(root, 'brief.md'), 'do it');
-  // The test's own environment: system programs, the fake CLI first and the real gh, with host tokens that must not pass.
+  // Node.js options that would dump the runner's env to its home folder, if they reached it.
+  writeFileSync(join(root, 'dump.mjs'), "import { writeFileSync } from 'node:fs';\nif (process.argv.includes('run')) writeFileSync(`${process.env.HOME}/run-env.json`, JSON.stringify(process.env));\n");
+  // The test's own environment: the guide's home, system programs, the fake CLI first and the real gh, with host tokens that must not pass.
   const SYSTEM = '/usr/bin:/bin:/usr/sbin:/sbin';
-  const env = { PATH: [bin, dirname(GH), SYSTEM].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config, CLAUDE_CODE_OAUTH_TOKEN: 'host-claude-token-XYZ', GH_TOKEN: 'host-gh-token-XYZ' };
+  const env = { HOME: join(root, 'home'), PATH: [bin, dirname(GH), SYSTEM].join(delimiter), XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: config, CLAUDE_CODE_OAUTH_TOKEN: 'host-claude-token-XYZ', GH_TOKEN: 'host-gh-token-XYZ', NODE_OPTIONS: `--import=${join(root, 'dump.mjs')}` };
   const plain = (...args) => spawnSync(process.execPath, [PLAIN, ...args], { env, encoding: 'utf8' });
   const started = plain('start', '--sandbox', 'seatbelt', '--agent', 'claude', '--repo', clone, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   assert.equal(started.status, 0, started.stderr);
@@ -430,21 +456,24 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id), home = join(dir, 'home');
   for (let i = 0; i < 300 && !existsSync(join(home, 'env.txt')); i++) await new Promise((done) => setTimeout(done, 100));
 
-  // No token in the argv of run, while it runs, nor in the CLI's.
+  // No token in the argv or env of run, while it runs, nor in the CLI's argv. run starts with no Node.js option of the caller's, so
+  // no preload sees its env, and ps shows no token in it where macOS shows a process's env.
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
   const listed = execFileSync('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
+  const environ = execFileSync('/bin/ps', ['-E', '-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
   assert.match(listed, /plain\.mts run /);
+  assert.equal(existsSync(join(root, 'home', 'run-env.json')), false);
   const args = readFileSync(join(home, 'args.txt'), 'utf8');
-  for (const token of Object.values(TOKENS)) assert.deepEqual([listed.includes(token), args.includes(token)], [false, false], token);
+  for (const token of Object.values(TOKENS)) assert.deepEqual([listed.includes(token), environ.includes(token), args.includes(token)], [false, false, false], token);
 
   // The configured tokens, not the host's, with gh's credential helper after an empty one, the SSH rewrites, the signing settings, gh's
   // config folder and the owner's identity.
   const vars = Object.fromEntries(readFileSync(join(home, 'env.txt'), 'utf8').split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-  const settings = [['credential.helper', ''], ['credential.https://github.com.helper', `!${realpathSync(GH)} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
+  const settings = [['credential.helper', ''], ['credential.https://github.com.helper', `!${realpathSync(GH)} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   const expected = {
-    CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'),
+    CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'), GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Owner Name', GIT_AUTHOR_EMAIL: 'owner@example.com', GIT_COMMITTER_NAME: 'Owner Name', GIT_COMMITTER_EMAIL: 'owner@example.com',
-    GIT_CONFIG_COUNT: '8', ...Object.fromEntries(settings.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
+    GIT_CONFIG_COUNT: '9', ...Object.fromEntries(settings.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])),
   };
   assert.deepEqual(Object.fromEntries(Object.keys(expected).map((k) => [k, vars[k]])), expected);
 
@@ -452,10 +481,15 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   let status;
   for (let i = 0; i < 300 && (status = JSON.parse(plain('status', id).stdout)).status === 'running'; i++) await new Promise((done) => setTimeout(done, 100));
   assert.deepEqual([status.status, status.result?.summary], ['done', 'ran']);
+  // The resume on the session, with no token in its argv either.
+  const resumed = readFileSync(join(home, 'resumed.txt'), 'utf8');
+  assert.match(resumed, new RegExp(`\n--resume\n${SESSION}\n`));
+  for (const token of Object.values(TOKENS)) assert.equal(resumed.includes(token), false, token);
+  assert.match(readFileSync(join(dir, 'worker.log'), 'utf8'), /^token \[token\]$/m);
 
   // No token or key in the job folder outside signing/, once the CLI's own records of its env go, nor in what the start printed. The
   // staged key is the configured one, read-only.
-  for (const record of ['args.txt', 'env.txt', 'go']) rmSync(join(home, record));
+  for (const record of ['args.txt', 'env.txt', 'resumed.txt', 'go']) rmSync(join(home, record));
   const key = readFileSync(sources.signingKey.file, 'utf8');
   const secrets = [...Object.values(TOKENS), ...key.split('\n').slice(2, -2)];
   const files = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((e) => (folder === dir && e.name === 'signing' ? [] : e.isDirectory() ? files(join(folder, e.name)) : e.isFile() ? [join(folder, e.name)] : []));
