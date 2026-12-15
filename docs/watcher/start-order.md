@@ -83,7 +83,7 @@ An urgent change jumps the line in three steps, and no gate is skipped:
 
 1. `cedarloom queue add <owner/repo#n> 1` puts the issue first in your [queue](#queue): its build worker starts before every other ready issue, after the red fixes, alert fixes and follow-ups.
 2. `cl:p1` on the issue ranks it first by [issue priority](#start-order) on every machine that watches the repository.
-3. `cl:uncapped`, which only you set, lifts the task's caps, so a long run is not stopped ([Stall and usage cap](#stall-and-usage-cap)).
+3. `cl:uncapped`, which only you set, lifts the task's usage caps, so a long run is not stopped at one; the stall check still applies ([Stall and usage cap](#stall-and-usage-cap)).
 
 Its pull request still runs every review, check and merge rule; the worker cap, the repository's limits and its pause still apply.
 

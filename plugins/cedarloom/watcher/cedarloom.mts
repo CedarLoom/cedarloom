@@ -311,18 +311,18 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Sta
 // file holds a question ends as question.
 export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
 // Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
-// the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the agent's; for a stop, what
+// the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
 // stopped it. A failed job's class is the first of its exit paths that fits: its job folder gone, no result file read, a fix worker that
 // asked for a rerun, a GitHub 5xx (which a build retries once), a conflict worker or a reason that names a merge conflict, a reason
 // that names red or failing checks; else other.
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
-const CONFLICT = /\b(merge )?conflict(s|ed|ing)?\b/i;
+const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
 const GONE = 'its job folder is gone';
-export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'hours' | 'conflict'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
+export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'hours' | 'conflict' | 'red'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
     const text = s?.result?.reason || s?.reason || `ended ${s?.status ?? 'failed'} without a pull request`;
     const by = !s?.result ? (s?.reason === GONE ? 'job folder gone' : 'no result')
-      : s.result.rerun ? 'rerun'
+      : job.red && s.result.rerun ? 'rerun'
       : [s.result.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'github 5xx'
       : job.conflict || CONFLICT.test(text) ? 'conflict'
       : CHECKS_RED.test(text) ? 'checks red' : 'other';

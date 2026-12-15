@@ -1637,6 +1637,7 @@ const EFFECTS: Record<string, Effect[]> = {
   session: ['security'],
   sandbox: ['security'],
   terminalCommand: ['security'],
+  notify: ['security'],
   rules: ['security'],
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],

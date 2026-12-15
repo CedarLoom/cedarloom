@@ -25,7 +25,7 @@ type Findings = { blocking: number; important: number; minor: number };
 export type Tokens = { agent: string; model: string; account: string | null; subagent: boolean; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
-// Why a job ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
+// Why a job ended failed, refused, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
 export type Reason = { class: 'no result' | 'job folder gone' | 'refused' | 'rerun' | 'github 5xx' | 'conflict' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
