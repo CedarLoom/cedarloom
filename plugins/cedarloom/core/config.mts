@@ -61,9 +61,9 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
-// metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the GitHub guard).
+// metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
 const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
-// daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
+// daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
 // features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts.
@@ -1429,7 +1429,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
   strict: 'a question goes in `question`.',
   balanced: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
   auto: `as balanced, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
-  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the GitHub guard keeps from you) goes in `question`.',
+  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the guard keeps from you) goes in `question`.',
 };
 
 // The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, each
@@ -1736,7 +1736,7 @@ function configSchema(): Schema {
         models: candidates(),
       }, `The ${name} run.`)])), 'Each scheduled run.'),
     }, 'The watcher\'s scheduled runs.'),
-    dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the GitHub guard lets a session dispatch; they add up over the layers.' },
+    dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
     providers: fields(Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])), 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({

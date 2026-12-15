@@ -41,7 +41,7 @@ labels to create in tally-org/tally:
   needs-owner	Waits for the owner
 nothing applied: no terminal to ask; run it again with --yes to apply this plan
 warnings:
-  Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.
+  Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.
   On a machine other people use too, run agents in a sandbox or under a separate OS user.
 EOF
 cat > .recorded/issue-templates.txt <<'EOF'

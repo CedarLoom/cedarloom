@@ -83,7 +83,7 @@ test('opencode shim: a question switch or guard that fails refuses the call, as 
   process.env.PATH = '';
   try {
     await assert.rejects(call('question', { questions: [] }));
-    await assert.rejects(call('shell', { command: 'echo hi' }), /github-guard\.mts failed/);
+    await assert.rejects(call('shell', { command: 'echo hi' }), /guard\.mts failed/);
   } finally {
     process.env.PATH = path;
   }

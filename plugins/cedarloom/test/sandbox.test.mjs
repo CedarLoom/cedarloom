@@ -174,7 +174,7 @@ function cloneJob(state, clone) {
   mkdirSync(dir, { recursive: true });
   gitAt(clone)('clone', '-q', '--shared', '--no-checkout', clone, worktree);
   gitAt(worktree)('checkout', '-q', '--detach', 'origin/HEAD');
-  writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'seatbelt' }));
+  writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'seatbelt' }));
   writeFileSync(join(dir, 'settings.json'), '{}\n');
   return { id, dir, worktree };
 }

@@ -74,7 +74,7 @@ The guard refuses only the commands it recognizes, so a command written to get a
 
 :::
 
-In depth: [GitHub guard](/reference/plugins/github#github-guard), [the watcher's merge](../../docs/watcher/follow-ups.md#merge)
+In depth: [Guard](/reference/plugins/github#guard), [the watcher's merge](../../docs/watcher/follow-ups.md#merge)
 
 ## Questions and away mode
 
@@ -162,7 +162,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 |---|---|
 | Risk class | Routine, elevated or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
 | Default flow, critical flow | The two ways a change is checked: one review and one fix round for routine and elevated, a spec and a completion check against it for critical ([above](#the-two-flows)). |
-| Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
+| Guardrail | A hook that stops a session that forgets a rule, such as the guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
 In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher/index.md).
@@ -175,7 +175,7 @@ No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex, Antigravity 
 
 ### Will CedarLoom merge my pull requests?
 
-Not by default. With `features.guard` on (the default), the GitHub guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It lets a command pass when the guard itself fails. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
+Not by default. With `features.guard` on (the default), the guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It lets a command pass when the guard itself fails. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
 
 ### Does it spend tokens while nothing happens?
 
