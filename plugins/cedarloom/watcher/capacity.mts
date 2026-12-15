@@ -23,7 +23,7 @@ export const SWAP_RATE = 4 * 2 ** 30;
 export const SWAP_BURST = 8 * 2 ** 30;
 export const SWAP_DRIFT = (4 * 2 ** 30) / 60;
 // macOS kern.memorystatus_vm_pressure_level: normal, warn, critical.
-const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
+export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'critical' };
 // shortcut: every Claude Code, Codex or Antigravity session on the host is sampled for the memory estimate (chats too), and an npm install, which runs as node, is not; narrow to worker trees once ps can tell them apart. No session takes a slot: the caller's working workers do.
 // Antigravity's CLI runs as agy, or from the Homebrew cask as antigravity under its cask folder. Its desktop app is no session: Antigravity
 // on macOS, and antigravity on Linux, whose ps prints no folder.
@@ -58,19 +58,24 @@ const count = (text: string, pattern: RegExp, what: string): number => {
   return n;
 };
 
-// From `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB). sessions: one sample per agent session, the resident memory of the session's process and all its descendants, its builds and tests included; a session started inside another one counts with the outer tree. other: the largest tree outside the sessions, null when none holds memory. Such a tree starts at a process whose parent is the system's first process (ppid 0, as launchd or init) or not listed, and leaves out every agent session inside it.
-// shortcut: on Linux a desktop user's processes descend from systemd --user, which other then names; descend past it if a Linux host needs the name.
-export function parsePs(text: string): { sessions: { pid: number; bytes: number }[]; other: Tree | null } {
+// The rows of a `ps -A -o pid=,ppid=,rss=,...` read: pid, parent, resident memory in bytes (rss in KiB) and the rest of the line.
+export function psRows(text: string): { pid: number; ppid: number; bytes: number; rest: string }[] {
   const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
     if (!found) throw new Error('ps output unreadable');
-    const [, pid, ppid, kib, comm] = found;
-    const path = String(comm).trim();
-    const name = path.split('/').at(-1) ?? '';
-    const agent = AGENTS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/'));
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent, name };
+    return { pid: Number(found[1]), ppid: Number(found[2]), bytes: Number(found[3]) * 1024, rest: String(found[4]).trim() };
   });
   if (!rows.length) throw new Error('ps output empty');
+  return rows;
+}
+
+// From `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB). sessions: one sample per agent session, the resident memory of the session's process and all its descendants, its builds and tests included; a session started inside another one counts with the outer tree. other: the largest tree outside the sessions, null when none holds memory. Such a tree starts at a process whose parent is the system's first process (ppid 0, as launchd or init) or not listed, and leaves out every agent session inside it.
+// shortcut: on Linux a desktop user's processes descend from systemd --user, which other then names; descend past it if a Linux host needs the name.
+export function parsePs(text: string): { sessions: { pid: number; bytes: number }[]; other: Tree | null } {
+  const rows = psRows(text).map(({ rest: path, ...row }) => {
+    const name = path.split('/').at(-1) ?? '';
+    return { ...row, agent: AGENTS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/')), name };
+  });
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const children = new Map<number, typeof rows>();
   for (const row of rows) children.set(row.ppid, [...(children.get(row.ppid) ?? []), row]);
@@ -240,7 +245,7 @@ const program = (name: string, folders: string[]) => folders.filter((f) => isAbs
 const run = (path: string, args: string[]) =>
   execFileSync(path, args, { encoding: 'utf8', env: { LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5_000, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true });
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
-const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
+export const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: WorkerAgent[]) => AgentUsage[]; total: number; free: number; load: number; parallelism: number; diskFree: number };

@@ -5,11 +5,11 @@
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
+// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,7 @@ import { provider as registered } from '../core/registry.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
+import { processCwds, readResources, type Resources } from './resources.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
 import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
@@ -3757,11 +3758,8 @@ export async function heartbeat(userFile: string | undefined, failing: boolean) 
   try { writeJson(HEARTBEAT, { at: new Date().toISOString(), sent: why === null }); } catch (e) { log(`heartbeat.json not written: ${message(e)}`, 'warn'); }
 }
 
-// The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.
-function cwds(): string[] {
-  if (process.platform === 'linux') return readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid) => { try { return [readlinkSync(`/proc/${pid}/cwd`)]; } catch { return []; } });
-  return exec(program('lsof'), ['-n', '-w', '-d', 'cwd', '-F', 'n']).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
-}
+// The working folders of this machine's processes that this user can read.
+const cwds = () => [...processCwds().values()];
 
 // The worktrees of repo's clone on this machine, each folder in the case on disk, as lsof and /proc report it, with its branch or null
 // when detached; none without a clone. A folder gone (prunable) is left out. MATCHABLE: a folder the process check can match, as in
@@ -4310,6 +4308,13 @@ function stop() {
   return { watcher, ...(service === undefined ? {} : { service }), workers, notStopped, ...(leftover ? { leftover } : {}) };
 }
 
+// What CedarLoom uses on this machine now (resources.mts): the jobs of jobs.json the watcher has not handled, and its own processes.
+function resources(): Resources {
+  const w = readJson<Watcher | null>(WATCHER, null);
+  const jobs = readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({ job: j.job, repo: j.repo, number: j.pr ?? j.issue ?? null, agent: j.agent ?? null, model: j.model ?? null, started: j.started, worktree: j.worktree ?? null }));
+  return readResources({ jobs, supervisor: isUp(w?.supervisor) ? w.supervisor.pid : null, run: isUp(w) ? w.pid : null, plugin: fileURLToPath(new URL('..', import.meta.url)) });
+}
+
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
 // limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
 // the last 7 days in the log (runsOf), and ownerAsk while the user config sets bypass. A log that cannot be read gives no runs, said
@@ -4465,7 +4470,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4474,7 +4479,7 @@ if (isMain()) {
     return l as LogLevel;
   };
   try {
-    const commands: Record<string, () => unknown> = { stop, end, status, list, poll: wakeNow };
+    const commands: Record<string, () => unknown> = { stop, end, status, resources, list, poll: wakeNow };
     if (command === 'run') await run(level());
     else if (command === 'supervise') await superviseWatcher(level());
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
