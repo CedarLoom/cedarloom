@@ -267,6 +267,16 @@ test('ready passes a body within every rule', () => {
   assert.equal(readyExit(spec()), 0);
 });
 
+// GitHub renders an issue form field as a heading, then its value, or _No response_ for an empty optional field.
+test('ready reads the Size and Starts after fields of a GitHub issue form', () => {
+  const form = (after) => `### Goal\n\nThe ready check passes this body.\n\n### Done when\n\n- ${item}\n\n### Size\n\nS\n\n### Starts after\n\n${after}\n`;
+  assert.equal(readyExit(form('_No response_')), 0);
+  assert.equal(readyExit(form('2026-12-13T18:16Z, acme/lib#3')), 0);
+  assert.equal(readyExit(form('release 304')), 1);
+  // One item per line: each line is read, so a bad second item fails as on a Starts after line.
+  assert.equal(readyExit(form('2026-12-13T18:16Z\nrelease 304')), 1);
+});
+
 // A clone whose origin's default branch holds done.txt, with a local commit beyond it that adds todo.txt.
 const clone = () => {
   const root = mkdtempSync(join(tmpdir(), 'text-red-'));
