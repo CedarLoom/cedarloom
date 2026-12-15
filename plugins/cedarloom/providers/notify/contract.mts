@@ -1,0 +1,18 @@
+// The notify providers (docs/decisions/0009-providers-by-capability.md): where a notification goes beyond the watcher's log. desktop
+// shows it on this machine; ntfy posts it to the user config's notify.ntfy topic. No config names one: each sends where it is set up.
+// url.mts beside this file reads and requests a notify URL, which the watcher's heartbeat shares; it is no provider of this contract.
+import { desktop } from './desktop.mts';
+import { ntfy } from './ntfy.mts';
+
+// The watcher's log: a line and its level.
+export type Log = (line: string, level?: 'info' | 'warn') => void;
+// send shows or sends text; userFile is the user config, which holds a provider's secret URL. It logs a failure and never throws.
+export type NotifyProvider = { name: string; send: (text: string, userFile: string | undefined, log: Log) => Promise<void> };
+
+export const NOTIFIERS: NotifyProvider[] = [desktop, ntfy];
+
+// A notification: to the log, then to each provider.
+export async function notify(text: string, userFile: string | undefined, log: Log) {
+  log(text);
+  for (const provider of NOTIFIERS) await provider.send(text, userFile, log);
+}

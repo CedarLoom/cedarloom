@@ -31,7 +31,9 @@ import { BRANCH, escaped, keep, repoOf, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../core/config.mts';
+import { buildFor, configFacts, hookSettings, type Facts } from '../core/config.mts';
+import { notify } from '../providers/notify/contract.mts';
+import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/text.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
@@ -3607,50 +3609,14 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
     try { execFile(program('podman'), ['machine', 'start'], { env: watcherEnv(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notification, cfg.files.user);
-}
-
-// The user config's notify URL of key, a secret: read here alone and never logged. Checked again, as the file may have changed since
-// the loader read it at the poll's start; an unreadable file or a URL no longer valid sends nothing and is logged as `<what> not sent`.
-function notifyUrl(userFile: string | undefined, key: 'ntfy' | 'heartbeat', what: string): string | undefined {
-  if (userFile === undefined) return undefined;
-  let url: unknown;
-  // Not the error's text: a JSON error quotes the file.
-  try { url = readJson<{ notify?: Record<string, unknown> }>(userFile, {}).notify?.[key]; } catch { log(`${what} not sent: the user config was not read`, 'warn'); return undefined; }
-  if (url === undefined) return undefined;
-  if (secretUrl(url)) return url as string;
-  log(`${what} not sent: notify.${key} is no https URL as the config needs`, 'warn');
-  return undefined;
-}
-
-// One request to a notify URL. No redirect: one could send the secret elsewhere or in clear text. A failure is logged as `<what> not sent`.
-async function send(url: string, init: RequestInit, what: string) {
-  try {
-    const r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
-    await r.body?.cancel();
-    if (!r.ok) log(`${what} not sent: HTTP ${r.status}`, 'warn');
-  } catch (e) { log(`${what} not sent: ${message(e)}`, 'warn'); }
+  if (notification) await notify(notification, cfg.files.user, log);
 }
 
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
 export async function heartbeat(userFile: string | undefined, failing: boolean) {
-  const url = notifyUrl(userFile, 'heartbeat', 'heartbeat');
-  if (url) await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat');
-}
-
-// A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
-// user config, one POST to that ntfy topic.
-async function notify(text: string, userFile: string | undefined) {
-  log(text);
-  let local: [string, string[]] | null = null;
-  try {
-    if (process.platform === 'darwin') local = [program('osascript'), ['-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "CedarLoom"', '-e', 'end run', text]];
-    else local = [program('notify-send'), ['CedarLoom', text]];
-  } catch { /* no notifier installed */ }
-  if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`, 'warn'); }
-  const ntfy = notifyUrl(userFile, 'ntfy', 'ntfy notification');
-  if (ntfy) await send(ntfy, { method: 'POST', body: text }, 'ntfy notification');
+  const url = notifyUrl(userFile, 'heartbeat', 'heartbeat', log);
+  if (url) await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat', log);
 }
 
 // The working folders of this machine's processes that this user can read: /proc on Linux, lsof elsewhere.
