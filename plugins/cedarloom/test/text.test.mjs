@@ -273,6 +273,8 @@ test('ready reads the Size and Starts after fields of a GitHub issue form', () =
   assert.equal(readyExit(form('_No response_')), 0);
   assert.equal(readyExit(form('2026-12-13T18:16Z, acme/lib#3')), 0);
   assert.equal(readyExit(form('release 304')), 1);
+  // One item per line: each line is read, so a bad second item fails as on a Starts after line.
+  assert.equal(readyExit(form('2026-12-13T18:16Z\nrelease 304')), 1);
 });
 
 // A clone whose origin's default branch holds done.txt, with a local commit beyond it that adds todo.txt.
