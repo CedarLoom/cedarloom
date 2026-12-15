@@ -106,10 +106,11 @@ test('account usage: routed: urgency, a grade goes first to the room that resets
   // One start on Codex this poll halves its 3.33, still first; nine leave 0.33, after Claude's 0.42.
   assert.deepEqual(order([claude, codex, agy], { started: { codex: 1 } }), ['codex', 'claude', 'antigravity']);
   assert.deepEqual(order([claude, codex, agy], { started: { codex: 9 } }), ['claude', 'codex', 'antigravity']);
-  // An agent without a reading keeps its place; a strict list keeps its order; critical work keeps the first alone.
+  // An agent without a reading keeps its place; a strict list keeps its order; critical work keeps the first first, then the others
+  // by urgency.
   assert.deepEqual(order([codex, agy]), ['claude', 'codex', 'antigravity']);
   assert.deepEqual(order([claude, codex, agy], { graded: false }), ['claude', 'codex', 'antigravity']);
-  assert.deepEqual(order([claude, codex, agy], { critical: true }), ['claude']);
+  assert.deepEqual(order([claude, codex, agy], { critical: true }, [CLAUDE, AGY, CODEX]), ['claude', 'codex', 'antigravity']);
 });
 
 test('account usage: Codex at 95 % of its 5-hour window adds no room, and an agent without a reading starts by the other terms', () => {

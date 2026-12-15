@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf } from '../bench/bench.mts';
+import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
@@ -390,6 +390,40 @@ test('bench: report keeps a task apart by repository and suite, a line without r
   const { rates, differences } = report(runs);
   assert.deepEqual(rates.map((r) => [r.configuration, r.tasks, r.runs, r.rate]), [['claude/opus/high/full', 4, 7, 0.375], ['claude/opus/high/no-rules', 1, 1, 1]]);
   assert.deepEqual(differences, []);
+});
+
+test('bench: a candidate is within the margin of the first only where, on 6 tasks or more, its paired difference\'s interval and its mean less 3 / tasks start no lower than -margin', () => {
+  const FIRST = { agent: 'claude', model: 'opus', effort: 'high' }, OTHER = { agent: 'codex', model: 'gpt-x', effort: 'high' };
+  // Per task i, k runs of each configuration, solved first[i] and other[i] times; the other configuration's runs first where otherFirst.
+  const runs = (k, first, other, { variant = 'full', version, otherFirst = false } = {}) => {
+    const of = (c, solved, i) => Array.from({ length: k }, (_, r) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task: `t${i}`, configuration: c, solved: r < solved, error: null }));
+    const o = other.flatMap((s, i) => of({ ...OTHER, variant, ...(version === undefined ? {} : { version }) }, s, i)), f = first.flatMap((s, i) => of({ ...FIRST, variant: 'full' }, s, i));
+    return otherFirst ? [...o, ...f] : [...f, ...o];
+  };
+  const of = (n, x) => Array(n).fill(x);
+  const holds = (r) => withinMargin(r, OTHER, FIRST, 0.05);
+  assert.equal(holds([]), false);
+  // The other solves every task the first fails: 1 on each, mean less 3/6 = 0.5; on 5 tasks too few.
+  assert.equal(holds(runs(1, of(6, 0), of(6, 1))), true);
+  assert.equal(holds(runs(1, of(5, 0), of(5, 1))), false);
+  // 0.5 ahead on 11 of 12 tasks, 0 on one: mean 0.4583, less 3/12 = 0.2083, t interval from 0.3666; read either way round.
+  const ahead = [...of(11, 2), 1];
+  assert.equal(holds(runs(2, of(12, 1), ahead)), true);
+  assert.equal(holds(runs(2, of(12, 1), ahead, { otherFirst: true })), true);
+  // The same on 6 tasks: mean 0.4167, less 3/6 = -0.0833.
+  assert.equal(holds(runs(2, of(6, 1), ahead.slice(6))), false);
+  // 0 on five tasks, -0.5 on one: t interval from -0.2976 either way round.
+  assert.equal(holds(runs(2, of(6, 2), [2, 2, 2, 2, 2, 1])), false);
+  assert.equal(holds(runs(2, of(6, 2), [2, 2, 2, 2, 2, 1], { otherFirst: true })), false);
+  // A tie holds from 60 tasks on (0 - 3/60 = -0.05), not on 59; a tie on 30 with one task 0.5 behind does not (-0.1129), though its
+  // t interval starts at -0.0491; 47 of 50 against 50 of 50 (-0.06) on every task never does.
+  assert.equal(holds(runs(1, of(60, 1), of(60, 1))), true);
+  assert.equal(holds(runs(1, of(59, 1), of(59, 1))), false);
+  assert.equal(holds(runs(2, of(31, 2), [...of(30, 2), 1])), false);
+  assert.equal(holds(runs(50, of(100, 50), of(100, 47))), false);
+  // Another variant or a pinned version stands for no candidate.
+  assert.equal(holds(runs(1, of(6, 0), of(6, 1), { variant: 'no-review' })), false);
+  assert.equal(holds(runs(1, of(6, 0), of(6, 1), { version: 'v1.0.0' })), false);
 });
 
 test('bench: report calls the same difference on every task separable only from 6 tasks on, as the sign test does', () => {

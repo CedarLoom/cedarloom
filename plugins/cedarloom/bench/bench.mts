@@ -285,14 +285,32 @@ function reportLines({ rates, differences }: ReturnType<typeof report>): string[
   ];
 }
 
+// Whether the bench shows candidate c at most margin below candidate first in solve rate: of their `full` configurations without a
+// version, the paired difference c - first over the tasks both ran (report) has a low end of at least -margin, on SIGN_TASKS tasks or
+// more. The low end is the lower of the 95% interval's and the mean less 3 / tasks (the rule of three: no task going worse among n
+// bounds the share that would at 3 / n), so a tie or a near tie on few tasks, whose t interval is narrow, never holds. False without such runs.
+export function withinMargin(runs: Run[], c: Pick<Configuration, 'agent' | 'model' | 'effort'>, first: Pick<Configuration, 'agent' | 'model' | 'effort'>, margin: number): boolean {
+  const label = (x: Pick<Configuration, 'agent' | 'model' | 'effort'>) => labelOf({ agent: x.agent, model: x.model, ...(x.effort === undefined ? {} : { effort: x.effort }), variant: 'full' });
+  const [a, b] = [label(c), label(first)];
+  const d = report(runs).differences.find((d) => (d.a === a && d.b === b) || (d.a === b && d.b === a));
+  if (d === undefined || d.tasks < SIGN_TASKS || d.low === null || d.high === null) return false;
+  const [low, mean] = d.a === a ? [d.low, d.difference] : [-d.high, -d.difference];
+  return Math.min(low, mean - 3 / d.tasks) >= -margin;
+}
+
 // The runs of bench.jsonl in the state folder: each line that parses as a run; none without the file.
-function benchLines(env: Env): Run[] {
+export function benchLines(env: Env): Run[] {
   let source: string;
   try { source = readFileSync(join(stateFolder(env), 'bench.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
   return source.split('\n').flatMap((line) => {
     let r: unknown;
     try { r = JSON.parse(line); } catch { return []; }
-    return isObject(r) && typeof r['at'] === 'string' && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && isObject(r['configuration']) && typeof r['solved'] === 'boolean' ? [r as Run] : [];
+    // A configuration as suiteOf() resolves it, so labelOf() cannot give a malformed one another's label.
+    if (!isObject(r)) return [];
+    const c = r['configuration'];
+    const worker = () => { try { return isObject(c) && !!workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch { return false; } };
+    const configured = isObject(c) && typeof c['agent'] === 'string' && typeof c['model'] === 'string' && (c['effort'] === undefined || typeof c['effort'] === 'string') && worker() && VARIANTS.includes(c['variant'] as Variant) && (c['version'] === undefined || (typeof c['version'] === 'string' && VERSION.test(c['version'])));
+    return typeof r['at'] === 'string' && (r['repo'] === undefined || r['repo'] === null || typeof r['repo'] === 'string') && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && configured && typeof r['solved'] === 'boolean' ? [r as Run] : [];
   });
 }
 
