@@ -38,6 +38,16 @@ test('review run: a command and a Codex candidate review the brief and the diff,
   assert.match(codex, /^codex gpt-x high: exit 0\ncodex exec [^\n]*-m gpt-x [^\n]*\nReview the README change\.\n\ndiff --git [\s\S]*\+changed line\n$/);
 });
 
+test('review run skip: --skip codex hands a reviewer to its next candidate; a reviewer with none left exits 2', () => {
+  const both = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'high' }]], ['--risk', 'routine', '--skip', 'codex']);
+  assert.equal(both.status, 0, both.stderr);
+  assert.match(both.stdout, /^== claude opus high: review agent, run it as a subagent$/m);
+  assert.doesNotMatch(both.stdout, /codex/);
+  const none = review([[{ agent: 'claude', model: 'opus', effort: 'high' }]], ['--risk', 'routine', '--skip', 'claude']);
+  assert.equal(none.status, 2, none.stdout);
+  assert.match(none.stderr, /no candidate left past --skip claude/);
+});
+
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {
   const { status, stdout } = review([{ command: 'cat >/dev/null; echo quota gone >&2; exit 3' }, [{ agent: 'codex', model: 'gpt-x', effort: 'high' }]]);
   assert.equal(status, 1);
