@@ -1119,6 +1119,24 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
+test('cli: start warns while unattended workers run without a sandbox, and not in an attended mode or under seatbelt', () => {
+  const started = (user) => {
+    const { home, cli } = setup(user);
+    const bin = join(home, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+    // No service manager answers, so start runs the supervisor itself.
+    for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('start');
+    assert.equal(out.status, 0, out.stderr);
+    process.kill(Number(/process (\d+)/.exec(out.stdout)[1]), 'SIGTERM');
+    return out.stderr;
+  };
+  assert.equal(started('{}\n'), 'warning: sandbox is none and workerPermissionMode is auto: unattended workers reach your whole account (home folder, SSH keys, other repositories)\n');
+  assert.equal(started('{"workerPermissionMode":"acceptEdits"}\n'), '');
+  if (process.platform === 'darwin') assert.equal(started('{"sandbox":"seatbelt"}\n'), '');
+});
+
 // A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.
 function updatingClaude(home, folder) {
   const bin = join(home, 'bin');

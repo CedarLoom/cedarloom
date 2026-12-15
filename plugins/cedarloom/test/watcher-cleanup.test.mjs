@@ -191,6 +191,11 @@ test('watcher cleanup: ended job frees disk: a finished worker loses its ignored
   assert.deepEqual(pruneDependencies(job, 'done', wt, hookFreeGit(wt), [join(wt, 'node_modules', 'a', 'f')]).removed, []);
   assert.deepEqual(pruneDependencies(job, 'done', wt, hookFreeGit(wt), [], false).removed.map((r) => r.path).sort(), gone);
   assert.throws(() => pruneDependencies(job, 'done', repo, hookFreeGit(repo), []), /linked worktree/);
+  // A sandboxed job's own clone, which borrows the clone's objects, is pruned as a linked worktree is.
+  const own = join(root, 'own');
+  git('clone', '-q', '--shared', repo, own);
+  fill(join(own, 'node_modules', 'a'));
+  assert.deepEqual(pruneDependencies(job, 'done', own, hookFreeGit(own), [], false).removed.map((r) => r.path), [join(own, 'node_modules')]);
   assert.deepEqual(present(), all);
 
   const out = pruneDependencies(job, 'done', wt, hookFreeGit(wt), []);

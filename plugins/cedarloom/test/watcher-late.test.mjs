@@ -42,7 +42,7 @@ const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'c
 config();
 const { cappedRun, ciWaited, cycle, defaultBranch, late, outcomeOf, polledStatus, spent, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the provider's calls and the agent's workers (its slots).
 const poll = (jobs) => {
   if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
