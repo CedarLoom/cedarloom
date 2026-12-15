@@ -51,7 +51,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: LandinHaus/workflows/.github/workflows/gates.yml@8da5463f8ff1bf1f3da73cfc50de554c93fc4940 # v0.3.0
+    uses: LandinHaus/workflows/.github/workflows/gates.yml@03c846446f0cb835b9bcba0bf3ae56f07d11a2ad # v0.7.1
     with:
       license-allow-list: ${{ needs.license-policy.outputs.licenses }}
       license-allow-packages: ${{ needs.license-policy.outputs.packages }}
@@ -76,7 +76,7 @@ jobs:
       security-events: write
       contents: read
       actions: read
-    uses: LandinHaus/workflows/.github/workflows/codeql.yml@8da5463f8ff1bf1f3da73cfc50de554c93fc4940 # v0.3.0
+    uses: LandinHaus/workflows/.github/workflows/codeql.yml@03c846446f0cb835b9bcba0bf3ae56f07d11a2ad # v0.7.1
     with:
       languages: '["actions", "javascript-typescript", "python"]'
 
