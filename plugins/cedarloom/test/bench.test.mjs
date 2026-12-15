@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -109,6 +109,55 @@ test('bench: a run stops at its token cap unsolved, without its checks', async (
   assert.deepEqual(run.checks, []);
 });
 
+// A fake codex on PATH: exec writes done and a session file in CODEX_HOME whose one response used FAKE_CODEX_TOKENS input tokens, 100
+// of them cache reads, and 50 output tokens.
+const FAKE_CODEX = `
+const { mkdirSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const folder = join(process.env.CODEX_HOME, 'sessions', '2026', '12', '15');
+mkdirSync(folder, { recursive: true });
+const at = new Date().toISOString();
+const usage = { input_tokens: Number(process.env.FAKE_CODEX_TOKENS), cached_input_tokens: 100, output_tokens: 50 };
+writeFileSync(join(folder, 'rollout-' + Date.now() + '.jsonl'), [{ type: 'session_meta', timestamp: at, payload: { id: 's1', cwd: process.cwd() } }, { type: 'token_usage_record', timestamp: at, payload: { model: 'gpt-6.2-sol', response_id: 'r1', usage } }].map((l) => JSON.stringify(l)).join('\\n') + '\\n');
+writeFileSync('done', '');
+process.stdout.write(JSON.stringify({ type: 'turn.completed' }) + '\\n');
+`;
+
+test('bench: a Codex configuration runs codex exec, reads its tokens from its session file and stops at the token cap', async () => {
+  const { repo, suite, lines } = machine('pass');
+  // A CODEX_HOME with the CedarLoom plugin installed and on, with one hook.
+  const root = mkdtempSync(join(tmpdir(), 'bench-codex-'));
+  const bin = join(root, 'bin'), hooks = join(root, 'codex', 'plugins', 'cache', 'cedarloom', 'cedarloom', 'local', 'hooks');
+  mkdirSync(bin);
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, 'codex.json'), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'true' }] }] } }));
+  writeFileSync(join(bin, 'codex'), `#!${process.execPath}\n${FAKE_CODEX}`, { mode: 0o755 });
+  writeFileSync(join(root, 'codex', 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+  writeFileSync(user, JSON.stringify({ workerPermissionMode: 'bypassPermissions' }));
+  Object.assign(process.env, { PATH: `${bin}${delimiter}${process.env.PATH}`, CODEX_HOME: join(root, 'codex'), FAKE_CODEX_TOKENS: '400' });
+  const codex = suiteOf({ name: 'core', configurations: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }], tasks: suite.tasks }, 'suite.json');
+  try {
+    await runSuite(codex, { repo, k: 1, log: () => {} });
+    process.env.FAKE_CODEX_TOKENS = '5000';
+    await runSuite({ ...codex, tokenCap: 1000 }, { repo, k: 1, log: () => {} });
+  } finally { rmSync(user); }
+  assert.deepEqual(lines().map((l) => [labelOf(l.configuration), l.solved, l.capped, l.error, l.tokens, l.claudeCode]), [
+    ['codex/gpt-6.2-sol/high/full', true, false, null, { input_tokens: 300, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 100 }, null],
+    ['codex/gpt-6.2-sol/high/full', false, true, null, { input_tokens: 4900, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 100 }, null],
+  ]);
+});
+
+test('bench: a Codex or Antigravity configuration takes full or no-review, unpinned', () => {
+  const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
+  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
+  assert.deepEqual(suiteOf({ name: 'core', configurations: [gemini, { ...gemini, variant: 'no-review' }], tasks }, 'suite.json').configurations.map(labelOf), ['antigravity/gemini-4-neon-high/full', 'antigravity/gemini-4-neon-high/no-review']);
+  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'), /antigravity runs the variants full and no-review without a version/);
+  const suite = suiteOf({ name: 'core', configurations: [CLAUDE, gemini], tasks }, 'suite.json');
+  assert.deepEqual(compared(suite, 'v1').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@v1', 'antigravity/gemini-4-neon-high/full']);
+});
+
 test('bench: run takes the bench key: k and the first suite of the user config, and starts no run once maxTokens is spent', () => {
   const { repo, suite, lines } = machine('pass,pass,pass,pass');
   const config = mkdtempSync(join(tmpdir(), 'bench-config-'));
@@ -210,15 +259,15 @@ test('bench: each line records the versions its worker ran, the plugin folder\'s
   assert.deepEqual(lines().map((l) => [l.plugin, l.claudeCode]), [[{ version: '0.9.0' }, '9.1.2'], [{ version: '1.0.0', commit }, '9.1.2']]);
 });
 
-test('bench: compare ref adds each configuration pinned to the ref after it', () => {
+test('bench: compare ref adds each Claude Code configuration pinned to the ref after it', () => {
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, { ...CLAUDE, variant: 'no-rules' }], tasks: [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }] }, 'suite.json');
   assert.deepEqual(compared(suite, 'pull/12').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@pull/12', 'claude/opus/high/no-rules', 'claude/opus/high/no-rules@pull/12']);
   assert.throws(() => compared(suite, '--upload-pack=x'), /--compare/);
 });
 
-// bench add of acme/widget#5 with a fake gh whose GraphQL call returns that issue, closed by a pull request merged as merge; returns the
-// suite file it writes.
-function added(pr = {}) {
+// bench add of acme/widget#5 with a fake gh whose GraphQL call returns that issue, closed by a pull request merged as merge, under the
+// user config user; returns the suite file it writes.
+function added(pr = {}, user = { models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
   const root = mkdtempSync(join(tmpdir(), 'bench-add-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -227,11 +276,21 @@ function added(pr = {}) {
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
-  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(user));
   const out = spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(readFileSync(join(config, 'cedarloom', 'bench', 'default.json'), 'utf8'));
 }
+
+test('bench: a new suite gets the build candidate of each agent that runs a worker in workerPermissionMode', () => {
+  const agents = ['claude', 'codex', 'antigravity'];
+  assert.deepEqual(added({}, { agents, workerPermissionMode: 'bypassPermissions' }).configurations, [
+    { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' },
+    { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high', variant: 'full' },
+    { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' },
+  ]);
+  assert.deepEqual(added({}, { agents, workerPermissionMode: 'acceptEdits' }).configurations, [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }]);
+});
 
 test('bench: add records the merge commit of the closing pull request as mergeRef', () => {
   const [task] = added().tasks;

@@ -1,9 +1,9 @@
 // The watcher's leftover runs (docs/watcher-scheduled.md#leftover-runs), without I/O: a bench run (bench.mts) of the suites of
-// bench.suites in turn or a scoring batch (score.mts) on one judge agent, on usage room that the signed-in account's next 7-day reset
-// of the run's agent would discard,
-// and a bench run for each Claude model that models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.
+// bench.suites in turn, of a suite's configurations on one agent, or a scoring batch (score.mts) on one judge agent, on usage room that
+// the signed-in account's next 7-day reset of the run's agent would discard,
+// and a Claude bench run for each Claude model that models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.
 import { counted, type Burn, type Usage } from './account-usage.mts';
-import type { Lines, WorkerAgent } from '../providers/agent/contract.mts';
+import { WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 
 // The hours one task run of a bench takes at most: its worker stops after 60 minutes (bench.mts), and its checks run after it.
 const BENCH_RUN_HOURS = 1.5;
@@ -17,12 +17,12 @@ export type Kind = 'bench' | 'judge';
 // what workers build workers burning b7 points per worker-hour could use until that reset; hours: the time until the reset.
 type Left = { points: number; hours: number; resetsAt: number; b7: number };
 // What leftover.json keeps: seen, the Claude models of models.json at the last read (null before the first); pending, the models whose
-// bench run waits; used, the 7-day reset whose room the last bench run took, and per judge agent the one its last scoring batch took;
-// suites, per suite name when its last bench run started.
-type Kept = { seen: string[] | null; pending: string[]; used: { bench?: number; judge: Partial<Record<WorkerAgent, number>> }; suites: Record<string, number> };
-// The run to start: a bench run of suite, for model or the suite's own models (null), or a scoring batch of the jobs whose judge runs
-// on agent; hours, the most it takes.
-type Next = { kind: 'bench'; suite: string; model: string | null; hours: number } | { kind: 'judge'; agent: WorkerAgent; hours: number };
+// bench run waits; used, per agent the 7-day reset whose room its last bench run took, and per judge agent the one its last scoring
+// batch took; suites, per agent and suite name when its last bench run of that suite started.
+type Kept = { seen: string[] | null; pending: string[]; used: { bench: Partial<Record<WorkerAgent, number>>; judge: Partial<Record<WorkerAgent, number>> }; suites: Partial<Record<WorkerAgent, Record<string, number>>> };
+// The run to start: a bench run of suite's configurations on agent, for model or their own models (null), or a scoring batch of the
+// jobs whose judge runs on agent; hours, the most it takes.
+type Next = { kind: 'bench'; suite: string; agent: WorkerAgent; model: string | null; hours: number } | { kind: 'judge'; agent: WorkerAgent; hours: number };
 
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const time = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? v as number : undefined);
@@ -31,8 +31,7 @@ const entriesOf = (v: unknown) => (typeof v === 'object' && v !== null ? Object.
 // leftover.json's state; a missing or hand-edited value counts as never seen.
 export function keptOf(doc: Record<string, unknown>): Kept {
   const used = typeof doc['used'] === 'object' && doc['used'] !== null ? doc['used'] as Record<string, unknown> : {};
-  const bench = time(used['bench']);
-  return { seen: texts(doc['seen']) ? doc['seen'] : null, pending: texts(doc['pending']) ? doc['pending'] : [], used: { ...(bench ? { bench } : {}), judge: Object.fromEntries(entriesOf(used['judge'])) }, suites: Object.fromEntries(entriesOf(doc['suites'])) };
+  return { seen: texts(doc['seen']) ? doc['seen'] : null, pending: texts(doc['pending']) ? doc['pending'] : [], used: { bench: Object.fromEntries(entriesOf(used['bench'])), judge: Object.fromEntries(entriesOf(used['judge'])) }, suites: Object.fromEntries(Object.entries(typeof doc['suites'] === 'object' && doc['suites'] !== null ? doc['suites'] : {}).flatMap(([a, s]) => ((WORKERS as string[]).includes(a) ? [[a, Object.fromEntries(entriesOf(s))]] : []))) };
 }
 
 // The Claude models of models.json's grade table, each once.
@@ -59,18 +58,22 @@ export function leftover(usage: Usage, agent: WorkerAgent, rate: Burn, workers: 
   return { points: Math.max(0, (a.lines ?? lines).weekly - seven.pct) - workers * rate.b7 * hours, hours, resetsAt: seven.resetsAt, b7: rate.b7 };
 }
 
-// The leftover run to start now, or null. A bench run, and a scoring batch on each judge agent, runs once per 7-day window of its
-// agent, and only when its hours end before the reset and its burn over those hours fits in the room left. bench: its room and the
-// suites that can run, in the order of bench.suites, each with its task runs (tasks times configurations, one run each), or null
-// while features.bench is off or no suite can run. Of the suites whose run fits, the one whose last run started first goes, one never
-// run before any, the earlier in bench.suites on a tie, so a suite too large for the room holds no other; a waiting model's run takes
-// it. judges: each judge agent's room, none while features.judge is off; the first that fits gets the batch.
-export function nextRun(kept: Kept, bench: { left: Left | null; suites: { name: string; runs: number }[] } | null, judges: { agent: WorkerAgent; left: Left | null }[]): Next | null {
+// The leftover run to start now, or null. A bench run on each agent, and a scoring batch on each judge agent, runs once per 7-day
+// window of its agent, and only when its hours end before the reset and its burn over those hours fits in the room left. bench: each
+// agent's room, in the order of agents, and the suites that can run, in the order of bench.suites, each with its task runs per agent
+// (tasks times that agent's configurations, one run each), or null while features.bench is off or no suite can run. The first agent
+// with a run that fits goes, and of its suites whose run fits, the one whose last run on that agent started first, one never run there
+// before any, the earlier in bench.suites on a tie, so a suite too large for the room holds no other. A waiting model's run takes
+// Claude's turn. judges: each judge agent's room, none while features.judge is off; the first that fits gets the batch.
+export function nextRun(kept: Kept, bench: { agents: { agent: WorkerAgent; left: Left | null }[]; suites: { name: string; runs: Partial<Record<WorkerAgent, number>> }[] } | null, judges: { agent: WorkerAgent; left: Left | null }[]): Next | null {
   const fits = (left: Left | null, hours: number, used: number | undefined): left is Left => left !== null && hours <= left.hours && hours * left.b7 <= left.points
     && !(used !== undefined && Math.abs(left.resetsAt - used) < DAY);
-  const last = (name: string) => kept.suites[name] ?? 0;
-  const suite = bench?.suites.toSorted((a, b) => last(a.name) - last(b.name)).find((s) => fits(bench.left, s.runs * BENCH_RUN_HOURS, kept.used.bench));
-  if (suite) return { kind: 'bench', suite: suite.name, model: kept.pending[0] ?? null, hours: suite.runs * BENCH_RUN_HOURS };
+  for (const { agent, left } of bench?.agents ?? []) {
+    const last = (name: string) => kept.suites[agent]?.[name] ?? 0;
+    const hours = (s: { runs: Partial<Record<WorkerAgent, number>> }) => (s.runs[agent] ?? 0) * BENCH_RUN_HOURS;
+    const s = bench?.suites.toSorted((a, b) => last(a.name) - last(b.name)).find((x) => hours(x) > 0 && fits(left, hours(x), kept.used.bench[agent]));
+    if (s) return { kind: 'bench', suite: s.name, agent, model: agent === 'claude' ? kept.pending[0] ?? null : null, hours: hours(s) };
+  }
   const judge = judges.find((j) => fits(j.left, JUDGE_HOURS, kept.used.judge[j.agent]));
   return judge ? { kind: 'judge', agent: judge.agent, hours: JUDGE_HOURS } : null;
 }
@@ -79,6 +82,6 @@ export function nextRun(kept: Kept, bench: { left: Left | null; suites: { name: 
 // at now.
 export function begun(kept: Kept, next: Next, resetsAt: number, now: number): Kept {
   return next.kind === 'bench'
-    ? { ...kept, used: { ...kept.used, bench: resetsAt }, suites: { ...kept.suites, [next.suite]: now } }
+    ? { ...kept, used: { ...kept.used, bench: { ...kept.used.bench, [next.agent]: resetsAt } }, suites: { ...kept.suites, [next.agent]: { ...kept.suites[next.agent], [next.suite]: now } } }
     : { ...kept, used: { ...kept.used, judge: { ...kept.used.judge, [next.agent]: resetsAt } } };
 }
