@@ -7,7 +7,7 @@ description: "Technical reference for the cedarloom plugin and CLI: install, rev
 
 # CedarLoom
 
-CedarLoom is one plugin (`cedarloom`) and one CLI (`cedarloom`) for Claude Code, Codex, Antigravity and OpenCode. It adds risk-sized review workflows, a GitHub guard, away mode and an optional watcher for issues and pull requests.
+CedarLoom is one plugin (`cedarloom`) and one CLI (`cedarloom`) for Claude Code, Codex, Antigravity and OpenCode. It adds risk-sized review workflows, a guard, away mode and an optional watcher for issues and pull requests.
 
 ## Install
 
@@ -38,7 +38,7 @@ Before the first edit, the `workflow` skill classifies each task and writes a ri
 - **routine** and **elevated**: build, one fresh review, one fix round (re-reviewed when a Blocking finding was fixed), then open the pull request. Docs, comments and renames skip review.
 - **critical**: a spec with an acceptance table, one completion check against it, up to two re-reviewed fix rounds and a security pass.
 
-Every session loads working rules (`features.rules`) and a GitHub guard (`features.guard`) that refuses `gh` merges, releases, settings changes and token commands. Releases stay yours on GitHub.
+Every session loads working rules (`features.rules`) and a guard (`features.guard`) that refuses `gh` merges, releases, settings changes and token commands. Releases stay yours on GitHub.
 
 The optional [watcher](/reference/watcher) (`cedarloom start`) is a local Node.js loop that polls watched repositories every 3 minutes without running a model. It starts one-shot follow-up workers for failed checks, merge conflicts, trusted review requests and security alerts. It merges only when [`merge`](/settings#merge) is on, checks pass, merge state is clean and no sensitive path or test check blocks it. With `readyIssues` on, it builds each `cl:ready` issue in its own worktree through a [session provider](/reference/providers/session) (`plain`, `terminal` or `orca`).
 
@@ -50,10 +50,10 @@ All four hosts run the same hook scripts and skills, with host-specific limits (
 
 | Host | Skill syntax | Hooks and review agents | Away mode | Watcher workers |
 |---|---|---|---|---|
-| [Claude Code](/reference#install) | `/cedarloom:<name>` or `/<name>` | Working rules (sessions and subagents), GitHub guard, plugin review agents and built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
-| [Codex](/reference#codex) | `$cedarloom:<name>` | Working rules and GitHub guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
-| [Antigravity](/reference#antigravity) | `/<name>` | Working rules, GitHub guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
-| [OpenCode](/reference#opencode) | `@cedarloom-<name>` | Working rules per request, GitHub guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | No (interactive only) |
+| [Claude Code](/reference#install) | `/cedarloom:<name>` or `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
+| [Codex](/reference#codex) | `$cedarloom:<name>` | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
+| [Antigravity](/reference#antigravity) | `/<name>` | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
+| [OpenCode](/reference#opencode) | `@cedarloom-<name>` | Working rules per request, guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | No (interactive only) |
 
 ## Reference
 

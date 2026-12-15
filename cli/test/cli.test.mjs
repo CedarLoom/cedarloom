@@ -517,7 +517,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(copy, 'hooks', entry));
   writeFileSync(join(copy, 'hooks', 'broken.mjs'), 'process.exit(1);\n');
   writeFileSync(join(copy, 'hooks', 'open.mjs'), '');
-  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/github-guard/github-guard.mts', 'hooks/open.mjs');
+  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/guard/guard.mts', 'hooks/open.mjs');
   writeFileSync(join(copy, 'hooks', 'claude-code.json'), file);
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: VERSION }] } }));
   const broken = hooks();

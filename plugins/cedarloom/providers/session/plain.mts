@@ -426,7 +426,7 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
 // watcher starts no other worker on that agent.
 const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
 
-// A worker its agent would run without the CedarLoom hooks, the GitHub guard among them, is refused.
+// A worker its agent would run without the CedarLoom hooks, the guard among them, is refused.
 function refuseHooksOff(worker: Worker) {
   try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }

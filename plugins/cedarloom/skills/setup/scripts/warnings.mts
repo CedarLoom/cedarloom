@@ -51,7 +51,7 @@ function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag',
 
 export function warnings(facts: Facts): string[] {
   const found: string[] = [];
-  if (facts.admin) found.push(`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.`);
+  if (facts.admin) found.push(`Your gh login is an admin of ${facts.repo}: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.`);
   if (facts.tag !== undefined) {
     const types = ruleTypes(facts, 'tag', `refs/tags/${facts.tag}`);
     if (!types.has('deletion') || !types.has('update')) found.push(`No active ruleset of ${facts.repo} blocks deleting and moving the release tag ${facts.tag}: add a tag ruleset with "Restrict deletions" and "Restrict updates".`);
