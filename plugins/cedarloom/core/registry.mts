@@ -53,15 +53,16 @@ export const unguarded = (providers: Record<Hosted, string>) => {
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 
-// The repository and issue providers by name, each made over a runner of its tool.
-const HOSTS: { repository: Record<string, (run: Run) => RepositoryProvider>; issues: Record<string, (run: Run) => IssueProvider> } = { repository: { github }, issues: { github: githubIssues } };
+// The repository and issue providers by name, each made over a runner of its tool, the program of its CLI.
+type Maker<P> = { tool: string; make: (run: Run) => P };
+const HOSTS: { repository: Record<string, Maker<RepositoryProvider>>; issues: Record<string, Maker<IssueProvider>> } = { repository: { github: { tool: 'gh', make: github } }, issues: { github: { tool: 'gh', make: githubIssues } } };
 const LINKS: Record<string, RepositoryLinks> = { github: githubLinks };
 const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram };
-const made = <P,>(capability: Hosted, makers: Record<string, (run: Run) => P>, name: string, run: Run) => {
+const made = <P,>(capability: Hosted, makers: Record<string, Maker<P>>, name: string, run: Run) => {
   status(capability, name);
-  const make = Object.hasOwn(makers, name) ? makers[name] : undefined;
-  if (!make) throw new Error(`${capability}: ${name} has no provider`);
-  return make(run);
+  const maker = Object.hasOwn(makers, name) ? makers[name] : undefined;
+  if (!maker) throw new Error(`${capability}: ${name} has no provider`);
+  return maker.make(maker.tool === 'gh' ? run : run.of?.(maker.tool) ?? run);
 };
 // The links of a repository provider by its name (no API call). Throws on a name the capability does not know.
 export const links = (name: string): RepositoryLinks => {
@@ -75,7 +76,7 @@ export const hostProgram = (capability: Hosted, name: string): string | undefine
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
-// The repository and issue providers names picks, as a repository's config gives them, over run: by default the watcher's one API
+// The repository and issue providers names picks, as a repository's config gives them, over run, gh's runner, or the one it gives for another tool: by default the watcher's one API
 // budget, a script's own runner or a test's otherwise. Throws on a name the capability does not know.
 export const hosted = (names: Record<Hosted, string>, run: Run = budget) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
 // The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes

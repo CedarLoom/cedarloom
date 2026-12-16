@@ -7,8 +7,9 @@ import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
 import type { Post } from '../issues/contract.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
-// stdout and stderr. GitHub's is gh.
-export type Run = (args: string[], input?: string) => string;
+// stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits
+// and stderr; a runner without it, as a test's, runs every tool.
+export type Run = ((args: string[], input?: string) => string) & { of?: (tool: string) => Run };
 
 // gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
 // Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
