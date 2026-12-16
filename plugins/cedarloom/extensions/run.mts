@@ -407,7 +407,7 @@ function runExtensionEntry(
 
     // Kill any lingering child processes in the group once at exit, then mark exited so a recycled PID/PGID is never signaled later.
     child.on('exit', () => {
-      killGroup();
+      if (!settled) killGroup();
       exited = true;
     });
 

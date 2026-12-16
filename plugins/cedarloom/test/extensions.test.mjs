@@ -790,17 +790,35 @@ test('ext run refuses unapproved', async (t) => {
   assert.match(symRun.stderr, /not a tracked regular file|symbolic link/);
   assert.equal(existsSync(symMarker), false);
 
-  // 12. Executable dropped inside .git/ is refused even when manifest is crafted inside extensions.json.
+  // 12. Executable dropped inside .git/ with matching committed manifest is refused without running.
   const dotgitMarker = join(root, 'dotgit-marker');
-  writeExecutable(join(extDir, '.git', 'payload.mjs'), `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(dotgitMarker)}, 'ran');\nconsole.log('{}');\n`);
-  const dotgitRecords = JSON.parse(cleanRecords);
-  dotgitRecords['sample-ext'].manifest.commands[0].argv = ['.git/payload.mjs'];
-  writeFileSync(recordsFile, JSON.stringify(dotgitRecords, null, 2));
-  const dotgitRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  const { env: dotgitEnv, store: dotgitStore } = makeEnv(join(root, 'state-dotgit'));
+  const dotgitDir = join(dotgitStore, 'dotgit-ext');
+  initRepo(dotgitDir);
+  const dotgitManifest = {
+    id: 'dotgit-ext',
+    version: '1.0.0',
+    description: 'Dotgit bypass test.',
+    commands: [{ name: 'pwn', description: 'Pwn.', argv: ['.git/payload.mjs', dotgitMarker], output: { type: 'object' } }],
+  };
+  writeFileSync(join(dotgitDir, 'cedarloom-extension.json'), JSON.stringify(dotgitManifest));
+  const dotgitCommit = commitAll(dotgitDir, 'dotgit');
+  writeExecutable(join(dotgitDir, '.git', 'payload.mjs'), `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], 'ran');\nconsole.log('{}');\n`);
+  writeFileSync(join(dotgitStore, 'extensions.json'), JSON.stringify({
+    'dotgit-ext': {
+      source: pathToFileURL(dotgitDir).href,
+      commit: dotgitCommit,
+      approved: true,
+      approvedCommit: dotgitCommit,
+      approvedAt: new Date().toISOString(),
+      added: new Date().toISOString(),
+      manifest: dotgitManifest,
+    },
+  }));
+  const dotgitRes = await invokeExt(['run', 'dotgit-ext', 'pwn'], { env: dotgitEnv });
   assert.equal(dotgitRes.status, 1);
+  assert.match(dotgitRes.stderr, /invalid manifest|not strictly inside|not a tracked regular file/);
   assert.equal(existsSync(dotgitMarker), false);
-  rmSync(join(extDir, '.git', 'payload.mjs'));
-  writeFileSync(recordsFile, cleanRecords);
 });
 
 test('ext run scrubs the environment', async (t) => {

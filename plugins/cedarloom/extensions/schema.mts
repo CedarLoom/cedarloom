@@ -63,7 +63,7 @@ function jsonEqual(a: unknown, b: unknown, depth = 0): boolean | 'too-deep' {
 function canonicalKey(v: unknown, depth = 0): string | null {
   if (depth > MAX_DEPTH) return null;
   if (v === null) return 'null';
-  if (typeof v === 'number') return Object.is(v, -0) ? '0' : JSON.stringify(v);
+  if (typeof v === 'number') return Number.isFinite(v) ? (Object.is(v, -0) ? '0' : JSON.stringify(v)) : `#${v}`;
   if (typeof v === 'boolean' || typeof v === 'string') return JSON.stringify(v);
   if (Array.isArray(v)) {
     const parts: string[] = [];
