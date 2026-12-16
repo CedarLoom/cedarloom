@@ -28,8 +28,8 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
     const seed = join(root, 'seed');
     mkdirSync(join(seed, '.devcontainer'), { recursive: true });
     const seedGit = initRepo(seed);
-    // The container runs as the user CEDARLOOM_ENGINE_TEST_USER names, where set (the Docker CI step: Docker Engine runs as root, and the sandbox fails
-    // a run whose files land as root).
+    // The container runs as the user CEDARLOOM_ENGINE_TEST_USER names, where set (the Docker CI step: on Docker Engine, which runs as
+    // root, the container's root would leave files the runner cannot remove).
     const user = process.env.CEDARLOOM_ENGINE_TEST_USER;
     writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), JSON.stringify({ image: IMAGE, ...(user ? { containerUser: user, remoteUser: user, updateRemoteUserUID: false } : {}) }));
     seedGit('add', '-A');

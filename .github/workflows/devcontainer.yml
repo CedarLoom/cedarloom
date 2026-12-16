@@ -65,5 +65,5 @@ jobs:
       - name: Container sandbox on Docker
         env:
           CEDARLOOM_ENGINE_TEST: docker
-        # Docker Engine runs as root: the container runs as the runner's user, whose files the sandbox takes.
+        # Docker Engine runs as root: the container runs as the runner's user, so the runner can remove what it writes.
         run: CEDARLOOM_ENGINE_TEST_USER="$(id -u)" node --test plugins/cedarloom/test/container-engine.test.mjs
