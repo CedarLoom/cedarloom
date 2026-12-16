@@ -62,14 +62,14 @@ These keys of `workers` in the user config, each read only for a worker whose sa
 | Key | What it gives the worker |
 |---|---|
 | `workers.claudeToken` | the token its Claude Code runs on, from `claude setup-token` |
-| `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses. `workers.tokens.github` is a fine-grained GitHub token, which `gh` and git push with |
+| `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses. `workers.tokens.github` is a fine-grained GitHub token, or a [GitHub App](#a-github-app) the host mints a token from for each job. `gh` and git push with it |
 | `workers.signingKey` | the private SSH key it signs commits and tags with, without a passphrase |
 
 Each value names where the secret is, never the secret itself:
 
 - `{ "file": "<absolute path>" }`: a regular file of yours with mode `600` or stricter, of 64 KiB at most. A link is refused, also one a dotfile manager such as stow or chezmoi makes: name the real file. Access control lists on macOS are not checked.
 - `{ "command": ["<absolute program>", "<arg>", ...] }`: a program that prints the secret, as `["/usr/bin/security", "find-generic-password", "-s", "<item>", "-w"]` for a Keychain item. It runs as its real file, in your home folder with no shell, no input and only `PATH`, `HOME`, `USER` and `LANG`. Its stderr is dropped, and it may print up to 64 KiB. Its arguments show in the process list: make them references, such as a Keychain item's name, never a secret.
-- Each command runs for 10 seconds at most, and the credential commands of one start share 20 seconds. The fetch that follows has its own timeout.
+- Each command runs for 10 seconds at most. The credential commands and a GitHub App's token request of one start share 20 seconds. The fetch that follows has its own timeout.
 
 The loader refuses a string, a relative path, an empty command and a program named without its absolute path. Tokens lose the spaces and line breaks around them; the key is used as it is.
 
@@ -88,11 +88,36 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 `cedarloom config show` prints each key's form with its path or program, in text and with `--json`, never a command's arguments.
 
+### A GitHub App
+
+`workers.tokens.github` can name a GitHub App you own instead of a fine-grained token ([0013](../decisions/0013-github-app-tokens.md)). The host then mints a token for each job. The token covers the job's repository alone and lasts an hour.
+
+1. [Register a GitHub App](https://github.com/settings/apps/new) on your account or organization. Turn the webhook off. Grant the repository permissions Contents and Pull requests, each read and write, and nothing else.
+2. Install the App on the watched repositories only. The App's key mints tokens for every repository it is installed on.
+3. Generate a private key on the App's page. Save it in `github-app.pem` in your secrets folder, with mode `600`.
+4. Set the App's client ID, which starts with `Iv`, and the key's file:
+
+   ```json
+   {
+     "workers": {
+       "tokens": { "github": { "app": { "client": "Iv23liEXAMPLE", "key": { "file": "/Users/me/.local/share/cedarloom-secrets/github-app.pem" } } } }
+     }
+   }
+   ```
+
+The key follows the rules above for a file or a command. The loader refuses a client ID that does not start with `Iv`, a missing key and any other key. `cedarloom config show` prints `app (client <id>, key file <path>)`, never the key.
+
+At each `start` and `continue` the host signs a short-lived request with the key. It looks up the App's installation on the repository origin names, then asks for a token limited to that repository, with Contents and Pull requests write. The request goes straight to GitHub's API from the host, past any proxy variables. It uses `GH_HOST` for a GitHub Enterprise Server or a GHE.com host.
+
+The job's `run` process renews the token when 15 minutes are left before it expires. It writes the new token to `hosts.yml`, so the next `gh` or git command uses it. A failed renewal adds one line to `worker.log` and is retried every 60 seconds. The worker keeps running, and its pushes fail once the old token expires.
+
+The token asks for no Workflows permission, so a worker cannot change files in `.github/workflows`. The key stays in the memory of the host's `start` and `run` processes, and never enters the sandbox.
+
 ## Set them up
 
 1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.
 2. **The Claude token.** Run `claude setup-token`. Save the token it prints in `claude-token` in that folder, with mode `600`.
-3. **The GitHub token**, `workers.tokens.github`. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`.
+3. **The GitHub token**, `workers.tokens.github`. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`. Or set up [a GitHub App](#a-github-app) instead.
 4. **The signing key.** Make a key for the sandbox alone, never one of your own:
 
    ```sh
@@ -112,26 +137,28 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 - a command that fails, runs past its time, prints more than 64 KiB or prints nothing;
 - a token that holds a space, a control character or a character outside ASCII;
 - a key that `ssh-keygen` cannot read without a passphrase;
+- a GitHub App key that is no RSA private key, an origin that names no repository on the `gh` host, and a token request that fails: an HTTP error, a timeout, or an answer without a token or with an expiry not 20 to 65 minutes ahead;
 - no `gh` in an absolute folder of `PATH`;
 - no `user.name` or `user.email` in the clone's git config, read without any `GIT_CONFIG_*` variable of the watcher's;
 - an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
 
-Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The values stay in memory. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone.
+Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The tokens stay in memory and in `<job>/gh/hosts.yml` while the worker runs. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone. It removes `hosts.yml` when its runs end, and `stop` removes it before it kills the job. A refused start or `continue` removes it with the job folder.
 
 Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 
 ## Inside the sandbox
 
-- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token, and each provider's token goes into the variable its CLI reads it from: GitHub's into `GH_TOKEN`, or `GH_ENTERPRISE_TOKEN` when `GH_HOST` is neither `github.com` nor a `ghe.com` host. Each provider's host variable passes when set, as `GH_HOST`. Your own tokens never enter.
+- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token. No other token is in the environment: `GH_TOKEN` or `GITHUB_TOKEN` would outrank `hosts.yml`. Each provider's host variable passes when set, as `GH_HOST`. Your own tokens never enter.
+- The GitHub token reaches `gh` through `hosts.yml` in `gh/` in the job folder, under the `GH_HOST` host or `github.com`. Beside it, `config.yml` holds `version: "1"` alone. The host writes both with mode `600` before each run and at each renewal. The worker reads them and cannot write, remove or replace them or their folder. `gh` reads the file at each command, so a renewed token reaches the next one.
 - `GIT_CONFIG_GLOBAL` is `/dev/null`: your global git config lies in a folder the sandbox denies.
 - `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` set git up. These settings outrank every config file, and nothing is written into the job's git config:
   - an empty `credential.helper`, which drops macOS's keychain helper, then `gh auth git-credential` for `https://github.com`, or the `GH_HOST` host;
   - `url.https://github.com/.insteadOf` for `git@github.com:` and `ssh://git@github.com/`, so an SSH origin fetches and pushes over https;
   - `gpg.format=ssh`, `gpg.ssh.program=/usr/bin/ssh-keygen`, `user.signingkey` at the staged key, `commit.gpgsign=true` and `tag.gpgsign=true`.
 - `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` hold your identity, from the clone's `git config user.name` and `user.email`.
-- `GH_CONFIG_DIR` points at `home/.config/gh` in the job folder, made once at the first launch. The sandbox reads `gh`'s install folder, which may not be a secret folder of your home.
+- `GH_CONFIG_DIR` points at `gh/` in the job folder, so `gh` and git's helper read the same token. The sandbox reads `gh`'s install folder, which may not be a secret folder of your home.
 - The sandbox reads your user config as its one file, `cedarloom.json`, and nothing of your clone's git folder.
-- The host writes the job's srt settings to `srt.json` in the job folder before each run, with mode `600`. Reads are denied from `/` down. They are opened for the system folders, the job's own files, the toolchain, Node.js and `gh`. So are the plugins and your user config. Your secret folders (`~/.ssh`, `~/.config/gh`, `~/.codex`, `~/.claude`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/Library/Keychains`) and the container engines' folders and sockets stay denied.
+- The host writes the job's srt settings to `srt.json` in the job folder before each run, with mode `600`. Reads are denied from `/` down. They are opened for the system folders, the job's own files with `gh/`, the toolchain, Node.js and `gh`. So are the plugins and your user config. Your secret folders (`~/.ssh`, `~/.config/gh`, `~/.codex`, `~/.claude`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/Library/Keychains`) and the container engines' folders and sockets stay denied.
 - Temp files go to `tmp/` in the job folder. srt hands the worker `CLAUDE_CODE_TMPDIR` as its `TMPDIR`. Apple's `mktemp` ignores `TMPDIR`, so a `mktemp` in the job's `bin/` gives it that folder. srt keeps its own sockets in `srt/`, which the worker cannot reach.
 - The worker writes in `home/` and `tmp/`, but cannot remove, move or replace either folder. The settings deny writes to `.cedarloom` in each, and srt then pins every folder above a denied path.
 - The host writes the key once, before the worker runs, to `signing/key` in the job folder, with mode `400`. In `signing/` the sandbox reads that file alone and writes nothing. The key goes with the job folder at cleanup, and with a `continue` that fails. A job that cleanup keeps keeps its key until it goes.
@@ -140,7 +167,8 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 
 ## Risks
 
-- A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude.
+- A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude. A GitHub App's token reaches the job's repository alone, for an hour.
+- A GitHub App's key is not narrow: it mints tokens for every repository the App is installed on. It stays on the host, out of the sandbox. Install the App only on the watched repositories.
 - A worker that runs git itself can change its settings, as where it pushes, and use the credentials it holds there.
 - The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token.
 - The signing key is not narrow. Anyone who holds it can sign commits that GitHub shows as Verified for you, in any repository. Keep it for the sandbox alone, and revoke it at once if it leaks.
