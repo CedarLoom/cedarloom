@@ -343,7 +343,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   capabilitiesAgent(argv);
-  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true };
+  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false };
 }
 
 const [command, ...rest] = process.argv.slice(2);

@@ -192,6 +192,13 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     }
     return out;
   };
+  // The issues that block n (dependencies) or that n blocks (blocks), each with its state.
+  const related = (repo: string, n: number, list: 'dependencies' | 'blocks', cached: boolean) =>
+    getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}/${list}`, undefined, cached).map((i): Blocker => ({
+      repo: i.repository?.full_name ?? repo,
+      number: i.number,
+      state: stateOf(i.state),
+    }));
 
   return {
     list: (repo, { state, label, search, limit }) => {
@@ -534,6 +541,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on Gitea and Forgejo: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: (repo, n, body) => {
       const { api, headers } = config();
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
@@ -542,12 +550,9 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     events: (repo, n, cached) => timelineEvents(getPages<GiteaTimelineEvent>(`/repos/${repoPath(repo)}/issues/${n}/timeline?limit=50`, undefined, cached)),
     timeline: (repo, n) => timelineEvents(getPages<GiteaTimelineEvent>(`/repos/${repoPath(repo)}/issues/${n}/timeline?limit=50`)),
 
-    blockers: (repo, n, cached) =>
-      getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues/${n}/dependencies`, undefined, cached).map((i): Blocker => ({
-        repo: i.repository?.full_name ?? repo,
-        number: i.number,
-        state: stateOf(i.state),
-      })),
+    labelNames: (repo) => getPages<GiteaLabel>(`/repos/${repoPath(repo)}/labels?limit=50`).map((l) => l.name),
+    blockers: (repo, n, cached) => related(repo, n, 'dependencies', cached),
+    blocking: (repo, n) => related(repo, n, 'blocks', false),
 
     addBlocker: (repo, n, id) => {
       const { api, headers } = config();

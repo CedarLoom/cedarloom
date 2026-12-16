@@ -10,8 +10,8 @@ import { accountHash } from './account.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 
-const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects
-and in each sandboxed job's private home, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
+const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
+each sandboxed job's private home and each cswap session profile's own projects folder, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
 
 node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
