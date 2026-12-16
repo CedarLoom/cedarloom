@@ -757,7 +757,8 @@ function appRepository(repo: string, provider: string, deadline: number, refuse:
   if (provider !== 'github' || !origin || origin.links !== links('github')) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
   // An ssh origin, scp-form or ssh://, counts only where ssh sends it, by ssh -G with git's user, host and port, which connects nowhere:
   // an alias, or a Match block, may name another forge.
-  const sshUrl = /^(?:ssh|git\+ssh):\/\/((?:[^@/?#\\\s]*@)?[^@/:?#\\\s]+)(?::(\d+))?\//i.exec(url);
+  const sshUrl = /^(?:ssh|git\+ssh):\/\/((?:[^@/:?#\\\s]*@)?[^@/:?#\\\s]+)(?::(\d*))?\//i.exec(url);
+  if (!sshUrl && /^(?:ssh|git\+ssh):\/\//i.test(url)) throw refuse('origin\'s ssh URL holds a user, host or port ssh -G cannot be given');
   const dest = sshUrl ? sshUrl[1] : /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^((?:[^@/:\s]+@)?[^@/:\s]+):/.exec(url)?.[1];
   if (dest !== undefined) {
     let want = '';
