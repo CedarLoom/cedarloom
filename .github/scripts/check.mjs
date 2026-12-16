@@ -27,7 +27,7 @@ const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-
 function tests(...dirs) {
   const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
-  return node(...testEnv, '--test-reporter=spec', ...files);
+  return { argv: node(...testEnv, '--test-reporter=spec', ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
 
 /** @type {Record<string, [string, unknown[]][]>} */
