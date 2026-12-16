@@ -6,18 +6,19 @@
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createPrivateKey, randomUUID, sign } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMainThread, MessageChannel, type MessagePort, receiveMessageOnPort, Worker as Thread, workerData } from 'node:worker_threads';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { githubLinks } from '../repository/github.mts';
-import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
+import { configHome, originRepo, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
@@ -482,8 +483,78 @@ function pluginFolder(id: string, box: string) {
 }
 
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
-// them from the user config: the hosts its sandboxDomains adds, and the real folders a worker writes (workerFolders).
-type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; writable: string[] };
+// them from the user config: the hosts its sandboxDomains adds, and the real folders a worker writes (workerFolders). app: what run
+// renews a GitHub App's token with, for a workers.tokens.github of the app form.
+type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; writable: string[]; app?: App };
+// A GitHub App's client ID and private key (PEM), the REST API base it mints at, the repository its tokens are limited to, and when
+// the current token expires (ms since the epoch). Only start's and run's memory holds it: run gets it on its stdin.
+type App = { client: string; key: string; api: string; owner: string; repo: string; expires: number };
+// The two permissions an App's token asks for: no Workflows, so a worker changes no workflow file.
+const APP_PERMISSIONS = { contents: 'write', pull_requests: 'write' };
+// The time each API call of a mint may take, and the time left before a token's expiry at which run renews it.
+const MINT_CALL_MS = 10_000;
+const RENEW_MS = 15 * 60_000;
+
+// The REST API base of the host gh asks: github.com's; a GHE.com tenant's at api.<tenant>.ghe.com
+// (https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/about-github-enterprise-cloud-with-data-residency);
+// else a GitHub Enterprise Server's at /api/v3.
+function apiBase(host: string) {
+  const name = host.toLowerCase();
+  if (!/^[a-z0-9.-]+(:\d+)?$/.test(name)) throw new Error('GH_HOST is no host name');
+  return name === 'github.com' ? 'https://api.github.com' : name.endsWith('.ghe.com') ? `https://api.${name}` : `https://${name}/api/v3`;
+}
+
+// A new installation token of app for owner/repo alone, with APP_PERMISSIONS: a JWT signed with the App's RSA key, the installation of
+// the repository, then the token, which must expire 20 to 65 minutes from now. Node.js fetch, MINT_CALL_MS a call, goes straight to
+// the API host. An error names the step and the HTTP status, never the key, the JWT or a response body.
+async function appToken(app: { client: string; key: string }, api: string, owner: string, repo: string): Promise<{ token: string; expires: number }> {
+  let key: ReturnType<typeof createPrivateKey>;
+  try { key = createPrivateKey(app.key); } catch { throw new Error('the App key is no private key'); }
+  if (key.asymmetricKeyType !== 'rsa') throw new Error('the App key is no RSA private key');
+  const now = Math.floor(Date.now() / 1000);
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  // iat a minute back against clock drift, exp within GitHub's 10 minutes.
+  const signed = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: now - 60, exp: now + 540, iss: app.client })}`;
+  const jwt = `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
+  const call = async (step: string, path: string, expected: number, body?: object) => {
+    let res: Response;
+    try {
+      res = await fetch(`${api}${path}`, { method: body ? 'POST' : 'GET', headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: `Bearer ${jwt}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'error', signal: AbortSignal.timeout(MINT_CALL_MS) });
+    } catch (e) {
+      const cause = (e as { cause?: { code?: unknown } }).cause?.code;
+      throw new Error(`the ${step} at ${api} failed: ${typeof cause === 'string' ? cause : (e as Error).name}`);
+    }
+    if (res.status !== expected) throw new Error(`the ${step} answered HTTP ${res.status}`);
+    try { return await res.json() as Record<string, unknown> | null; } catch { throw new Error(`the ${step} answered no JSON`); }
+  };
+  const installation = (await call('installation lookup', `/repos/${owner}/${repo}/installation`, 200))?.['id'];
+  if (!Number.isSafeInteger(installation) || (installation as number) <= 0) throw new Error('the installation lookup answered no installation id');
+  const minted = await call('token request', `/app/installations/${installation as number}/access_tokens`, 201, { repositories: [repo], permissions: APP_PERMISSIONS });
+  const token = minted?.['token'], expires = Date.parse(String(minted?.['expires_at']));
+  if (typeof token !== 'string' || !TOKEN.test(token)) throw new Error('the token request answered no token');
+  if (!(expires >= Date.now() + 20 * 60_000 && expires <= Date.now() + 65 * 60_000)) throw new Error('the token request answered an expires_at not 20 to 65 minutes ahead');
+  return { token, expires };
+}
+
+// appToken for a caller that blocks, as start and continue do: it runs in a thread of its own, which gets its input and posts its
+// answer through a message port, never argv or env, while this thread waits ms at most.
+function mintNow(app: { client: string; key: string }, api: string, owner: string, repo: string, ms: number) {
+  if (ms <= 0) throw new Error(`the GitHub App token was not minted: the secret commands used up their ${COMMANDS_MS / 1000} seconds`);
+  const done = new Int32Array(new SharedArrayBuffer(4));
+  const { port1, port2 } = new MessageChannel();
+  const thread = new Thread(new URL(import.meta.url), { workerData: { cedarloomMint: { done, port: port2 } }, transferList: [port2] });
+  thread.unref();
+  try {
+    port1.postMessage({ app, api, owner, repo });
+    if (Atomics.wait(done, 0, 0, ms) === 'timed-out') throw new Error(`the GitHub App token was not minted within ${Math.ceil(ms / 1000)} seconds`);
+    const answer = receiveMessageOnPort(port1)?.message as { token?: string; expires?: number; error?: string } | undefined;
+    if (typeof answer?.token !== 'string' || typeof answer.expires !== 'number') throw new Error(answer?.error ?? 'the GitHub App token was not minted');
+    return { token: answer.token, expires: answer.expires };
+  } finally {
+    port1.close();
+    void thread.terminate();
+  }
+}
 // The most bytes a secret's file or command gives.
 const SECRET_MAX = 64 << 10;
 // A token as a worker gets it: printable ASCII without spaces, which no environment or error text mangles.
@@ -515,8 +586,8 @@ function secretFile(path: string) {
   } finally { closeSync(fd); }
 }
 
-// The time one secret command may take, and the time the three may take together: the watcher gives a start 120 seconds
-// (watcher/cedarloom.mts exec), and its fetch and launch need the rest.
+// The time one secret command may take, and the time the commands and a GitHub App's mint may take together: the watcher gives a
+// start 120 seconds (watcher/cedarloom.mts exec), and its fetch and launch need the rest.
 const COMMAND_MS = 10_000;
 const COMMANDS_MS = 20_000;
 
@@ -552,8 +623,8 @@ function unlockedKey(key: Buffer) {
 }
 
 // The credentials of a worker in box, read again at each start and continue: the Claude token, the token of each repository and issue
-// provider of repo and the signing key, which the user config's workers names, and only the user config with its repos section, which
-// no worker writes; gh, which git asks for the token; and the identity of the clone repo, which only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
+// provider of repo, or one a GitHub App mints for it, and the signing key, which the user config's workers names, and only the user
+// config with its repos section, which no worker writes; gh, which git asks for the token; and the identity of the clone repo, which only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
 // error on the way. programs: the worker's CLI and the folders it reads besides (plugins).
 function credentialsOf(box: SandboxProvider, repo: string, programs: string[], folders: string[]): Credentials {
   const refuse = (why: string) => refusal(`refused start: ${box.name}: ${why}`);
@@ -605,7 +676,23 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     return value;
   };
   const claude = token('claudeToken', resolved.workers.claudeToken);
-  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, token(`tokens.${name}`, resolved.workers.tokens[name])]));
+  let app: App | undefined;
+  // A provider's token from its source, or minted from a GitHub App for origin's repository alone, in this start's time for secrets.
+  const providerToken = (name: string) => {
+    const source = resolved.workers.tokens[name];
+    if (!source || !('app' in source)) return token(`tokens.${name}`, source);
+    const key = secret(`tokens.${name}.app.key`, source.app.key).toString('utf8');
+    const origin = originRepo(repo);
+    if (!origin) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+    const [owner = '', repository = ''] = origin.split('/');
+    try {
+      const api = apiBase(process.env['GH_HOST'] || 'github.com');
+      const minted = mintNow({ client: source.app.client, key }, api, owner, repository, deadline - Date.now());
+      app = { client: source.app.client, key, api, owner, repo: repository, expires: minted.expires };
+      return minted.token;
+    } catch (e) { throw refuse(`workers.tokens.${name}: ${(e as Error).message}`); }
+  };
+  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, providerToken(name)]));
   const tokens: Tokens = { claude, providers };
   const key = secret('signingKey', resolved.workers.signingKey);
   if (!unlockedKey(key)) throw refuse('workers.signingKey gives no SSH private key without a passphrase: make one with ssh-keygen -N \'\'');
@@ -617,7 +704,7 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
   known = [tokens.claude, ...Object.values(tokens.providers)];
-  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, writable };
+  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, writable, ...(app ? { app } : {}) };
 }
 
 // The tokens this process resolved, which no error it prints holds (main).
@@ -651,10 +738,11 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
-// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
-// together (COMMANDS_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
-// so 90 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
-// calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
+// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). The timed calls of a sandboxed one: the credentials,
+// a GitHub App's mint among them, 20 s together (COMMANDS_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list,
+// PLUGINS_MS; and the probe, 15 s twice, so 90 s at most. The probe also stops at START_MS from this process's start, so its rollback
+// runs before the kill, with git's own calls in the rest. Under none, which runs none of the others, both Claude calls keep their own
+// timeouts.
 const VERSION_MS = 10_000;
 const PLUGINS_MS = 20_000;
 const BEGUN = Date.now();
@@ -700,8 +788,9 @@ const LINGER_MS = Number(process.env['CEDARLOOM_LINGER_MS']) > 0 ? Number(proces
 // The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
 const GRACE = 'grace';
 // The variables a sandboxed job's run gets, which its sandbox picks from (srt.mts srtEnv): these, and each repository and
-// issue provider's host variable, and none that changes how Node.js starts, as NODE_OPTIONS does.
-const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
+// issue provider's host variable, and none that changes how Node.js starts, as NODE_OPTIONS does. NODE_EXTRA_CA_CERTS lets run's
+// renewal trust the CAs the start trusted.
+const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|XDG_CONFIG_HOME|NODE_EXTRA_CA_CERTS)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
 const runEnv = (k: string) => RUN_VARS.test(k) || PROVIDER_HOSTS.has(k);
 
@@ -736,39 +825,79 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end by a signal, one at the
 // agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code). Each run of the CLI goes through the
 // sandbox's wrap for the sandbox job (boxJob); a wrap that throws starts nothing. A sandbox other than none gets its tokens on this
-// process's stdin, which launch writes and closes and run reads first; its CLI's stderr reaches worker.log without them.
+// process's stdin, which launch writes and closes and run reads first, with a GitHub App's renewal input (App) where the token came
+// from one; its CLI's stderr reaches worker.log without them.
 async function run(output: string, cli: string, json: string, name: string, boxJob: string) {
   const worker = JSON.parse(json) as Worker;
   const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
-  let tokens: Tokens | undefined;
+  let tokens: Tokens | undefined, app: App | undefined;
   if (box.name !== 'none') {
     // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
-    const read = ((): { claude?: unknown; providers?: unknown } | null => {
-      try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as { claude?: unknown; providers?: unknown } | null; } catch { return null; }
+    const read = ((): { claude?: unknown; providers?: unknown; app?: Record<string, unknown> } | null => {
+      try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as { claude?: unknown; providers?: unknown; app?: Record<string, unknown> } | null; } catch { return null; }
     })();
     closeSync(0);
     const providers = read?.providers;
     const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
     tokens = typeof read?.claude === 'string' && strings ? { claude: read.claude, providers: providers as Record<string, string> } : undefined;
+    const a = read?.app;
+    if (a && ['client', 'key', 'api', 'owner', 'repo'].every((k) => typeof a[k] === 'string') && typeof a['expires'] === 'number') app = a as App;
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
   // dies takes it along.
   const proxy = box.proxied?.(given) ? await startProxy() : null;
   const job = proxy ? { ...given, port: proxy.port } : given;
-  try { await runs(output, cli, worker, box, job, tokens); } finally { proxy?.close(); }
+  try { await runs(output, cli, worker, box, job, tokens, app); } finally { proxy?.close(); }
 }
-async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined) {
+
+// Renews a GitHub App's token while the runs go on: an unref'd tick every 60 s, and one at once, mints a new token (appToken) once
+// RENEW_MS or less is left before app's expiry, one mint at a time. A new token replaces the github one in tokens, the object every
+// wrap gets, joins hidden before the sandbox hands it over (box.tokens), and moves the expiry. A failed mint adds one line to
+// worker.log and waits for the next tick; the worker runs on, and its gh and git fail once the token expires. Nothing is written
+// once ended() says the runs ended. Returns the stop of the ticks.
+function renewal(app: App, box: SandboxProvider, job: SandboxJob, tokens: Tokens, hidden: string[], ended: () => boolean) {
+  let busy = false;
+  const tick = async () => {
+    if (busy || ended() || Date.now() < app.expires - RENEW_MS) return;
+    busy = true;
+    try {
+      const minted = await appToken(app, app.api, app.owner, app.repo);
+      if (ended()) return;
+      hidden.push(minted.token);
+      tokens.providers['github'] = minted.token;
+      box.tokens?.(job, tokens, process.env);
+      // Only once the sandbox took it: a hand-over that fails is tried again at the next tick.
+      app.expires = minted.expires;
+    } catch (e) {
+      if (!ended()) console.error(scrubbed(`${new Date().toISOString()} cedarloom: the GitHub App token could not be renewed: ${(e as Error).message}; retrying in 60 s`, hidden));
+    } finally { busy = false; }
+  };
+  const timer = setInterval(() => void tick(), 60_000);
+  timer.unref();
+  void tick();
+  return () => clearInterval(timer);
+}
+
+async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined, app: App | undefined) {
   const hidden = tokens ? [tokens.claude, ...Object.values(tokens.providers)] : [];
+  // Once the runs end no token stays in the job folder: the renewal stops writing, then gh's hosts.yml goes, before any signal to the
+  // group (endLingering).
+  let over = false;
+  const stopRenewal = app && tokens ? renewal(app, box, job, tokens, hidden, () => over) : () => {};
+  const end = () => {
+    over = true;
+    stopRenewal();
+    if (tokens) rmSync(join(job.dir, 'gh', 'hosts.yml'), { force: true });
+  };
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   let signalled = false;
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
   type Ended = { error?: Error; signal: NodeJS.Signals | null; status: number | null };
   // With tokens, the CLI's stderr goes on to worker.log as it comes, each token replaced. The last characters, one fewer than the
-  // longest token, wait for the next chunk, so a token split between two chunks is replaced too. The run ends with the CLI: a process
-  // it left that still holds its stderr gets STDERR_GRACE_MS more, then the pipe closes and the tail goes to the log.
+  // longest token then hidden, wait for the next chunk, so a token split between two chunks is replaced too. The run ends with the
+  // CLI: a process it left that still holds its stderr gets STDERR_GRACE_MS more, then the pipe closes and the tail goes to the log.
   const streamed = (c: { file: string; args: string[]; env: NodeJS.ProcessEnv }) => new Promise<Ended>((done) => {
     const child = spawn(c.file, c.args, { cwd: job.worktree, stdio: ['ignore', 'inherit', 'pipe'], env: c.env, windowsHide: true });
-    const keep = Math.max(...hidden.map((token) => token.length)) - 1;
     let tail = '', ended = false, flushed = false;
     const finish = (r: Ended) => { if (!flushed) { flushed = true; process.stderr.write(scrubbed(tail, hidden), 'latin1'); done(r); } };
     const end = (r: Ended) => {
@@ -779,6 +908,7 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
       child.stderr.once('close', () => { clearTimeout(timer); finish(r); });
     };
     child.stderr.on('data', (chunk: Buffer) => {
+      const keep = Math.max(...hidden.map((token) => token.length)) - 1;
       const text = scrubbed(tail + chunk.toString('latin1'), hidden);
       process.stderr.write(text.slice(0, Math.max(0, text.length - keep)), 'latin1');
       tail = text.slice(Math.max(0, text.length - keep));
@@ -800,17 +930,19 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   const settings = ['--settings', join(dirname(output), 'settings.json')];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
-  const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
-  await turn();
-  if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
-    const text = readFileSync(output, 'utf8');
-    const last = runsOf(text).at(-1);
-    // The watcher may have switched the Claude account since the first run.
-    if (last?.session && !agent('claude').limitOf(text, Date.now())) {
-      await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
-      await turn();
+  try {
+    const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
+    await turn();
+    if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
+      const text = readFileSync(output, 'utf8');
+      const last = runsOf(text).at(-1);
+      // The watcher may have switched the Claude account since the first run.
+      if (last?.session && !agent('claude').limitOf(text, Date.now())) {
+        await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
+        await turn();
+      }
     }
-  }
+  } finally { end(); }
   if (!signalled && existsSync(join(job.worktree, RESULT))) await endLingering(dirname(output), hidden);
 }
 
@@ -839,8 +971,9 @@ async function endLingering(dir: string, hidden: string[]) {
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
-// staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens on
-// its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses the start.
+// staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
+// and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
+// the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>) {
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
@@ -861,7 +994,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});
   child.stdin?.on('error', () => {});
-  if (credentials) child.stdin?.end(JSON.stringify(credentials.tokens));
+  if (credentials) child.stdin?.end(JSON.stringify({ ...credentials.tokens, ...(credentials.app ? { app: credentials.app } : {}) }));
   closeSync(log);
   closeSync(output);
   if (child.pid === undefined) throw new Error(`${agent(worker.agent).program} did not start`);
@@ -1012,8 +1145,8 @@ function continueJob(id: string, argv: string[]) {
     // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
     launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, plugins, boxed);
   } catch (e) {
-    // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
-    try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
+    // The staged key and gh's token go first, whatever the restore below does; the launch's error is the one thrown.
+    for (const sub of ['signing', 'gh']) { try { rmSync(join(dir, sub), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ } }
     for (const file of aside) renameSync(join(worktree, `${file}${ASIDE}`), join(worktree, file));
     rmSync(dir, { recursive: true, force: true });
     throw e;
@@ -1104,6 +1237,8 @@ function stop(id: string) {
   // Ten seconds for the worker and every process it started in its group, then SIGKILL for what ignores SIGTERM.
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 500);
+  // A runner killed below removes no token: its sandbox's GitHub token goes first.
+  rmSync(join(jobsDir(), id, 'gh', 'hosts.yml'), { force: true });
   signalGroup(job.pid, 'SIGKILL');
   return { job: id, stopped: true };
 }
@@ -1376,6 +1511,19 @@ function main() {
   }
 }
 
-// The watcher and the other providers import from here; only the command line runs main.
+// The watcher and the other providers import from here; only the command line runs main, never a thread of mintNow, which shares
+// its argv.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
-if (isMain()) main();
+if (isMainThread && isMain()) main();
+// mintNow's thread: one mint, its answer posted, then the waiting thread woken.
+const minting = isMainThread ? undefined : (workerData as { cedarloomMint?: { done: Int32Array; port: MessagePort } } | null)?.cedarloomMint;
+if (minting) {
+  minting.port.once('message', (input: { app: { client: string; key: string }; api: string; owner: string; repo: string }) => {
+    void appToken(input.app, input.api, input.owner, input.repo).then((minted) => minted, (e: unknown) => ({ error: (e as Error).message })).then((answer) => {
+      // A port, no window: the empty list transfers nothing.
+      minting.port.postMessage(answer, []);
+      Atomics.store(minting.done, 0, 1);
+      Atomics.notify(minting.done, 0);
+    });
+  });
+}

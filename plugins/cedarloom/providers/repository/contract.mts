@@ -10,10 +10,8 @@ import type { Post } from '../issues/contract.mts';
 // stdout and stderr. GitHub's is gh.
 export type Run = (args: string[], input?: string) => string;
 
-// gh's variables, which GitHub's repository and issue providers share: it reads its token from GH_ENTERPRISE_TOKEN for a GitHub
-// Enterprise Server host, from GH_TOKEN for github.com and *.ghe.com (https://cli.github.com/manual/gh_help_environment).
+// gh's variables, which GitHub's repository and issue providers share (https://cli.github.com/manual/gh_help_environment).
 export const GH_ENV: ProviderEnv = {
-  token: (host) => (!host || /^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host) ? 'GH_TOKEN' : 'GH_ENTERPRISE_TOKEN'),
   host: 'GH_HOST',
   config: ['GH_CONFIG_DIR'],
   repo: ['GH_REPO'],

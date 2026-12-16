@@ -13,15 +13,18 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // worker commits and pushes with, none of it a secret: gh, git's credential helper, and the owner's git identity; none under none. It
 // holds no token: its JSON is in the argv of plain.mts run.
 export type SandboxJob = { dir: string; worktree: string; plugin: string; plugins: string[]; read: string[]; configHome: string; domains: string[]; port?: number; program?: string; git?: { gh: string; name: string; email: string } };
-// A sandboxed worker's tokens, which reach wrap only: claude from the user config's workers.claudeToken; providers, the token of each
-// repository and issue provider of its repository from workers.tokens, by provider name.
+// A sandboxed worker's tokens, which reach wrap and tokens only: claude from the user config's workers.claudeToken; providers, the
+// token of each repository and issue provider of its repository from workers.tokens, by provider name, a GitHub App's minted one
+// included.
 export type Tokens = { claude: string; providers: Record<string, string> };
 // check: why the sandbox cannot run here, given the real folders a worker writes, or else the real file of its program, if it has one.
 // wrap: the command to run in place of command, for job, with tokens; it throws rather than return a command that would run outside
-// the sandbox. A sandbox other than none signs with <job>/signing/key, which plain.mts writes before the worker runs. reach: the host
-// folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home, real paths; none
-// for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts (job's port).
-export type SandboxProvider = { name: string; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
+// the sandbox. A sandbox other than none signs with <job>/signing/key, which plain.mts writes before the worker runs. tokens: hands
+// tokens to the worker's CLIs where they read them, for the host env names; wrap calls it, and run again with each renewed token.
+// reach: the host folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home,
+// real paths; none for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts
+// (job's port).
+export type SandboxProvider = { name: string; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; tokens?: (job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) => void; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
 
 export const SANDBOXES = ['none', 'srt'];
 const PROVIDERS: Record<string, SandboxProvider> = { none, srt };

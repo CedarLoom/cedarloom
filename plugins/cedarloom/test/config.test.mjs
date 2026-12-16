@@ -831,6 +831,18 @@ test('config: a worker credential is named by an absolute file or an absolute pr
   assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { gitlab: { file: '/s/gl' } } } } })), /workers\.tokens\.gitlab: unknown key, expected one of github/);
 });
 
+test('config: workers.tokens.github takes a GitHub App by its client ID and its key\'s source, and refuses a bad client ID, a missing key and other keys', () => {
+  const app = { client: 'Iv23liTEST0001', key: { file: '/s/app.pem' } };
+  assert.deepEqual(resolveConfig(setup({ user: { workers: { tokens: { github: { app } } } } })).workers.tokens, { github: { app } });
+  for (const bad of [{ app: { ...app, client: 'test-gh-token-XYZ' } }, { app: { client: app.client } }, { app: { ...app, key: 'test-gh-token-XYZ' } }, { app: { ...app, extra: 1 } }, { app, file: '/s/gh' }]) {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
+      assert.match(e.message, /workers\.tokens\.github/, JSON.stringify(bad));
+      assert.equal(e.message.includes('test-gh-token-XYZ'), false, JSON.stringify(bad));
+      return true;
+    });
+  }
+});
+
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
   const window = (pct) => ({ pct, resetsAt: null });
   const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));

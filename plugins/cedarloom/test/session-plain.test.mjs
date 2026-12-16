@@ -623,7 +623,7 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom and
 test('plain provider: under sandbox none the worker credentials of the user config are not read, and the CLI\'s argv and env are the same as without them', async () => {
   const { root, bin, env, start } = withClaude([]);
   // The credential variables a sandbox sets: none of the test's own reaches the worker either.
-  const CREDENTIALS = /^(CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN|GH_ENTERPRISE_TOKEN|GH_CONFIG_DIR|GIT_CONFIG_|GIT_AUTHOR_|GIT_COMMITTER_|CEDARLOOM_)/;
+  const CREDENTIALS = /^(CLAUDE_CODE_OAUTH_TOKEN|GH_CONFIG_DIR|GIT_CONFIG_|GIT_AUTHOR_|GIT_COMMITTER_|CEDARLOOM_)/;
   for (const key of Object.keys(env)) if (CREDENTIALS.test(key)) delete env[key];
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi

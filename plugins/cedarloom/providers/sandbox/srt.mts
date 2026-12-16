@@ -67,9 +67,9 @@ type Layout = { dir: string; worktree: string; hostHome: string; read: string[];
 // signing folder but its key, a domain that is no host name, and an open network without a proxy port. srt's own proxy serves the open
 // network's SOCKS port, where its empty list refuses every host.
 export function srtSettings(l: Layout) {
-  const home = join(l.dir, 'home'), tmp = join(l.dir, 'tmp'), signing = join(l.dir, 'signing'), key = join(signing, 'key');
+  const home = join(l.dir, 'home'), tmp = join(l.dir, 'tmp'), signing = join(l.dir, 'signing'), key = join(signing, 'key'), gh = join(l.dir, 'gh');
   const write = [l.worktree, home, tmp];
-  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), ...l.read];
+  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), gh, ...l.read];
   for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
   const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
   if (bad !== undefined) throw new Error(`srt: sandboxDomains holds ${JSON.stringify(bad)}, which is no host name`);
@@ -81,7 +81,8 @@ export function srtSettings(l: Layout) {
       denyRead: ['/', ...SECRET_HOME.map((name) => join(l.hostHome, name)), ...SECRET_PATHS],
       allowRead: [...new Set([...SYSTEM, ...LINKS, ...DEVICES, key, ...read])],
       allowWrite: write,
-      denyWrite: [join(l.worktree, BRIEF), join(home, PIN), join(tmp, PIN), signing],
+      // The folders whole, so a rename the host makes in them shows inside and none the worker makes does.
+      denyWrite: [join(l.worktree, BRIEF), join(home, PIN), join(tmp, PIN), signing, gh],
     },
     // gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
     enableWeakerNetworkIsolation: true,
@@ -158,13 +159,14 @@ function rulesIn(config: string) {
 const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
 
 // How git and gh in the sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
-// then gh's, which answers with the GitHub token. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
-// with key by the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in the private home.
-function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string) {
+// then gh's, which answers with the GitHub token from gh's config folder, <job>/gh (handTokens). An SSH origin goes over https, as no
+// SSH key or agent is inside. Commits and tags are signed with key by the system's ssh-keygen. The owner's identity comes as the author
+// and committer variables.
+function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, dir: string) {
   return {
     // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
     GIT_CONFIG_GLOBAL: '/dev/null',
-    GH_CONFIG_DIR: join(home, '.config', 'gh'),
+    GH_CONFIG_DIR: join(dir, 'gh'),
     GIT_AUTHOR_NAME: git.name, GIT_AUTHOR_EMAIL: git.email, GIT_COMMITTER_NAME: git.name, GIT_COMMITTER_EMAIL: git.email,
     ...gitConfig([
       ['credential.helper', ''],
@@ -180,32 +182,57 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
   };
 }
 
-// The host variables a worker keeps, none a secret: the locale, the terminal type, the Compose project, and the host variable of each
-// repository and issue provider's CLI, as GH_HOST, when set.
+// The host variables a worker keeps, none a secret and no token, as GH_TOKEN or GITHUB_TOKEN would outrank gh's hosts.yml: the locale,
+// the terminal type, the Compose project, and the host variable of each repository and issue provider's CLI, as GH_HOST, when set.
 const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
 
-// The Claude token in CLAUDE_CODE_OAUTH_TOKEN, and each provider's token in the variable its CLI reads it from for the host its host
-// variable names in host (GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host); a provider the registry does not list is refused.
-function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
-  const env: Record<string, string> = {};
-  for (const [name, token] of Object.entries(tokens.providers)) {
-    const spec = Object.hasOwn(PROVIDER_ENV, name) ? PROVIDER_ENV[name] : undefined;
-    if (!spec) throw new Error(`srt: ${name} is no repository or issue provider`);
-    env[spec.token(host[spec.host] || undefined)] = token;
-  }
-  return { ...env, CLAUDE_CODE_OAUTH_TOKEN: tokens.claude };
+// The host gh asks, from GH_HOST in env, else github.com; one that is no host name with an optional port throws.
+function ghHost(env: NodeJS.ProcessEnv) {
+  const host = env['GH_HOST'] || 'github.com';
+  if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
+  return host;
 }
 
-// The whole environment of srt and, through it, the worker: the configured tokens first (tokenEnv), so no other setting here takes a
-// token's name, then KEPT of host, the job's bin folder before the PATH entries kept, the private home with Claude Code's config folder
-// in it, and the user's config home. srt's own temp folder, for its proxy socket, is <job>/srt, which the worker cannot reach; srt hands
-// the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache there too, and Node.js fetch goes through srt's proxy
-// only with NODE_USE_ENV_PROXY.
-function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, tokens: Record<string, string>): NodeJS.ProcessEnv {
+// text as name in folder, mode 600: written to a new file opened without following a link, then renamed into place, so no reader
+// sees half of it.
+function writeFresh(folder: string, name: string, text: string) {
+  const fresh = join(folder, `${name}.${randomUUID()}`);
+  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try {
+    try { writeFileSync(fd, text); } finally { closeSync(fd); }
+    renameSync(fresh, join(folder, name));
+  } catch (e) {
+    rmSync(fresh, { force: true });
+    throw e;
+  }
+}
+
+// The GitHub token as gh reads it for the host env names: hosts.yml in <job>/gh, gh's config folder (gitEnv), which the worker reads
+// and cannot write, beside a config.yml of version 1 alone, so an older gh migrates nothing. Each run and each renewal writes it
+// again. gh reads both once per process, so the next gh and git command takes a new token. Tokens of any provider but github are
+// refused: srt hands a token to gh alone.
+function handTokens(job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
+  const other = Object.keys(tokens.providers).find((name) => name !== 'github');
+  if (other !== undefined) throw new Error(`srt: ${other} has no token srt can hand over, as it hands the GitHub token to gh alone`);
+  const token = tokens.providers['github'];
+  if (!token) throw new Error('srt: a worker needs its GitHub token');
+  const gh = join(must(job.dir), 'gh');
+  try { mkdirSync(gh, { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  if (!lstatSync(gh).isDirectory()) throw new Error(`srt: ${gh} is no folder`);
+  writeFresh(gh, 'config.yml', 'version: "1"\n');
+  writeFresh(gh, 'hosts.yml', `${JSON.stringify(ghHost(env))}:\n    oauth_token: ${JSON.stringify(token)}\n`);
+}
+
+// The whole environment of srt and, through it, the worker: the Claude token first, so no other setting here takes its name, then
+// KEPT of host, the job's bin folder before the PATH entries kept, the private home with Claude Code's config folder in it, and the
+// user's config home. srt's own temp folder, for its proxy socket, is <job>/srt, which the worker cannot reach; srt hands the worker
+// CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache there too, and Node.js fetch goes through srt's proxy only with
+// NODE_USE_ENV_PROXY. No other token is in it: gh and git read the GitHub token from <job>/gh (handTokens).
+function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, claude: string): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   return {
-    ...tokens,
+    CLAUDE_CODE_OAUTH_TOKEN: claude,
     ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k) || (PROVIDER_HOSTS.has(k) && host[k]))),
     PATH: [join(dir, 'bin'), ...entries].join(':'),
     HOME: home,
@@ -220,27 +247,14 @@ function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configH
   };
 }
 
-// The settings as <job>/srt.json, mode 600: written to a new file opened without following a link, then renamed into place.
-function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
-  const fresh = join(dir, `srt.json.${randomUUID()}`);
-  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
-  try {
-    try { writeFileSync(fd, `${JSON.stringify(settings, null, 2)}\n`); } finally { closeSync(fd); }
-    renameSync(fresh, join(dir, 'srt.json'));
-  } catch (e) {
-    rmSync(fresh, { force: true });
-    throw e;
-  }
-}
-
-// The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
-// .config/gh (gh's GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; the
-// temp folder; srt's own temp folder; and bin, with the mktemp shim. The settings pin the home and temp folder (PIN), and one that
-// is no folder refuses the run, so the settings never name a folder the worker chose.
+// The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR),
+// made at the first wrap only, as the worker writes it after and no host write follows its links; the temp folder; srt's own temp
+// folder; and bin, with the mktemp shim. The settings pin the home and temp folder (PIN), and one that is no folder refuses the run,
+// so the settings never name a folder the worker chose.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
-  if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+  if (first) mkdirSync(join(dir, 'home', '.claude'), { mode: 0o700 });
   for (const sub of ['tmp', 'srt', 'bin']) mkdirSync(join(dir, sub), { recursive: true, mode: 0o700 });
   for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`srt: ${join(dir, sub)} is no folder: the worker replaced it`);
   writeFileSync(join(dir, 'bin', 'mktemp'), MKTEMP, { mode: 0o755 });
@@ -291,30 +305,31 @@ export const srt: SandboxProvider = {
   },
   // A Claude Code worker: its CLI loads the CedarLoom plugin and each other plugin from its install folder (--plugin-dir), as its private
   // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them, and with an srt
-  // that is no longer the real file check found.
+  // that is no longer the real file check found. Each wrap hands the tokens over again (handTokens).
   wrap(command, job, tokens) {
     if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
     // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
     const gh = must(job.git.gh);
     if (!/^\/[\w./+@-]+$/.test(gh)) throw new Error(`srt: ${gh} holds a character the shell reads`);
-    const host = command.env['GH_HOST'] || 'github.com';
-    if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
+    const host = ghHost(command.env);
     const dir = must(job.dir);
     const key = join(dir, 'signing', 'key');
     let file = false;
     try { file = lstatSync(key).isFile(); } catch { /* none: refused below */ }
     if (!file) throw new Error(`srt: the signing key ${key} is no file`);
     prepare(dir);
+    handTokens(job, tokens, command.env);
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
-    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, read, domains: job.domains, port: job.port }));
+    writeFresh(dir, 'srt.json', `${JSON.stringify(srtSettings({ dir, worktree: must(job.worktree), hostHome, read, domains: job.domains, port: job.port }), null, 2)}\n`);
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
-    const git = gitEnv(gh, host, key, job.git, join(dir, 'home'));
+    const git = gitEnv(gh, host, key, job.git, dir);
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
-    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokenEnv(command.env, tokens)) };
+    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokens.claude) };
   },
+  tokens: handTokens,
   proxied: (job) => job.domains.length === 0,
   reach(env, programs, configHome) {
     const hostHome = must(homedir());
