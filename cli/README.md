@@ -26,7 +26,7 @@ Starts the watcher under a supervisor that starts it again after a crash or a ki
 
 ### `cedarloom stop`
 
-Stops the watcher, every worker it started and a running leftover run, and removes the launchd agent or systemd user unit ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#start-and-stop)).
+Stops the watcher, every worker it started and a running leftover run, and removes the launchd agent or systemd user unit ([Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#start-and-stop)). A worker whose task you took (`cedarloom take`) keeps running, and it prints a line for each.
 
 ### `cedarloom status [--json]`
 
@@ -78,6 +78,15 @@ Sets the usage caps of a task, named by its issue or pull request: of its runnin
 - It refuses a task with no job of the watcher, any value while no metric is on in the user config's `caps`, a number while `tokens` is off or where the job stopped past another metric's cap, a cap at or under what its running job used of that metric by the last poll, and `x2` where that job has no cap.
 - On a pull request whose worker the watcher stopped past its cap, it removes `needs-owner` when that stop alone set it, and the watcher starts a follow-up that goes on, within the 6 follow-ups of its [safety stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#follow-ups); another reason's `needs-owner` stays.
 - It prints each cap in force and wakes the watcher.
+
+### `cedarloom take <owner/repo#n>` and `cedarloom release <owner/repo#n>`
+
+`take` hands the running job of a task, named by its issue or pull request, to you; `release` hands it back ([Taken by you](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#taken-by-you)).
+
+- From the watcher's next poll until `release`, the watcher does not stop, follow up, continue or merge the task. The job keeps its slot, and its time counts as an owner wait.
+- After `release`, the next poll goes on from the job's status. Text written on its pull request while you held it counts.
+- `take` refuses a task with no running job of the watcher, and a task already taken by its issue or pull request. `release` refuses a task not taken.
+- Each prints one line and wakes the watcher.
 - The label `cl:uncapped`, added by a login with write access while no job of the task runs, does what `unlimited` does ([The `cl:uncapped` label](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)).
 
 ### `cedarloom overview [--json] [--since <time>]`
