@@ -200,7 +200,7 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
       const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
-      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && isColabCandidate(c)) || (c.agent !== 'opencode' && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
+      if (own !== levelBuild && !own.candidates.some((c) => (risk === 'routine' && isColabCandidate(c)) || (!isColabCandidate(c) && runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent)))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }

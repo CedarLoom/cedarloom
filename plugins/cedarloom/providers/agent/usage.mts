@@ -4,7 +4,7 @@ import { execFile, spawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
-import type { Account, AgentUsage, Windows, WorkerAgent } from './contract.mts';
+import type { Account, AgentUsage, Windows, Agent } from './contract.mts';
 
 // Each usage call ends within CALL_MS. A model list ends within LIST_MS, below config.mts's 15 seconds, so the listing process ends
 // its child itself before config.mts kills it.
@@ -64,8 +64,8 @@ export function converse(file: string, args: string[], childEnv: NodeJS.ProcessE
 export const failed = (e: unknown, name: string) => ((e as { code?: unknown }).code === 'ETIMEDOUT' || (e as { killed?: boolean }).killed ? `${name} ran past 10 s` : (e as Error).message.startsWith(name) ? (e as Error).message : `${name} failed`);
 
 // An agent's reading that names why it is unknown, and the reading of read, unknown with its failure where read throws.
-export const unknown = (agent: WorkerAgent, reader: string, why: string): AgentUsage => ({ agent, reader, state: 'unknown', why });
-export async function reading(agent: WorkerAgent, reader: string, read: () => Promise<Account[]>): Promise<AgentUsage> {
+export const unknown = (agent: Agent, reader: string, why: string): AgentUsage => ({ agent, reader, state: 'unknown', why });
+export async function reading(agent: Agent, reader: string, read: () => Promise<Account[]>): Promise<AgentUsage> {
   try { return { agent, reader, state: 'read', accounts: await read() }; } catch (e) { return unknown(agent, reader, failed(e, reader.split(' ')[0] as string)); }
 }
 

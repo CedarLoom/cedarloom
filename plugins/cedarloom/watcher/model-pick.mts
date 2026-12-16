@@ -4,7 +4,7 @@
 // allowed for that level). Antigravity's model families (Gemini Models, Claude and GPT models) are tracked as separate buckets.
 import type { Risk } from '../core/flow.mts';
 import { RISKS } from '../core/flow.mts';
-import type { Account, Lines, Window, WorkerAgent } from '../providers/agent/contract.mts';
+import type { Account, Agent, Lines, Window } from '../providers/agent/contract.mts';
 import type { PickedAccount } from '../providers/accounts/contract.mts';
 import { counted, LOOK_AHEAD_MS, type Candidate, type Usage } from './account-usage.mts';
 
@@ -86,7 +86,7 @@ function scoreAccount(a: Account, c: Candidate, lines: Lines, now: number, allow
 }
 
 // Whether every reachable Claude account's Fable bucket is at its limit (or claude:fable is paused).
-export function isFableFull(usage: Usage, lines: Record<WorkerAgent, Lines>, paused: Record<string, number>, now: number): boolean {
+export function isFableFull(usage: Usage, lines: Partial<Record<Agent, Lines>>, paused: Record<string, number>, now: number): boolean {
   if ((paused[`claude:${FABLE_BUCKET}`] ?? 0) > now) return true;
   if (usage.state !== 'on') return false;
   const reading = usage.agents.find((h) => h.agent === 'claude');
@@ -94,7 +94,8 @@ export function isFableFull(usage: Usage, lines: Record<WorkerAgent, Lines>, pau
   const reach = reachable(reading.accounts);
   if (!reach.length || !reach.some((a) => a.models[FABLE_BUCKET])) return false;
   const candidate: Candidate = { agent: 'claude', model: FABLE_BUCKET };
-  return !reach.some((a) => scoreAccount(a, candidate, lines.claude, now, true) !== null);
+  const claudeLines = lines.claude ?? { fiveHour: 90, weekly: 95 };
+  return !reach.some((a) => scoreAccount(a, candidate, claudeLines, now, true) !== null);
 }
 
 // Picks the candidate and account with the most remaining quota per hour until reset for risk, strictly within levels[risk].
@@ -112,11 +113,11 @@ export function pickModel<C extends Candidate>({
   risk: Risk;
   levels: Partial<Record<Risk, C[]>>;
   usage: Usage;
-  lines: Record<WorkerAgent, Lines>;
+  lines: Partial<Record<Agent, Lines>>;
   paused?: Record<string, number>;
   fableFallback?: FableFallback;
   started?: Record<string, number>;
-  runningByAccount?: Partial<Record<WorkerAgent, Record<string, number>>>;
+  runningByAccount?: Partial<Record<Agent, Record<string, number>>>;
   now: number;
 }): ModelPickResult<C> {
   const base = [...(levels[risk] ?? [])];
@@ -160,8 +161,9 @@ export function pickModel<C extends Candidate>({
       entries.push({ candidate: c, pace: null, fiveRoom: 0, account: null, bucketKey, index });
       continue;
     }
-    const strict = reach.flatMap((a) => { const s = scoreAccount(a, c, lines[c.agent], now, false); return s ? [s] : []; });
-    const scored = strict.length ? strict : reach.flatMap((a) => { const s = scoreAccount(a, c, lines[c.agent], now, true); return s ? [s] : []; });
+    const agentLines = lines[c.agent] ?? { fiveHour: 90, weekly: 95 };
+    const strict = reach.flatMap((a) => { const s = scoreAccount(a, c, agentLines, now, false); return s ? [s] : []; });
+    const scored = strict.length ? strict : reach.flatMap((a) => { const s = scoreAccount(a, c, agentLines, now, true); return s ? [s] : []; });
     if (!scored.length) {
       skipped.push({ candidate: c, reason: `${c.agent} ${c.model} at its usage limit on every account` });
       continue;

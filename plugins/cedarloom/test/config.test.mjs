@@ -770,10 +770,10 @@ test('config: pluginAgent is claude, codex or antigravity, in the user config on
 
 test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
-    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' },
+    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' }, opencode: { fiveHour: 90, weekly: 95, layer: 'default' },
   });
   for (const [files, message] of [
-    [{ user: { usage: { lines: { opencode: { fiveHour: 80 } } } } }, /usage\.lines\.opencode: unknown key, expected one of claude, codex, antigravity/],
+    [{ user: { usage: { lines: { gemini: { fiveHour: 80 } } } } }, /usage\.lines\.gemini: unknown key, expected one of claude, codex, antigravity, opencode/],
     [{ user: { usage: { lines: { codex: { monthly: 80 } } } } }, /usage\.lines\.codex\.monthly: unknown key/],
     ...[0, 100.5, '90'].map((pct) => [{ user: { usage: { lines: { claude: { weekly: pct } } } } }, /usage\.lines\.claude\.weekly: must be a percent from 1 to 100/]),
     [{ user: { usage: { enabled: false } } }, /usage\.enabled: unknown key, expected one of lines/],
@@ -1040,4 +1040,21 @@ test('config: --capabilities prints resolved capabilities as JSON without extern
     providers: { repository: 'github', issues: 'gitlab' },
     skills: ['assistant', 'away', 'setup', 'workflow'],
   });
+});
+
+test('config: project extensions only request', () => {
+  const at = setup({
+    project: { extensions: ['cswap', 'https://github.com/example/ext.git'] },
+  });
+  const stateHome = join(at.project, 'state');
+  const resolved = resolveConfig({ ...at, env: { ...at.env, XDG_STATE_HOME: stateHome } });
+  assert.deepEqual(resolved.extensions, ['cswap', 'https://github.com/example/ext.git']);
+  // Requesting extensions never installs anything or creates the extension store.
+  assert.equal(existsSync(join(stateHome, 'cedarloom', 'extensions')), false);
+
+  // Invalid entries, duplicates, and user/local extensions are refused.
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['con'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['http://insecure.example/repo.git'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['cswap', 'cswap'] } })), /extensions\[1\]: duplicate extension request cswap/);
+  assert.throws(() => resolveConfig(setup({ user: { extensions: ['cswap'] } })), /extensions: unknown key/);
 });

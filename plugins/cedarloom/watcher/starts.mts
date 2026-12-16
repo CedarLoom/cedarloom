@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { pickAccount, type PickedAccount } from '../providers/accounts/contract.mts';
-import { runs, type Agent, type WorkerAgent } from '../providers/agent/contract.mts';
+import { runs, type Agent } from '../providers/agent/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { parseCapabilities, type Capabilities } from '../providers/session/run.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
@@ -17,7 +17,8 @@ import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved } from './capacity.mts';
 import { escaped } from './policy.mjs';
 import { type Level } from './log.mts';
-import { accountsMap, hookSettings } from '../core/config.mts';
+import { accountsMap, hookSettings, rowOn, type Grade } from '../core/config.mts';
+import { openRoutes } from '../providers/model/run.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, startInOrder, type Scope } from './order.mts';
 import { inAreas } from './ready.mts';
 import { applied, capOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
@@ -25,7 +26,7 @@ import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metri
 import { read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
-import { type Candidate, CAPS, DIR, exec, type Hold, type Job, JOBS, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, task, TASKS, VERSION, writeJson } from './common.mts';
+import { type Build, type Candidate, CAPS, type Config, DIR, exec, type Hold, type Job, JOBS, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, task, TASKS, VERSION, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -154,6 +155,27 @@ function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
     return usable.slice(0, 1);
   }
 }
+// The open-model routes each list of open models found, asked again after ROUTES_KEPT: a route search can hold a poll up to 10 s.
+const ROUTES_KEPT = 5 * 60_000;
+const routesFound = new Map<string, { at: number; found: Record<string, string | null> }>();
+function keptRoutes(models: string[]) {
+  const key = models.join('\0');
+  const kept = routesFound.get(key);
+  if (kept && Date.now() - kept.at < ROUTES_KEPT) return kept.found;
+  const found = openRoutes(models);
+  routesFound.set(key, { at: Date.now(), found });
+  return found;
+}
+// A graded build's candidates with OpenCode's at its place in agents: the grade's first open model a route takes (rowOn), none where no
+// route takes one. A sized or listed build names its own.
+function withOpen(build: Build, cfg: Config): Candidate[] {
+  if (build.grade === undefined || !cfg.agents.includes('opencode')) return build.candidates;
+  const row = rowOn(cfg.grades, 'opencode', build.grade as Grade, keptRoutes);
+  if (!row) return build.candidates;
+  const after = build.candidates.findIndex((c) => cfg.agents.indexOf(c.agent) > cfg.agents.indexOf('opencode'));
+  const at = after < 0 ? build.candidates.length : after;
+  return [...build.candidates.slice(0, at), { agent: 'opencode', model: row.model }, ...build.candidates.slice(at)];
+}
 export function hostRoom(poll: Poll, role: Role) {
   const { build, risk = role.critical ? 'critical' : 'elevated', session: repoSession, disallowColab = false, claude = false, fix = false, critical = false, retry = false, judge = false } = role;
   const alone = critical || retry;
@@ -178,11 +200,12 @@ export function hostRoom(poll: Poll, role: Role) {
   // An agent that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
   // one within CRITICAL_MARGIN of it (withinMargin), and a retry keeps the first alone.
-  const usable = hostedCandidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
+  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hostedCandidates : withOpen({ ...build, candidates: hostedCandidates }, cfg);
+  const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, why]) => `${agent} (${why})`).join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   const fallback = cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
   const measured = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
@@ -190,20 +213,20 @@ export function hostRoom(poll: Poll, role: Role) {
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
   // request counts under its own agent. A job that waits after its usage limit runs on no agent.
-  const held = new Map<string, WorkerAgent>();
-  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && j.agent !== 'opencode' && running.has(live(j))) held.set(live(j), j.agent);
-  const byAgent: Partial<Record<WorkerAgent, number>> = {};
+  const held = new Map<string, Agent>();
+  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && j.sessionProvider !== 'colab' && running.has(live(j))) held.set(live(j), j.agent);
+  const byAgent: Partial<Record<Agent, number>> = {};
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   const now = Date.now();
   const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
-  const quiet = (h: WorkerAgent) => poll.noResult?.get(h)?.until ?? 0;
+  const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   let order: Candidate[];
   let skipWhy = '';
   const hasFable = candidates.some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable');
   if (build.byRisk || hasFable) {
     const allowed = candidates.filter((c) => quiet(c.agent) <= now);
     const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : nonColabCandidates(cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
-    const runningMap: Partial<Record<WorkerAgent, Record<string, number>>> = {};
+    const runningMap: Partial<Record<Agent, Record<string, number>>> = {};
     for (const a of agentsToMeasure) runningMap[a] = runningByAccount(poll, a);
     const picked = pickModel({ risk, levels: levelsMap, usage: measured.usage, lines: cfg.usage.lines, paused, fableFallback: fallback ?? 'wait', started: poll.started as Record<string, number>, runningByAccount: runningMap, now });
     order = picked.ordered.map((o) => o.candidate).filter((c) => quiet(c.agent) <= now);
@@ -275,7 +298,7 @@ export const sandboxArgs = (provider: string, sandbox: string) => {
   return [];
 };
 // Live running workers per account id for agent: keeps the newest live job per live(j), matching byAgent in hostRoom.
-function runningByAccount(poll: Poll, agent: WorkerAgent): Record<string, number> {
+function runningByAccount(poll: Poll, agent: Agent): Record<string, number> {
   const held = new Map<string, Job>();
   for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && poll.running.has(live(j))) held.set(live(j), j);
   const counts: Record<string, number> = {};
@@ -342,7 +365,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       if (cappedCaps) {
         const cappedPlugins = pluginArgs(cappedCaps);
         try {
-          const cappedPicked = candidate.agent === 'opencode' ? null : pickedAccountOf(poll, { agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }) }, usage, cappedCaps);
+          const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
           const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
           // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
           started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
@@ -361,7 +384,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
-      picked = candidate.agent === 'opencode' ? null : pickedAccountOf(poll, { agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }) }, usage, caps);
+      picked = sessionProvider === 'colab' ? null : pickedAccountOf(poll, candidate, usage, caps);
       const colabArgs = colabSession ? ['--session-name', colabSession, '--keep-session'] : [];
       const effectiveSandbox = sessionProvider === 'colab' ? 'none' : poll.cfg.sandbox;
       started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
@@ -374,8 +397,8 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     if (colabSession) poll.colabPool.activeJob = record.job;
     poll.jobs.push(record);
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
-    if (candidate.agent !== 'opencode') {
-      const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, { agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }) });
+    if (sessionProvider !== 'colab') {
+      const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
       if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
     }
     writeJson(JOBS, poll.jobs);
@@ -383,7 +406,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     return record;
   } catch (e) {
     // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.
-    if ((e as { status?: unknown }).status === 3 && candidate.agent !== 'opencode') poll.refused.set(candidate.agent, message(e));
+    if ((e as { status?: unknown }).status === 3 && !colabSession) poll.refused.set(candidate.agent, message(e));
     throw e;
   } finally {
     rmSync(file, { force: true });

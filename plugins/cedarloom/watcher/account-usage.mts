@@ -1,7 +1,7 @@
 // What the accounts' usage allows (capacity.mts): takes each agent's reading of providers/accounts/run.mts, keeps paired readings per agent in
 // usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit for one
 // candidate of the run's role.
-import type { Account, AgentUsage, Lines, Window, Windows, WorkerAgent } from '../providers/agent/contract.mts';
+import { AGENTS, type Account, type AgentUsage, type Lines, type Window, type Windows, type Agent } from '../providers/agent/contract.mts';
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
@@ -10,13 +10,13 @@ const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on an agent, as a role's candidate names it.
-export type Candidate = { agent: WorkerAgent; model: string };
+export type Candidate = { agent: Agent; model: string };
 export type Usage = { state: 'off'; why: string } | { state: 'on'; agents: AgentUsage[] };
 // lines: the account's own lines where its reader gives them (cswap).
 export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null; lines?: Lines }> };
 export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
 export type AgentSamples = { reading: Snapshot | null; samples: BurnSample[] };
-export type UsageSamples = Partial<Record<WorkerAgent, AgentSamples>>;
+export type UsageSamples = Partial<Record<Agent, AgentSamples>>;
 export type Burn = { b5: number | null; b7: number | null };
 export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'model-window' | 'account' | 'usage-lines'; reason: string };
 
@@ -53,7 +53,7 @@ export function parseUsageSamples(text: string | null): UsageSamples | null {
       && Object.entries(reading['accounts']).every(([id, a]) => id && isObject(a) && percent(a['p5']) && percent(a['p7']) && reset(a['r5']) && reset(a['r7']) && ownLines(a['lines']))))
       && samples.every((s: unknown) => isObject(s) && whole(s['at']) && [s['workerHours'], s['points5'], s['points7']].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
   };
-  return Object.entries(doc).every(([agent, h]) => ['claude', 'codex', 'antigravity'].includes(agent) && valid(h)) ? doc : null;
+  return Object.entries(doc).every(([agent, h]) => (AGENTS as readonly string[]).includes(agent) && valid(h)) ? doc : null;
 }
 
 // One agent's burn samples after this precheck's reading: a kept reading 10 to 60 minutes old with workers at both ends pairs with it into one sample, summed over the accounts, so a switch between readings changes nothing. A window whose reset time moved on reset in between: its points before the reset are unknown, so that pair gives no sample. A reading may be older than the reset time it names, so the clock does not tell a reset. A younger reading stays for a later pair.
@@ -113,7 +113,7 @@ export function urgencyOf(usage: Usage, c: Candidate, now: number): number | nul
 // room that resets soonest is used first. A candidate of unknown urgency keeps its place.
 // shortcut: a start lowers its agent's rank for its own poll only, so a later poll whose reading does not show the start's use yet can
 // send the next start to the same agent; charge each running worker its measured burn once every agent has one.
-export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started, now }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>>; now: number }): C[] {
+export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started, now }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<Agent, number>>; now: number }): C[] {
   if (critical) return [...candidates.slice(0, 1), ...routed(candidates.slice(1), { graded, critical: false, usage, started, now })];
   if (!graded) return candidates;
   const room = new Map(candidates.map((c) => { const u = urgencyOf(usage, c, now); return [c, u === null ? null : u / (1 + (started[c.agent] ?? 0))]; }));
@@ -123,12 +123,12 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
 
 // The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) after a run stopped at
 // its limit. Critical work without a candidate within the bench margin keeps its first alone, so it waits for that agent's reset.
-export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<WorkerAgent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
+export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<Agent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
 
 // When agent has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
 // else the latest reset of the signed-in account's windows that its reading shows used up, else UNREAD_PAUSE from now.
 const UNREAD_PAUSE = 60 * 60_000;
-export function resetOf(said: number | null, usage: Usage, agent: WorkerAgent, now: number): number {
+export function resetOf(said: number | null, usage: Usage, agent: Agent, now: number): number {
   if (said !== null) return said;
   const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === agent) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
@@ -150,10 +150,10 @@ export function usageNumbers(usage: Usage): string[] {
 // user config (lines, with the layer that set them). An account shows as its number, as cswap and `cedarloom doctor` give it, else
 // as its place in the reading, since another reader's id can name a person. Times are ISO 8601 in UTC.
 type ReportWindow = { pct: number; resetsAt: string | null };
-type UsageReport = { agents: { agent: WorkerAgent; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
-export function usageReport(samples: UsageSamples | null, lines: Record<WorkerAgent, Lines & { layer: 'user' | 'default' }>): UsageReport {
+type UsageReport = { agents: { agent: Agent; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
+export function usageReport(samples: UsageSamples | null, lines: Record<Agent, Lines & { layer: 'user' | 'default' }>): UsageReport {
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
-  return { agents: (Object.keys(lines) as WorkerAgent[]).flatMap((agent) => {
+  return { agents: (Object.keys(lines) as Agent[]).flatMap((agent) => {
     const reading = samples?.[agent]?.reading;
     if (!reading) return [];
     const { fiveHour, weekly, layer } = lines[agent];
@@ -167,7 +167,7 @@ export function usageReport(samples: UsageSamples | null, lines: Record<WorkerAg
 }
 
 // The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its agent's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[agent], the user config's, and the week is not paced. The candidate's agent has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
-export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<WorkerAgent, Lines>): { terms: UsageTerm[]; numbers: string[] } {
+export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Agent, Lines>): { terms: UsageTerm[]; numbers: string[] } {
   if (usage.state === 'off' || candidate === null) return { terms: [], numbers: [] };
   const { agent, model } = candidate;
   const reading = usage.agents.find((h) => h.agent === agent);

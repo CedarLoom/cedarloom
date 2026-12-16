@@ -19,7 +19,7 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, JOBS, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, repoConfig, repositoryOf, sameLabel, type Status, TASKS, trackerOf, unlabel, VERSION, writeJson } from './common.mts';
+import { addLabel, ALERTS, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, JOBS, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, repoConfig, repositoryOf, sameLabel, type Status, TASKS, trackerOf, unlabel, VERSION, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, SERVER_ERROR, workerArgs } from './starts.mts';
 
@@ -377,7 +377,7 @@ export function continueLimited(poll: Poll) {
       const begun = Date.now();
       const caps = capabilitiesOf(job.sessionProvider, c.agent);
       const roomUsage = 'usage' in room ? room.usage : undefined;
-      const picked = c.agent !== 'opencode' ? pickedAccountOf(poll, c as Candidate, roomUsage, caps) : null;
+      const picked = pickedAccountOf(poll, c, roomUsage, caps);
       const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
@@ -405,7 +405,7 @@ export function continueLimited(poll: Poll) {
     } catch (e) {
       // Exit 3: the candidate's agent refused the worker's mode, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it, and the worktree stayed with the job; it waits for the next candidate.
       if ((e as { status?: unknown }).status === 3 && c) {
-        if (c.agent !== 'opencode') poll.refused.set(c.agent, message(e));
+        poll.refused.set(c.agent, message(e));
         note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${c.agent} refused it: ${message(e)}`);
         continue;
       }

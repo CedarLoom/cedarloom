@@ -449,7 +449,7 @@ export function cycle(memory: Memory) {
       // pull request withPr reads as done below did work.
       if (s.refused) {
         job.refused = true;
-        if (job.agent && job.agent !== 'opencode' && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
+        if (job.agent && job.sessionProvider !== 'colab' && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
@@ -666,7 +666,7 @@ export function cycle(memory: Memory) {
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
   const noResult = (memory.noResult ??= new Map());
   for (const [job, s] of ends) {
-    if (!job.handled || !job.agent || job.agent === 'opencode') continue;
+    if (!job.handled || !job.agent || job.sessionProvider === 'colab') continue;
     const was = noResult.get(job.agent) ?? { ends: 0, until: 0 };
     const count = crashed(job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.agent, { ...was, ends: count }); continue; }

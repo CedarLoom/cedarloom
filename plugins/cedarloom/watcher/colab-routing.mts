@@ -6,13 +6,12 @@
 // - Reuses one shared Colab session across routine jobs in turn and stops it on the first poll with no routine job running or waiting.
 // - Hard guard: elevated and critical jobs (and Claude-only / fix / retry / judge / continueLimited / capped roles) NEVER start on Colab.
 import type { Risk } from '../core/flow.mts';
-import type { Agent, WorkerAgent } from '../providers/agent/contract.mts';
+import type { Agent } from '../providers/agent/contract.mts';
 
 export const COLAB_POOL_SESSION = 'cedarloom-colab-routine';
 export const COLAB_COOLDOWN_MS = 5 * 60_000;
 
 export type AnyCandidate = { agent: Agent; model: string; effort?: string };
-export type WorkerCandidate = { agent: WorkerAgent; model: string; effort?: string };
 
 export type ColabPoolState = {
   // The currently held warm Colab session name, or null when no session is alive.
@@ -36,9 +35,9 @@ export function isColabCandidate(candidate: { agent: string; model: string }): b
   return candidate.agent === 'opencode' && candidate.model.startsWith('colab/');
 }
 
-// Filters out Colab candidates so hosted WorkerAgent capacity/pick logic only sees local worker agents.
-export function nonColabCandidates<C extends AnyCandidate>(candidates: readonly C[]): (C & WorkerCandidate)[] {
-  return candidates.filter((c): c is C & WorkerCandidate => c.agent !== 'opencode');
+// Filters out Colab candidates (`opencode` with a `colab/` model) so local capacity/pick logic only sees local worker candidates.
+export function nonColabCandidates<C extends AnyCandidate>(candidates: readonly C[]): C[] {
+  return candidates.filter((c) => !isColabCandidate(c));
 }
 
 // Hard guard: a job runs on the `colab` session provider ONLY when `colabSession` was explicitly provisioned for a routine job.
@@ -64,8 +63,8 @@ export type PlanColabInput = {
 };
 
 export type PlanColabDecision =
-  | { eligible: true; candidate: AnyCandidate; session: string; fallbackCandidates: WorkerCandidate[] }
-  | { eligible: false; fallbackCandidates: WorkerCandidate[]; reason: string };
+  | { eligible: true; candidate: AnyCandidate; session: string; fallbackCandidates: AnyCandidate[] }
+  | { eligible: false; fallbackCandidates: AnyCandidate[]; reason: string };
 
 // Phase 1 (strictly side-effect-free): checks whether a job is eligible to run on Colab without starting any GPU VM.
 export function planColabRoutine({
@@ -89,7 +88,7 @@ export function planColabRoutine({
     return { eligible: false, fallbackCandidates, reason: 'routine level lists no Colab model' };
   }
 
-  const chosen: AnyCandidate = colabCandidate ?? { agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' };
+  const chosen: AnyCandidate = colabCandidate ?? { agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' };
 
   if (hasRunningColabJob || pool.activeJob !== null) {
     return { eligible: false, fallbackCandidates, reason: 'Colab session is busy with another routine job' };
@@ -104,7 +103,7 @@ export function planColabRoutine({
 
 export type ProvisionColabResult =
   | { ok: true; candidate: AnyCandidate; session: string; reused: boolean }
-  | { ok: false; fallbackCandidates: WorkerCandidate[]; reason: string };
+  | { ok: false; fallbackCandidates: AnyCandidate[]; reason: string };
 
 // Phase 2 (called right before startWorker once all eligibility, scope, label, trust and fresh risk checks pass):
 // provisions or verifies the shared Colab session; on failure marks cooldown and signals immediate fallback to non-Colab models.
@@ -142,7 +141,7 @@ export type RouteColabInput = PlanColabInput & {
 
 export type RouteColabDecision =
   | { useColab: true; candidate: AnyCandidate; session: string; reused: boolean }
-  | { useColab: false; fallbackCandidates: WorkerCandidate[]; reason: string };
+  | { useColab: false; fallbackCandidates: AnyCandidate[]; reason: string };
 
 // Convenience two-phase helper composing planColabRoutine + provisionColabRoutine.
 export function routeColabRoutine(input: RouteColabInput): RouteColabDecision {
