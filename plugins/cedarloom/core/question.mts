@@ -1,6 +1,13 @@
 // A worker's structured question (docs/providers/session.md#result-file) and the option-checking rules shared with the `question` text
 // kind (skills/workflow/scripts/text-kinds.mts): 2 to 4 options keyed A to D, each with a 1-to-5-word label without IDs, a recommended
 // option key, and why.
+// Usage: node question.mts answer (reads AnswerInput JSON from stdin, prints AnswerResult JSON on stdout; exit 1 on refusal)
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { byAgent } from '../watcher/thread.mjs';
+
+// The heading of the comment that posts a worker's question on a pull request.
+export const QUESTION = 'CedarLoom follow-up question:';
 
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
 type Letter = (typeof LETTERS)[number];
@@ -127,4 +134,177 @@ export function choiceIn(question: string, reply: string): Choice | null {
   const line = question.split(/\r\n?|\n/).find((l) => l.startsWith(item))?.slice(item.length);
   const label = letter === /^\*\*Recommended \(([A-D])\):\*\*/m.exec(question)?.[1] ? line?.replace(/ \(Recommended\)$/, '') : line;
   return label === undefined || label.includes('<') ? null : { letter, label };
+}
+
+export type AnswerPost = {
+  id: string;
+  databaseId?: string | null;
+  url: string;
+  author: string | null;
+  association?: string;
+  body: string;
+  at: string;
+};
+export type AnswerReview = { author: string | null; association?: string; body: string; at: string; state?: string };
+export type AnswerInput = {
+  kind: 'Issue' | 'PullRequest';
+  state: string;
+  labels: string[];
+  viewer: string;
+  viewerPermission: string | null;
+  needsOwner: { labelled: string | null; unlabelled: string | null };
+  issue: AnswerPost;
+  comments: AnswerPost[];
+  reviews?: AnswerReview[];
+  letter: string;
+  text?: string;
+  question?: string;
+};
+export type AnswerResult =
+  | { ok: true; letter: Letter; label: string; body: string; question: { id: string; databaseId: string | null; url: string; at: string } }
+  | { ok: false; reason: string };
+
+// Drops CommonMark fenced code blocks (backticks or tildes) so example options inside code fences never read as live options.
+function withoutFences(text: string): string {
+  const out: string[] = [];
+  let fence: { char: '`' | '~'; len: number } | null = null;
+  for (const line of text.split(/\r\n?|\n/)) {
+    if (!fence) {
+      const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (open && open[1] && (open[1][0] === '~' || !open[2]?.includes('`'))) {
+        fence = { char: open[1][0] as '`' | '~', len: open[1].length };
+        continue;
+      }
+      out.push(line);
+    } else if (new RegExp(`^ {0,3}${fence.char}{${fence.len},}[ \\t]*$`).test(line)) {
+      fence = null;
+    }
+  }
+  return out.join('\n');
+}
+
+// Whether a posted issue body or comment holds a formatted CedarLoom question block outside fenced code blocks: options A and B
+// and a Recommended (<letter>) line whose letter is one of the offered options.
+function hasQuestionOptions(body: string): boolean {
+  const plain = withoutFences(body);
+  const recommended = /^\*\*Recommended \(([A-D])\):\*\*/m.exec(plain)?.[1];
+  if (!recommended) return false;
+  const lines = plain.split(/\r\n?|\n/);
+  const has = (letter: string) => lines.some((l) => l.startsWith(`- **${letter}:** `));
+  return has('A') && has('B') && has(recommended);
+}
+
+const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
+const ISO_DATETIME = /^\d{4}-\d{2}-\d{2}T/;
+
+// Validates an owner answer against a freshly read pull request or issue, without I/O. Returns the comment body to post as the owner
+// (without the agent line) or why the answer is refused.
+export function checkAnswer(input: AnswerInput): AnswerResult {
+  const rawLetter = typeof input.letter === 'string' ? input.letter.trim().toUpperCase() : '';
+  if (!(LETTERS as readonly string[]).includes(rawLetter)) return { ok: false, reason: `not an option letter (A to D): ${String(input.letter)}` };
+  const letter = rawLetter as Letter;
+  const rawText = input.text === undefined ? '' : input.text.replace(/\r\n?/g, '\n');
+  if (byAgent(rawText)) return { ok: false, reason: 'answer text cannot include the CedarLoom agent marker' };
+  const note = rawText.trim();
+
+  if (!input.viewer) return { ok: false, reason: 'gh login not read' };
+  if (input.state !== 'OPEN') return { ok: false, reason: `not open (${input.state.toLowerCase()})` };
+  if (!input.labels.some((l) => l.toLowerCase() === 'needs-owner')) return { ok: false, reason: 'needs-owner is no longer on' };
+  if (!PUSH.includes(input.viewerPermission ?? '')) return { ok: false, reason: `the gh login's access is ${input.viewerPermission ?? 'none'}, not write` };
+
+  const same = (a: string | null | undefined, b: string) => a !== null && a !== undefined && a.toLowerCase() === b.toLowerCase();
+  const isOwnerAgent = (post: AnswerPost) => same(post.author, input.viewer) && byAgent(post.body.replace(/\r\n?/g, '\n'));
+  const isQuestion = (post: AnswerPost, allowFormatted: boolean) =>
+    isOwnerAgent(post) && (post.body.startsWith(QUESTION) || (allowFormatted && hasQuestionOptions(post.body)));
+
+  const entries: { post: AnswerPost; index: number }[] = input.kind === 'Issue'
+    ? [{ post: input.issue, index: -1 }, ...input.comments.map((post, index) => ({ post, index }))]
+    : input.comments.map((post, index) => ({ post, index }));
+  const candidates = entries
+    .filter(({ post }) => isQuestion(post, input.kind === 'Issue'))
+    .sort((a, b) => Date.parse(a.post.at) - Date.parse(b.post.at));
+  const newest = candidates.at(-1);
+  if (!newest) return { ok: false, reason: 'no CedarLoom question found' };
+  const posted = Date.parse(newest.post.at);
+  if (!Number.isFinite(posted)) return { ok: false, reason: 'the newest CedarLoom question has no readable timestamp' };
+
+  const matchesRef = (post: AnswerPost, ref: string) =>
+    post.id === ref || (post.databaseId !== undefined && post.databaseId !== null && post.databaseId !== '' && post.databaseId === ref) || post.url === ref || post.at === ref;
+  if (input.question !== undefined && !matchesRef(newest.post, input.question)) {
+    const older = candidates.slice(0, -1).some((c) => matchesRef(c.post, input.question!));
+    const earlierTime = ISO_DATETIME.test(input.question) && Date.parse(input.question) < posted;
+    return {
+      ok: false,
+      reason: older || earlierTime
+        ? `a newer CedarLoom question exists (${newest.post.at})`
+        : `question ${input.question} is not the newest CedarLoom question (${newest.post.at})`,
+    };
+  }
+
+  const labelled = input.needsOwner.labelled === null ? NaN : Date.parse(input.needsOwner.labelled);
+  if (!Number.isFinite(labelled)) return { ok: false, reason: 'needs-owner label event not found' };
+  if (input.needsOwner.unlabelled !== null) {
+    const unlabelled = Date.parse(input.needsOwner.unlabelled);
+    if (!Number.isFinite(unlabelled) || !(unlabelled < posted)) {
+      return { ok: false, reason: 'needs-owner was removed after the newest question and added again for another reason' };
+    }
+  }
+
+  const trustedPerson = (author: string | null | undefined, association: string | undefined) =>
+    same(author, input.viewer) || association === 'OWNER';
+  const isReplyBody = (body: string) => {
+    const normalized = body.replace(/\r\n?/g, '\n');
+    return normalized.trim() !== '' && !byAgent(normalized);
+  };
+  const commentReply = input.comments.find((c, index) => {
+    if (newest.index >= 0 && index === newest.index) return false;
+    const at = Date.parse(c.at);
+    const after = newest.index >= 0 ? index > newest.index || at > posted : at > posted;
+    return after && trustedPerson(c.author, c.association) && isReplyBody(c.body);
+  });
+  if (commentReply) return { ok: false, reason: `the newest question already has a reply from ${commentReply.author ?? 'owner'} at ${commentReply.at}` };
+  const reviewReply = (input.reviews ?? []).find((r) =>
+    r.state !== 'PENDING' && Date.parse(r.at) > posted && trustedPerson(r.author, r.association) && isReplyBody(r.body),
+  );
+  if (reviewReply) return { ok: false, reason: `the newest question already has a reply from ${reviewReply.author ?? 'owner'} at ${reviewReply.at}` };
+
+  const chosen = choiceIn(withoutFences(newest.post.body), letter);
+  if (!chosen) return { ok: false, reason: `option ${letter} is not offered by the newest question` };
+
+  const body = note === '' ? chosen.letter : /[\r\n]/.test(note) ? `${chosen.letter}\n\n${note}` : `${chosen.letter}. ${note}`;
+  return {
+    ok: true,
+    letter: chosen.letter,
+    label: chosen.label,
+    body,
+    question: { id: newest.post.id, databaseId: newest.post.databaseId ?? null, url: newest.post.url, at: newest.post.at },
+  };
+}
+
+const isMain = () => {
+  try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+};
+if (isMain()) {
+  const [command, ...rest] = process.argv.slice(2);
+  if (command !== 'answer' || rest.length > 0) {
+    console.error('usage: question.mts answer');
+    process.exitCode = 2;
+  } else {
+    try {
+      const parsed = JSON.parse(readFileSync(0, 'utf8')) as unknown;
+      if (!isObject(parsed) || (parsed['kind'] !== 'Issue' && parsed['kind'] !== 'PullRequest') || !Array.isArray(parsed['labels']) || !Array.isArray(parsed['comments']) || !isObject(parsed['issue']) || !isObject(parsed['needsOwner'])) {
+        throw new Error('question.mts answer: invalid input');
+      }
+      const result = checkAnswer(parsed as AnswerInput);
+      if (!result.ok) {
+        console.error(result.reason);
+        process.exitCode = 1;
+      } else {
+        console.log(JSON.stringify(result));
+      }
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 2;
+    }
+  }
 }

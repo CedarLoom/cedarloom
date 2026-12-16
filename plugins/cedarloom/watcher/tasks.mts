@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookSettings, LOGIN } from '../core/config.mts';
+import { QUESTION } from '../core/question.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
-import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
+import { NEEDS_OWNER, NOT_PASSED, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
