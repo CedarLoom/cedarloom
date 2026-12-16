@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -61,7 +62,23 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['take', 'o/r#5'], { name: 'take', task: 'o/r#5' }],
     [['release', 'o/r#5'], { name: 'release', task: 'o/r#5' }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
+    [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
+    [['answer', 'o/r#5', 'A', 'go ahead'], { name: 'answer', target: 'o/r#5', letter: 'A', text: 'go ahead' }],
+    [['answer', 'o/r#5', 'c', '--question', '7000000001'], { name: 'answer', target: 'o/r#5', letter: 'C', question: '7000000001' }],
+    [['answer', '--question', 'IC_1', 'o/r#5', 'd', 'note'], { name: 'answer', target: 'o/r#5', letter: 'D', text: 'note', question: 'IC_1' }],
+    [['answer', 'o/r#5', 'B', '--', '- start'], { name: 'answer', target: 'o/r#5', letter: 'B', text: '- start' }],
+    [['ready-check', 'body.md'], { name: 'ready-check', file: resolve('body.md'), redFirst: false }],
+    [['ready-check', 'body.md', '--red-first'], { name: 'ready-check', file: resolve('body.md'), redFirst: true }],
+    [['ready-check', '--red-first', 'body.md'], { name: 'ready-check', file: resolve('body.md'), redFirst: true }],
+    [['ready-check', '--help'], { name: 'help' }],
     [['issue', 'new', 'o/r', 'issue.md'], { name: 'issue new', repo: 'o/r', file: resolve('issue.md') }],
+    [['issue', 'view', 'o/r#5', '--json'], { name: 'issue', args: ['view', 'o/r#5', '--json'] }],
+    [['issue', 'edit', 'ENG-5', '--title', 'New', '--add-label', 'bug'], { name: 'issue', args: ['edit', 'ENG-5', '--title', 'New', '--add-label', 'bug'] }],
+    [['issue', 'split', 'o/r#5', 'a.md', 'b.md', '--chain'], { name: 'issue', args: ['split', 'o/r#5', 'a.md', 'b.md', '--chain'] }],
+    [['issue', 'block', 'o/r#5', 'o/r#4', '--remove'], { name: 'issue', args: ['block', 'o/r#5', 'o/r#4', '--remove'] }],
+    [['kaizen', 'improve', '--help'], { name: 'kaizen improve', args: ['--help'] }],
+    [['kaizen', 'improve', 'read', '--since', '7d'], { name: 'kaizen improve', args: ['read', '--since', '7d'] }],
+    [['kaizen', 'improve', 'report', '--since', '14d'], { name: 'kaizen improve', args: ['report', '--since', '14d'] }],
     [['queue'], { name: 'queue', json: false }],
     [['tasks'], { name: 'tasks', args: [] }],
     [['mishaps', '--json'], { name: 'mishaps', json: true }],
@@ -86,7 +103,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'update', '--commit', 'a'.repeat(40), 'sample-ext'], { name: 'ext', args: ['update', '--commit', 'a'.repeat(40), 'sample-ext'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -2259,6 +2276,319 @@ test('cli: take and release set and clear the take of a task\'s running job in t
   assert.notEqual(cli('release', 'o/r#5').status, 0);
 });
 
+// Stateful fake gh for `cedarloom answer`: serves GraphQL reads (including backward pagination pages) from items.json and appends
+// each posted comment to both items.json and gh.log so a repeat answer sees the posted comment on its next read.
+function answering(items, viewer = 'owner') {
+  const { home, cli } = setup('{}\n');
+  const store = join(home, 'items.json');
+  writeFileSync(store, JSON.stringify(items));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const field = (name) => args.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
+const store = ${JSON.stringify(store)};
+const items = JSON.parse(readFileSync(store, 'utf8'));
+if (args[0] === 'api' && args[1] === 'graphql') {
+  const key = field('owner') + '/' + field('name') + '#' + field('n');
+  const query = field('query') || '';
+  const before = field('before');
+  const entry = items[key];
+  if (!entry) {
+    console.log(JSON.stringify({ data: { viewer: { login: ${JSON.stringify(viewer)} }, repository: null } }));
+    process.exit(0);
+  }
+  if (before && query.includes('comments(last: 100, before:')) {
+    const page = (entry.commentPages || {})[before] || { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] };
+    console.log(JSON.stringify({ data: { repository: { issueOrPullRequest: { comments: page } } } }));
+    process.exit(0);
+  }
+  if (before && query.includes('timelineItems(')) {
+    const page = (entry.timelinePages || {})[before] || { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] };
+    console.log(JSON.stringify({ data: { repository: { issueOrPullRequest: { timelineItems: page } } } }));
+    process.exit(0);
+  }
+  const { repo, permission = 'ADMIN', commentPages, timelinePages, ...item } = entry;
+  console.log(JSON.stringify({ data: { viewer: { login: ${JSON.stringify(viewer)} }, repository: { nameWithOwner: repo, viewerPermission: permission, issueOrPullRequest: item } } }));
+} else if (args[0] === 'api' && /^repos\\/.+\\/issues\\/\\d+\\/comments$/.test(args[1] || '')) {
+  const payload = JSON.parse(readFileSync(0, 'utf8'));
+  const [, repo, n] = /^repos\\/(.+)\\/issues\\/(\\d+)\\/comments$/.exec(args[1]);
+  const key = repo + '#' + n;
+  const id = 'IC_posted_' + Date.now();
+  const url = 'https://github.com/' + repo + '/issues/' + n + '#issuecomment-999';
+  appendFileSync(${JSON.stringify(join(home, 'gh.log'))}, JSON.stringify({ path: args[1], body: payload.body }) + '\\n');
+  if (items[key]) {
+    items[key].comments.nodes.push({ id, fullDatabaseId: '999', url, createdAt: '2026-12-01T12:00:00Z', body: payload.body, author: { login: ${JSON.stringify(viewer)} }, authorAssociation: 'OWNER' });
+    writeFileSync(store, JSON.stringify(items));
+  }
+  console.log(url);
+} else {
+  process.stderr.write('unexpected gh call: ' + args.join(' ') + '\\n');
+  process.exit(1);
+}
+`, { mode: 0o755 });
+  const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  return { cli: cli.env({ PATH: `${bin}${delimiter}${process.env.PATH}` }), calls };
+}
+
+const AGENT_MARKER = '\n\n<!-- cedarloom: agent -->';
+const prQuestion = (options = '- **A:** Use foo\n- **B:** Use bar (Recommended)\n\n**Recommended (B):** Matches the CLI.') =>
+  `CedarLoom follow-up question:\n\n> Which name?\n\n${options}${AGENT_MARKER}`;
+const answerComment = (id, dbId, at, body, author = 'owner', association = 'OWNER') => ({
+  id, fullDatabaseId: dbId, url: `https://github.com/acme/site/pull/1#issuecomment-${dbId}`, createdAt: at, body, author: author === null ? null : { login: author }, authorAssociation: association,
+});
+const labelEvent = (type, at, name = 'needs-owner') => ({ kind: type, createdAt: at, label: { name } });
+const answerPr = (over = {}) => ({
+  repo: 'acme/site',
+  permission: 'ADMIN',
+  kind: 'PullRequest',
+  id: 'PR_1',
+  fullDatabaseId: '5001',
+  url: 'https://github.com/acme/site/pull/1',
+  state: 'OPEN',
+  createdAt: '2026-12-01T09:00:00Z',
+  body: 'PR body',
+  author: { login: 'owner' },
+  labels: { nodes: [{ name: 'needs-owner' }] },
+  comments: {
+    pageInfo: { hasPreviousPage: false, startCursor: null },
+    nodes: [answerComment('IC_1', '7000000001', '2026-12-01T10:00:00Z', prQuestion())],
+  },
+  reviews: { nodes: [] },
+  timelineItems: {
+    pageInfo: { hasPreviousPage: false, startCursor: null },
+    nodes: [labelEvent('LabeledEvent', '2026-12-01T10:00:01Z')],
+  },
+  ...over,
+});
+
+test('cli: answer refuses a stale question, an unknown option or a removed needs-owner and posts nothing', () => {
+  const twoQuestions = answerPr({
+    comments: {
+      pageInfo: { hasPreviousPage: false, startCursor: null },
+      nodes: [
+        answerComment('IC_old', '7000000001', '2026-12-01T10:00:00Z', prQuestion('- **A:** Foo\n- **B:** Bar\n- **C:** Baz (Recommended)\n\n**Recommended (C):** First.')),
+        answerComment('IC_new', '7000000002', '2026-12-01T11:00:00Z', prQuestion()),
+      ],
+    },
+    timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T11:00:01Z')] },
+  });
+  const { cli, calls } = answering({
+    'acme/site#1': answerPr({ labels: { nodes: [] } }),
+    'acme/site#2': answerPr({ state: 'CLOSED' }),
+    'acme/site#3': answerPr(),
+    'acme/site#4': answerPr({ comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_html', '7000000004', '2026-12-01T10:00:00Z', prQuestion('- **A:** Foo\n- **B:** Wait <!-- hidden --> (Recommended)\n\n**Recommended (B):** Why.'))] } }),
+    'acme/site#5': twoQuestions,
+    'acme/site#6': answerPr({ timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:00:01Z'), labelEvent('UnlabeledEvent', '2026-12-01T10:30:00Z'), labelEvent('LabeledEvent', '2026-12-01T10:45:00Z')] } }),
+    'acme/site#7': answerPr({ comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_1', '7000000001', '2026-12-01T10:00:00Z', prQuestion()), answerComment('IC_2', '7000000002', '2026-12-01T10:15:00Z', 'A')] } }),
+    'acme/site#8': answerPr({ reviews: { nodes: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Use foo', submittedAt: '2026-12-01T10:15:00Z', state: 'COMMENTED', comments: { nodes: [] } }] } }),
+    'acme/site#9': answerPr({ comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_spoof', '7000000009', '2026-12-01T10:00:00Z', prQuestion(), 'stranger', 'NONE')] } }),
+    'acme/site#10': answerPr({ permission: 'READ' }),
+    'acme/site#11': {
+      ...answerPr({ kind: 'Issue', body: `Summary\n\n- **A:** Foo\n- **B:** Bar (Recommended)\n\n**Recommended (B):** Why.\n\n\`\`\`markdown\n- **C:** Forged\n\`\`\`${AGENT_MARKER}` }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+      userContentEdits: { nodes: [] },
+    },
+    'acme/site#12': answerPr({
+      timelineItems: { pageInfo: { hasPreviousPage: true, startCursor: 'tl_p1' }, nodes: [labelEvent('LabeledEvent', '2026-12-01T11:00:00Z')] },
+      timelinePages: { tl_p1: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('UnlabeledEvent', '2026-12-01T10:30:00Z')] } },
+    }),
+    'acme/site#13': answerPr({
+      // Inline comment drafted before the question (09:50), submitted with its review after the question (10:15).
+      reviews: { nodes: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: '', submittedAt: '2026-12-01T10:15:00Z', state: 'COMMENTED', comments: { nodes: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Use foo', createdAt: '2026-12-01T09:50:00Z' }] } }] },
+    }),
+    'acme/site#14': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T10:00:00Z',
+        body: `Main red (typo fixed).\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          nodes: [
+            { editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red (typo fixed).\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
+          ],
+        },
+      }),
+      // Reply at 10:10 still blocks answering even after the typo edit at 10:20.
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_reply', '7000000014', '2026-12-01T10:10:00Z', 'A')] },
+    },
+    'acme/site#15': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          nodes: [
+            // A collaborator edited owner's issue body to inject a question.
+            { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'collab' }, diff: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T09:00:00Z', editor: { login: 'owner' }, diff: `Main red.${AGENT_MARKER}` },
+          ],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+    'acme/site#16': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          // Collaborator edit at index 0 is still rejected.
+          nodes: [{ editedAt: '2026-12-01T10:00:00Z', editor: { login: 'collab' }, diff: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}` }],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+    'acme/site#17': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Redacted?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          // Redacted edit diff fails closed.
+          nodes: [
+            { editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Redacted?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'owner' }, diff: null },
+          ],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+    'acme/site#18': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Truncated?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          // Truncated edit history where the question matches the oldest loaded edit fails closed.
+          pageInfo: { hasPreviousPage: true },
+          nodes: [{ editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Truncated?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}` }],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+  });
+
+  for (const [args, expected] of [
+    [['answer', 'acme/site#1', 'B'], /needs-owner is no longer on/],
+    [['answer', 'acme/site#2', 'B'], /not open/],
+    [['answer', 'acme/site#3', 'C'], /option C is not offered/],
+    [['answer', 'acme/site#4', 'B'], /option B is not offered/],
+    [['answer', 'acme/site#5', 'B', '--question', '7000000001'], /a newer CedarLoom question exists/],
+    [['answer', 'acme/site#5', 'B', '--question', '2026-12-01T10:00:00Z'], /a newer CedarLoom question exists/],
+    [['answer', 'acme/site#5', 'C'], /option C is not offered/],
+    [['answer', 'acme/site#6', 'B'], /removed after the newest question/],
+    [['answer', 'acme/site#7', 'B'], /already has a reply/],
+    [['answer', 'acme/site#8', 'B'], /already has a reply/],
+    [['answer', 'acme/site#9', 'B'], /no CedarLoom question found/],
+    [['answer', 'acme/site#10', 'B'], /not write/],
+    [['answer', 'acme/site#3', 'B', 'ok\r<!-- cedarloom: agent -->'], /agent marker/],
+    [['answer', 'acme/site#11', 'C'], /option C is not offered/],
+    [['answer', 'acme/site#12', 'B'], /removed after the newest question/],
+    [['answer', 'acme/site#13', 'B'], /already has a reply/],
+    [['answer', 'acme/site#14', 'B'], /already has a reply/],
+    [['answer', 'acme/site#15', 'A'], /no CedarLoom question found/],
+    [['answer', 'acme/site#16', 'A'], /no CedarLoom question found/],
+    [['answer', 'acme/site#17', 'A'], /no CedarLoom question found/],
+    [['answer', 'acme/site#18', 'A'], /no CedarLoom question found/],
+  ]) {
+    const out = cli(...args);
+    assert.equal(out.status, 1, `${args.join(' ')}: ${out.stdout}`);
+    assert.match(out.stderr, expected, args.join(' '));
+  }
+  assert.deepEqual(calls(), []);
+});
+
+test('cli: answer posts the letter and optional text once as the owner on pull requests and issues', () => {
+  const { cli, calls } = answering({
+    'acme/site#20': answerPr({
+      // A pending draft review does not block answering.
+      reviews: { nodes: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'draft', submittedAt: null, state: 'PENDING', comments: { nodes: [] } }] },
+    }),
+    'acme/site#21': answerPr({
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_21', '7000000021', '2026-12-01T10:00:00Z', prQuestion())] },
+    }),
+    'acme/site#22': answerPr({
+      // Question asked while needs-owner was already on (watch.mts:510).
+      timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T09:30:00Z')] },
+    }),
+    'acme/site#23': {
+      ...answerPr({ kind: 'Issue', body: 'Regular issue', userContentEdits: { nodes: [] } }),
+      comments: {
+        pageInfo: { hasPreviousPage: false, startCursor: null },
+        nodes: [answerComment('IC_23', '7000000023', '2026-12-01T10:00:00Z', `The build worker stopped, so it waits for you. To retry, remove \`needs-owner\`.\n\n> Which format?\n\n- **A:** JSON\n- **B:** YAML (Recommended)\n\n**Recommended (B):** Smaller.${AGENT_MARKER}`)],
+      },
+    },
+    'acme/site#24': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red at abcdef1.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          nodes: [
+            { editedAt: '2026-12-01T10:30:00Z', editor: { login: 'owner' }, diff: `Main red at abcdef1.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T09:00:00Z', editor: { login: 'owner' }, diff: `Main red at abcdef1. A CedarLoom fix worker starts.${AGENT_MARKER}` },
+          ],
+        },
+      }),
+      // Comment posted before the edit that introduced the question does not count as an answer.
+      comments: {
+        pageInfo: { hasPreviousPage: false, startCursor: null },
+        nodes: [answerComment('IC_old', '7000000024', '2026-12-01T09:30:00Z', 'Looking at CI')],
+      },
+      timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T09:00:01Z')] },
+    },
+    'acme/site#25': answerPr({
+      comments: {
+        pageInfo: { hasPreviousPage: true, startCursor: 'c_p1' },
+        nodes: [answerComment('IC_chatter', '7000000099', '2026-12-01T10:10:00Z', 'Still watching', 'other', 'NONE')],
+      },
+      commentPages: {
+        c_p1: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_25', '7000000025', '2026-12-01T10:00:00Z', prQuestion())] },
+      },
+      timelineItems: { pageInfo: { hasPreviousPage: true, startCursor: 't_p1' }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:05:00Z', 'bug')] },
+      timelinePages: {
+        t_p1: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:00:01Z', 'needs-owner')] },
+      },
+    }),
+  });
+
+  const first = cli('answer', 'acme/site#20', 'B');
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /acme\/site#20: answered B \(Use bar\)/);
+  // A second call reads the posted answer back and refuses so the letter is posted once.
+  const repeat = cli('answer', 'acme/site#20', 'B');
+  assert.equal(repeat.status, 1);
+  assert.match(repeat.stderr, /already has a reply/);
+
+  assert.equal(cli('answer', 'acme/site#21', 'b', 'go ahead', '--question', '7000000021').status, 0);
+  assert.equal(cli('answer', 'acme/site#22', 'a', 'line one\nline two').status, 0);
+  assert.equal(cli('answer', 'acme/site#23', 'B', '--', '- keep it short').status, 0);
+  assert.equal(cli('answer', 'acme/site#24', 'A').status, 0);
+  assert.equal(cli('answer', 'acme/site#25', 'B').status, 0);
+
+  assert.deepEqual(calls(), [
+    { path: 'repos/acme/site/issues/20/comments', body: 'B' },
+    { path: 'repos/acme/site/issues/21/comments', body: 'B. go ahead' },
+    { path: 'repos/acme/site/issues/22/comments', body: 'A\n\nline one\nline two' },
+    { path: 'repos/acme/site/issues/23/comments', body: 'B. - keep it short' },
+    { path: 'repos/acme/site/issues/24/comments', body: 'A' },
+    { path: 'repos/acme/site/issues/25/comments', body: 'B' },
+  ]);
+});
+
 test('cli: ext dispatches to the plugin extensions script and passes its exit status on', () => {
   const { cli } = setup('{}\n');
   const listed = cli('ext', 'list', '--json');
@@ -2298,4 +2628,249 @@ test('cli: capabilities --json prints active plugin version, features, providers
   const stale = runCaps();
   assert.notEqual(stale.status, 0);
   assert.equal(stale.stdout, '');
+});
+
+test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit|split|block arguments and exit codes', () => {
+  const { home, env, cli } = setup(JSON.stringify({ features: { kaizen: false } }));
+
+  // kaizen improve: --help, report, and gated read refusal exit code forwarding.
+  const kHelp = cli('kaizen', 'improve', '--help');
+  assert.equal(kHelp.status, 0, kHelp.stderr);
+  assert.match(kHelp.stdout, /improve\.mts read/);
+  const kReport = cli('kaizen', 'improve', 'report', '--since', '7d');
+  assert.equal(kReport.status, 0, kReport.stderr);
+  const reportDoc = JSON.parse(kReport.stdout);
+  assert.deepEqual(reportDoc.causes, []);
+  assert.deepEqual(reportDoc.counts, { open: 0, closed: 0 });
+  const kOff = cli('kaizen', 'improve', 'read');
+  assert.equal(kOff.status, 1);
+  assert.match(kOff.stderr, /features\.kaizen is off/);
+
+  // kaizen improve rank with features.kaizen on forwards both files and prints ranked JSON.
+  const kEnabled = setup(JSON.stringify({ features: { kaizen: true } }));
+  const failuresFile = join(kEnabled.home, 'failures.json');
+  const causesFile = join(kEnabled.home, 'causes.json');
+  writeFileSync(failuresFile, JSON.stringify({
+    window: { since: '2026-12-01T00:00:00Z', until: '2026-12-08T00:00:00Z' },
+    failures: [
+      { run: 'acme/app#1', source: 'job', repo: 'acme/app', pr: null },
+      { run: 'acme/app#2', source: 'job', repo: 'acme/app', pr: null },
+    ],
+  }));
+  writeFileSync(causesFile, JSON.stringify([
+    { cause: 'missing check', surface: 'skills/workflow/SKILL.md', runs: ['acme/app#1', 'acme/app#2'], rule: null, change: 'Require running check first.' },
+  ]));
+  const kRank = kEnabled.cli('kaizen', 'improve', 'rank', failuresFile, causesFile);
+  assert.equal(kRank.status, 0, kRank.stderr);
+  const ranked = JSON.parse(kRank.stdout);
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].proposal, true);
+  assert.equal(ranked[0].score, 6);
+
+  // ready-check: 0 on ready body, 1 on failures, 2 on missing file, and --red-first in a git clone.
+  const readyBody = join(home, 'ready.md');
+  writeFileSync(readyBody, '**Goal:** Add bridge.\n\n**Done when:**\n- Check fails on base. Check: `false`\n\n**Size:** S\n');
+  assert.equal(cli('ready-check', readyBody).status, 0);
+  const unreadyBody = join(home, 'unready.md');
+  writeFileSync(unreadyBody, '**Goal:** Big change.\n\n**Size:** L\n');
+  const badReady = cli('ready-check', unreadyBody);
+  assert.equal(badReady.status, 1);
+  assert.match(badReady.stderr, /size: L, not S or M/);
+  assert.match(badReady.stderr, /done: 0 items, not 1 to 4/);
+  assert.equal(cli('ready-check', join(home, 'missing.md')).status, 2);
+
+  const git = (dir, ...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const seed = join(home, 'seed');
+  mkdirSync(seed);
+  git(seed, 'init', '-q', '-b', 'main');
+  writeFileSync(join(seed, 'README.md'), '# Repo\n');
+  git(seed, 'add', '-A');
+  git(seed, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init');
+  const clone = join(home, 'clone');
+  git(home, 'clone', '-q', seed, clone);
+  const redPass = spawnSync(process.execPath, [CLI, 'ready-check', readyBody, '--red-first'], { cwd: clone, env, encoding: 'utf8' });
+  assert.equal(redPass.status, 0, redPass.stderr);
+  const alreadyGreen = join(home, 'green.md');
+  writeFileSync(alreadyGreen, '**Goal:** Already done.\n\n**Done when:**\n- Always passes. Check: `true`\n\n**Size:** S\n');
+  const redFail = spawnSync(process.execPath, [CLI, 'ready-check', alreadyGreen, '--red-first'], { cwd: clone, env, encoding: 'utf8' });
+  assert.equal(redFail.status, 1);
+  assert.match(redFail.stderr, /every check already passes/);
+
+  // issue view|edit|split|block via mock gh on PATH (default github IssueProvider).
+  const bin = join(home, 'bin');
+  const log = join(home, 'gh-calls.jsonl');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
+const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const input = args.includes('-') ? readFileSync(0, 'utf8') : '';
+appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, input }) + '\\n');
+if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
+  console.log(JSON.stringify({ state: 'OPEN', stateReason: null, title: 'Bridge issue', body: 'Details', labels: [{ name: 'bug' }], milestone: { title: 'v1' }, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z' }));
+} else if (args[0] === 'issue' && args[1] === 'view' && args[2] === '999') {
+  console.error('HTTP 404: Not Found');
+  process.exit(1);
+} else if (args[0] === 'api' && args[1] === 'repos/acme/site/issues/12/comments') {
+  console.log(JSON.stringify({ author: 'alice', association: 'MEMBER', body: 'Looks good', at: '2026-12-02T01:00:00Z', url: 'https://github.com/acme/site/issues/12#issuecomment-1' }));
+} else if (args[0] === 'api' && args[1] === 'repos/acme/site/issues/12/dependencies/blocked_by') {
+  console.log(JSON.stringify({ repo: 'acme/site', number: 10, state: 'OPEN' }));
+} else if (args[0] === 'issue' && args[1] === 'edit') {
+  process.exit(0);
+} else if (args[0] === 'issue' && args[1] === 'create') {
+  const title = args[args.indexOf('--title') + 1];
+  const n = title === 'Part 1' ? 51 : 52;
+  console.log('https://github.com/acme/site/issues/' + n);
+} else if (args[0] === 'api' && /^repos\\/acme\\/site\\/issues\\/(\\d+)$/.test(args[1])) {
+  const n = args[1].split('/').pop();
+  console.log('10' + n);
+} else if (args[0] === 'api' && args[1] === '-X' && (args[2] === 'POST' || args[2] === 'DELETE')) {
+  process.exit(0);
+} else {
+  console.error('unexpected gh call: ' + args.join(' '));
+  process.exit(1);
+}
+`, { mode: 0o755 });
+  const ghCli = cli.env({ PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` });
+  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+  const iHelp = ghCli('issue', 'view', '--help');
+  assert.equal(iHelp.status, 0, iHelp.stderr);
+  assert.match(iHelp.stdout, /issue\.mts view/);
+
+  const viewed = ghCli('issue', 'view', 'acme/site#12', '--json');
+  assert.equal(viewed.status, 0, viewed.stderr);
+  assert.deepEqual(JSON.parse(viewed.stdout), {
+    provider: 'github',
+    repo: 'acme/site',
+    number: 12,
+    ref: 'acme/site#12',
+    state: 'OPEN',
+    stateReason: null,
+    title: 'Bridge issue',
+    body: 'Details',
+    labels: ['bug'],
+    milestone: 'v1',
+    createdAt: '2026-12-01T00:00:00Z',
+    updatedAt: '2026-12-02T00:00:00Z',
+    comments: [{ author: 'alice', association: 'MEMBER', body: 'Looks good', at: '2026-12-02T01:00:00Z', url: 'https://github.com/acme/site/issues/12#issuecomment-1' }],
+    blockers: [{ repo: 'acme/site', number: 10, state: 'OPEN' }],
+  });
+
+  const bodyFile = join(home, 'edit-body.md');
+  writeFileSync(bodyFile, 'Updated body');
+  const edited = ghCli('issue', 'edit', 'acme/site#12', '--title', 'New title', '--body-file', bodyFile, '--add-label', 'enhancement', '--remove-label', 'bug', '--milestone', 'v2', '--json');
+  assert.equal(edited.status, 0, edited.stderr);
+  assert.deepEqual(JSON.parse(edited.stdout), { provider: 'github', repo: 'acme/site', number: 12, ref: 'acme/site#12', updated: ['title', 'body', 'addLabels', 'removeLabels', 'milestone'] });
+  const editCall = calls().at(-1);
+  assert.deepEqual(editCall.args, ['issue', 'edit', '12', '-R', 'acme/site', '--title', 'New title', '--add-label', 'enhancement', '--remove-label', 'bug', '--milestone', 'v2', '--body-file', '-']);
+  assert.equal(editCall.input, 'Updated body');
+
+  const beforeRefused = calls().length;
+  const refusedLabel = ghCli('issue', 'edit', 'acme/site#12', '--add-label', ' cl:removal-ok ');
+  assert.equal(refusedLabel.status, 2);
+  assert.match(refusedLabel.stderr, /owner-only label/);
+  assert.equal(calls().length, beforeRefused);
+
+  const part1 = join(home, 'part1.md');
+  const part2 = join(home, 'part2.md');
+  writeFileSync(part1, '# Part 1\n\nBody 1\n');
+  writeFileSync(part2, '# Part 2\n\nBody 2\n');
+  const split = ghCli('issue', 'split', 'acme/site#12', part1, part2, '--chain', '--block-parent', '--label', 'area:cli', '--json');
+  assert.equal(split.status, 0, split.stderr);
+  assert.deepEqual(JSON.parse(split.stdout), {
+    provider: 'github',
+    parent: { repo: 'acme/site', number: 12, ref: 'acme/site#12' },
+    created: [
+      { repo: 'acme/site', number: 51, ref: 'acme/site#51', title: 'Part 1', url: 'https://github.com/acme/site/issues/51' },
+      { repo: 'acme/site', number: 52, ref: 'acme/site#52', title: 'Part 2', url: 'https://github.com/acme/site/issues/52' },
+    ],
+    blockedBy: [
+      { repo: 'acme/site', number: 52, blocker: 'acme/site#51' },
+      { repo: 'acme/site', number: 12, blocker: 'acme/site#51' },
+      { repo: 'acme/site', number: 12, blocker: 'acme/site#52' },
+    ],
+  });
+
+  const blocked = ghCli('issue', 'block', 'acme/site#12', 'acme/site#10', '--json');
+  assert.equal(blocked.status, 0, blocked.stderr);
+  assert.deepEqual(JSON.parse(blocked.stdout), {
+    provider: 'github',
+    repo: 'acme/site',
+    number: 12,
+    ref: 'acme/site#12',
+    blocker: { repo: 'acme/site', number: 10, ref: 'acme/site#10', id: '1010' },
+    removed: false,
+  });
+  assert.deepEqual(calls().at(-1).args, ['api', '-X', 'POST', 'repos/acme/site/issues/12/dependencies/blocked_by', '-F', 'issue_id=1010']);
+
+  const unblocked = ghCli('issue', 'block', 'acme/site#12', '10', '--remove', '--json');
+  assert.equal(unblocked.status, 0, unblocked.stderr);
+  assert.equal(JSON.parse(unblocked.stdout).removed, true);
+  assert.deepEqual(calls().at(-1).args, ['api', '-X', 'DELETE', 'repos/acme/site/issues/12/dependencies/blocked_by/1010']);
+
+  const missing = ghCli('issue', 'view', 'acme/site#999');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /HTTP 404/);
+});
+
+test('cli: skill bridges route issue commands through a configured non-GitHub IssueProvider', async () => {
+  const requests = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+      res.setHeader('Content-Type', 'application/json');
+      if (req.method === 'GET' && req.url === '/api/v1/repos/acme/app/issues/7') {
+        res.end(JSON.stringify({ id: 700, number: 7, title: 'Gitea task', body: 'From Gitea', state: 'open', labels: [{ id: 1, name: 'triaged' }], milestone: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' }));
+      } else if (req.method === 'GET' && req.url?.startsWith('/api/v1/repos/acme/app/issues/7/comments')) {
+        res.end(JSON.stringify([]));
+      } else if (req.method === 'GET' && req.url?.startsWith('/api/v1/repos/acme/app/issues/7/dependencies')) {
+        res.end(JSON.stringify([]));
+      } else if (req.method === 'GET' && req.url === '/api/v1/repos/acme/app/issues/5') {
+        res.end(JSON.stringify({ id: 500, number: 5, title: 'Blocker', body: '', state: 'open', labels: [], milestone: null, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }));
+      } else if (req.method === 'PATCH' && req.url === '/api/v1/repos/acme/app/issues/7') {
+        res.end(JSON.stringify({ id: 700, number: 7 }));
+      } else if (req.method === 'POST' && req.url === '/api/v1/repos/acme/app/issues/7/dependencies') {
+        res.end(JSON.stringify({ id: 500, number: 5 }));
+      } else {
+        res.statusCode = 404;
+        res.end(JSON.stringify({ message: 'not found' }));
+      }
+    });
+  });
+  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address();
+  const { home, env } = setup(JSON.stringify({ providers: { issues: 'gitea' } }));
+  const runAsync = (...args) => new Promise((done) => {
+    const child = spawn(process.execPath, [CLI, ...args], {
+      cwd: home,
+      env: { ...env, PATH: '', GITEA_HOST: `http://127.0.0.1:${port}`, GITEA_TOKEN: 'test-token' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('close', (status) => done({ status, stdout, stderr }));
+  });
+  try {
+    const view = await runAsync('issue', 'view', 'acme/app#7', '--json');
+    assert.equal(view.status, 0, view.stderr);
+    const doc = JSON.parse(view.stdout);
+    assert.equal(doc.provider, 'gitea');
+    assert.equal(doc.title, 'Gitea task');
+    assert.deepEqual(doc.labels, ['triaged']);
+
+    const edit = await runAsync('issue', 'edit', 'acme/app#7', '--title', 'Renamed', '--json');
+    assert.equal(edit.status, 0, edit.stderr);
+    assert.equal(JSON.parse(edit.stdout).provider, 'gitea');
+    assert.deepEqual(requests.find((r) => r.method === 'PATCH')?.body, { title: 'Renamed' });
+
+    const block = await runAsync('issue', 'block', 'acme/app#7', '5', '--json');
+    assert.equal(block.status, 0, block.stderr);
+    assert.equal(JSON.parse(block.stdout).blocker.ref, 'acme/app#5');
+    assert.deepEqual(requests.find((r) => r.method === 'POST')?.body, { owner: 'acme', repo: 'app', index: 5 });
+  } finally {
+    await new Promise((done) => server.close(done));
+  }
 });
