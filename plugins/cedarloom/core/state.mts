@@ -9,24 +9,38 @@ export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
 };
 
 // Claude Code's projects folders of session transcripts: first the config folder's, then each plain job's private home's, where a
-// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (providers/sandbox/srt.mts). The worker writes its home, so a job's
-// folder counts only where each part from the job folder down is a real folder, never a link, and not the config folder's real path.
+// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (providers/sandbox/srt.mts), and each cswap session profile's own projects
+// folder (when not symlinked to ~/.claude/projects). Every folder from the job or profile root down must be a real folder, never a
+// link, and deduplicated by real path so shared symlinked histories count once.
 // shortcut: a worker that swaps a part for a link between this check and a read is followed; open each part with O_NOFOLLOW if Node.js gets openat.
-export const claudeProjects = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
-  const config = join(env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude'), 'projects');
+export const claudeProjects = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): [config: string, ...jobs: string[]] => {
+  const home = env['HOME'] || homedir();
+  const config = join(env['CLAUDE_CONFIG_DIR'] || join(home, '.claude'), 'projects');
+  const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
+  const isDir = (path: string) => { try { return lstatSync(path).isDirectory(); } catch { return false; } };
+  const seen = new Set([real(config)]);
+  const folders: string[] = [];
+  const add = (parts: string[]) => {
+    if (!parts.every(isDir)) return;
+    const leaf = parts.at(-1)!;
+    const path = real(leaf);
+    if (path === null || seen.has(path)) return;
+    seen.add(path);
+    folders.push(leaf);
+  };
   const jobs = join(stateFolder(env), 'session', 'plain');
   let ids: string[] = [];
   try { ids = readdirSync(jobs).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
-  const seen = new Set([real(config)]);
-  const folders: string[] = [];
-  for (const id of ids) {
-    const parts = [join(jobs, id), join(jobs, id, 'home'), join(jobs, id, 'home', '.claude'), join(jobs, id, 'home', '.claude', 'projects')];
-    if (!parts.every((part) => { try { return lstatSync(part).isDirectory(); } catch { return false; } })) continue;
-    const path = real(parts[3]!);
-    if (path === null || seen.has(path)) continue;
-    seen.add(path);
-    folders.push(parts[3]!);
+  for (const id of ids) add([join(jobs, id), join(jobs, id, 'home'), join(jobs, id, 'home', '.claude'), join(jobs, id, 'home', '.claude', 'projects')]);
+  const xdgData = env['XDG_DATA_HOME'];
+  const cswapRoots = [
+    ...(platform === 'linux' ? [join(xdgData && isAbsolute(xdgData) ? xdgData : join(home, '.local', 'share'), 'claude-swap', 'sessions')] : []),
+    join(home, '.claude-swap-backup', 'sessions'),
+  ];
+  for (const root of cswapRoots) {
+    let profiles: string[] = [];
+    try { profiles = readdirSync(root).sort(); } catch (e) { if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
+    for (const profile of profiles) add([root, join(root, profile), join(root, profile, 'projects')]);
   }
   return [config, ...folders];
 };

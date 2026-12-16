@@ -2,9 +2,9 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt [--brief-file <path>]
-// (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
+// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--account <n>] --sandbox none|srt [--brief-file <path>]
+// (run <output file> <cli> <worker> <sandbox> <sandbox job> [<account>]: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
@@ -18,14 +18,16 @@ import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { originMatch } from '../../core/registry.mts';
 import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
+import { accountsProvider } from '../accounts/contract.mts';
+import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
-// A worker's job names its agent and the sandbox it runs in; a regenerate job runs regenerate.mts and no agent (script).
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string } | { script: true });
+// A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string; account?: string } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -241,14 +243,49 @@ const DENY = ['git stash', 'git gc', 'gh pr merge', 'podman system reset'].map((
 // The plugin every worker loads.
 export const CEDARLOOM = 'cedarloom@cedarloom';
 
+// Drops CLAUDE_CONFIG_DIR when launching through cswap run so cswap does not warn about a preset value it overrides anyway.
+const withoutClaudeConfigDir = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'CLAUDE_CONFIG_DIR'));
+
+// Checks an optional --account option: valid for Claude Code under sandbox none only, a positive cswap slot number, with cswap on PATH.
+export function accountOf(worker: Worker, value: string | undefined, boxName = 'none'): string | undefined {
+  if (value === undefined) return undefined;
+  if (worker.agent !== 'claude') throw new Error('usage: --account is for claude only');
+  if (boxName !== 'none') throw new Error(`usage: --account requires --sandbox none, not ${boxName}`);
+  const id = cswapAccount(value);
+  program('cswap');
+  return id;
+}
+
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
 // and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
+// When account is set, lists plugins inside that cswap session profile (never leaking cswap stderr/emails on failure) and switches
+// every non-builtin profile plugin off, because CedarLoom and workers.plugins load via --plugin-dir.
 // Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-export function workerSettings(worktree: string, plugins: string[], ms = 60_000) {
-  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true }));
+export function workerSettings(worktree: string, plugins: string[], ms = 60_000, account?: string) {
+  let raw: string;
+  if (account !== undefined) {
+    const cmd = accountsProvider('cswap').wrap!(account, ['plugin', 'list', '--json']);
+    try {
+      raw = execFileSync(cmd.file, cmd.args, { cwd: worktree, env: withoutClaudeConfigDir(workerEnv()), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+    } catch (e) {
+      const err = e as { code?: unknown; status?: number | null; signal?: string | null; killed?: boolean };
+      if (err.code === 'ETIMEDOUT' || err.killed) throw new Error(`cswap run ${account} --require-session plugin list ran past ${Math.ceil(ms / 1000)} s`);
+      if (typeof err.status === 'number') throw new Error(`cswap run ${account} --require-session failed with exit status ${err.status}`);
+      if (err.signal) throw new Error(`cswap run ${account} --require-session ended with ${err.signal}`);
+      throw new Error(`cswap run ${account} --require-session failed`);
+    }
+  } else {
+    raw = execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
+  }
+  let listed: unknown;
+  try { listed = JSON.parse(raw); } catch {
+    throw new Error(account !== undefined ? `cswap run ${account} --require-session plugin list --json printed no JSON` : 'claude plugin list --json printed no JSON');
+  }
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
-  return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
+  const on = account !== undefined ? [] : [CEDARLOOM, ...plugins];
+  return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
 // What a provider's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
@@ -465,11 +502,11 @@ function refuseHooksOff(worker: Worker) {
   try { agent(worker.agent).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
-// This plugin's folder, which a sandboxed worker's CLI loads with --plugin-dir.
-const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
+// This plugin's folder, which a sandboxed or cswap-isolated worker's CLI loads with --plugin-dir.
+export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 
 // The user-scope install folder of the Claude Code plugin id, from Claude Code's list of installed plugins on the host; none refuses.
-function pluginFolder(id: string, box: string) {
+export function pluginFolder(id: string, box: string) {
   const list = join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
   let folder: string | null = null;
   try {
@@ -737,9 +774,10 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // agent's usage limit, or a signal to this process (a stop, whose CLI may exit with a code). Each run of the CLI goes through the
 // sandbox's wrap for the sandbox job (boxJob); a wrap that throws starts nothing. A sandbox other than none gets its tokens on this
 // process's stdin, which launch writes and closes and run reads first; its CLI's stderr reaches worker.log without them.
-async function run(output: string, cli: string, json: string, name: string, boxJob: string) {
+async function run(output: string, cli: string, json: string, name: string, boxJob: string, accountArg = '') {
   const worker = JSON.parse(json) as Worker;
   const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
+  const account = accountArg ? cswapAccount(accountArg) : undefined;
   let tokens: Tokens | undefined;
   if (box.name !== 'none') {
     // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
@@ -755,9 +793,9 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
   // dies takes it along.
   const proxy = box.proxied?.(given) ? await startProxy() : null;
   const job = proxy ? { ...given, port: proxy.port } : given;
-  try { await runs(output, cli, worker, box, job, tokens); } finally { proxy?.close(); }
+  try { await runs(output, cli, worker, box, job, tokens, account); } finally { proxy?.close(); }
 }
-async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined) {
+async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined, account?: string) {
   const hidden = tokens ? [tokens.claude, ...Object.values(tokens.providers)] : [];
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   let signalled = false;
@@ -788,7 +826,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   });
   const spawned = async (argv: string[]): Promise<Ended> => {
     try {
-      const c = box.wrap({ file: cli, args: argv, env: process.env }, job, tokens);
+      const base = account ? { ...accountsProvider('cswap').wrap!(account, argv), env: withoutClaudeConfigDir(process.env) } : { file: cli, args: argv, env: process.env };
+      const c = box.wrap(base, job, tokens);
       return tokens ? await streamed(c) : spawnSync(c.file, c.args, { cwd: job.worktree, stdio: 'inherit', env: c.env, windowsHide: true });
     } catch (e) { return { error: e as Error, signal: null, status: null }; }
   };
@@ -797,17 +836,20 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     console.error(scrubbed(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`, hidden));
     return r;
   };
-  const settings = ['--settings', join(dirname(output), 'settings.json')];
+  const extra = [
+    '--settings', join(dirname(output), 'settings.json'),
+    ...(account ? [job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', d]) : []),
+  ];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
-  const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
+  const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, extra));
   await turn();
   if (worker.agent === 'claude' && !signalled && first.signal === null && !existsSync(join(job.worktree, RESULT))) {
     const text = readFileSync(output, 'utf8');
     const last = runsOf(text).at(-1);
     // The watcher may have switched the Claude account since the first run.
     if (last?.session && !agent('claude').limitOf(text, Date.now())) {
-      await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
+      await once(agent(worker.agent).args(worker, 'print', last.stopped ? RESUME : NUDGE, [...extra, '--resume', last.session, '--allow-account-switch']));
       await turn();
     }
   }
@@ -841,11 +883,11 @@ async function endLingering(dir: string, hidden: string[]) {
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens on
 // its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>) {
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account?: string, accountDirs: string[] = []) {
   const cli = program(agent(worker.agent).program);
-  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
+  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined, account), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  const boxJob: SandboxJob = { dir, worktree, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
+  const boxJob: SandboxJob = { dir, worktree, plugin: PLUGIN, plugins: credentials ? dirs : accountDirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
@@ -854,7 +896,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const log = openSync(join(dir, 'worker.log'), 'a', 0o600);
   // The CLI's JSON output, with the run's token usage.
   const output = openSync(join(dir, 'output.jsonl'), 'a', 0o600);
-  const args = [fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker), box.name, JSON.stringify(boxJob)];
+  const args = [fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker), box.name, JSON.stringify(boxJob), ...(account ? [account] : [])];
   const child = credentials
     ? spawn(process.execPath, args, { cwd: dir, env: boxEnv, detached: true, stdio: ['pipe', output, log], windowsHide: true })
     : spawn(process.execPath, [...process.execArgv, ...args], { cwd: worktree, env, detached: true, stdio: ['ignore', output, log], windowsHide: true });
@@ -869,7 +911,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, agent: worker.agent, sandbox: box.name } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, agent: worker.agent, sandbox: box.name, ...(account ? { account } : {}) } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;
@@ -878,6 +920,8 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
 
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
+  let account: string | undefined;
+  let accountDirs: string[] = [];
   const excluded = [RESULT, BRIEF];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
@@ -887,14 +931,17 @@ function start(argv: string[]) {
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     try {
-      launch(job, dir, worktree, gitDir, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>);
+      launch(job, dir, worktree, gitDir, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>, account, accountDirs);
     } catch (e) {
       // The probe's wrap may have made what the sandbox keeps outside the job folder; the launch's error is the one thrown.
       try { boxed?.box.remove?.(dir); } catch { /* the launch's error says more */ }
       throw e;
     }
-  }, ['plugins', 'sandbox'], (worker, values) => {
-    boxed = sandboxOf(worker, values['sandbox'], pluginsOf(values['plugins']), values['repo'] as string);
+  }, ['plugins', 'sandbox', 'account'], (worker, values) => {
+    const plugins = pluginsOf(values['plugins']);
+    boxed = sandboxOf(worker, values['sandbox'], plugins, values['repo'] as string);
+    account = accountOf(worker, values['account'], boxed.box.name);
+    accountDirs = account ? plugins.map((id) => pluginFolder(id, 'cswap')) : [];
     // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
     excluded.push(...(boxed.box.excluded ?? []));
     return cloned({ sandbox: boxed.box.name });
@@ -980,13 +1027,15 @@ function continueJob(id: string, argv: string[]) {
   // Before anything moves: a clone that cleanup keeps (foreignGit) takes no new run.
   const foreign = cloned(old) ? foreignGit(old.worktree) : null;
   if (foreign) throw new Error(`the job's clone is kept: ${foreign}`);
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'sandbox', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'account', 'sandbox', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was. The sandbox is the one given, not the old job's.
   refuseHooksOff(worker);
   const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo);
+  const account = accountOf(worker, values['account'], boxed.box.name);
+  const accountDirs = account ? plugins.map((id) => pluginFolder(id, 'cswap')) : [];
   // A sandbox runs in a clone of its own, which a linked worktree is not: a job continues in the form it started in.
   const clone = cloned(old);
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
@@ -1019,7 +1068,7 @@ function continueJob(id: string, argv: string[]) {
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
-    launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, plugins, boxed);
+    launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, plugins, boxed, account, accountDirs);
   } catch (e) {
     // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
     try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
@@ -1054,7 +1103,8 @@ function sessionOf(id: string, job: Job): SessionLink | null {
   }
   if (job.agent === 'claude') {
     const sid = runsOf(output).findLast((r) => r.session !== null)?.session ?? null;
-    return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && claude --resume ${sid}` } : null;
+    const acc = typeof job.account === 'string' && CSWAP_ACCOUNT.test(job.account) ? job.account : undefined;
+    return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && ${acc ? `cswap run ${acc} -- --resume ${sid}` : `claude --resume ${sid}`}` } : null;
   }
   if (job.agent === 'codex') {
     for (const line of output.split('\n')) {
@@ -1370,13 +1420,13 @@ export function capabilitiesAgent(argv: string[]): WorkerAgent {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity' };
+  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity', account: a === 'claude' };
 }
 
 function main() {
   const [command, ...rest] = process.argv.slice(2);
   // Its stdout is the agent's output file: nothing of its own goes there.
-  if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '', rest[3] ?? '', rest[4] ?? '');
+  if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '', rest[3] ?? '', rest[4] ?? '', rest[5] ?? '');
   try {
     const out = command === 'capabilities' ? capabilities(rest)
       : command === 'start' ? start(rest)
