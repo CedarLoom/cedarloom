@@ -68,7 +68,7 @@ const Tile = ({
     <Text size="sm" c="dimmed" fw={500}>
       {text('ui.home.tile', { tile })}
     </Text>
-    <Text fz={32} fw={500} lh={1.2}>
+    <Text fz={32} fw={500} lh={1.2} style={{ fontVariantNumeric: 'tabular-nums' }}>
       {value}
     </Text>
     <Group justify="space-between" gap="xs" mih={24}>

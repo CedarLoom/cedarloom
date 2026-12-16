@@ -844,6 +844,43 @@ test('the home factory map filters tasks, fades other repositories and opens tas
   await accessibleInBoth(page);
 });
 
+test('hover, focus and filter clicks keep the factory map and board matrix controls in place', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
+  const factory = page.locator('section[aria-labelledby="factory-heading"]');
+  const card = factory.locator('.factory-card');
+  await expect(card).toContainText('All repositories.');
+  const factoryBefore = await boxOf(factory);
+  const workingBtn = factory.getByRole('button', { name: 'Working', exact: true });
+  const stuckBtn = factory.getByRole('button', { name: 'Stuck', exact: true });
+  const siteChip = factory.locator('.factory-chip', { hasText: 'site' });
+  const [workingBefore, stuckBefore, siteChipBefore] = await Promise.all([
+    boxOf(workingBtn),
+    boxOf(stuckBtn),
+    boxOf(siteChip),
+  ]);
+  const square = factory.getByRole('button', { name: /acme\/app#20, In review/ });
+  await square.hover();
+  await expect(card).toContainText('Add the export');
+  expect((await boxOf(factory)).height).toBe(factoryBefore.height);
+  const [cardBox, ghBox] = await Promise.all([boxOf(card), boxOf(card.getByRole('link', { name: 'GitHub' }))]);
+  expect(ghBox.y + ghBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
+  await square.focus();
+  expect((await boxOf(factory)).height).toBe(factoryBefore.height);
+  await workingBtn.click();
+  expect((await boxOf(workingBtn)).width).toBe(workingBefore.width);
+  expect((await boxOf(stuckBtn)).x).toBe(stuckBefore.x);
+  await factory.locator('.factory-chip', { hasText: 'app' }).click();
+  expect((await boxOf(siteChip)).x).toBe(siteChipBefore.x);
+  await page.goto(new URL('/board', url).href);
+  await expect(page.getByRole('table', { name: 'Tasks by repository and state' })).toBeVisible();
+  const boardStuck = page.getByRole('button', { name: 'Stuck', exact: true });
+  const boardStuckBefore = await boxOf(boardStuck);
+  await page.getByRole('button', { name: /Needs you/ }).click();
+  expect((await boxOf(boardStuck)).x).toBe(boardStuckBefore.x);
+});
+
 test('the work board shows the repository by state matrix, squares, side panel, worker slots and owner steps', async ({
   page,
 }) => {

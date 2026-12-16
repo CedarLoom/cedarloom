@@ -18,7 +18,7 @@ import {
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import type { Task } from './task-measures.ts';
-import { TaskSquare } from './task-square.tsx';
+import { FilterSegments, TaskSquare } from './task-square.tsx';
 import { useNow } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -47,23 +47,13 @@ const FactoryFilters = ({
   needsCount: number;
   choose: (next: FactoryFilter) => void;
 }): ReactNode => (
-  <div className="factory-filters" role="group" aria-label={text('ui.factory.show')}>
-    {FACTORY_FILTERS.map((option) => {
-      const label = text('ui.factory.filter', { filter: option });
-      const shown = option === 'needs' && needsCount > 0 ? `${label} ${String(needsCount)}` : label;
-      return (
-        <button
-          key={option}
-          type="button"
-          className="factory-seg"
-          aria-pressed={filter === option}
-          onClick={() => choose(option)}
-        >
-          {shown}
-        </button>
-      );
-    })}
-  </div>
+  <FilterSegments
+    options={FACTORY_FILTERS}
+    value={filter}
+    needsCount={needsCount}
+    className="factory-filters"
+    choose={choose}
+  />
 );
 
 const FactoryLegend = (): ReactNode => (
@@ -115,21 +105,23 @@ const RepoKey = ({
 const TaskCard = ({ task }: { task: FactoryTask }): ReactNode => {
   const meta = metaLine(task);
   return (
-    <Stack gap="xs">
-      <Group justify="space-between" gap="xs" wrap="nowrap">
-        <span className="factory-ref">{task.ref}</span>
-        <span className="badge" data-tone={task.state === 'needs' ? 'warn' : 'neutral'}>
-          {stateLabel(task)}
-        </span>
-      </Group>
-      <Text size="sm" fw={500}>
-        {task.title}
-      </Text>
-      {meta !== '' && (
-        <Text size="xs" c="dimmed">
-          {meta}
+    <Stack gap="xs" justify="space-between">
+      <Stack gap={4}>
+        <Group justify="space-between" gap="xs" wrap="nowrap">
+          <span className="factory-ref" title={task.ref}>
+            {task.ref}
+          </span>
+          <span className="badge" data-tone={task.state === 'needs' ? 'warn' : 'neutral'}>
+            {stateLabel(task)}
+          </span>
+        </Group>
+        <Text size="sm" fw={500} lineClamp={2} title={task.title}>
+          {task.title}
         </Text>
-      )}
+        <Text size="xs" c="dimmed" truncate="end" title={meta || undefined} aria-hidden={meta === '' || undefined}>
+          {meta || '\u00a0'}
+        </Text>
+      </Stack>
       <Group gap="xs">
         {task.taskId !== null ? (
           <Button
@@ -153,7 +145,7 @@ const TaskCard = ({ task }: { task: FactoryTask }): ReactNode => {
 };
 
 const SummaryTotals = ({ totals, pin }: { totals: FactoryTotals; pin: string | null }): ReactNode => (
-  <Stack gap="sm">
+  <Stack gap="sm" justify="space-between">
     <div className="factory-totals">
       {(
         [

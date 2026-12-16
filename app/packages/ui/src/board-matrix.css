@@ -35,31 +35,15 @@
 }
 
 .matrix-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
   background: var(--cl-surface);
   padding: 3px;
 }
 
-.matrix-filter-btn {
-  border: 0;
-  border-radius: 6px;
-  min-height: 2rem;
-  padding-inline: var(--cl-space-sm-md);
-  background: transparent;
-  color: var(--cl-ink-2);
-  font: inherit;
-  font-size: var(--cl-type-ui-small-font-size);
-  cursor: pointer;
-}
-
-.matrix-filter-btn[aria-pressed="true"] {
-  background: var(--cl-raised);
-  color: var(--cl-ink);
-  font-weight: 600;
-}
-
-.matrix-filter-btn:focus-visible,
 .matrix-cell-btn:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: -2px;
@@ -219,6 +203,7 @@
 .matrix-panel {
   flex: 1 1 21rem;
   min-width: 0;
+  min-height: 22rem;
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-sm-md);
@@ -226,6 +211,7 @@
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-lg);
   background: var(--cl-surface);
+  font-variant-numeric: tabular-nums;
 }
 
 .matrix-panel-list {
@@ -245,10 +231,4 @@
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
   background: var(--cl-page);
-}
-
-@media (max-width: 48em), (pointer: coarse) {
-  .matrix-filter-btn {
-    min-height: var(--cl-size-target-coarse);
-  }
 }

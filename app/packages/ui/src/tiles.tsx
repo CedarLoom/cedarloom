@@ -13,7 +13,7 @@ export const Tiles = ({ tiles }: { tiles: readonly Tile[] }): ReactNode => (
         <Text size="sm" c="dimmed">
           {name}
         </Text>
-        <Text component="div" size="xl" fw={600}>
+        <Text component="div" size="xl" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>
           {value}
         </Text>
         {detail !== undefined && (

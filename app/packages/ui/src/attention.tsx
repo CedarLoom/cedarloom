@@ -243,13 +243,15 @@ export const AttentionSummary = ({
   const { answers, reads, layout, verdict } = attention;
   return (
     <Stack gap="sm">
-      {verdict === null ? (
-        <Loader role="status" aria-label={text('ui.loading')} />
-      ) : (
-        <Title order={2} size="h3">
-          {text(verdict.code, verdict.params)}
-        </Title>
-      )}
+      <div className="attention-verdict">
+        {verdict === null ? (
+          <Loader size="sm" role="status" aria-label={text('ui.loading')} />
+        ) : (
+          <Title order={2} size="h3">
+            {text(verdict.code, verdict.params)}
+          </Title>
+        )}
+      </div>
       {layout.problems.length > 0 && <Problems items={layout.problems} reads={reads} client={client} />}
       {layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
       <AttentionFailures answers={answers} excludeOverview={excludeOverview} />

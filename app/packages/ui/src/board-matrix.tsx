@@ -20,7 +20,7 @@ import { ageText, TASK_STATES, type TaskState } from './factory-map.ts';
 import { text } from './message.ts';
 import { ShowAll } from './show-all.tsx';
 import { tokensText } from './task-format.ts';
-import { TaskSquare } from './task-square.tsx';
+import { FilterSegments, TaskSquare } from './task-square.tsx';
 import type { Usage } from './work-board.ts';
 
 // Panel items shown before Show all when a single cell holds many tasks.
@@ -58,23 +58,13 @@ const MatrixFilters = ({
   needsTotal: number;
   choose: (next: MatrixFilter) => void;
 }): ReactNode => (
-  <Group gap={2} className="matrix-filters" role="group" aria-label={text('ui.factory.show')}>
-    {MATRIX_FILTERS.map((option) => {
-      const label = text('ui.factory.filter', { filter: option });
-      const shown = option === 'needs' && needsTotal > 0 ? `${label} ${String(needsTotal)}` : label;
-      return (
-        <button
-          key={option}
-          type="button"
-          className="matrix-filter-btn"
-          aria-pressed={filter === option}
-          onClick={() => choose(option)}
-        >
-          {shown}
-        </button>
-      );
-    })}
-  </Group>
+  <FilterSegments
+    options={MATRIX_FILTERS}
+    value={filter}
+    needsCount={needsTotal}
+    className="matrix-filters"
+    choose={choose}
+  />
 );
 
 const MatrixCell = ({

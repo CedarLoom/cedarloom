@@ -124,7 +124,7 @@ export const Pending = ({ reads }: { reads: Reads | undefined }): ReactNode => {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <Group gap="sm">
+    <Group gap="sm" wrap="nowrap">
       <Loader role="status" aria-label={text('ui.loading')} />
       {slow && reads !== undefined && (
         <Text size="sm" c="dimmed">

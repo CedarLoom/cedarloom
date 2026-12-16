@@ -1,4 +1,10 @@
-/* What waits for the owner: problems as a strip, then one chip per warning group with a count of reserved width. */
+/* What waits for the owner: reserved verdict slot, problems strip, and one chip per warning group. */
+.attention-verdict {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
 .problem-strip {
   border-left: 3px solid var(--cl-danger-text);
   padding-left: var(--cl-space-sm);

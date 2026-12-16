@@ -101,11 +101,21 @@
 }
 
 .nav a[aria-current="page"] {
-  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--cl-accent);
 }
 
 .nav a[aria-current="page"] svg {
   color: var(--cl-accent);
+}
+
+@media (forced-colors: active) {
+  .nav a {
+    border-left: 2px solid transparent;
+  }
+
+  .nav a[aria-current="page"] {
+    border-left-color: Highlight;
+  }
 }
 
 .shell a:focus-visible,
