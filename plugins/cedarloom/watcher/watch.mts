@@ -170,7 +170,7 @@ export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean
 }
 
 // The watcher's newest comment under heading (its login, agent text), if any.
-const lastPost = (texts: Text[], self: string, heading: string) =>
+export const lastPost = (texts: Text[], self: string, heading: string) =>
   texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(heading)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
 
 // The comment under heading that set needs-owner, or null: the watcher's newest, when it came after the label's last removal and at
@@ -460,7 +460,8 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
   return fix[(named?.toLowerCase() ?? 'critical') as Risk];
 }
 
-// What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null;
+// What to do with pr. headDate: the head commit's committer date; sessionEnd: when cl:session was last removed, or null; taken: the
+// last take of its newest job, from a person's `take` to its release, whose text counts until a follow-up after the release counted;
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
 // waits for an answer; needsOwner: the needs-owner label times; resume: resumeOnReply is on; paused: the repository is in watch.paused,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
@@ -471,7 +472,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // review thread itself. At bypass a pull request without needs-owner never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; taken?: { from: string; to: string } }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -526,8 +527,16 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const raised = c.capRaised === true;
   const answered = raised || c.redo !== undefined ? counted.slice(0, -1) : counted;
   const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.redo ?? c.headDate)]), session);
-  const full = requests(c.texts, c.trust, baseline);
-  const requested = full.some((t) => listed(t.author)) && !fixing() ? requests(c.texts, unfixed, baseline) : full;
+  // Trusted text after base, and the text written while a person held the pull request (taken), which the head or the session end
+  // would cover: they counted from the take, not from what the person did.
+  const window = c.taken !== undefined && !answered.some((a) => a > Date.parse(c.taken?.to ?? '')) ? c.taken : undefined;
+  const since = (trust: Trust, base: number) => {
+    const after = requests(c.texts, trust, base);
+    const during = window ? requests(c.texts, trust, Date.parse(window.from)).filter((t) => Date.parse(t.at) <= Date.parse(window.to)) : [];
+    return c.texts.filter((t) => after.includes(t) || during.includes(t));
+  };
+  const full = since(c.trust, baseline);
+  const requested = full.some((t) => listed(t.author)) && !fixing() ? since(unfixed, baseline) : full;
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
@@ -599,7 +608,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const notice = notices.at(-1);
   if (notice && !notice.body.includes(NO_LABEL) && c.trust.reviewBots.length && !owner && !bypass && !(Date.parse(c.needsOwner.labelled ?? '') >= Date.parse(notice.at))) return { action: 'needs-owner', reason: `the review bot findings left to the owner have no ${NEEDS_OWNER} yet` };
   const unfixedTexts = c.trust.reviewBots.length && !owner
-    ? requests(c.texts, c.trust, session).filter((t) => listed(t.author) && !notices.some((n) => n.body.includes(t.url))) : [];
+    ? since(c.trust, session).filter((t) => listed(t.author) && !notices.some((n) => n.body.includes(t.url))) : [];
   if (unfixedTexts.length && !fixing()) {
     const why = `${unfixedTexts.length} review bot text(s) whose findings no follow-up fixes at this pull request's risk class`;
     const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.${bypass ? ` ${NO_LABEL}` : ''}\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
