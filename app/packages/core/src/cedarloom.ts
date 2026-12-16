@@ -423,7 +423,8 @@ export const TaskRecords = z.array(
     jobs: z.array(
       z.object({
         kind: z.string(),
-        agent: z.string().nullable(),
+        // Jobs without a recorded agent omit the key in cedarloom 0.40.0 and later.
+        agent: z.string().nullable().default(null),
         outcome: z.string().nullable().default(null),
         tokens: z
           .array(
@@ -580,7 +581,8 @@ export const JobRows = z.array(
     pr: z.int().positive().nullable(),
     job: z.string(),
     kind: z.string(),
-    agent: z.string().nullable(),
+    // Jobs without a recorded agent omit the key in cedarloom 0.40.0 and later.
+    agent: z.string().nullable().default(null),
     start: z.iso.datetime(),
     end: z.iso.datetime(),
     outcome: z.string().nullable(),

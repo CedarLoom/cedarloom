@@ -4458,6 +4458,7 @@ export interface components {
         };
         jobs: {
           kind: string;
+          /** @default null */
           agent: string | null;
           /** @default null */
           outcome: string | null;
@@ -4523,6 +4524,7 @@ export interface components {
         pr: number | null;
         job: string;
         kind: string;
+        /** @default null */
         agent: string | null;
         /** Format: date-time */
         start: string;
@@ -4616,6 +4618,7 @@ export interface components {
         };
         jobs: {
           kind: string;
+          /** @default null */
           agent: string | null;
           /** @default null */
           outcome: string | null;
@@ -7134,6 +7137,7 @@ export interface components {
         };
         jobs: {
           kind: string;
+          /** @default null */
           agent: string | null;
           /** @default null */
           outcome: string | null;
@@ -7199,6 +7203,7 @@ export interface components {
         pr: number | null;
         job: string;
         kind: string;
+        /** @default null */
         agent: string | null;
         /** Format: date-time */
         start: string;
@@ -7292,6 +7297,7 @@ export interface components {
         };
         jobs: {
           kind: string;
+          /** @default null */
           agent: string | null;
           /** @default null */
           outcome: string | null;

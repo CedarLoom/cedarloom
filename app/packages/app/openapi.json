@@ -2740,7 +2740,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "type": ["string", "null"] },
+                      "agent": { "default": null, "type": ["string", "null"] },
                       "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -2813,7 +2813,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "agent", "tokens"]
+                    "required": ["kind", "tokens"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -2940,7 +2940,7 @@
                 },
                 "job": { "type": "string" },
                 "kind": { "type": "string" },
-                "agent": { "type": ["string", "null"] },
+                "agent": { "default": null, "type": ["string", "null"] },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -2981,7 +2981,6 @@
                 "pr",
                 "job",
                 "kind",
-                "agent",
                 "start",
                 "end",
                 "outcome",
@@ -3301,7 +3300,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "type": ["string", "null"] },
+                      "agent": { "default": null, "type": ["string", "null"] },
                       "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -3374,7 +3373,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "agent", "tokens"]
+                    "required": ["kind", "tokens"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -7821,7 +7820,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "type": ["string", "null"] },
+                      "agent": { "default": null, "type": ["string", "null"] },
                       "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
@@ -8033,7 +8032,7 @@
                 },
                 "job": { "type": "string" },
                 "kind": { "type": "string" },
-                "agent": { "type": ["string", "null"] },
+                "agent": { "default": null, "type": ["string", "null"] },
                 "start": {
                   "type": "string",
                   "format": "date-time",
@@ -8409,7 +8408,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
-                      "agent": { "type": ["string", "null"] },
+                      "agent": { "default": null, "type": ["string", "null"] },
                       "outcome": { "default": null, "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
