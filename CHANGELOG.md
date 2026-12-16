@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.41.0](https://github.com/CedarLoom/cedarloom/compare/v0.40.0...v0.41.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** a flow key in cedarloom.json sets the review gates and follow-up cap, which a project may only tighten ([#1688](https://github.com/CedarLoom/cedarloom/issues/1688))
+* **watcher:** a merge grade from the worker's merge risk lines, the issue's Risk class and the agent's revert rate holds or times each merge ([#1682](https://github.com/CedarLoom/cedarloom/issues/1682))
+* **watcher:** review-bot findings get follow-up fixes at each risk class, from a reviewBots list ([#1671](https://github.com/CedarLoom/cedarloom/issues/1671))
+* **sandbox:** a sandboxed job clone is a full clone that borrows no objects ([#1683](https://github.com/CedarLoom/cedarloom/issues/1683))
+* **sandbox:** a pinned srt replaces the Seatbelt profile ported from Sandcastle ([#1649](https://github.com/CedarLoom/cedarloom/issues/1649))
+* **providers:** contracts return neutral typed results, no jq or gh fields ([#1669](https://github.com/CedarLoom/cedarloom/issues/1669))
+* **session:** provider capabilities, worker session links, per-repo sessions, and resource hold thresholds ([#1673](https://github.com/CedarLoom/cedarloom/issues/1673))
+* **session:** worker credentials and environment by provider ([#1655](https://github.com/CedarLoom/cedarloom/issues/1655))
+* **session:** worker worktrees reuse a fixed slot path per clone, so path-keyed compile caches hit ([#1663](https://github.com/CedarLoom/cedarloom/issues/1663))
+* **guard:** one guard with a judge per host CLI and one for HTTP clients ([#1659](https://github.com/CedarLoom/cedarloom/issues/1659))
+
+### Features
+
+* **cli:** cedarloom take and release hand a worker's task to a person, whom the watcher leaves the job to until the release ([#1685](https://github.com/CedarLoom/cedarloom/issues/1685)) ([f7530b1](https://github.com/CedarLoom/cedarloom/commit/f7530b1f329f9fa65d24bc69a71825a65e92935e))
+* **config:** a flow key in cedarloom.json sets the review gates and follow-up cap, which a project may only tighten ([#1688](https://github.com/CedarLoom/cedarloom/issues/1688)) ([e50c9c0](https://github.com/CedarLoom/cedarloom/commit/e50c9c09450cbd947c082016b2cd1f16710c504a))
+* **guard:** judges for GitLab, Gitea and Forgejo, Azure DevOps, Linear and Jira ([#1687](https://github.com/CedarLoom/cedarloom/issues/1687)) ([90fdcde](https://github.com/CedarLoom/cedarloom/commit/90fdcde932a0a08b1d2a48843706ec84c8efc7d8))
+* **guard:** one guard with a judge per host CLI and one for HTTP clients ([#1659](https://github.com/CedarLoom/cedarloom/issues/1659)) ([004a1d2](https://github.com/CedarLoom/cedarloom/commit/004a1d27df9e6189b87e624b3779695cb498935f))
+* **providers:** an experimental marker per provider ([#1652](https://github.com/CedarLoom/cedarloom/issues/1652)) ([9465bcc](https://github.com/CedarLoom/cedarloom/commit/9465bcc1056be6630f1e4af54c4f84f33de82572))
+* **providers:** contracts return neutral typed results, no jq or gh fields ([#1669](https://github.com/CedarLoom/cedarloom/issues/1669)) ([a2df5b0](https://github.com/CedarLoom/cedarloom/commit/a2df5b0c275f793e5fda61710b58a39df4aa27c9))
+* **providers:** experimental issue providers for GitLab, Gitea and Forgejo, Azure DevOps, Linear and Jira ([#1692](https://github.com/CedarLoom/cedarloom/issues/1692)) ([82b0291](https://github.com/CedarLoom/cedarloom/commit/82b02917294be3b23ae4bf424b1abbacd3dddfd4))
+* **providers:** repository and issues providers join the registry, picked per repository ([#1648](https://github.com/CedarLoom/cedarloom/issues/1648)) ([256019c](https://github.com/CedarLoom/cedarloom/commit/256019c7920d2718a89c605a570066f6c082e1ff))
+* **sandbox:** a pinned srt replaces the Seatbelt profile ported from Sandcastle ([#1649](https://github.com/CedarLoom/cedarloom/issues/1649)) ([beb4472](https://github.com/CedarLoom/cedarloom/commit/beb44721220582009302239d6a487b311c15b194))
+* **sandbox:** srt runs sandboxed workers on Linux through bubblewrap ([#1684](https://github.com/CedarLoom/cedarloom/issues/1684)) ([6598a44](https://github.com/CedarLoom/cedarloom/commit/6598a44fa7b57d701b21e18364761eb664bfa4f8))
+* **session:** provider capabilities, worker session links, per-repo sessions, and resource hold thresholds ([#1673](https://github.com/CedarLoom/cedarloom/issues/1673)) ([9f36c6b](https://github.com/CedarLoom/cedarloom/commit/9f36c6b0ae2f0ba8cf4866865f0d8038dd4af693))
+* **session:** worker credentials and environment by provider ([#1655](https://github.com/CedarLoom/cedarloom/issues/1655)) ([8b2bf91](https://github.com/CedarLoom/cedarloom/commit/8b2bf915025d5fef49f00f9c8fb972d80a4b41e9))
+* **session:** worker worktrees reuse a fixed slot path per clone, so path-keyed compile caches hit ([#1663](https://github.com/CedarLoom/cedarloom/issues/1663)) ([dd7ea37](https://github.com/CedarLoom/cedarloom/commit/dd7ea371b1617486919162f6aba4cb9f73dd7cc7))
+* **setup:** recommend the host with the srt sandbox where a repository has no dev container ([#1681](https://github.com/CedarLoom/cedarloom/issues/1681)) ([8e00581](https://github.com/CedarLoom/cedarloom/commit/8e0058111d0b5b98cac3a031ccda740a1a970dc7))
+* **skills:** each skill description carries its own "Use when" trigger ([#1597](https://github.com/CedarLoom/cedarloom/issues/1597)) ([e6d2b3a](https://github.com/CedarLoom/cedarloom/commit/e6d2b3a181362840d370f8e657b99af642137c00))
+* **watcher:** 24 hours of resource readings, and a trigger-eval baseline ([#1660](https://github.com/CedarLoom/cedarloom/issues/1660)) ([8fb9449](https://github.com/CedarLoom/cedarloom/commit/8fb94496ff5484b86390445977b16eca420e4f72))
+* **watcher:** a base that requires a merge queue gets the pull request enqueued at the judged head ([#1676](https://github.com/CedarLoom/cedarloom/issues/1676)) ([5e678d8](https://github.com/CedarLoom/cedarloom/commit/5e678d8f0dab623ab8f7b761e1de7841a2e57f7c))
+* **watcher:** a merge grade from the worker's merge risk lines, the issue's Risk class and the agent's revert rate holds or times each merge ([#1682](https://github.com/CedarLoom/cedarloom/issues/1682)) ([77c0d88](https://github.com/CedarLoom/cedarloom/commit/77c0d884eede49321b1e5f0af1de22f78ca66f04))
+* **watcher:** a reply that starts with an option letter answers the worker's question ([#1686](https://github.com/CedarLoom/cedarloom/issues/1686)) ([2466da3](https://github.com/CedarLoom/cedarloom/commit/2466da3b3c99ecf726748cd44462d5877c52f61d))
+* **watcher:** queue and cap edits under one lock, and a maxNeedsOwner hold on ready builds ([#1670](https://github.com/CedarLoom/cedarloom/issues/1670)) ([a949b21](https://github.com/CedarLoom/cedarloom/commit/a949b21fcedc73d4ca822a3fc166b6c12b648830))
+* **watcher:** review-bot findings get follow-up fixes at each risk class, from a reviewBots list ([#1671](https://github.com/CedarLoom/cedarloom/issues/1671)) ([0cbc998](https://github.com/CedarLoom/cedarloom/commit/0cbc99865253a541db2fcfca5ba0cc71c2a90f2c))
+
+
+### Bug fixes
+
+* **ci:** pnpm and the dev container CLI install by hash from a lockfile ([#1661](https://github.com/CedarLoom/cedarloom/issues/1661)) ([f27f988](https://github.com/CedarLoom/cedarloom/commit/f27f988850f5149fd4bf0f7ede11b0d5879e4469))
+* **sandbox:** a sandboxed job clone is a full clone that borrows no objects ([#1683](https://github.com/CedarLoom/cedarloom/issues/1683)) ([604fef8](https://github.com/CedarLoom/cedarloom/commit/604fef84b94fd5b670687b2747e8aa157cc9a631))
+* **session:** cleanup reads a job's worktree through its own git folder ([#1658](https://github.com/CedarLoom/cedarloom/issues/1658)) ([dec2801](https://github.com/CedarLoom/cedarloom/commit/dec280143703257ea0d17fee797b7d909f8d9fb7))
+* **session:** end a plain worker whose process group lingers after its result ([#1647](https://github.com/CedarLoom/cedarloom/issues/1647)) ([0e419d3](https://github.com/CedarLoom/cedarloom/commit/0e419d35682d6cb3bae312cb32f0211400040130))
+* **watcher:** text.mts joins the owner-only paths ([#1650](https://github.com/CedarLoom/cedarloom/issues/1650)) ([6056862](https://github.com/CedarLoom/cedarloom/commit/60568620a5725e792af488914edad556c45f48d2))
+* **workflow:** handle undecided red-tests, --skip fallback and leftover bench room ([#1654](https://github.com/CedarLoom/cedarloom/issues/1654)) ([3e7afb9](https://github.com/CedarLoom/cedarloom/commit/3e7afb977d424878f68eb68e92f683de625dcc43))
+
+
+### Documentation
+
+* say what isolates a worker today, and define providers and their capabilities ([#1672](https://github.com/CedarLoom/cedarloom/issues/1672)) ([1e309c9](https://github.com/CedarLoom/cedarloom/commit/1e309c981a3eaf5899081d7099a57f4b06e05774))
+
 ## [0.40.0](https://github.com/CedarLoom/cedarloom/compare/v0.39.0...v0.40.0) (2026-12-15)
 
 
