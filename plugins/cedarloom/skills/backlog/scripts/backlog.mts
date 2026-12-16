@@ -232,7 +232,7 @@ export function preview(plan: Plan, log: LogEntry[]) {
 }
 
 // Runs the approved actions not done before: re-reads each issue, skips it when it changed since the plan (or since this plan's own last write to it), mutates, reads again to verify. `record` stores each entry as it happens, so an interrupted run resumes where it stopped.
-export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh: Gh; now: () => Date; record: (e: LogEntry) => void }) {
+export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record, hosts }: { gh: Gh; now: () => Date; record: (e: LogEntry) => void; hosts?: ReturnType<typeof hostsOf> }) {
   checkLog(plan, log);
   const entries = [...log];
   const doneIds = () => new Set(entries.filter((e) => e.plan === plan.id && e.result === 'done').map((e) => e.action));
@@ -241,7 +241,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
     entries.push(entry);
     record(entry);
   };
-  const { repository: host, issues } = hostsOf(plan.repo, gh);
+  const { repository: host, issues } = hosts ?? hostsOf(plan.repo, gh);
   const view = (a: Action): View => {
     const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
     if (a.kind === 'blocked-by') v.blockedBy = issues.blockers(plan.repo, a.issue, false).map((b) => `${b.repo}#${b.number}`);
@@ -277,7 +277,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }
       if (a.note !== undefined && !posted(before, plan, a, me)) issues.comment(plan.repo, a.issue, markedText(plan, a, a.note));
       const id = a.kind === 'blocked-by' ? blockerId(issues, plan, a) : '';
-      if (a.kind === 'blocked-by' && !/^\d+$/.test(id)) throw new Error(`no issue id for ${refOf(plan, a)}`);
+      if (a.kind === 'blocked-by' && !id.trim()) throw new Error(`no issue id for ${refOf(plan, a)}`);
       act(issues, plan, a, id);
       const after = view(a);
       if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });
