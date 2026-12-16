@@ -38,7 +38,8 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, TAKEN, type Takes, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJson } from './common.mts';
+import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
+import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, type Takes, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJson } from './common.mts';
 import { ciWaited, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
@@ -71,33 +72,37 @@ function pruneCaps(jobs: Job[]) {
   };
   if (pruned()) edited(CAPS, () => { const kept = pruned(); if (kept) writeJson(CAPS, kept); });
 }
-// A take lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps); only a poll that drops one takes
-// the lock, and reads the file again under it. An unreadable taken.json is left as it is.
-function pruneTaken(jobs: Job[]) {
-  const live = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
-  const pruned = () => {
-    let taken: Takes;
-    try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch { return null; }
-    const kept = Object.fromEntries(Object.entries(taken).filter(([k]) => live.has(k)));
-    return Object.keys(kept).length < Object.keys(taken).length ? kept : null;
-  };
-  if (pruned()) edited(TAKEN, () => { const kept = pruned(); if (kept) writeJson(TAKEN, kept); });
+// A claim lasts while a job of its task that has not closed is in jobs.json, as a cap does (pruneCaps). Non-task claims
+// (runs with no task keys) are left alone; closed task claims are released through their run journal.
+function pruneClosedClaims(jobs: Job[]) {
+  const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
+  const { runs } = listRuns();
+  for (const run of runs) {
+    if (run.status !== 'open' || !run.claim.active) continue;
+    const keys = effectiveClaimKeys(run);
+    if (keys.length === 0) continue;
+    if (keys.some((k) => liveKeys.has(k))) continue;
+    releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
+  }
 }
-function parseTaken(text: string): Takes {
-  const doc = JSON.parse(text) as unknown;
-  if (doc === null || typeof doc !== 'object' || Array.isArray(doc) || !Object.values(doc).every((v) => v !== null && typeof v === 'object' && typeof (v as { at?: unknown }).at === 'string' && !Number.isNaN(Date.parse((v as { at: string }).at)))) throw new Error('not the taken tasks by owner/repo#n');
-  return doc as Takes;
-}
-// taken.json, or null where it cannot be read, said once per read: the jobs the poll saw taken then stay taken (takenOf).
-function readTaken(say: (line: string, level: Level) => void = log): Takes | null {
-  try { return parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    say(`${TAKEN}: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
+// Active claims from open run journals, or null where runs/ or any run journal cannot be read, said once per read: the jobs
+// the poll saw taken then stay taken (takenOf).
+function readActiveTakes(say: (line: string, level: Level) => void = log): Takes | null {
+  try {
+    const { claims, unreadable } = activeClaims();
+    if (unreadable.length > 0) {
+      const names = unreadable.map((u) => `${u.runId} (${u.error})`).join('; ');
+      say(`runs: unreadable run journal(s), the jobs taken at the last poll stay taken: ${names}`, 'warn');
+      return null;
+    }
+    return claims;
+  } catch (e) {
+    say(`runs: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
     return null;
   }
 }
-// When a person took job's task, by any key of it (keysOf), or null; where taken.json cannot be read (null), the take the poll last
-// marked on job and no release followed.
+// When a person took job's task, by any key of it (keysOf), or null; where run journals cannot be read (null), the take the
+// poll last marked on job and no release followed.
 const takenOf = (taken: Takes | null, job: Job, jobs: Job[]): string | null => (taken === null
   ? job.takenAt !== undefined && job.released === undefined ? job.takenAt : null
   : keysOf(job, jobs).flatMap((k) => (Object.hasOwn(taken, k) ? [(taken[k] as { at: string }).at] : [])).sort().at(-1) ?? null);
@@ -315,7 +320,7 @@ export function cycle(memory: Memory) {
   if (jobs.length < all.length) writeJson(JOBS, jobs);
   const caps = readCaps();
   uncapped(memory, jobs, caps);
-  const taken = readTaken();
+  const taken = readActiveTakes();
   if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(taken, j, jobs), Date.now())).includes(true)) writeJson(JOBS, jobs);
   const dropped = new Set<Job>();
   const running = new Set<string>();
@@ -717,7 +722,7 @@ export function cycle(memory: Memory) {
   writeJson(JOBS, jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
-  try { pruneTaken(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
+  try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll), machine: host.machine };
 }
@@ -1342,7 +1347,7 @@ function stop() {
     }
   };
   // Handled jobs have already ended; stopping them again fails when their provider state is gone. A job a person took keeps running.
-  const takes = readTaken((line) => console.error(line));
+  const takes = readActiveTakes((line) => console.error(line));
   const kept = jobs.filter((j) => !j.handled && takenOf(takes, j, jobs) !== null);
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
@@ -1422,7 +1427,7 @@ function list() {
   const { jobs } = readJobs();
   const now = Date.now();
   const caps = readCaps((line) => console.error(line));
-  const takes = readTaken((line) => console.error(line));
+  const takes = readActiveTakes((line) => console.error(line));
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
@@ -1478,10 +1483,10 @@ function capCommand(target: string, value: string) {
 }
 
 // `take|release <owner/repo#n>`: a person takes the live job of a task, its issue or pull request, from the watcher, or hands it back
-// (taken.json, under its lock as caps.json): from the next poll until the release the watcher holds the job's slot and its pull request
-// or branch and does not stop, follow up, continue or merge it (cycle). take refuses a task with no running job of the watcher (not
-// handled, stopped, out of time, set aside, waiting after its usage limit, ended or a regenerate job) and a task taken by any of its
-// keys (keysOf); release refuses a task not taken, and removes every key of it.
+// through the run journal (runs/<runId>/journal.jsonl under journal.jsonl.lock): from the next poll until the release the watcher
+// holds the job's slot and its pull request or branch and does not stop, follow up, continue or merge it (cycle). take refuses a task
+// with no running job of the watcher (not handled, stopped, out of time, set aside, waiting after its usage limit, ended or a regenerate
+// job) and a task taken by any of its keys (keysOf); release refuses a task not taken, and releases every active claim matching its keys.
 function takeCommand(verb: string, target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || !['take', 'release'].includes(verb)) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
@@ -1489,22 +1494,32 @@ function takeCommand(verb: string, target: string) {
   const { jobs } = readJobs();
   const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
   const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
-  return edited(TAKEN, () => {
-    let taken: Takes = {};
-    try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${TAKEN}: not read, fix or remove it first: ${message(e)}`); }
-    const held = keys.filter((k) => Object.hasOwn(taken, k));
-    if (verb === 'release') {
-      if (!held.length) throw new Error(`${target}: not taken`);
-      writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.includes(k))));
-      return { task: key, released: true };
+  const { claims, runs, unreadable } = activeClaims();
+  if (unreadable.length > 0) {
+    throw new Error(`runs/${unreadable.map((u) => u.runId).join(', ')}: unreadable run journal, fix or remove it first`);
+  }
+  const held = keys.filter((k) => Object.hasOwn(claims, k));
+  if (verb === 'release') {
+    const matchingRuns = runs.filter((r) => effectiveClaimKeys(r).some((k) => keys.includes(k)));
+    if (!matchingRuns.length) throw new Error(`${target}: not taken`);
+    for (const run of matchingRuns) {
+      releaseClaim(run.runId, { holder: 'owner', generation: run.claim.generation, reason: 'released' });
     }
-    const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
-    if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
-    if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
-    const at = new Date().toISOString();
-    writeJson(TAKEN, { ...taken, [key]: { at } });
-    return { task: key, job: job.job, taken: at };
+    return { task: key, released: true };
+  }
+  const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
+  if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
+  if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
+  const ev = acquireClaim(job.job, {
+    holder: 'owner',
+    taskKeys: keys,
+    repo: job.repo,
+    ...(job.issue !== undefined ? { issue: job.issue } : {}),
+    ...(job.pr !== undefined ? { pr: job.pr } : {}),
+    branch: job.branch,
+    jobId: job.job,
   });
+  return { task: key, job: job.job, taken: ev.at, generation: ev.generation };
 }
 
 // `queue add|move|remove <owner/repo#n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's

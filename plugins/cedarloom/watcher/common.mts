@@ -104,8 +104,6 @@ export const LIMITS = join(DIR, 'limits.json');
 export const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.log'), LEFTOVER_SUITE = join(DIR, 'leftover-suite.json');
 // caps.json: the owner's usage cap per task (caps.mts), which `cap` writes and each poll reads.
 export const CAPS = join(DIR, 'caps.json');
-// taken.json: the tasks a person took (`take`), owner/repo#n in lower case to when, which `take` and `release` write and each poll reads.
-export const TAKEN = join(DIR, 'taken.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
 export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
@@ -189,8 +187,8 @@ export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
-// The tasks a person took (taken.json): owner/repo#n in lower case to when (at, ISO).
-export type Takes = Record<string, { at: string }>;
+// The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
+export type Takes = Record<string, { at: string; runId: string; generation: number }>;
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
 // line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
 export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);

@@ -2222,23 +2222,29 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'session', 'plain')).sort(), ids);
 });
 
-test('cli: take and release set and clear the take of a task\'s running job in taken.json through the watcher script', () => {
+test('cli: take and release record generation-fenced claims in the run journal through the watcher script', () => {
   const { home, cli } = setup('{}\n');
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z' }]));
-  const taken = () => JSON.parse(readFileSync(join(dir, 'taken.json'), 'utf8'));
+  const journalEvents = () => readFileSync(join(dir, 'runs', 'j1', 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
-  assert.deepEqual(Object.keys(taken()), ['o/r#5']);
+  assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
+  const afterTake = journalEvents();
+  assert.equal(afterTake.at(-1).event, 'claim.acquired');
+  assert.equal(afterTake.at(-1).generation, 1);
+  assert.deepEqual(afterTake.at(-1).taskKeys, ['o/r#5', 'o/r#9']);
   // A second take by another key of the same task, and a task with no job, are refused and change nothing.
   assert.notEqual(cli('take', 'o/r#9').status, 0);
   assert.notEqual(cli('take', 'o/r#6').status, 0);
-  assert.deepEqual(Object.keys(taken()), ['o/r#5']);
-  // A release by the pull request's key frees the task.
+  assert.equal(journalEvents().length, afterTake.length);
+  // A release by the pull request's key frees the task and increments no extra generation.
   const released = cli('release', 'o/r#9');
   assert.equal(released.status, 0, released.stderr);
-  assert.deepEqual(taken(), {});
+  const afterRelease = journalEvents();
+  assert.equal(afterRelease.at(-1).event, 'claim.released');
+  assert.equal(afterRelease.at(-1).generation, 1);
   assert.notEqual(cli('release', 'o/r#5').status, 0);
 });
 

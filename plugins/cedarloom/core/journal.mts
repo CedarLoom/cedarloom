@@ -1,0 +1,1720 @@
+// Append-only per-run journal (docs/decisions/0013-flow-templates-and-run-journal.md): schema-checked events in
+// $XDG_STATE_HOME/cedarloom/watcher/runs/<runId>/journal.jsonl under journal.jsonl.lock with monotonic seq numbers,
+// byte-accurate truncated-tail recovery, one pure state reducer (reduceRun), atomic O_NOFOLLOW regular-file artifact
+// copying (<= 5 MiB), generation-fenced claims, and crash-safe idempotent folding into tasks.jsonl, scores.jsonl and proposals.jsonl.
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  ftruncateSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, sep } from 'node:path';
+import { RISKS, type Risk } from './flow.mts';
+import { withLock } from './lock.mts';
+import { REPO_NAME } from './registry.mts';
+import { stateFolder } from './state.mts';
+
+export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
+export const DEFAULT_LOCK_WAIT_MS = 5_000;
+
+const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const SAFE_BASENAME = /^[A-Za-z0-9._-]{1,128}$/;
+const HASH_HEX = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const PROPOSAL_ID = /^[a-f0-9]{12}$/;
+const TASK_KEY_RE = /^([^#\s]+)#([1-9]\d*)$/;
+const ISO_TS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
+
+const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
+const VERDICTS = ['pass', 'fail', 'void'] as const;
+const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
+const PROPOSAL_ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
+const TASK_KINDS = ['build', 'follow-up', 'conflict', 'fix', 'schedule'] as const;
+const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit'] as const;
+const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;
+
+export type StepOutcome = (typeof STEP_OUTCOMES)[number];
+export type VerdictValue = (typeof VERDICTS)[number];
+export type GateDecision = (typeof GATE_DECISIONS)[number];
+export type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number];
+
+export type FindingsCount = { blocking: number; important: number; minor: number };
+export type JudgeCandidate = { agent: string; model: string; effort?: string | undefined };
+export type ScoreTokens = { input: number; output: number; cacheWrite: number };
+
+export type TaskIndexEvent = {
+  at: string;
+  repo: string;
+  issue: number | null;
+  pr: number | null;
+  event: 'queued' | 'claimed' | 'ended' | 'closed' | 'reverted';
+  [key: string]: unknown;
+};
+
+export type JournalEventPayload =
+  | {
+      event: 'run.started';
+      repo: string;
+      template: string;
+      risk: Risk;
+      issue?: number | null | undefined;
+      pr?: number | null | undefined;
+      branch?: string | undefined;
+      taskKeys?: string[] | undefined;
+      jobId?: string | undefined;
+      agent?: string | undefined;
+      model?: string | undefined;
+      effort?: string | undefined;
+      sessionProvider?: string | undefined;
+    }
+  | {
+      event: 'step.started';
+      step: string;
+      kind: string;
+      agent?: string | undefined;
+      model?: string | undefined;
+      effort?: string | undefined;
+      skill?: string | undefined;
+    }
+  | {
+      event: 'step.ended';
+      step: string;
+      outcome: StepOutcome;
+      reason?: string | undefined;
+      durationMs?: number | undefined;
+    }
+  | {
+      event: 'claim.acquired';
+      holder: string;
+      generation: number;
+      taskKeys?: string[] | undefined;
+      reason?: string | undefined;
+    }
+  | {
+      event: 'claim.released';
+      generation: number;
+      holder?: string | undefined;
+      reason?: string | undefined;
+    }
+  | {
+      event: 'artifact.recorded';
+      id: string;
+      name: string;
+      kind: string;
+      sha256: string;
+      bytes: number;
+      path: string;
+      step?: string | undefined;
+    }
+  | {
+      event: 'verdict.recorded';
+      step: string;
+      reviewer: string;
+      verdict: VerdictValue;
+      treeSha: string;
+      baseSha: string;
+      ruleHash: string;
+      vendor?: string | undefined;
+      findings?: FindingsCount | undefined;
+      artifactId?: string | undefined;
+    }
+  | {
+      event: 'gate.opened';
+      gateId: string;
+      kind: string;
+      headSha: string;
+      summary?: string | undefined;
+      step?: string | undefined;
+    }
+  | {
+      event: 'gate.resolved';
+      gateId: string;
+      decision: GateDecision;
+      actor: string;
+      authenticated: true;
+      headSha: string;
+      reason?: string | undefined;
+    }
+  | {
+      event: 'question.asked';
+      questionId: string;
+      prompt: string;
+      options?: string[] | undefined;
+      step?: string | undefined;
+    }
+  | {
+      event: 'question.answered';
+      questionId: string;
+      answer: string;
+      actor?: string | undefined;
+      text?: string | undefined;
+    }
+  | {
+      event: 'proposal.created';
+      id: string;
+      fingerprint: string;
+      origin: ProposalOrigin;
+      repo: string;
+      key: string;
+      issues?: number[] | undefined;
+      title: string;
+      why: string;
+      impact: string;
+      evidence: string;
+      removal: boolean;
+      body: string;
+    }
+  | {
+      event: 'proposal.filed';
+      id: string;
+      fingerprint: string;
+      repo: string;
+      issue: number | null;
+      url: string;
+    }
+  | {
+      event: 'proposal.dismissed';
+      id: string;
+      fingerprint: string;
+      reason?: string | undefined;
+    }
+  | {
+      event: 'proposal.undismissed';
+      id: string;
+      fingerprint: string;
+      reason?: string | undefined;
+    }
+  | {
+      event: 'proposal.linked';
+      id: string;
+      fingerprint: string;
+      repo: string;
+      issue: number;
+      url?: string | undefined;
+    }
+  | {
+      event: 'score.recorded';
+      scorer: string;
+      label: string;
+      score: number;
+      passed: boolean;
+      reason: string;
+      repo: string | null;
+      issue: number | null;
+      pr: number | null;
+      job: string | null;
+      sessions: string[];
+      judge: JudgeCandidate;
+      tokens: ScoreTokens | null;
+    }
+  | {
+      event: 'run.escalated';
+      fromRisk: Risk;
+      toRisk: Risk;
+      reason: string;
+      changedPaths?: string[] | undefined;
+    }
+  | {
+      event: 'run.ended';
+      outcome: string;
+      reason?: string | undefined;
+      taskEvent?: TaskIndexEvent | undefined;
+    };
+
+export type JournalEvent = { seq: number; at: string } & JournalEventPayload;
+
+export type StepState = {
+  step: string;
+  kind: string;
+  status: 'running' | StepOutcome;
+  startedAt: string;
+  endedAt: string | null;
+  reason?: string | undefined;
+  durationMs?: number | undefined;
+  agent?: string | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
+  skill?: string | undefined;
+};
+
+export type ClaimState = {
+  active: boolean;
+  holder: string | null;
+  generation: number;
+  acquiredAt: string | null;
+  releasedAt: string | null;
+  taskKeys: string[];
+};
+
+export type ArtifactState = {
+  id: string;
+  name: string;
+  kind: string;
+  sha256: string;
+  bytes: number;
+  path: string;
+  recordedAt: string;
+  step?: string | undefined;
+};
+
+export type VerdictState = {
+  step: string;
+  reviewer: string;
+  verdict: VerdictValue;
+  treeSha: string;
+  baseSha: string;
+  ruleHash: string;
+  recordedAt: string;
+  vendor?: string | undefined;
+  findings?: FindingsCount | undefined;
+  artifactId?: string | undefined;
+};
+
+export type GateState = {
+  gateId: string;
+  kind: string;
+  status: 'open' | 'resolved';
+  headSha: string;
+  openedAt: string;
+  resolvedAt: string | null;
+  decision?: GateDecision | undefined;
+  actor?: string | undefined;
+  authenticated?: true | undefined;
+  summary?: string | undefined;
+  step?: string | undefined;
+  reason?: string | undefined;
+};
+
+export type QuestionState = {
+  questionId: string;
+  prompt: string;
+  status: 'open' | 'answered';
+  askedAt: string;
+  answeredAt: string | null;
+  options?: string[] | undefined;
+  step?: string | undefined;
+  answer?: string | undefined;
+  actor?: string | undefined;
+  text?: string | undefined;
+};
+
+export type JournalProposalState = {
+  id: string;
+  fingerprint: string;
+  origin?: ProposalOrigin | undefined;
+  repo?: string | undefined;
+  key?: string | undefined;
+  issues?: number[] | undefined;
+  title?: string | undefined;
+  why?: string | undefined;
+  impact?: string | undefined;
+  evidence?: string | undefined;
+  removal?: boolean | undefined;
+  body?: string | undefined;
+  status: 'open' | 'filed' | 'dismissed';
+  createdAt: string;
+  updatedAt: string;
+  filedAt?: string | undefined;
+  dismissedAt?: string | undefined;
+  dismissReason?: string | undefined;
+  issue?: number | null | undefined;
+  url?: string | undefined;
+};
+
+export type ScoreState = {
+  at: string;
+  scorer: string;
+  label: string;
+  score: number;
+  passed: boolean;
+  reason: string;
+  repo: string | null;
+  issue: number | null;
+  pr: number | null;
+  job: string | null;
+  sessions: string[];
+  judge: JudgeCandidate;
+  tokens: ScoreTokens | null;
+};
+
+export type EscalationState = {
+  fromRisk: Risk;
+  toRisk: Risk;
+  reason: string;
+  at: string;
+  changedPaths?: string[] | undefined;
+};
+
+export type RunState = {
+  runId: string;
+  status: 'open' | 'ended';
+  lastSeq: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  repo: string | null;
+  issue: number | null;
+  pr: number | null;
+  branch: string | null;
+  template: string | null;
+  risk: Risk | null;
+  taskKeys: string[];
+  jobId: string | null;
+  agent: string | null;
+  model: string | null;
+  effort: string | null;
+  sessionProvider: string | null;
+  outcome: string | null;
+  reason: string | null;
+  steps: StepState[];
+  claim: ClaimState;
+  artifacts: ArtifactState[];
+  verdicts: VerdictState[];
+  gates: Record<string, GateState>;
+  questions: Record<string, QuestionState>;
+  proposals: Record<string, JournalProposalState>;
+  scores: ScoreState[];
+  escalations: EscalationState[];
+};
+
+export type JournalOptions = {
+  env?: NodeJS.ProcessEnv | undefined;
+  at?: string | undefined;
+  lockWaitMs?: number | undefined;
+};
+
+export type ReadJournalResult = {
+  events: JournalEvent[];
+  recoveredTail: boolean;
+  validBytes: number;
+  needsNewline: boolean;
+};
+
+export type ActiveClaim = {
+  at: string;
+  runId: string;
+  generation: number;
+  holder: string;
+};
+
+export type UnreadableRun = {
+  runId: string;
+  error: string;
+};
+
+type FoldedMarkers = {
+  tasksSeq: number;
+  scoresSeq: number;
+  proposalsSeq: number;
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
+const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
+const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const isRisk = (v: unknown): v is Risk => typeof v === 'string' && (RISKS as readonly string[]).includes(v);
+const riskRank = (r: Risk): number => RISKS.indexOf(r);
+const isSafeBasename = (s: unknown): s is string => typeof s === 'string' && SAFE_BASENAME.test(s) && s !== '.' && s !== '..';
+
+// Strict ISO-8601 timestamp check rejecting calendar rollovers (e.g. 2026-02-30) and 24:00:00 rollover.
+export function isValidIsoTimestamp(s: unknown): s is string {
+  if (typeof s !== 'string') return false;
+  const m = ISO_TS.exec(s);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4]);
+  const minute = Number(m[5]);
+  const second = Number(m[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  if (m[8] !== undefined) {
+    const tzHour = Number(m[9]);
+    const tzMinute = Number(m[10]);
+    if (tzHour > 23 || tzMinute > 59) return false;
+  }
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return false;
+  return Number.isFinite(Date.parse(s));
+}
+
+export function validateRunId(runId: string): string {
+  if (typeof runId !== 'string' || !RUN_ID.test(runId) || runId === '.' || runId === '..') {
+    throw new Error(`invalid runId: ${String(runId)}`);
+  }
+  return runId;
+}
+
+export function normalizeTaskKey(key: string): string {
+  if (typeof key !== 'string') throw new Error('taskKey must be a string');
+  const trimmed = key.trim();
+  const m = TASK_KEY_RE.exec(trimmed);
+  if (!m || !REPO_NAME.test(m[1] ?? '') || !isPosInt(Number(m[2]))) {
+    throw new Error(`invalid taskKey: ${key}`);
+  }
+  return `${(m[1] ?? '').toLowerCase()}#${Number(m[2])}`;
+}
+
+function normalizeTaskKeys(keys: unknown, label: string): string[] {
+  if (!Array.isArray(keys)) throw new Error(`${label} must be an array of owner/repo#number`);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of keys) {
+    const norm = normalizeTaskKey(raw as string);
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+export const runsRoot = (env: NodeJS.ProcessEnv = process.env): string => join(stateFolder(env), 'watcher', 'runs');
+export const runDir = (runId: string, env: NodeJS.ProcessEnv = process.env): string => join(runsRoot(env), validateRunId(runId));
+export const journalPath = (runId: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(runId, env), 'journal.jsonl');
+export const artifactsDir = (runId: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(runId, env), 'artifacts');
+
+// Verifies every directory component from root through segments is a real directory (no symlink) and stays contained in root.
+function assertContainedDir(root: string, segments: string[], create: boolean): string | null {
+  if (create) mkdirSync(root, { recursive: true, mode: 0o700 });
+  let rootStat;
+  try {
+    rootStat = lstatSync(root);
+  } catch (e) {
+    if (!create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(`${root}: not a real directory`);
+  }
+  const realRoot = realpathSync(root);
+  let cur = root;
+  for (const seg of segments) {
+    cur = join(cur, seg);
+    if (create) {
+      try {
+        mkdirSync(cur, { mode: 0o700 });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      }
+    }
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch (e) {
+      if (!create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      throw new Error(`${cur}: not a real directory`);
+    }
+  }
+  const realTarget = realpathSync(cur);
+  if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${sep}`)) {
+    throw new Error(`${cur}: escapes ${root}`);
+  }
+  return cur;
+}
+
+// Reads a regular file safely via O_NOFOLLOW | O_NONBLOCK; returns null on ENOENT.
+function readRegularBuffer(file: string): Buffer | null {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a regular file`);
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Reads a regular file up to maxBytes using bounded chunk reads on an O_NOFOLLOW | O_NONBLOCK fd.
+function readBoundedRegularBuffer(file: string, maxBytes: number): Buffer {
+  const fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new Error(`${file}: not a regular file`);
+    if (st.size > maxBytes) throw new Error(`${file}: exceeds ${maxBytes} byte limit`);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const chunkSize = 65_536;
+    const scratch = Buffer.allocUnsafe(chunkSize);
+    for (;;) {
+      const remaining = maxBytes + 1 - total;
+      const toRead = Math.min(chunkSize, remaining);
+      const n = readSync(fd, scratch, 0, toRead, null);
+      if (n === 0) break;
+      total += n;
+      if (total > maxBytes) throw new Error(`${file}: exceeds ${maxBytes} byte limit`);
+      chunks.push(Buffer.from(scratch.subarray(0, n)));
+    }
+    return Buffer.concat(chunks, total);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function appendRegularText(file: string, text: string): void {
+  const fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | NOFOLLOW | NONBLOCK, 0o600);
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a regular file`);
+    writeFileSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
+  if (!isObject(v)) throw new Error('taskEvent must be an object');
+  if (!isValidIsoTimestamp(v['at'])) throw new Error('taskEvent.at must be a valid ISO timestamp');
+  if (typeof v['repo'] !== 'string' || !REPO_NAME.test(v['repo'])) throw new Error('taskEvent.repo must be owner/repo');
+  if (v['issue'] !== null && !isPosInt(v['issue'])) throw new Error('taskEvent.issue must be a positive integer or null');
+  if (v['pr'] !== null && !isPosInt(v['pr'])) throw new Error('taskEvent.pr must be a positive integer or null');
+  const kind = v['event'];
+  if (kind === 'queued' || kind === 'claimed') return v as TaskIndexEvent;
+  if (kind === 'ended') {
+    if (!isNonEmptyString(v['job'])) throw new Error('taskEvent.job must be non-empty');
+    if (typeof v['kind'] !== 'string' || !(TASK_KINDS as readonly string[]).includes(v['kind'])) throw new Error('taskEvent.kind is invalid');
+    if (!isValidIsoTimestamp(v['start'])) throw new Error('taskEvent.start must be a valid ISO timestamp');
+    if (v['exitAt'] !== null && !isValidIsoTimestamp(v['exitAt'])) throw new Error('taskEvent.exitAt must be a valid ISO timestamp or null');
+    if (typeof v['active'] !== 'number' || !Number.isFinite(v['active']) || v['active'] < 0) throw new Error('taskEvent.active must be a non-negative number');
+    const waits = v['waits'];
+    if (!isObject(waits) || !WAIT_CAUSES.every((c) => typeof waits[c] === 'number' && Number.isFinite(waits[c]) && waits[c] >= 0)) {
+      throw new Error('taskEvent.waits must hold non-negative numbers per wait cause');
+    }
+    if (!Array.isArray(v['ownerWaits'])) throw new Error('taskEvent.ownerWaits must be an array');
+    if (v['outcome'] !== null && (typeof v['outcome'] !== 'string' || !(TASK_OUTCOMES as readonly string[]).includes(v['outcome']))) {
+      throw new Error('taskEvent.outcome is invalid');
+    }
+    if (!isNonEmptyString(v['sessionProvider'])) throw new Error('taskEvent.sessionProvider must be non-empty');
+    if (v['agent'] !== null && typeof v['agent'] !== 'string') throw new Error('taskEvent.agent must be string or null');
+    if (v['model'] !== null && typeof v['model'] !== 'string') throw new Error('taskEvent.model must be string or null');
+    if (v['effort'] !== null && typeof v['effort'] !== 'string') throw new Error('taskEvent.effort must be string or null');
+    if (v['tokens'] !== 'unreadable' && !Array.isArray(v['tokens'])) throw new Error('taskEvent.tokens must be array or unreadable');
+    if (v['sessions'] !== 'unreadable' && (!Array.isArray(v['sessions']) || !v['sessions'].every((s) => typeof s === 'string'))) {
+      throw new Error('taskEvent.sessions must be string[] or unreadable');
+    }
+    if (v['calls'] !== null && v['calls'] !== 'unreadable' && !isObject(v['calls'])) throw new Error('taskEvent.calls is invalid');
+    return v as TaskIndexEvent;
+  }
+  if (kind === 'closed') {
+    if (v['state'] !== 'merged' && v['state'] !== 'closed') throw new Error('taskEvent.state must be merged or closed');
+    if (!isValidIsoTimestamp(v['pushed']) || !isValidIsoTimestamp(v['opened'])) throw new Error('taskEvent.pushed/opened must be valid ISO timestamps');
+    if (!Array.isArray(v['ci']) || !Array.isArray(v['reviews']) || !isNonNegInt(v['questions']) || !Array.isArray(v['owner'])) {
+      throw new Error('taskEvent closed fields are invalid');
+    }
+    return v as TaskIndexEvent;
+  }
+  if (kind === 'reverted') {
+    if (!isNonEmptyString(v['merge']) || !isNonEmptyString(v['commit'])) throw new Error('taskEvent.merge/commit must be non-empty');
+    return v as TaskIndexEvent;
+  }
+  throw new Error(`unknown taskEvent.event: ${String(kind)}`);
+}
+
+function checkOptionalString(obj: Record<string, unknown>, key: string, nonEmpty = false): void {
+  const val = obj[key];
+  if (val === undefined) return;
+  if (typeof val !== 'string' || (nonEmpty && val.trim().length === 0)) {
+    throw new Error(`${key} must be a${nonEmpty ? ' non-empty' : ''} string`);
+  }
+}
+
+// Validates a complete stored JournalEvent (envelope + variant payload) on both append and read.
+export function validateJournalEvent(raw: unknown): JournalEvent {
+  if (!isObject(raw)) throw new Error('journal event must be a JSON object');
+  if (!isPosInt(raw['seq'])) throw new Error('seq must be a positive safe integer');
+  if (!isValidIsoTimestamp(raw['at'])) throw new Error('at must be a valid ISO-8601 timestamp');
+  const event = raw['event'];
+  if (typeof event !== 'string') throw new Error('event must be a string');
+
+  switch (event) {
+    case 'run.started': {
+      if (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo'])) throw new Error('run.started.repo must be owner/repo');
+      if (!isNonEmptyString(raw['template'])) throw new Error('run.started.template must be non-empty');
+      if (!isRisk(raw['risk'])) throw new Error('run.started.risk must be routine, elevated, or critical');
+      if (raw['issue'] !== undefined && raw['issue'] !== null && !isPosInt(raw['issue'])) throw new Error('run.started.issue must be a positive integer or null');
+      if (raw['pr'] !== undefined && raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('run.started.pr must be a positive integer or null');
+      if (raw['taskKeys'] !== undefined) normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys');
+      for (const k of ['branch', 'jobId', 'agent', 'model', 'effort', 'sessionProvider']) checkOptionalString(raw, k);
+      return raw as JournalEvent;
+    }
+    case 'step.started': {
+      if (!isNonEmptyString(raw['step'])) throw new Error('step.started.step must be non-empty');
+      if (!isNonEmptyString(raw['kind'])) throw new Error('step.started.kind must be non-empty');
+      for (const k of ['agent', 'model', 'effort', 'skill']) checkOptionalString(raw, k);
+      return raw as JournalEvent;
+    }
+    case 'step.ended': {
+      if (!isNonEmptyString(raw['step'])) throw new Error('step.ended.step must be non-empty');
+      if (typeof raw['outcome'] !== 'string' || !(STEP_OUTCOMES as readonly string[]).includes(raw['outcome'])) {
+        throw new Error('step.ended.outcome is invalid');
+      }
+      checkOptionalString(raw, 'reason');
+      if (raw['durationMs'] !== undefined && (typeof raw['durationMs'] !== 'number' || !Number.isFinite(raw['durationMs']) || raw['durationMs'] < 0)) {
+        throw new Error('step.ended.durationMs must be a non-negative finite number');
+      }
+      return raw as JournalEvent;
+    }
+    case 'claim.acquired': {
+      if (!isNonEmptyString(raw['holder'])) throw new Error('claim.acquired.holder must be non-empty');
+      if (!isPosInt(raw['generation'])) throw new Error('claim.acquired.generation must be a positive safe integer');
+      if (raw['taskKeys'] !== undefined) normalizeTaskKeys(raw['taskKeys'], 'claim.acquired.taskKeys');
+      checkOptionalString(raw, 'reason');
+      return raw as JournalEvent;
+    }
+    case 'claim.released': {
+      if (!isPosInt(raw['generation'])) throw new Error('claim.released.generation must be a positive safe integer');
+      checkOptionalString(raw, 'holder', true);
+      checkOptionalString(raw, 'reason');
+      return raw as JournalEvent;
+    }
+    case 'artifact.recorded': {
+      if (!isSafeBasename(raw['id'])) throw new Error('artifact.recorded.id must be a safe basename');
+      if (!isSafeBasename(raw['name'])) throw new Error('artifact.recorded.name must be a safe basename');
+      if (!isNonEmptyString(raw['kind'])) throw new Error('artifact.recorded.kind must be non-empty');
+      if (typeof raw['sha256'] !== 'string' || !SHA256_HEX.test(raw['sha256'])) throw new Error('artifact.recorded.sha256 must be 64 lowercase hex');
+      if (!isNonNegInt(raw['bytes']) || raw['bytes'] > MAX_ARTIFACT_BYTES) throw new Error(`artifact.recorded.bytes must be 0..${MAX_ARTIFACT_BYTES}`);
+      const expectedPath = `artifacts/${raw['sha256']}-${raw['name']}`;
+      if (raw['path'] !== expectedPath) throw new Error(`artifact.recorded.path must equal ${expectedPath}`);
+      checkOptionalString(raw, 'step', true);
+      return raw as JournalEvent;
+    }
+    case 'verdict.recorded': {
+      if (!isNonEmptyString(raw['step'])) throw new Error('verdict.recorded.step must be non-empty');
+      if (!isNonEmptyString(raw['reviewer'])) throw new Error('verdict.recorded.reviewer must be non-empty');
+      if (typeof raw['verdict'] !== 'string' || !(VERDICTS as readonly string[]).includes(raw['verdict'])) throw new Error('verdict.recorded.verdict is invalid');
+      if (typeof raw['treeSha'] !== 'string' || !HASH_HEX.test(raw['treeSha'])) throw new Error('verdict.recorded.treeSha must be 40 or 64 hex');
+      if (typeof raw['baseSha'] !== 'string' || !HASH_HEX.test(raw['baseSha'])) throw new Error('verdict.recorded.baseSha must be 40 or 64 hex');
+      if (!isNonEmptyString(raw['ruleHash'])) throw new Error('verdict.recorded.ruleHash must be non-empty');
+      checkOptionalString(raw, 'vendor', true);
+      checkOptionalString(raw, 'artifactId', true);
+      if (raw['findings'] !== undefined) {
+        const f = raw['findings'];
+        if (!isObject(f) || !isNonNegInt(f['blocking']) || !isNonNegInt(f['important']) || !isNonNegInt(f['minor'])) {
+          throw new Error('verdict.recorded.findings must hold non-negative integer blocking, important, minor');
+        }
+      }
+      return raw as JournalEvent;
+    }
+    case 'gate.opened': {
+      if (!isNonEmptyString(raw['gateId'])) throw new Error('gate.opened.gateId must be non-empty');
+      if (!isNonEmptyString(raw['kind'])) throw new Error('gate.opened.kind must be non-empty');
+      if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('gate.opened.headSha must be 40 or 64 hex');
+      checkOptionalString(raw, 'summary');
+      checkOptionalString(raw, 'step', true);
+      return raw as JournalEvent;
+    }
+    case 'gate.resolved': {
+      if (!isNonEmptyString(raw['gateId'])) throw new Error('gate.resolved.gateId must be non-empty');
+      if (typeof raw['decision'] !== 'string' || !(GATE_DECISIONS as readonly string[]).includes(raw['decision'])) throw new Error('gate.resolved.decision is invalid');
+      if (!isNonEmptyString(raw['actor'])) throw new Error('gate.resolved.actor must be non-empty');
+      if (raw['authenticated'] !== true) throw new Error('gate.resolved.authenticated must be true');
+      if (typeof raw['headSha'] !== 'string' || !HASH_HEX.test(raw['headSha'])) throw new Error('gate.resolved.headSha must be 40 or 64 hex');
+      checkOptionalString(raw, 'reason');
+      return raw as JournalEvent;
+    }
+    case 'question.asked': {
+      if (!isNonEmptyString(raw['questionId'])) throw new Error('question.asked.questionId must be non-empty');
+      if (!isNonEmptyString(raw['prompt'])) throw new Error('question.asked.prompt must be non-empty');
+      if (raw['options'] !== undefined && (!Array.isArray(raw['options']) || !raw['options'].every((o) => typeof o === 'string'))) {
+        throw new Error('question.asked.options must be string[]');
+      }
+      checkOptionalString(raw, 'step', true);
+      return raw as JournalEvent;
+    }
+    case 'question.answered': {
+      if (!isNonEmptyString(raw['questionId'])) throw new Error('question.answered.questionId must be non-empty');
+      if (!isNonEmptyString(raw['answer'])) throw new Error('question.answered.answer must be non-empty');
+      checkOptionalString(raw, 'actor', true);
+      checkOptionalString(raw, 'text');
+      return raw as JournalEvent;
+    }
+    case 'proposal.created': {
+      if (typeof raw['id'] !== 'string' || !PROPOSAL_ID.test(raw['id'])) throw new Error('proposal.created.id must be 12 lowercase hex');
+      if (typeof raw['fingerprint'] !== 'string' || !SHA256_HEX.test(raw['fingerprint'])) throw new Error('proposal.created.fingerprint must be 64 lowercase hex');
+      if (typeof raw['origin'] !== 'string' || !(PROPOSAL_ORIGINS as readonly string[]).includes(raw['origin'])) throw new Error('proposal.created.origin is invalid');
+      if (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo'])) throw new Error('proposal.created.repo must be owner/repo');
+      if (!isNonEmptyString(raw['key'])) throw new Error('proposal.created.key must be non-empty');
+      for (const k of ['title', 'why', 'impact', 'evidence', 'body']) {
+        if (typeof raw[k] !== 'string') throw new Error(`proposal.created.${k} must be a string`);
+      }
+      if (typeof raw['removal'] !== 'boolean') throw new Error('proposal.created.removal must be boolean');
+      if (raw['issues'] !== undefined) {
+        const issues = raw['issues'];
+        if (!Array.isArray(issues) || !issues.every(isPosInt) || new Set(issues).size !== issues.length) {
+          throw new Error('proposal.created.issues must be distinct positive integers');
+        }
+      }
+      return raw as JournalEvent;
+    }
+    case 'proposal.filed': {
+      if (typeof raw['id'] !== 'string' || !PROPOSAL_ID.test(raw['id'])) throw new Error('proposal.filed.id must be 12 lowercase hex');
+      if (typeof raw['fingerprint'] !== 'string' || !SHA256_HEX.test(raw['fingerprint'])) throw new Error('proposal.filed.fingerprint must be 64 lowercase hex');
+      if (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo'])) throw new Error('proposal.filed.repo must be owner/repo');
+      if (raw['issue'] !== null && !isPosInt(raw['issue'])) throw new Error('proposal.filed.issue must be a positive integer or null');
+      if (!isNonEmptyString(raw['url'])) throw new Error('proposal.filed.url must be non-empty');
+      return raw as JournalEvent;
+    }
+    case 'proposal.dismissed':
+    case 'proposal.undismissed': {
+      if (typeof raw['id'] !== 'string' || !PROPOSAL_ID.test(raw['id'])) throw new Error(`${event}.id must be 12 lowercase hex`);
+      if (typeof raw['fingerprint'] !== 'string' || !SHA256_HEX.test(raw['fingerprint'])) throw new Error(`${event}.fingerprint must be 64 lowercase hex`);
+      checkOptionalString(raw, 'reason');
+      return raw as JournalEvent;
+    }
+    case 'proposal.linked': {
+      if (typeof raw['id'] !== 'string' || !PROPOSAL_ID.test(raw['id'])) throw new Error('proposal.linked.id must be 12 lowercase hex');
+      if (typeof raw['fingerprint'] !== 'string' || !SHA256_HEX.test(raw['fingerprint'])) throw new Error('proposal.linked.fingerprint must be 64 lowercase hex');
+      if (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo'])) throw new Error('proposal.linked.repo must be owner/repo');
+      if (!isPosInt(raw['issue'])) throw new Error('proposal.linked.issue must be a positive integer');
+      checkOptionalString(raw, 'url', true);
+      return raw as JournalEvent;
+    }
+    case 'score.recorded': {
+      if (!isNonEmptyString(raw['scorer'])) throw new Error('score.recorded.scorer must be non-empty');
+      if (typeof raw['label'] !== 'string') throw new Error('score.recorded.label must be a string');
+      if (typeof raw['score'] !== 'number' || !Number.isFinite(raw['score'])) throw new Error('score.recorded.score must be a finite number');
+      if (typeof raw['passed'] !== 'boolean') throw new Error('score.recorded.passed must be boolean');
+      if (typeof raw['reason'] !== 'string') throw new Error('score.recorded.reason must be a string');
+      if (raw['repo'] !== null && (typeof raw['repo'] !== 'string' || !REPO_NAME.test(raw['repo']))) throw new Error('score.recorded.repo must be owner/repo or null');
+      if (raw['issue'] !== null && !isPosInt(raw['issue'])) throw new Error('score.recorded.issue must be a positive integer or null');
+      if (raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('score.recorded.pr must be a positive integer or null');
+      if (raw['job'] !== null && !isNonEmptyString(raw['job'])) throw new Error('score.recorded.job must be non-empty string or null');
+      if (!Array.isArray(raw['sessions']) || !raw['sessions'].every((s) => typeof s === 'string')) throw new Error('score.recorded.sessions must be string[]');
+      if (!isObject(raw['judge']) || !isNonEmptyString(raw['judge']['agent']) || !isNonEmptyString(raw['judge']['model'])) {
+        throw new Error('score.recorded.judge must hold agent and model');
+      }
+      checkOptionalString(raw['judge'], 'effort', true);
+      if (raw['tokens'] !== null) {
+        const t = raw['tokens'];
+        if (!isObject(t) || !isNonNegInt(t['input']) || !isNonNegInt(t['output']) || !isNonNegInt(t['cacheWrite'])) {
+          throw new Error('score.recorded.tokens must hold non-negative integer input, output, cacheWrite or be null');
+        }
+      }
+      return raw as JournalEvent;
+    }
+    case 'run.escalated': {
+      if (!isRisk(raw['fromRisk']) || !isRisk(raw['toRisk'])) throw new Error('run.escalated.fromRisk/toRisk must be valid risks');
+      if (riskRank(raw['toRisk']) <= riskRank(raw['fromRisk'])) throw new Error('run.escalated cannot downgrade or keep the same risk');
+      if (!isNonEmptyString(raw['reason'])) throw new Error('run.escalated.reason must be non-empty');
+      if (raw['changedPaths'] !== undefined && (!Array.isArray(raw['changedPaths']) || !raw['changedPaths'].every((p) => typeof p === 'string'))) {
+        throw new Error('run.escalated.changedPaths must be string[]');
+      }
+      return raw as JournalEvent;
+    }
+    case 'run.ended': {
+      if (!isNonEmptyString(raw['outcome'])) throw new Error('run.ended.outcome must be non-empty');
+      checkOptionalString(raw, 'reason');
+      if (raw['taskEvent'] !== undefined) validateTaskIndexEvent(raw['taskEvent']);
+      return raw as JournalEvent;
+    }
+    default:
+      throw new Error(`unknown journal event: ${event}`);
+  }
+}
+
+export function initialRunState(runId: string): RunState {
+  validateRunId(runId);
+  return {
+    runId,
+    status: 'open',
+    lastSeq: 0,
+    startedAt: null,
+    endedAt: null,
+    repo: null,
+    issue: null,
+    pr: null,
+    branch: null,
+    template: null,
+    risk: null,
+    taskKeys: [],
+    jobId: null,
+    agent: null,
+    model: null,
+    effort: null,
+    sessionProvider: null,
+    outcome: null,
+    reason: null,
+    steps: [],
+    claim: { active: false, holder: null, generation: 0, acquiredAt: null, releasedAt: null, taskKeys: [] },
+    artifacts: [],
+    verdicts: [],
+    gates: {},
+    questions: {},
+    proposals: {},
+    scores: [],
+    escalations: [],
+  };
+}
+
+// Single pure transition function enforced identically by both reduceRun() and appendEventLocked().
+export function applyEvent(state: RunState, event: JournalEvent): RunState {
+  if (event.seq !== state.lastSeq + 1) {
+    throw new Error(`non-monotonic seq: expected ${state.lastSeq + 1}, got ${event.seq}`);
+  }
+  if (state.status === 'ended') {
+    throw new Error(`run ${state.runId}: already ended; cannot apply ${event.event}`);
+  }
+  if (event.event === 'run.started') {
+    if (state.lastSeq !== 0 || state.startedAt !== null) {
+      throw new Error(`run ${state.runId}: run.started must be the first and only start event`);
+    }
+    const taskKeys = event.taskKeys ? normalizeTaskKeys(event.taskKeys, 'run.started.taskKeys') : [];
+    return {
+      ...state,
+      lastSeq: event.seq,
+      startedAt: event.at,
+      repo: event.repo,
+      issue: event.issue ?? null,
+      pr: event.pr ?? null,
+      branch: event.branch ?? null,
+      template: event.template,
+      risk: event.risk,
+      taskKeys,
+      jobId: event.jobId ?? null,
+      agent: event.agent ?? null,
+      model: event.model ?? null,
+      effort: event.effort ?? null,
+      sessionProvider: event.sessionProvider ?? null,
+    };
+  }
+  if (state.startedAt === null) {
+    throw new Error(`run ${state.runId}: ${event.event} requires run.started first`);
+  }
+
+  switch (event.event) {
+    case 'step.started': {
+      const nextStep: StepState = {
+        step: event.step,
+        kind: event.kind,
+        status: 'running',
+        startedAt: event.at,
+        endedAt: null,
+        ...(event.agent !== undefined ? { agent: event.agent } : {}),
+        ...(event.model !== undefined ? { model: event.model } : {}),
+        ...(event.effort !== undefined ? { effort: event.effort } : {}),
+        ...(event.skill !== undefined ? { skill: event.skill } : {}),
+      };
+      return { ...state, lastSeq: event.seq, steps: [...state.steps, nextStep] };
+    }
+    case 'step.ended': {
+      let idx = -1;
+      for (let i = state.steps.length - 1; i >= 0; i--) {
+        const s = state.steps[i];
+        if (s && s.step === event.step && s.status === 'running') {
+          idx = i;
+          break;
+        }
+      }
+      if (idx === -1) throw new Error(`run ${state.runId}: step.ended for ${event.step} with no running step`);
+      const prev = state.steps[idx]!;
+      const updated: StepState = {
+        ...prev,
+        status: event.outcome,
+        endedAt: event.at,
+        ...(event.reason !== undefined ? { reason: event.reason } : {}),
+        ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+      };
+      const steps = [...state.steps.slice(0, idx), updated, ...state.steps.slice(idx + 1)];
+      return { ...state, lastSeq: event.seq, steps };
+    }
+    case 'claim.acquired': {
+      if (state.claim.active) throw new Error(`run ${state.runId}: claim already active at generation ${state.claim.generation}`);
+      if (event.generation !== state.claim.generation + 1) {
+        throw new Error(`run ${state.runId}: claim generation must be ${state.claim.generation + 1}, got ${event.generation}`);
+      }
+      const claimKeys = event.taskKeys ? normalizeTaskKeys(event.taskKeys, 'claim.acquired.taskKeys') : [];
+      const mergedTaskKeys = [...new Set([...state.taskKeys, ...claimKeys])];
+      return {
+        ...state,
+        lastSeq: event.seq,
+        taskKeys: mergedTaskKeys,
+        claim: {
+          active: true,
+          holder: event.holder,
+          generation: event.generation,
+          acquiredAt: event.at,
+          releasedAt: null,
+          taskKeys: claimKeys,
+        },
+      };
+    }
+    case 'claim.released': {
+      if (!state.claim.active) throw new Error(`run ${state.runId}: no active claim to release`);
+      if (event.generation !== state.claim.generation) {
+        throw new Error(`run ${state.runId}: stale claim release generation ${event.generation}, current is ${state.claim.generation}`);
+      }
+      return {
+        ...state,
+        lastSeq: event.seq,
+        claim: {
+          ...state.claim,
+          active: false,
+          releasedAt: event.at,
+        },
+      };
+    }
+    case 'artifact.recorded': {
+      const artifact: ArtifactState = {
+        id: event.id,
+        name: event.name,
+        kind: event.kind,
+        sha256: event.sha256,
+        bytes: event.bytes,
+        path: event.path,
+        recordedAt: event.at,
+        ...(event.step !== undefined ? { step: event.step } : {}),
+      };
+      return { ...state, lastSeq: event.seq, artifacts: [...state.artifacts, artifact] };
+    }
+    case 'verdict.recorded': {
+      const verdict: VerdictState = {
+        step: event.step,
+        reviewer: event.reviewer,
+        verdict: event.verdict,
+        treeSha: event.treeSha,
+        baseSha: event.baseSha,
+        ruleHash: event.ruleHash,
+        recordedAt: event.at,
+        ...(event.vendor !== undefined ? { vendor: event.vendor } : {}),
+        ...(event.findings !== undefined ? { findings: { ...event.findings } } : {}),
+        ...(event.artifactId !== undefined ? { artifactId: event.artifactId } : {}),
+      };
+      return { ...state, lastSeq: event.seq, verdicts: [...state.verdicts, verdict] };
+    }
+    case 'gate.opened': {
+      if (Object.hasOwn(state.gates, event.gateId)) {
+        throw new Error(`run ${state.runId}: gate ${event.gateId} already exists`);
+      }
+      const gate: GateState = {
+        gateId: event.gateId,
+        kind: event.kind,
+        status: 'open',
+        headSha: event.headSha,
+        openedAt: event.at,
+        resolvedAt: null,
+        ...(event.summary !== undefined ? { summary: event.summary } : {}),
+        ...(event.step !== undefined ? { step: event.step } : {}),
+      };
+      return { ...state, lastSeq: event.seq, gates: { ...state.gates, [event.gateId]: gate } };
+    }
+    case 'gate.resolved': {
+      const existing = Object.hasOwn(state.gates, event.gateId) ? state.gates[event.gateId] : undefined;
+      if (!existing) throw new Error(`run ${state.runId}: gate ${event.gateId} not found`);
+      if (existing.status !== 'open') throw new Error(`run ${state.runId}: gate ${event.gateId} is already resolved`);
+      if (!event.authenticated) throw new Error(`run ${state.runId}: gate ${event.gateId} requires authenticated owner`);
+      if (event.headSha !== existing.headSha) {
+        throw new Error(`run ${state.runId}: gate ${event.gateId} headSha mismatch (${event.headSha} !== ${existing.headSha})`);
+      }
+      const resolved: GateState = {
+        ...existing,
+        status: 'resolved',
+        resolvedAt: event.at,
+        decision: event.decision,
+        actor: event.actor,
+        authenticated: true,
+        ...(event.reason !== undefined ? { reason: event.reason } : {}),
+      };
+      return { ...state, lastSeq: event.seq, gates: { ...state.gates, [event.gateId]: resolved } };
+    }
+    case 'question.asked': {
+      if (Object.hasOwn(state.questions, event.questionId)) {
+        throw new Error(`run ${state.runId}: question ${event.questionId} already exists`);
+      }
+      const q: QuestionState = {
+        questionId: event.questionId,
+        prompt: event.prompt,
+        status: 'open',
+        askedAt: event.at,
+        answeredAt: null,
+        ...(event.options !== undefined ? { options: [...event.options] } : {}),
+        ...(event.step !== undefined ? { step: event.step } : {}),
+      };
+      return { ...state, lastSeq: event.seq, questions: { ...state.questions, [event.questionId]: q } };
+    }
+    case 'question.answered': {
+      const existing = Object.hasOwn(state.questions, event.questionId) ? state.questions[event.questionId] : undefined;
+      if (!existing) throw new Error(`run ${state.runId}: question ${event.questionId} not found`);
+      if (existing.status !== 'open') throw new Error(`run ${state.runId}: question ${event.questionId} is already answered`);
+      const answered: QuestionState = {
+        ...existing,
+        status: 'answered',
+        answeredAt: event.at,
+        answer: event.answer,
+        ...(event.actor !== undefined ? { actor: event.actor } : {}),
+        ...(event.text !== undefined ? { text: event.text } : {}),
+      };
+      return { ...state, lastSeq: event.seq, questions: { ...state.questions, [event.questionId]: answered } };
+    }
+    case 'proposal.created': {
+      if (Object.hasOwn(state.proposals, event.fingerprint)) {
+        return { ...state, lastSeq: event.seq };
+      }
+      const proposal: JournalProposalState = {
+        id: event.id,
+        fingerprint: event.fingerprint,
+        origin: event.origin,
+        repo: event.repo,
+        key: event.key,
+        ...(event.issues !== undefined ? { issues: [...event.issues] } : {}),
+        title: event.title,
+        why: event.why,
+        impact: event.impact,
+        evidence: event.evidence,
+        removal: event.removal,
+        body: event.body,
+        status: 'open',
+        createdAt: event.at,
+        updatedAt: event.at,
+      };
+      return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: proposal } };
+    }
+    case 'proposal.filed': {
+      const existing = Object.hasOwn(state.proposals, event.fingerprint) ? state.proposals[event.fingerprint] : undefined;
+      const filed: JournalProposalState = existing
+        ? { ...existing, status: 'filed', filedAt: event.at, updatedAt: event.at, issue: event.issue, url: event.url }
+        : { id: event.id, fingerprint: event.fingerprint, repo: event.repo, status: 'filed', createdAt: event.at, updatedAt: event.at, filedAt: event.at, issue: event.issue, url: event.url };
+      return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: filed } };
+    }
+    case 'proposal.dismissed': {
+      const existing = Object.hasOwn(state.proposals, event.fingerprint) ? state.proposals[event.fingerprint] : undefined;
+      const dismissed: JournalProposalState = existing
+        ? {
+            ...existing,
+            status: 'dismissed',
+            dismissedAt: event.at,
+            updatedAt: event.at,
+            ...(event.reason !== undefined ? { dismissReason: event.reason } : {}),
+          }
+        : {
+            id: event.id,
+            fingerprint: event.fingerprint,
+            status: 'dismissed',
+            createdAt: event.at,
+            updatedAt: event.at,
+            dismissedAt: event.at,
+            ...(event.reason !== undefined ? { dismissReason: event.reason } : {}),
+          };
+      return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: dismissed } };
+    }
+    case 'proposal.undismissed': {
+      const existing = Object.hasOwn(state.proposals, event.fingerprint) ? state.proposals[event.fingerprint] : undefined;
+      if (!existing || existing.status !== 'dismissed') {
+        return { ...state, lastSeq: event.seq };
+      }
+      const reopened: JournalProposalState = { ...existing, status: 'open', updatedAt: event.at };
+      delete reopened.dismissedAt;
+      delete reopened.dismissReason;
+      return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: reopened } };
+    }
+    case 'proposal.linked': {
+      const existing = Object.hasOwn(state.proposals, event.fingerprint) ? state.proposals[event.fingerprint] : undefined;
+      const linked: JournalProposalState = existing
+        ? {
+            ...existing,
+            issue: event.issue,
+            updatedAt: event.at,
+            ...(event.url !== undefined ? { url: event.url } : {}),
+          }
+        : {
+            id: event.id,
+            fingerprint: event.fingerprint,
+            repo: event.repo,
+            status: 'open',
+            createdAt: event.at,
+            updatedAt: event.at,
+            issue: event.issue,
+            ...(event.url !== undefined ? { url: event.url } : {}),
+          };
+      return { ...state, lastSeq: event.seq, proposals: { ...state.proposals, [event.fingerprint]: linked } };
+    }
+    case 'score.recorded': {
+      const score: ScoreState = {
+        at: event.at,
+        scorer: event.scorer,
+        label: event.label,
+        score: event.score,
+        passed: event.passed,
+        reason: event.reason,
+        repo: event.repo,
+        issue: event.issue,
+        pr: event.pr,
+        job: event.job,
+        sessions: [...event.sessions],
+        judge: { ...event.judge },
+        tokens: event.tokens ? { ...event.tokens } : null,
+      };
+      return { ...state, lastSeq: event.seq, scores: [...state.scores, score] };
+    }
+    case 'run.escalated': {
+      if (state.risk !== null && event.fromRisk !== state.risk) {
+        throw new Error(`run ${state.runId}: escalation fromRisk ${event.fromRisk} does not match current risk ${state.risk}`);
+      }
+      if (riskRank(event.toRisk) <= riskRank(event.fromRisk)) {
+        throw new Error(`run ${state.runId}: escalation cannot downgrade ${event.fromRisk} -> ${event.toRisk}`);
+      }
+      const esc: EscalationState = {
+        fromRisk: event.fromRisk,
+        toRisk: event.toRisk,
+        reason: event.reason,
+        at: event.at,
+        ...(event.changedPaths !== undefined ? { changedPaths: [...event.changedPaths] } : {}),
+      };
+      return { ...state, lastSeq: event.seq, risk: event.toRisk, escalations: [...state.escalations, esc] };
+    }
+    case 'run.ended': {
+      return {
+        ...state,
+        lastSeq: event.seq,
+        status: 'ended',
+        endedAt: event.at,
+        outcome: event.outcome,
+        reason: event.reason ?? null,
+      };
+    }
+  }
+}
+
+export function reduceRun(runId: string, events: readonly JournalEvent[]): RunState {
+  let state = initialRunState(runId);
+  for (const event of events) {
+    validateJournalEvent(event);
+    state = applyEvent(state, event);
+  }
+  return state;
+}
+
+function isBlankSlice(buf: Buffer, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    const b = buf[i];
+    if (b !== 0x20 && b !== 0x09 && b !== 0x0d) return false;
+  }
+  return true;
+}
+
+// Byte-accurate reader with crash-truncated tail recovery (SyntaxError on non-newline-terminated trailing line only).
+export function readJournal(runId: string, opts: Pick<JournalOptions, 'env'> = {}): ReadJournalResult {
+  validateRunId(runId);
+  const root = runsRoot(opts.env);
+  const dir = assertContainedDir(root, [runId], false);
+  if (dir === null) return { events: [], recoveredTail: false, validBytes: 0, needsNewline: false };
+  const file = join(dir, 'journal.jsonl');
+  const buf = readRegularBuffer(file);
+  if (buf === null || buf.length === 0) return { events: [], recoveredTail: false, validBytes: 0, needsNewline: false };
+
+  const events: JournalEvent[] = [];
+  let state = initialRunState(runId);
+  let validBytes = 0;
+  let recoveredTail = false;
+  let needsNewline = false;
+  let pos = 0;
+  let lineNum = 0;
+
+  while (pos < buf.length) {
+    lineNum++;
+    const nl = buf.indexOf(0x0a, pos);
+    const terminated = nl !== -1;
+    const end = terminated ? nl : buf.length;
+    if (isBlankSlice(buf, pos, end)) {
+      if (terminated) validBytes = end + 1;
+      pos = terminated ? end + 1 : buf.length;
+      continue;
+    }
+    const text = buf.subarray(pos, end).toString('utf8');
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      if (!terminated && e instanceof SyntaxError) {
+        recoveredTail = true;
+        break;
+      }
+      throw new Error(`${file}:${lineNum}: invalid JSON (${(e as Error).message})`);
+    }
+    const ev = validateJournalEvent(parsed);
+    state = applyEvent(state, ev);
+    events.push(ev);
+    if (terminated) {
+      validBytes = end + 1;
+      pos = end + 1;
+    } else {
+      validBytes = buf.length;
+      needsNewline = true;
+      pos = buf.length;
+    }
+  }
+
+  return { events, recoveredTail, validBytes, needsNewline };
+}
+
+// Internal unlocked append: caller MUST hold journal.jsonl.lock and have verified assertContainedDir(root, [runId], true).
+function appendEventLocked(runId: string, payload: JournalEventPayload, opts: JournalOptions = {}): { event: JournalEvent; state: RunState } {
+  const dir = join(runsRoot(opts.env), runId);
+  const file = join(dir, 'journal.jsonl');
+  const { events, recoveredTail, validBytes, needsNewline } = readJournal(runId, opts);
+
+  if (recoveredTail) {
+    const fd = openSync(file, constants.O_RDWR | NOFOLLOW | NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a regular file`);
+      ftruncateSync(fd, validBytes);
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  const current = reduceRun(runId, events);
+  const at = opts.at ?? new Date().toISOString();
+  const candidate = validateJournalEvent({ ...payload, seq: current.lastSeq + 1, at });
+  const nextState = applyEvent(current, candidate);
+  const prefix = !recoveredTail && needsNewline ? '\n' : '';
+  appendRegularText(file, `${prefix}${JSON.stringify(candidate)}\n`);
+  return { event: candidate, state: nextState };
+}
+
+export function appendEvent(runId: string, payload: JournalEventPayload, opts: JournalOptions = {}): JournalEvent {
+  validateRunId(runId);
+  const dir = assertContainedDir(runsRoot(opts.env), [runId], true)!;
+  return withLock(join(dir, 'journal.jsonl.lock'), () => appendEventLocked(runId, payload, opts).event, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+}
+
+// Copies a regular file (O_NOFOLLOW | O_NONBLOCK, <= 5 MiB) into runs/<runId>/artifacts/<sha256>-<name> atomically as 0o400
+// and appends artifact.recorded under one journal.jsonl.lock acquisition.
+export function recordArtifact(
+  runId: string,
+  input: { sourcePath: string; name: string; kind: string; step?: string | undefined; id?: string | undefined },
+  opts: JournalOptions = {},
+): { event: Extract<JournalEvent, { event: 'artifact.recorded' }>; artifactPath: string } {
+  validateRunId(runId);
+  if (!isSafeBasename(input.name)) throw new Error(`invalid artifact name: ${String(input.name)}`);
+  if (!isNonEmptyString(input.kind)) throw new Error('artifact kind must be non-empty');
+  const id = input.id ?? `art-${randomUUID().slice(0, 12)}`;
+  if (!isSafeBasename(id)) throw new Error(`invalid artifact id: ${String(id)}`);
+  if (input.step !== undefined && !isNonEmptyString(input.step)) throw new Error('artifact step must be non-empty');
+
+  const root = runsRoot(opts.env);
+  const dir = assertContainedDir(root, [runId], false);
+  if (dir === null) throw new Error(`run ${runId}: does not exist`);
+
+  const buf = readBoundedRegularBuffer(input.sourcePath, MAX_ARTIFACT_BYTES);
+  const sha256 = createHash('sha256').update(buf).digest('hex');
+  const destName = `${sha256}-${input.name}`;
+  const relPath = `artifacts/${destName}`;
+
+  return withLock(join(dir, 'journal.jsonl.lock'), () => {
+    const { events } = readJournal(runId, opts);
+    const state = reduceRun(runId, events);
+    if (state.startedAt === null) throw new Error(`run ${runId}: run has not started`);
+    if (state.status !== 'open') throw new Error(`run ${runId}: run is already ended`);
+
+    const artDir = assertContainedDir(root, [runId, 'artifacts'], true)!;
+    const dest = join(artDir, destName);
+    const tmp = join(artDir, `.tmp-${process.pid}-${randomUUID()}`);
+    const tmpFd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+    try {
+      if (!fstatSync(tmpFd).isFile()) throw new Error(`${tmp}: not a regular file`);
+      writeFileSync(tmpFd, buf);
+      fchmodSync(tmpFd, 0o400);
+    } finally {
+      closeSync(tmpFd);
+    }
+    try {
+      try {
+        linkSync(tmp, dest);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        const existing = readBoundedRegularBuffer(dest, MAX_ARTIFACT_BYTES);
+        const existingSha = createHash('sha256').update(existing).digest('hex');
+        if (existingSha !== sha256) {
+          throw new Error(`${dest}: existing artifact digest mismatch`);
+        }
+      }
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+
+    const { event } = appendEventLocked(
+      runId,
+      {
+        event: 'artifact.recorded',
+        id,
+        name: input.name,
+        kind: input.kind,
+        sha256,
+        bytes: buf.length,
+        path: relPath,
+        ...(input.step !== undefined ? { step: input.step } : {}),
+      },
+      opts,
+    );
+    return { event: event as Extract<JournalEvent, { event: 'artifact.recorded' }>, artifactPath: dest };
+  }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+}
+
+// Returns the normalized task keys governed by a run's active claim, falling back to run.taskKeys when claim.taskKeys is empty.
+export function effectiveClaimKeys(run: Pick<RunState, 'claim' | 'taskKeys'>): string[] {
+  return run.claim.taskKeys.length > 0 ? run.claim.taskKeys : run.taskKeys;
+}
+
+export function acquireClaim(
+  runId: string,
+  input: {
+    holder: string;
+    taskKeys?: string[] | undefined;
+    repo?: string | undefined;
+    template?: string | undefined;
+    risk?: Risk | undefined;
+    issue?: number | null | undefined;
+    pr?: number | null | undefined;
+    branch?: string | undefined;
+    jobId?: string | undefined;
+    reason?: string | undefined;
+  },
+  opts: JournalOptions = {},
+): Extract<JournalEvent, { event: 'claim.acquired' }> {
+  validateRunId(runId);
+  if (!isNonEmptyString(input.holder)) throw new Error('claim holder must be non-empty');
+  const taskKeys = input.taskKeys !== undefined ? normalizeTaskKeys(input.taskKeys, 'taskKeys') : [];
+  const dir = assertContainedDir(runsRoot(opts.env), [runId], true)!;
+
+  return withLock(join(dir, 'journal.jsonl.lock'), () => {
+    const { events } = readJournal(runId, opts);
+    let state = reduceRun(runId, events);
+    if (events.length === 0) {
+      const derivedRepo = input.repo ?? taskKeys[0]?.split('#')[0];
+      if (!derivedRepo || !REPO_NAME.test(derivedRepo)) {
+        throw new Error('acquireClaim on a new run requires repo or a valid owner/repo#n taskKey');
+      }
+      state = appendEventLocked(
+        runId,
+        {
+          event: 'run.started',
+          repo: derivedRepo,
+          template: input.template ?? 'builtin/default',
+          risk: input.risk ?? 'routine',
+          ...(input.issue !== undefined ? { issue: input.issue } : {}),
+          ...(input.pr !== undefined ? { pr: input.pr } : {}),
+          ...(input.branch !== undefined ? { branch: input.branch } : {}),
+          ...(taskKeys.length > 0 ? { taskKeys } : {}),
+          ...(input.jobId !== undefined ? { jobId: input.jobId } : {}),
+        },
+        opts,
+      ).state;
+    }
+    const { event } = appendEventLocked(
+      runId,
+      {
+        event: 'claim.acquired',
+        holder: input.holder,
+        generation: state.claim.generation + 1,
+        ...(taskKeys.length > 0 ? { taskKeys } : {}),
+        ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      },
+      opts,
+    );
+    return event as Extract<JournalEvent, { event: 'claim.acquired' }>;
+  }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+}
+
+export function releaseClaim(
+  runId: string,
+  input: {
+    holder?: string | undefined;
+    generation?: number | undefined;
+    reason?: string | undefined;
+    endRun?: boolean | undefined;
+    outcome?: string | undefined;
+  } = {},
+  opts: JournalOptions = {},
+): Extract<JournalEvent, { event: 'claim.released' }> {
+  validateRunId(runId);
+  const dir = assertContainedDir(runsRoot(opts.env), [runId], false);
+  if (dir === null) throw new Error(`run ${runId}: does not exist`);
+
+  return withLock(join(dir, 'journal.jsonl.lock'), () => {
+    const { events } = readJournal(runId, opts);
+    const state = reduceRun(runId, events);
+    if (!state.claim.active) throw new Error(`run ${runId}: no active claim`);
+    if (input.generation !== undefined && input.generation !== state.claim.generation) {
+      throw new Error(`run ${runId}: stale claim release generation ${input.generation}, current is ${state.claim.generation}`);
+    }
+    const { event } = appendEventLocked(
+      runId,
+      {
+        event: 'claim.released',
+        generation: state.claim.generation,
+        ...(input.holder !== undefined ? { holder: input.holder } : {}),
+        ...(input.reason !== undefined ? { reason: input.reason } : {}),
+      },
+      opts,
+    );
+    if (input.endRun === true) {
+      appendEventLocked(
+        runId,
+        {
+          event: 'run.ended',
+          outcome: input.outcome ?? 'released',
+          ...(input.reason !== undefined ? { reason: input.reason } : {}),
+        },
+        opts,
+      );
+    }
+    return event as Extract<JournalEvent, { event: 'claim.released' }>;
+  }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+}
+
+export function listRuns(opts: Pick<JournalOptions, 'env'> = {}): { runs: RunState[]; unreadable: UnreadableRun[] } {
+  const root = runsRoot(opts.env);
+  const checked = assertContainedDir(root, [], false);
+  if (checked === null) return { runs: [], unreadable: [] };
+  const entries = readdirSync(checked, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const runs: RunState[] = [];
+  const unreadable: UnreadableRun[] = [];
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) {
+      unreadable.push({ runId: entry.name, error: 'run directory is a symbolic link' });
+      continue;
+    }
+    if (!entry.isDirectory()) continue;
+    try {
+      validateRunId(entry.name);
+      const { events } = readJournal(entry.name, opts);
+      runs.push(reduceRun(entry.name, events));
+    } catch (e) {
+      unreadable.push({ runId: entry.name, error: (e as Error).message });
+    }
+  }
+  return { runs, unreadable };
+}
+
+export function activeClaims(opts: Pick<JournalOptions, 'env'> = {}): {
+  claims: Record<string, ActiveClaim>;
+  runs: RunState[];
+  unreadable: UnreadableRun[];
+} {
+  const { runs, unreadable } = listRuns(opts);
+  const claimedRuns = runs.filter((r) => r.status === 'open' && r.claim.active && r.claim.acquiredAt !== null && r.claim.holder !== null);
+  const claims: Record<string, ActiveClaim> = {};
+  for (const run of claimedRuns) {
+    const candidate: ActiveClaim = {
+      at: run.claim.acquiredAt!,
+      runId: run.runId,
+      generation: run.claim.generation,
+      holder: run.claim.holder!,
+    };
+    for (const k of effectiveClaimKeys(run)) {
+      const prev = Object.hasOwn(claims, k) ? claims[k] : undefined;
+      if (!prev || candidate.at >= prev.at) {
+        claims[k] = candidate;
+      }
+    }
+  }
+  return { claims, runs: claimedRuns, unreadable };
+}
+
+function readFoldedMarkers(file: string): FoldedMarkers {
+  const buf = readRegularBuffer(file);
+  if (buf === null) return { tasksSeq: 0, scoresSeq: 0, proposalsSeq: 0 };
+  const parsed = JSON.parse(buf.toString('utf8')) as unknown;
+  if (!isObject(parsed)) throw new Error(`${file}: not a JSON object`);
+  const num = (k: keyof FoldedMarkers) => {
+    const v = parsed[k];
+    return isNonNegInt(v) ? v : 0;
+  };
+  return { tasksSeq: num('tasksSeq'), scoresSeq: num('scoresSeq'), proposalsSeq: num('proposalsSeq') };
+}
+
+function writeFoldedMarkersAtomic(file: string, markers: FoldedMarkers): void {
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${tmp}: not a regular file`);
+    writeFileSync(fd, `${JSON.stringify(markers, null, 2)}\n`);
+  } finally {
+    closeSync(fd);
+  }
+  try {
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+function existingLinesSet(file: string): Set<string> {
+  const buf = readRegularBuffer(file);
+  if (buf === null) return new Set();
+  return new Set(buf.toString('utf8').split('\n').map((l) => l.trim()).filter(Boolean));
+}
+
+function existingScoreKeys(file: string): Set<string> {
+  const keys = new Set<string>();
+  const buf = readRegularBuffer(file);
+  if (buf === null) return keys;
+  for (const line of buf.toString('utf8').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const row = JSON.parse(trimmed) as { job?: unknown; sessions?: unknown; scorer?: unknown };
+      if (typeof row.scorer !== 'string') continue;
+      const runKey = typeof row.job === 'string' ? row.job : Array.isArray(row.sessions) ? row.sessions.join(' ') : '';
+      keys.add(`${runKey}\0${row.scorer}`);
+    } catch {
+      // Ignore a trailing crash-cut line in scores.jsonl, matching monitor/score.mts.
+    }
+  }
+  return keys;
+}
+
+// Crash-safe, lock-hierarchy-free idempotent folding of one run's summaries into tasks.jsonl, scores.jsonl and proposals.jsonl.
+export function foldRunToIndexes(runId: string, opts: Pick<JournalOptions, 'env' | 'lockWaitMs'> = {}): {
+  tasks: number;
+  scores: number;
+  proposals: number;
+} {
+  validateRunId(runId);
+  const root = runsRoot(opts.env);
+  const dir = assertContainedDir(root, [runId], false);
+  if (dir === null) return { tasks: 0, scores: 0, proposals: 0 };
+
+  const waitMs = opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS;
+  const { events } = readJournal(runId, opts);
+  reduceRun(runId, events);
+  const markersFile = join(dir, 'folded.json');
+  const prev = readFoldedMarkers(markersFile);
+
+  const taskItems: { seq: number; row: TaskIndexEvent }[] = [];
+  const scoreItems: { seq: number; row: ScoreState }[] = [];
+  const proposalItems: { seq: number; row: Record<string, unknown> }[] = [];
+
+  for (const ev of events) {
+    if (ev.event === 'run.ended' && ev.taskEvent !== undefined && ev.seq > prev.tasksSeq) {
+      taskItems.push({ seq: ev.seq, row: ev.taskEvent });
+    } else if (ev.event === 'score.recorded' && ev.seq > prev.scoresSeq) {
+      const row: ScoreState = {
+        at: ev.at,
+        scorer: ev.scorer,
+        label: ev.label,
+        score: ev.score,
+        passed: ev.passed,
+        reason: ev.reason,
+        repo: ev.repo,
+        issue: ev.issue,
+        pr: ev.pr,
+        job: ev.job,
+        sessions: [...ev.sessions],
+        judge: { ...ev.judge },
+        tokens: ev.tokens ? { ...ev.tokens } : null,
+      };
+      scoreItems.push({ seq: ev.seq, row });
+    } else if (
+      (ev.event === 'proposal.created' ||
+        ev.event === 'proposal.dismissed' ||
+        ev.event === 'proposal.undismissed' ||
+        ev.event === 'proposal.filed' ||
+        ev.event === 'proposal.linked') &&
+      ev.seq > prev.proposalsSeq
+    ) {
+      const { seq: _seq, ...rest } = ev;
+      proposalItems.push({ seq: ev.seq, row: rest });
+    }
+  }
+
+  const baseState = stateFolder(opts.env);
+  let tasksAdded = 0;
+  let scoresAdded = 0;
+  let proposalsAdded = 0;
+
+  let nextTasksSeq = prev.tasksSeq;
+  if (taskItems.length > 0) {
+    const tasksFile = join(baseState, 'watcher', 'tasks.jsonl');
+    mkdirSync(dirname(tasksFile), { recursive: true, mode: 0o700 });
+    withLock(`${tasksFile}.lock`, () => {
+      const seen = existingLinesSet(tasksFile);
+      for (const item of taskItems) {
+        const serialized = JSON.stringify(item.row);
+        if (!seen.has(serialized)) {
+          appendRegularText(tasksFile, `\n${serialized}`);
+          seen.add(serialized);
+          tasksAdded++;
+        }
+        nextTasksSeq = Math.max(nextTasksSeq, item.seq);
+      }
+    }, waitMs);
+  }
+
+  let nextScoresSeq = prev.scoresSeq;
+  if (scoreItems.length > 0) {
+    const scoresFile = join(baseState, 'scores.jsonl');
+    mkdirSync(dirname(scoresFile), { recursive: true, mode: 0o700 });
+    withLock(`${scoresFile}.lock`, () => {
+      const seen = existingScoreKeys(scoresFile);
+      for (const item of scoreItems) {
+        const key = `${item.row.job ?? item.row.sessions.join(' ')}\0${item.row.scorer}`;
+        if (!seen.has(key)) {
+          appendRegularText(scoresFile, `\n${JSON.stringify(item.row)}`);
+          seen.add(key);
+          scoresAdded++;
+        }
+        nextScoresSeq = Math.max(nextScoresSeq, item.seq);
+      }
+    }, waitMs);
+  }
+
+  let nextProposalsSeq = prev.proposalsSeq;
+  if (proposalItems.length > 0) {
+    const proposalsFile = join(baseState, 'watcher', 'proposals.jsonl');
+    mkdirSync(dirname(proposalsFile), { recursive: true, mode: 0o700 });
+    withLock(`${proposalsFile}.lock`, () => {
+      const seen = existingLinesSet(proposalsFile);
+      const batch: string[] = [];
+      for (const item of proposalItems) {
+        const serialized = JSON.stringify(item.row);
+        if (!seen.has(serialized)) {
+          batch.push(serialized);
+          seen.add(serialized);
+          proposalsAdded++;
+        }
+        nextProposalsSeq = Math.max(nextProposalsSeq, item.seq);
+      }
+      if (batch.length > 0) {
+        appendRegularText(proposalsFile, `${batch.join('\n')}\n`);
+      }
+    }, waitMs);
+  }
+
+  if (nextTasksSeq > prev.tasksSeq || nextScoresSeq > prev.scoresSeq || nextProposalsSeq > prev.proposalsSeq) {
+    withLock(join(dir, 'journal.jsonl.lock'), () => {
+      const latest = readFoldedMarkers(markersFile);
+      writeFoldedMarkersAtomic(markersFile, {
+        tasksSeq: Math.max(latest.tasksSeq, nextTasksSeq),
+        scoresSeq: Math.max(latest.scoresSeq, nextScoresSeq),
+        proposalsSeq: Math.max(latest.proposalsSeq, nextProposalsSeq),
+      });
+    }, waitMs);
+  }
+
+  return { tasks: tasksAdded, scores: scoresAdded, proposals: proposalsAdded };
+}

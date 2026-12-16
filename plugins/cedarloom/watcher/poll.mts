@@ -31,7 +31,7 @@ import { pollAnalyze, pollSchedules } from './runs.mts';
 export const ALERT_POLL = 10 * 60_000;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
-// Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it in taken.json
+// Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it claimed in an open run journal
 // (poll.takes), also once its job ended (a take during the poll that ended it).
 function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): boolean {
   const mine = poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));

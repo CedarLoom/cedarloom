@@ -495,7 +495,7 @@ function cap(task: string, value: string) {
   wake();
 }
 
-// Takes a task's running job from the watcher, or hands it back, through the watcher's take and release (taken.json), and wakes the
+// Takes a task's running job from the watcher, or hands it back, through the watcher's run-journal claims (take and release), and wakes the
 // watcher so its next poll holds the job or goes on with it.
 function take(verb: 'take' | 'release', task: string) {
   const out = watcher<{ task: string; job?: string; taken?: string; released?: true }>(verb, task);
