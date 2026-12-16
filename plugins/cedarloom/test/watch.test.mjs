@@ -395,9 +395,8 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   // A conflict follow-up names the head, and whether it was green; one that rides along in a counted follow-up does not.
   assert.deepEqual(step(decide(pr({ ...owned, mergeable: 'CONFLICTING' }), ctx(main))), ['follow-up', `a merge conflict with main on the green head ${HEAD}`]);
   assert.deepEqual(decide(pr({ ...red, mergeable: 'CONFLICTING' }), ctx(main)).reasons, ['CI red: checks', 'a merge conflict with main']);
-  // Commit statuses alone make no green head: a head pushed while it conflicted ran no pull request workflow.
-  const status = { ...run('review', 'SUCCESS'), workflow: null };
-  assert.deepEqual(step(decide(pr({ mergeable: 'CONFLICTING', checks: [status] }), ctx(main))), ['follow-up', `a merge conflict with main on the head ${HEAD}`]);
+  // An app's check run or a commit status alone makes no green head: a head pushed while it conflicted ran no pull request workflow.
+  for (const workflow of ['', null]) assert.deepEqual(step(decide(pr({ mergeable: 'CONFLICTING', checks: [{ ...run('review', 'SUCCESS'), workflow }] }), ctx(main))), ['follow-up', `a merge conflict with main on the head ${HEAD}`], String(workflow));
   // Two follow-ups reached the cap. Then the base moved under the green head e…e, merged in at 12:00, and the merge is red.
   const count = (n, at) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, at);
   const two = [count(1, '2026-12-01T10:00:00Z'), count(2, '2026-12-01T11:00:00Z')];
@@ -444,7 +443,8 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   // At bypass one more past the cap, then left open.
   const bypass = { ownerAsk: 'bypass' };
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...bypass })).action, 'follow-up');
-  assert.equal(decide(conflicting, ctx({ texts: [...three, conflict('d')], ...at('e'), ...bypass })).action, 'wait');
+  const more = conflict('d', 'CedarLoom bypass: took one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...bypass })).action, 'wait');
 });
 
 test('watch: a follow-up that left the head, or two in a row on the same failed checks, hands the pull request to the owner', () => {

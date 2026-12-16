@@ -562,8 +562,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // A conflict on a green head came from the base moving under it. From the first conflict follow-up on the newest green head (the
   // head itself while it is green, from now where none named it yet), a red check or a merge conflict alone counts only the
   // follow-ups since: the pull request gets them again, while its own changes failing again stop.
-  // A head pushed while it conflicted ran no pull request workflow, so commit statuses alone make no green head.
-  const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => x.workflow !== null && x.conclusion === 'SUCCESS');
+  // A head pushed while it conflicted ran no pull request workflow, so an app's check run or a commit status alone makes no green head.
+  const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => !!x.workflow && x.conclusion === 'SUCCESS');
   const named = conflicts.flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
   const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
@@ -609,7 +609,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
     if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: on, failed: [], texts: [] };
     // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all.
-    if (!owner && bypass && (capped ? all.length === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner && bypass && (capped ? !all.some((t) => t.body.includes(`${MORE} (${FLOW.conflictFollowUps} conflict follow-up workers ran`)) : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
