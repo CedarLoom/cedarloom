@@ -8,11 +8,11 @@ metadata:
 
 # Workflow
 
-1. **Classify.** Before the first edit or command, write `Risk: <routine|elevated|critical> (<reason>)` by Classify the risk in the working rules.
-   - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical. A file under `sensitivePaths` (`cedarloom.json`) makes it critical: `gate.mts` refuses a lower class. Keep a class the user or a spec gives, or raise it. Unsure whether critical: critical. Riskier work: a new line before the next edit.
+1. **Classify.** Before the first edit or command, write `Risk: <routine|elevated|critical> (<reason>)` by the risk-class rules in `@cedarloom/skills` (`node <this skill's folder>/scripts/risk-classes.mts`) and Classify the risk in the working rules.
+   - A file under `sensitivePaths` (`cedarloom.json`) also makes the change critical: `gate.mts` refuses a lower class.
    - Routine and elevated run the default flow below; critical runs the [critical flow](references/critical.md).
    - **Gates**: what each class's gates do and where they are: [critical.md](references/critical.md).
-   - Research: [the research skill](../research/SKILL.md). A docs pass over several documents: [docs.md](references/docs.md). A bug of unknown cause: [diagnose.md](references/diagnose.md) first. A request that reads two ways: [settle.md](references/settle.md) first.
+   - Research: the `research` skill from `@cedarloom/skills`. A docs pass over several documents: [docs.md](references/docs.md). A bug of unknown cause: [diagnose.md](references/diagnose.md) first. A request that reads two ways: [settle.md](references/settle.md) first.
 2. **Build** in this session: the change and the callers, tests and docs it breaks, with targeted checks after each edit. Commit by the project's convention, else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 3. **Review once.** A task with an issue first runs `node <this skill's folder>/scripts/stale.mts <owner/repo#n>`: exit 1 ends the task as done with the reason it prints; a default-branch commit it lists touches the branch's files, so merge the default branch in. Each configured reviewer reviews the branch's diff by [reviewers.md](references/reviewers.md). A review that reports void (its context compacted) reruns as parts, one fresh reviewer each. A routine, behavior-free change (docs text, comments, copy, a rename) skips steps 3 and 4.
 4. **Fix.** As many fix rounds as the class's `fixRounds`. A round fixes the real Blocking and Important findings of all reviewers, except Pre-existing ones ([review-findings.md](references/review-findings.md)). Then each reviewer that raised one reviews the fix diff by [reviewers.md](references/reviewers.md), step 7, where the class's `recheck` allows it (Gates). `review.mts run` refuses a round or recheck past the gates.

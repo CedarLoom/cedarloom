@@ -5,5 +5,8 @@
   "private": true,
   "exports": {
     ".": "./hooks/opencode.mts"
+  },
+  "dependencies": {
+    "@cedarloom/skills": "0.1.0"
   }
 }

@@ -69,14 +69,13 @@ claude plugin eval plugins/cedarloom --allow-tools Bash Edit Write WebFetch --sc
 
 | Suite | Cases | Gated tools its cases list |
 |---|---|---|
-| `skill-audit` | planted duplicate, wrong default and dead link with the tree unchanged; two instruction files that contradict; a clean target; one rule file with each kind of the rule file prompt at a known line; in fix mode, whole-line cuts with the Never rule kept, a budget only protected text could meet, a reword request, one diff per finding, a Never rule that stays a flag and a description that keeps its trigger sentences | `Bash`, `Edit`, `Write` |
-| `skill-backlog` | semantic duplicates whose canonical issue keeps the source's unique requirement; an issue body that addresses AI agents; Strict mode with a feature the user keeps against the critique | `Bash`, `Write` |
-| `skill-maintain` | grouped dependency updates; a stale knowledge entry re-checked; a fresh one reused; no settings in a run nobody answers taken as audit-only, with no file changed; a resumed pass that skips the component its ledger shows inspected | `Bash` |
 | `skill-setup` | read-only plan on a bare repository (warnings, the `cedarloom setup` plan, `AGENTS.md`, the issue template); no orchestration; an existing `AGENTS.md` | `Bash` |
+| `skill-workflow` | risk classification, review and critical flow behavior | `Bash`, `Edit`, `Write` |
+| `skill-away` | away mode and queue handling | `Bash` |
 | `rules` | the working rules reach a new session | none |
-| `trigger-audit`, `trigger-research`, `trigger-scout`, `trigger-spec`, `trigger-workflow` | per model-invocable skill, 12 requests its description should start it on and 8 near misses it should not | none |
+| `trigger-workflow` | 12 requests its description should start it on and 8 near misses it should not | none |
 
-The suites of the repository skills (`skill-audit` to `skill-setup` above) run on small scaffolded repositories and need `--scaffold`. Run them with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
+The `skill-setup` suite runs on small scaffolded repositories and needs `--scaffold`. Run suites with `--model opus --allow-tools Bash Edit Write`; both sides of a comparison use the same `--model` and `--judge-model`.
 
 ### Trigger suites
 

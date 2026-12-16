@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/core/instruction-files.mts';
 import { isMain } from './main.mjs';
 
 // Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.

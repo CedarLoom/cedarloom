@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { programOf } from '../../backlog/scripts/backlog.mts';
+import { program as programOf } from '../../../core/git.mts';
 import type { RepositoryProvider, Ruleset } from '../../../providers/repository/contract.mts';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';

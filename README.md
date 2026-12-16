@@ -96,6 +96,7 @@ If something fails:
 The [quick start](#quick-start) installs `cedarloom`, the one plugin of the marketplace. The same from a shell:
 
 ```sh
+claude plugin marketplace add CedarLoom/skills#stable
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
@@ -122,6 +123,8 @@ Codex reads the same plugin, with limits. Away mode is an instruction there that
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
+codex plugin marketplace add CedarLoom/skills@stable
+codex plugin add cedarloom-skills@cedarloom-skills
 ```
 
 In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
@@ -132,6 +135,7 @@ Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, 
 
 ```sh
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
+agy plugin install https://github.com/CedarLoom/skills/tree/stable
 ```
 
 You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
