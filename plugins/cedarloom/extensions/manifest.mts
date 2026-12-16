@@ -27,13 +27,17 @@ const SCP_URL = /^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s]+$
 
 export type Scheme = 'https' | 'ssh' | 'file';
 
-// Validates a git remote URL and returns its protocol scheme for GIT_ALLOW_PROTOCOL, or null.
+// Validates a git remote URL and returns its protocol scheme, or null. An https or ssh URL may go over either transport (ext.mts
+// transports), after the user's url.<base>.insteadOf rewrites: each must hold for ssh's reading of its authority too.
 export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   if (!raw || raw.includes('\\') || UNSAFE_URL.test(raw)) return null;
   if (/^(?:https|ssh|file):\/\//.test(raw)) {
     let parsed: URL;
     try { parsed = new URL(raw); } catch { return null; }
     if (parsed.protocol === 'https:') {
+      // A rewrite to ssh hands git's ssh the text up to the first / undecoded, so ? and # would move the host past the one checked
+      // here, and % would differ from it.
+      if (raw.includes('?') || raw.includes('#') || (raw.slice('https://'.length).split('/')[0] ?? '').includes('%')) return null;
       if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username || parsed.password) return null;
       return { url: raw, scheme: 'https' };
     }
