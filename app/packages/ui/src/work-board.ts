@@ -77,9 +77,16 @@ export interface WorkBoard {
   progress: ProgressCard[];
   review: ReviewCard[];
   done: DoneCard[];
+  doneRest: DoneCard[];
   slots: { workers: number; max: number | string } | null;
   next: ReadyCard | null;
 }
+
+// How far back Done shows merged pull requests, in milliseconds: the last 24 hours.
+const DONE_WINDOW_MS = 86_400_000;
+
+// The most cards Done shows before linking to the rest in Tasks.
+const DONE_LIMIT = 10;
 
 // GitHub names ignore case, so the command may spell one repository two ways.
 const keyOf = (repo: string, number: number | null): string => `${repo}#${String(number)}`.toLowerCase();
@@ -90,21 +97,37 @@ const blockerOf = (repo: string, ref: string): { ref: string; url: string } => {
   return { ref, url: `${GITHUB}/${named === '' ? repo : named}/issues/${number}` };
 };
 
-/** Ready: the start order without the starts that started or that a job works on or an open issue blocks, which follow it as blocked cards. */
-const readyColumn = (overview: Watched, queue: Queued, working: Set<string>) => {
+/** The merged pull requests of the last 24 hours, at most `limit`, and the rest (older or past the limit). */
+export const recentDone = (
+  merged: readonly DoneCard[],
+  now: number,
+  limit = DONE_LIMIT,
+): { shown: DoneCard[]; rest: DoneCard[] } => {
+  const recent: DoneCard[] = [];
+  const older: DoneCard[] = [];
+  for (const card of merged) {
+    const at = Date.parse(card.mergedAt);
+    if (!Number.isNaN(at) && now - at <= DONE_WINDOW_MS) recent.push(card);
+    else older.push(card);
+  }
+  return { shown: recent.slice(0, limit), rest: [...recent.slice(limit), ...older] };
+};
+
+/** Ready: the start order without started tasks, open pull requests, or tasks a job works on or an open issue blocks. */
+const readyColumn = (overview: Watched, queue: Queued, taken: Set<string>) => {
   const issues = new Map<string, { repo: string; issue: ReadyIssue }>(
     overview.ready.flatMap(({ repo, issues: read }) =>
       read.map((issue) => [keyOf(repo, issue.number), { repo, issue }] as const),
     ),
   );
   const blockedIssues = [...issues.entries()].filter(
-    ([key, { issue }]) => !working.has(key) && issue.blockers !== null && issue.blockers.length > 0,
+    ([key, { issue }]) => !taken.has(key) && issue.blockers !== null && issue.blockers.length > 0,
   );
   const blockedKeys = new Set(blockedIssues.map(([key]) => key));
   const ready = queue.starts
     .filter(
       ({ repo, number, held }) =>
-        held !== null && !working.has(keyOf(repo, number)) && !blockedKeys.has(keyOf(repo, number)),
+        held !== null && !taken.has(keyOf(repo, number)) && !blockedKeys.has(keyOf(repo, number)),
     )
     .map(({ repo, number, title }, index): ReadyCard => {
       const issue = issues.get(keyOf(repo, number))?.issue;
@@ -139,10 +162,17 @@ const readyColumn = (overview: Watched, queue: Queued, working: Set<string>) => 
   return { ready, blocked };
 };
 
-/** The cards of the overview and the start order, from the views' own answers. */
-export const workBoard = (overview: Watched, queue: Queued): WorkBoard => {
-  const working = new Set(overview.inProgress.flatMap(({ repo, numbers }) => numbers.map((n) => keyOf(repo, n))));
-  const { ready, blocked } = readyColumn(overview, queue, working);
+/** The cards of the overview and the start order at `now`, in milliseconds, from the views' own answers. */
+export const workBoard = (overview: Watched, queue: Queued, now: number): WorkBoard => {
+  const taken = new Set([
+    ...overview.inProgress.flatMap(({ repo, numbers }) => numbers.map((n) => keyOf(repo, n))),
+    ...overview.pullRequests.map(({ repo, number }) => keyOf(repo, number)),
+  ]);
+  const { ready, blocked } = readyColumn(overview, queue, taken);
+  const { shown: done, rest: doneRest } = recentDone(
+    overview.merged.map(({ repo, number, title, url, mergedAt }) => ({ repo, number, title, url, mergedAt })),
+    now,
+  );
   const host = overview.limits.find(({ name }) => name === 'host');
   return {
     ready,
@@ -170,9 +200,27 @@ export const workBoard = (overview: Watched, queue: Queued): WorkBoard => {
         capped,
       }),
     ),
-    done: overview.merged.map(({ repo, number, title, url, mergedAt }) => ({ repo, number, title, url, mergedAt })),
+    done,
+    doneRest,
     slots: host === undefined ? null : { workers: host.workers, max: overview.health.maxWorkers },
     next: ready[0] ?? null,
+  };
+};
+
+/** The cards in scope at `now`; a ready card keeps its position, and Done keeps up to 10 recent cards of the scope. */
+export const scopedBoard = (board: WorkBoard, keep: (ref: string) => boolean, now: number): WorkBoard => {
+  const { shown: done, rest: doneRest } = recentDone(
+    [...board.done, ...board.doneRest].filter(({ repo }) => keep(repo)),
+    now,
+  );
+  return {
+    ...board,
+    ready: board.ready.filter(({ repo }) => keep(repo)),
+    blocked: board.blocked.filter(({ repo }) => keep(repo)),
+    progress: board.progress.filter(({ repo }) => keep(repo)),
+    review: board.review.filter(({ repo }) => keep(repo)),
+    done,
+    doneRest,
   };
 };
 

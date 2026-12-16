@@ -564,6 +564,10 @@ msgid "ui.board.columns"
 msgstr "Board columns"
 
 #. js-lingui-explicit-id
+msgid "ui.board.done-more"
+msgstr "{count, plural, one {Show # more in Tasks} other {Show # more in Tasks}}"
+
+#. js-lingui-explicit-id
 msgid "ui.board.tokens"
 msgstr "{cap, select, null {Tokens {used}, no cap} other {Tokens {used} of {cap}}}"
 

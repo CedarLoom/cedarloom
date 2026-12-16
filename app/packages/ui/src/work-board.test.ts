@@ -1,6 +1,20 @@
+import { MantineProvider } from '@mantine/core';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
+import { api } from './api.ts';
+import { Board } from './board.tsx';
 import type { components } from './openapi.d.ts';
-import { repoHue, workBoard } from './work-board.ts';
+import { Clock } from './when.tsx';
+import { recentDone, repoHue, scopedBoard, workBoard } from './work-board.ts';
 
 type Schemas = components['schemas'];
 
@@ -115,13 +129,14 @@ const queue: Schemas['StartQueue'] = {
   unreached: ['acme/docs#3'],
   findings: [],
 };
-const board = workBoard(overview, queue);
+const NOW = Date.parse('2026-11-19T06:00:00Z');
+const board = workBoard(overview, queue, NOW);
 const named = (cards: { repo: string; number: number | null }[]): string[] =>
   cards.map(({ repo, number }) => `${repo}#${String(number)}`);
 
-it('work board columns: ready in start order without started or blocked starts, then each column in the order of its source', () => {
-  expect(named(board.ready)).toEqual(['acme/site#20', 'acme/site#15']);
-  expect(board.ready.map(({ position }) => position)).toEqual([1, 2]);
+it('work board columns: ready in start order without started, blocked or open pull request starts, then each column in the order of its source', () => {
+  expect(named(board.ready)).toEqual(['acme/site#15']);
+  expect(board.ready.map(({ position }) => position)).toEqual([1]);
   expect(named(board.blocked)).toEqual(['acme/site#14', 'acme/docs#3']);
   expect(board.progress.map(({ items }) => named(items))).toEqual([
     ['acme/site#12', 'acme/site#13'],
@@ -130,16 +145,17 @@ it('work board columns: ready in start order without started or blocked starts, 
   ]);
   expect(named(board.review)).toEqual(['acme/site#20', 'acme/docs#8']);
   expect(named(board.done)).toEqual(['acme/docs#7', 'acme/site#9']);
-  expect([board.ready, board.progress, board.review, board.done].map((column) => column.length)).toEqual([2, 3, 2, 2]);
+  expect(board.doneRest).toEqual([]);
+  expect([board.ready, board.progress, board.review, board.done].map((column) => column.length)).toEqual([1, 3, 2, 2]);
 });
 
 it("work board card: rank, size, blockers and GitHub pages and the repository's hue", () => {
-  expect(board.ready[1]).toEqual({
+  expect(board.ready[0]).toEqual({
     repo: 'acme/site',
     number: 15,
     title: 'Name the files',
     url: 'https://github.com/acme/site/issues/15',
-    position: 2,
+    position: 1,
     rank: 'cl:p2',
     size: 'M',
     unblocks: 2,
@@ -158,8 +174,8 @@ it("work board card: rank, size, blockers and GitHub pages and the repository's 
 
 it("work board slots: the host's workers against its cap, the next start and a ready card's unblock count", () => {
   expect(board.slots).toEqual({ workers: 2, max: 5 });
-  expect(board.next?.url).toBe('https://github.com/acme/site/issues/20');
-  expect(board.ready.map(({ unblocks }) => unblocks)).toEqual([null, 2]);
+  expect(board.next?.url).toBe('https://github.com/acme/site/issues/15');
+  expect(board.ready.map(({ unblocks }) => unblocks)).toEqual([2]);
 });
 
 it('job cap bar: each running job shows its tokens against its cap and the task a new cap names; a capped pull request is marked', () => {
@@ -169,4 +185,98 @@ it('job cap bar: each running job shows its tokens against its cap and the task 
     [null, null],
   ]);
   expect(board.review.map(({ capped }) => capped)).toEqual([false, true]);
+});
+
+// Renders Board against pre-loaded cache entries, without firing network reads.
+const renderBoard = async (
+  data: { overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue']; todo: Schemas['OwnerSteps'] },
+  keptAt: { overview?: number; todo?: number } = {},
+): Promise<string> => {
+  const queries = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } } });
+  const ok = new Response(null, { status: 200 });
+  const entry = <T>(value: T, at?: number) => ({
+    answer: { response: ok, data: value },
+    kept: at === undefined ? null : { at, arrived: NOW, failure: null },
+  });
+  queries.setQueryData(['overview'], entry(data.overview, keptAt.overview));
+  queries.setQueryData(['queue'], entry(data.queue));
+  queries.setQueryData(['todo'], entry(data.todo, keptAt.todo));
+  const root = createRootRoute();
+  const boardRoute = createRoute({
+    getParentRoute: () => root,
+    path: '/board',
+    component: () => createElement(Board, { client: api() }),
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([boardRoute]),
+    history: createMemoryHistory({ initialEntries: ['/board'] }),
+  });
+  await router.load();
+  return renderToStaticMarkup(
+    createElement(
+      MantineProvider,
+      null,
+      createElement(
+        QueryClientProvider,
+        { client: queries },
+        createElement(Clock, { now: () => NOW, children: createElement(RouterProvider, { router }) }),
+      ),
+    ),
+  );
+};
+
+it('board one column: a task with an open pull request shows only in Review, never also in Ready or Blocked', () => {
+  const withMixedCase: Schemas['StartQueue'] = {
+    ...queue,
+    starts: [
+      { ...start(20, 'Add the export', 'follow-up held: checks running'), repo: 'ACME/Site', class: 'follow-up' },
+      { ...start(8, 'Fix the links', 'follow-up held: needs owner'), repo: 'acme/docs', class: 'follow-up' },
+      start(15, 'Name the files', 'not picked: worker cap'),
+    ],
+  };
+  const result = workBoard(overview, withMixedCase, NOW);
+  expect(named(result.review)).toEqual(['acme/site#20', 'acme/docs#8']);
+  expect(named(result.ready)).toEqual(['acme/site#15']);
+  expect(named(result.blocked)).not.toContain('acme/site#20');
+});
+
+it('board done recent: keeps the last 24 hours, at most 10 cards, and renders a link to the rest in Tasks', async () => {
+  const recent = Array.from({ length: 12 }, (_, index) =>
+    merged('acme/site', 100 + index, new Date(NOW - (index + 1) * 3_600_000).toISOString()),
+  );
+  const older = [
+    merged('acme/docs', 40, new Date(NOW - 24 * 3_600_000 - 60_000).toISOString()),
+    merged('acme/docs', 41, new Date(NOW - 72 * 3_600_000).toISOString()),
+  ];
+  const many = { ...overview, merged: [...recent, ...older] };
+  const result = workBoard(many, queue, NOW);
+  expect(result.done).toHaveLength(10);
+  expect(result.doneRest).toHaveLength(4);
+  expect(named(result.done)).toEqual(Array.from({ length: 10 }, (_, index) => `acme/site#${String(100 + index)}`));
+  // Filtering to acme/docs recovers its older-only rest without losing the link count.
+  const docsOnly = scopedBoard(result, (repo) => repo === 'acme/docs', NOW);
+  expect(docsOnly.done).toEqual([]);
+  expect(docsOnly.doneRest).toHaveLength(2);
+  // Boundary: exactly 24 hours ago stays in recent; 1 ms older goes to rest.
+  const edge = recentDone(
+    [
+      merged('acme/site', 1, new Date(NOW - 86_400_000).toISOString()),
+      merged('acme/site', 2, new Date(NOW - 86_400_001).toISOString()),
+    ],
+    NOW,
+  );
+  expect(named(edge.shown)).toEqual(['acme/site#1']);
+  expect(named(edge.rest)).toEqual(['acme/site#2']);
+  const html = await renderBoard({ overview: many, queue, todo: { steps: [], findings: [] } });
+  expect(html).toContain('href="/tasks?status=merged"');
+  expect(html).toContain('Show 4 more in Tasks');
+});
+
+it('board last read once: prints the last read notice once even when overview and owner steps both come from memory', async () => {
+  const threeMinutesAgo = NOW - 3 * 60_000;
+  const html = await renderBoard(
+    { overview, queue, todo: { steps: [], findings: [] } },
+    { overview: threeMinutesAgo, todo: threeMinutesAgo },
+  );
+  expect(html.match(/From the last read,/g)).toHaveLength(1);
 });

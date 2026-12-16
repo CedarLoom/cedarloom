@@ -198,6 +198,9 @@
     ],
     "ui.board.columns": ["Board columns"],
     "ui.board.count": [["count", "plural", { "one": ["#", " card"], "other": ["#", " cards"] }]],
+    "ui.board.done-more": [
+      ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
+    ],
     "ui.board.follow-ups": [
       [
         "count",

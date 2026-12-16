@@ -200,6 +200,13 @@
     ],
     "ui.board.columns": ["Spalten des Boards"],
     "ui.board.count": [["count", "plural", { "one": ["#", " Karte"], "other": ["#", " Karten"] }]],
+    "ui.board.done-more": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " weitere unter Aufgaben zeigen"], "other": ["#", " weitere unter Aufgaben zeigen"] }
+      ]
+    ],
     "ui.board.follow-ups": [
       [
         "count",

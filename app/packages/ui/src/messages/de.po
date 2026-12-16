@@ -564,6 +564,10 @@ msgid "ui.board.columns"
 msgstr "Spalten des Boards"
 
 #. js-lingui-explicit-id
+msgid "ui.board.done-more"
+msgstr "{count, plural, one {# weitere unter Aufgaben zeigen} other {# weitere unter Aufgaben zeigen}}"
+
+#. js-lingui-explicit-id
 msgid "ui.board.tokens"
 msgstr "{cap, select, null {Tokens {used}, ohne Limit} other {Tokens {used} von {cap}}}"
 

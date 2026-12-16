@@ -648,13 +648,13 @@ test('the work board shows ready, running, review and done cards, the worker slo
   const panel = page.getByRole('main');
   // A role query of these headings before the axe run crashes Firefox's content process (signal 11) on macOS.
   await expect(panel.locator('.board h2')).toHaveText([
-    'Ready 2 cards',
+    'Ready 1 card',
     'In progress 1 card',
     'Review 1 card',
     'Done 1 card',
   ]);
   await expect(panel).toContainText('Workers 1 of an automatic cap');
-  await expect(panel).toContainText('Next start: acme/app#20 Add the export');
+  await expect(panel).toContainText('Next start: acme/app#14 Sort the list');
   await expect(panel).toContainText('Unblocks 2 issues');
   await expect(panel.getByRole('link', { name: 'Blocked by #12' })).toHaveAttribute(
     'href',
@@ -670,6 +670,7 @@ test('the work board shows ready, running, review and done cards, the worker slo
 });
 
 test('the work board shows its lanes before the owner steps arrive', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const todo = Promise.withResolvers<void>();
   await changesWith(
     page,
@@ -1416,6 +1417,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/app#100' })).toBeFocused();
 
+  await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
   await changesWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
   const merged = panel.locator('#overview-merged');
   await expect(merged.locator('tbody tr')).toHaveCount(10);
@@ -1428,10 +1430,12 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await viewLink(page, 'Board').click();
   const done = panel.locator('[aria-labelledby="board-done"]');
   await expect(done.locator('li')).toHaveCount(10);
+  await expect(done.getByRole('link', { name: 'Show 2 more in Tasks' })).toHaveAttribute(
+    'href',
+    '/tasks?status=merged',
+  );
   await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(10);
   await accessible(page);
-  await done.getByRole('button', { name: 'Show all (12)' }).click();
-  await expect(done.locator('li')).toHaveCount(12);
   await panel.getByRole('button', { name: 'Show all (11)' }).click();
   await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(11);
 });

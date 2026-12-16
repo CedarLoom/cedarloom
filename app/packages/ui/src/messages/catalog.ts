@@ -42,6 +42,7 @@ export const MESSAGE_IDS = [
   'ui.board.column',
   'ui.board.columns',
   'ui.board.count',
+  'ui.board.done-more',
   'ui.board.follow-ups',
   'ui.board.needs-owner',
   'ui.board.next',
@@ -349,6 +350,7 @@ export interface MessagePlaceholders {
   'ui.board.column': 'column';
   'ui.board.columns': never;
   'ui.board.count': 'count';
+  'ui.board.done-more': 'count';
   'ui.board.follow-ups': 'count';
   'ui.board.needs-owner': 'reason';
   'ui.board.next': 'next';
