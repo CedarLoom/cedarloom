@@ -35,7 +35,7 @@ First one line: the jobs `list` shows as `running`, the count of the steps `todo
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
 - `status --json` prints the same as one JSON document, without the count line's text: `counts` (`at`, `running`, `steps` and `next`, read as the count line reads them; `null` when they cannot be read, with a warning), the watcher script's `running`, `pid`, `ended`, `polled`, `scopes`, `machine`, `log` and, while bypass is on, `ownerAsk`, then `started` (when the running watcher started, `null` while none runs), `supervisor` (the running supervisor's `pid` and `started`, else `null`), `runs`, `resources` (as `resources --json` prints it, `null` with a warning when not read), `version` and `plugin` (`agent` and `version`, `null` when not installed).
-- `runs` holds the watcher's runs of the last 7 days from its [log](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#log), oldest first: each `start`, `end` and the end's `cause` (`signal SIGTERM`, `exit code 1`), from its `started` line to its first end line, its own or the supervisor's; `end` and `cause` are `null` while it runs or when no end was logged (a `SIGKILL` of both, a power loss).
+- `runs` holds the watcher's runs of the last 7 days from its [log](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#log), oldest first: each `start`, `end`, `cause` and `planned` (`true` for planned stops such as `stop`, `update`, `restart`, `handover`, `shutdown` or `no work`; `false` for unplanned ends such as `signal SIGTERM`, `signal SIGKILL`, `exit code 1`, an uncaught exception or a missing end; `null` while running), from its `started` line to its first end line, its own or the supervisor's; `end` and `cause` are `null` while it runs or when no end was logged (a `SIGKILL` of both, a power loss).
 
 ### `cedarloom statusline`
 
@@ -399,7 +399,7 @@ The [defaults the watcher took](https://github.com/CedarLoom/cedarloom/blob/main
 
 ### `cedarloom measures [--json] [--since <time>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...`
 
-Runs the plugin's `skills/kaizen/scripts/kaizen.mts`, the script of the kaizen skill, and prints its [kaizen measures](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#kaizen-measures) of the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now: tokens per merged change, first-try rate and the others, one per line.
+Runs the plugin's `monitor/kaizen.mts`, the measures script of the kaizen skill, and prints its [kaizen measures](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#kaizen-measures) of the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now: tokens per merged change, first-try rate and the others, one per line.
 
 - `--by day` or `--by week` prints each measure per UTC day or week from Monday, one column per period by its start, the first and last cut to the window.
 - `--rows` prints one row per job that ended in the window, with its task, why it failed or was stopped, tokens, tool calls, the task's outcome and score, and its rubric scores.
@@ -425,7 +425,7 @@ Runs the plugin's `score.mts --task` and grades the jobs of one task, the issue 
 
 ### `cedarloom improvements [--json] [--since <time>]`
 
-Runs the plugin's `skills/kaizen/scripts/improve.mts report` and prints the causes the kaizen skill ranked ([Improvements](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#improvements)) in the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now, the newest row of each cause, by score: its score, the cause, the state and URL of the plan that holds it, and the rank's reason under it, then the plans counted by state.
+Runs the plugin's `monitor/improve.mts report` and prints the causes the kaizen skill ranked ([Improvements](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#improvements)) in the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now, the newest row of each cause, by score: its score, the cause, the state and URL of the plan that holds it, and the rank's reason under it, then the plans counted by state.
 
 - `--json` prints the script's JSON: `window`, `causes` (each `cause`, `surface`, `runs`, `severity`, `score`, `proposal`, `reason`, `change` and `issue`: `number`, `url` and `state` (`open` or `closed`), or `null`) and `counts` (`open` and `closed`).
 - It reads `improvements.jsonl` and, with one `gh issue list`, the `cl:from-improve` plan that holds each cause's title in CedarLoom/cedarloom.
@@ -433,7 +433,7 @@ Runs the plugin's `skills/kaizen/scripts/improve.mts report` and prints the caus
 
 ### `cedarloom kaizen improve <read|group|rank|file|report> [args...]`
 
-Runs the plugin's `skills/kaizen/scripts/improve.mts` backend (`read`, `group`, `rank`, `file`, `report` or `--help`) and forwards all arguments, output and exit code directly.
+Runs the plugin's `monitor/improve.mts` backend (`read`, `group`, `rank`, `file`, `report` or `--help`) and forwards all arguments, output and exit code directly.
 
 - `read`, `group`, `rank` and `file` require `features.kaizen` on in the user config; `report` reads `improvements.jsonl` regardless of the switch.
 

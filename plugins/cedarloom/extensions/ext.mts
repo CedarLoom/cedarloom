@@ -17,7 +17,7 @@ import { stateFolder } from '../core/state.mts';
 import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
-import { runExtensionCommand } from './run.mts';
+import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | run <id> <command> [--json] | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
@@ -646,18 +646,6 @@ function removeExtension(args: string[], rt: Runtime): void {
   rt.stdout(`Removed ${id}.\n`);
 }
 
-// Escapes C1 controls (including 8-bit CSI U+009B), format/bidi chars (including supplementary tags) and line/paragraph
-// separators per UTF-16 code unit so output stays valid JSON while never emitting terminal escape or bidi sequences.
-function terminalSafeJson(value: unknown): string {
-  return JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu, (match) => {
-    let out = '';
-    for (let i = 0; i < match.length; i++) {
-      out += `\\u${match.charCodeAt(i).toString(16).padStart(4, '0')}`;
-    }
-    return out;
-  });
-}
-
 function parseRunArgs(args: string[]): { id: string; command: string } {
   let id: string | undefined;
   let command: string | undefined;
@@ -686,9 +674,9 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    fail(msg.split('\n').map((line) => escaped(line)).join('\n'));
+    fail(escapeLines(msg));
   }
-  rt.stdout(`${terminalSafeJson(result)}\n`);
+  rt.stdout(`${safeJson(result, 2)}\n`);
 }
 
 export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {

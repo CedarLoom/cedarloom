@@ -66,6 +66,8 @@ ${argv.map((a) => `    <string>${xml(a)}</string>\n`).join('')}  </array>
   <string>${xml(dir)}</string>
   <key>EnvironmentVariables</key>
   <dict>
+    <key>CEDARLOOM_SERVICE</key>
+    <string>launchd</string>
 ${carried().map(([k, v]) => `    <key>${k}</key>\n    <string>${xml(v)}</string>\n`).join('')}  </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -91,6 +93,7 @@ Description=CedarLoom watcher supervisor
 [Service]
 ExecStart=${argv.map((a) => quoted(a).replace(/\$/g, '$$$$')).join(' ')}
 WorkingDirectory=${percent(dir)}
+Environment="CEDARLOOM_SERVICE=systemd"
 ${carried().map(([k, v]) => `Environment=${quoted(`${k}=${v}`)}\n`).join('')}StandardOutput=append:${percent(log)}
 StandardError=append:${percent(log)}
 Restart=on-failure

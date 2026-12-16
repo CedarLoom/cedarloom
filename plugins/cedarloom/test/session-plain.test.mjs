@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +10,7 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { readResult, startTime } = await import(SCRIPT);
+const { pluginDirs, readResult, startTime } = await import(SCRIPT);
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -633,14 +633,35 @@ test('plain provider: worker settings: a Claude Code worker runs with --settings
   assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
 });
 
-test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom and the --plugins plugins, every other plugin claude lists is off, Claude Code\'s own stay as set, and a --plugins value that is no list of plugin ids is refused', async () => {
-  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'other@x' }, { id: 'wanted@y' }, { id: 'core@builtin' }]);
-  const { enabledPlugins } = await at.settings('--plugins', '["wanted@y"]');
-  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'other@x': false, 'wanted@y': true });
-  for (const bad of ['wanted@y', '["wanted"]', '[1]']) {
+test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in settings and extension --plugins folders via --plugin-dir, every other plugin claude lists is off, Claude Code\'s own stay as set, and invalid or missing --plugins values are refused', async () => {
+  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'other@x' }, { id: 'core@builtin' }]);
+  const pluginDir = join(at.root, 'ext-plugin');
+  mkdirSync(pluginDir, { recursive: true });
+  const realPlugin = realpathSync(pluginDir);
+  const { enabledPlugins } = await at.settings('--plugins', JSON.stringify([pluginDir]));
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'other@x': false });
+  const jobId = JSON.parse(at.start('--plugins', JSON.stringify([pluginDir])).stdout).job;
+  const outputPath = join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', jobId, 'output.jsonl');
+  for (let i = 0; i < 60 && !existsSync(outputPath); i++) await sleep(50);
+  for (let i = 0; i < 60 && !readFileSync(outputPath, 'utf8').includes('--plugin-dir'); i++) await sleep(50);
+  assert.ok(readFileSync(outputPath, 'utf8').includes(`--settings ${join(at.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', jobId, 'settings.json')} --plugin-dir ${realPlugin} `));
+  for (const bad of ['wanted@y', '["relative/path"]', '["/"]', '["///"]', '["/tmp/../etc"]', '[1]']) {
     const r = at.start('--plugins', bad);
     assert.equal(r.status, 2, bad);
-    assert.match(r.stderr, /--plugins must be a JSON list/);
+    assert.match(r.stderr, /--plugins must be a JSON list of absolute plugin folder paths/);
+  }
+  const missing = at.start('--plugins', JSON.stringify([join(at.root, 'no-such-dir')]));
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /is not an existing directory/);
+  const linkDir = join(at.root, 'link-plugin');
+  symlinkSync(pluginDir, linkDir);
+  const linked = at.start('--plugins', JSON.stringify([linkDir]));
+  assert.equal(linked.status, 2);
+  assert.match(linked.stderr, /is not an existing directory/);
+  for (const bypass of [`${linkDir}/`, `${linkDir}/.`]) {
+    const r = at.start('--plugins', JSON.stringify([bypass]));
+    assert.equal(r.status, 2, bypass);
+    assert.throws(() => pluginDirs([bypass]), /is not an existing directory/, bypass);
   }
 });
 
@@ -791,8 +812,8 @@ echo $! > '${child}'
 test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false });
   assert.equal(cap('--agent', 'opencode').status, 2);
   assert.equal(cap().status, 2);
 });

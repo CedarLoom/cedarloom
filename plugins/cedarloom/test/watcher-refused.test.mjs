@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -17,8 +18,7 @@ initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
 
 // The session provider: an Antigravity start or continue is refused as the plain provider refuses one that agy would run in its default
 // mode (exit 3); every other one runs. Job "denied" ended after its agent denied its file reads.
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `const args = process.argv.slice(2);
+const providerScript = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 const agent = args[args.indexOf('--agent') + 1];
 if ((args[0] === 'start' || args[0] === 'continue') && agent === 'antigravity') {

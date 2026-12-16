@@ -6,6 +6,18 @@ import { escaped } from '../watcher/policy.mjs';
 export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 export const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+// A provider declared by an approved extension: <extension id>/<provider name>, matching ID and NAME.
+export const EXTENSION_PROVIDER = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+
+export function parseExtensionProvider(value: string): { id: string; provider: string } | null {
+  const slash = value.indexOf('/');
+  if (slash <= 0 || value.indexOf('/', slash + 1) !== -1) return null;
+  const id = value.slice(0, slash);
+  const provider = value.slice(slash + 1);
+  return ID.test(id) && NAME.test(provider) ? { id, provider } : null;
+}
+
+export const isExtensionProvider = (value: unknown): value is string => typeof value === 'string' && parseExtensionProvider(value) !== null;
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
@@ -56,7 +68,7 @@ export const isObject = (v: unknown): v is Record<string, unknown> => v !== null
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 export const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
 
-// A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /.. segments, no control or bidi chars.
+// A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /../.git segments, no control or bidi chars.
 export const inFolder = (v: unknown) =>
   typeof v === 'string'
   && v.length > 0

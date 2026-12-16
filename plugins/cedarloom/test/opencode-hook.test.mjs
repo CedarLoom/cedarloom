@@ -96,3 +96,45 @@ test('opencode shim: a skill only the user starts does not invoke itself', async
   assert.equal(skills.get('cedarloom-away').autoinvoke, false);
   assert.equal(skills.has('cedarloom-workflow'), true);
 });
+
+test('opencode shim: registers @cedarloom/skills bundle alongside own skills and warns when absent', async () => {
+  machineConfig();
+  const pkg = mkdtempSync(join(tmpdir(), 'opencode-skills-bundle-'));
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
+  mkdirSync(join(pkg, 'skills', 'spec'), { recursive: true });
+  writeFileSync(join(pkg, 'skills', 'spec', 'SKILL.md'), '---\nname: spec\ndescription: "Write a spec."\n---\n\n# Spec body\n');
+  mkdirSync(join(pkg, 'skills', 'kaizen'), { recursive: true });
+  writeFileSync(join(pkg, 'skills', 'kaizen', 'SKILL.md'), '---\nname: kaizen\ndescription: "Run kaizen."\ndisable-model-invocation: true\n---\n\n# Kaizen body\n');
+  mkdirSync(join(pkg, 'skills', 'workflow'), { recursive: true });
+  writeFileSync(join(pkg, 'skills', 'workflow', 'SKILL.md'), '---\nname: workflow\ndescription: "Shadow workflow."\n---\n\n# Shadow\n');
+
+  const prevDir = process.env.CEDARLOOM_SKILLS_DIR;
+  process.env.CEDARLOOM_SKILLS_DIR = pkg;
+  try {
+    const { skills } = await plugin();
+    assert.equal(skills.has('cedarloom-workflow'), true);
+    assert.notEqual(skills.get('cedarloom-workflow').description, 'Shadow workflow.');
+    assert.equal(skills.get('cedarloom-spec').name, 'spec');
+    assert.equal(skills.get('cedarloom-spec').description, 'Write a spec.');
+    assert.equal(skills.get('cedarloom-spec').content, '# Spec body\n');
+    assert.equal(skills.get('cedarloom-spec').autoinvoke, undefined);
+    assert.equal(skills.get('cedarloom-kaizen').autoinvoke, false);
+
+    // Absent package warns non-fatally and still registers own skills.
+    process.env.CEDARLOOM_SKILLS_DIR = join(pkg, 'missing');
+    let stderr = '';
+    const origWrite = process.stderr.write.bind(process.stderr);
+    process.stderr.write = (chunk) => { stderr += String(chunk); return true; };
+    try {
+      const missing = await plugin();
+      assert.equal(missing.skills.has('cedarloom-workflow'), true);
+      assert.equal(missing.skills.has('cedarloom-spec'), false);
+    } finally {
+      process.stderr.write = origWrite;
+    }
+    assert.match(stderr, /@cedarloom\/skills@0\.1\.0 is not installed/);
+  } finally {
+    if (prevDir === undefined) delete process.env.CEDARLOOM_SKILLS_DIR;
+    else process.env.CEDARLOOM_SKILLS_DIR = prevDir;
+  }
+});

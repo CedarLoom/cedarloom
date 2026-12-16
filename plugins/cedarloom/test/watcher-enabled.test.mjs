@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider, linkGit } from './ext-provider.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-enabled-'));
@@ -28,13 +29,13 @@ case "$*" in
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });
+linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 
 // A session provider that logs each call; every job has ended and each cleanup removes its job.
 const calls = join(root, 'calls.log');
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
+const providerScript = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null } : { job: id, removed: true }));

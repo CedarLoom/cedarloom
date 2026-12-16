@@ -191,9 +191,9 @@ test('sandbox: under srt a Codex or Antigravity worker and a plugin without an i
     assert.equal(refused.status, 3, refused.stderr);
     assert.equal(refused.stderr, `refused start: srt: runs Claude Code workers only, and ${agent} starts a sandbox of its own, which srt cannot nest\n`);
   }
-  const plugin = start('--agent', 'claude', '--plugins', '["nope@nowhere"]');
+  const plugin = start('--agent', 'claude', '--plugins', '["/nonexistent/cedarloom-plugin"]');
   assert.equal(plugin.status, 3, plugin.stderr);
-  assert.match(plugin.stderr, /^refused start: srt: workers\.plugins names nope@nowhere, which has no user-scope install folder in /);
+  assert.match(plugin.stderr, /^refused start: srt: plugin folder \/nonexistent\/cedarloom-plugin is not an existing directory/);
   assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1]);
 });
 
@@ -801,8 +801,12 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   const claude = installed('claude', join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude');
   await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && !LIVE && 'claude is not installed' }, () => {
     assert.ok(claude, 'CEDARLOOM_SRT_LIVE=1 is set and Claude Code is not installed');
+    // Provide a stub cedarloom-skills plugin beside PLUGIN so Claude Code satisfies cedarloom's cross-marketplace dependency inside the isolated sandbox home.
+    const skillsStub = join(root, 'cedarloom-skills-stub');
+    mkdirSync(join(skillsStub, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: '0.1.0', description: 'sandbox test stub' }));
     // The test token: its model call fails, after the init event.
-    const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, port: proxy.port }, WRAP_TOKENS);
+    const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, plugins: [...job.plugins, skillsStub], port: proxy.port }, WRAP_TOKENS);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });
     const init = r.stdout.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === 'system' && e.subtype === 'init');
     assert.ok(init?.plugins?.some((p) => p.name === 'cedarloom' && p.path === PLUGIN), r.stdout.slice(0, 2000) + r.stderr);
