@@ -1,6 +1,6 @@
 # Build, tooling and CI
 
-1. **Measure.** Install time, clean and incremental build time, and per CI job its duration and failure rate over the last runs on the default branch (`gh run list --branch <default branch> --limit 10 --json databaseId,conclusion,createdAt,updatedAt`, then `gh run view <id> --json jobs`).
+1. **Measure.** Install time, clean and incremental build time, and per CI job its duration and failure rate over the last 10 runs on the default branch (from the repository provider's CI runs and job lists).
 2. **Find:**
    - jobs that repeat each other's work, or wait on a job they do not need;
    - a dependency or build cache that is missing or never hit;
