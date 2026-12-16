@@ -1,3 +1,4 @@
+import './attention.css';
 import {
   type AttentionReads,
   type AttentionThresholds,
@@ -13,7 +14,9 @@ import {
 } from '@cedarloom/core';
 import { Anchor, Group, List, Loader, Paper, Stack, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import { attentionLayout, type WarningGroup, type WarningRow } from './attention-groups.ts';
 import { StatusBadge } from './badge.tsx';
 import { type Answered, type Asked, dataOf, Failed, failureOf } from './load.tsx';
 import { text } from './message.ts';
@@ -65,11 +68,10 @@ const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
     </Text>
   ) : null;
 
-// Each item as a row: its tone as a badge, then its message and a failed task's reason.
-const Items = ({ items }: { items: readonly Finding[] }): ReactNode => (
+// Problems stay expanded above the warning groups: tone badge, message and any failure reason.
+const Problems = ({ items }: { items: readonly Finding[] }): ReactNode => (
   <List listStyleType="none" spacing="xs">
     {items.map((item, index) => (
-      // Items carry no id, and two owner steps may read the same.
       <List.Item key={index}>
         <Group gap="xs" wrap="nowrap" align="baseline">
           <StatusBadge kind="attention" status={item.severity}>
@@ -82,6 +84,60 @@ const Items = ({ items }: { items: readonly Finding[] }): ReactNode => (
     ))}
   </List>
 );
+
+// One warning row: its state pill, its title or finding text, and optional muted reference and detail.
+const WarningItem = ({ row }: { row: WarningRow }): ReactNode => (
+  <Group gap="xs" wrap="wrap" align="baseline">
+    <StatusBadge kind="attention" status={row.pill}>
+      {text('ui.attention.pill', { pill: row.pill.replaceAll('-', '_') })}
+    </StatusBadge>
+    {row.title === null ? <ItemText item={row.item} /> : <Text span>{row.title}</Text>}
+    {row.ref !== null && (
+      <Text span size="xs" c="dimmed">
+        {row.ref}
+      </Text>
+    )}
+    {row.detail !== null && (
+      <Text span size="sm" c="dimmed">
+        {row.detail}
+      </Text>
+    )}
+  </Group>
+);
+
+// One collapsible warning group: summary with kind and count, then its rows; user toggle wins over default collapse.
+const WarningGroupPanel = ({ group }: { group: WarningGroup }): ReactNode => {
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? !group.collapsed;
+  return (
+    <details
+      className="attention-group"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next !== open) setToggled(next);
+      }}
+    >
+      <summary className="attention-summary">
+        <ChevronRight className="attention-chevron" size={14} aria-hidden />
+        <Text span size="sm" fw={600}>
+          {text('ui.attention.group', { kind: group.kind.replaceAll('-', '_') })}
+        </Text>
+        <span className="badge" data-tone="neutral">
+          {String(group.rows.length)}
+        </span>
+      </summary>
+      <List listStyleType="none" spacing="xs" mt="xs">
+        {group.rows.map((row, index) => (
+          // Rows carry no unique id across refreshes when two owner steps read the same.
+          <List.Item key={index}>
+            <WarningItem row={row} />
+          </List.Item>
+        ))}
+      </List>
+    </details>
+  );
+};
 
 // Why a read failed, or why the read after a remembered answer did, which leaves its items as they were.
 const problemOf = <T,>(answered: Answered<T>): string | null =>
@@ -102,10 +158,22 @@ const readsOf = (answers: AttentionAnswers): AttentionReads => {
   };
 };
 
+// Reads other than the overview that failed for one cause say it once; Try again asks each failed read again.
+const failuresOf = (answers: AttentionAnswers): Map<string, (() => void)[]> => {
+  const failures = new Map<string, (() => void)[]>();
+  const others: Asked<unknown>[] = Object.values(answers).filter((asked) => asked !== answers.overview);
+  for (const { answered, again } of others) {
+    const failure = problemOf(answered);
+    const asks = failureOf(answered) === null ? [] : [again];
+    if (failure !== null) failures.set(failure, [...(failures.get(failure) ?? []), ...asks]);
+  }
+  return failures;
+};
+
 /**
- * The verdict, once every read answered, over the problems and waiting items of the reads that answered so far, each a
- * row; then why a read other than the overview failed, which the overview's own part shows, each cause once, with Try
- * again for the reads it failed.
+ * The verdict, once every read answered, over the problems (expanded at the top) and collapsible warning groups of the
+ * reads that answered so far; then why a read other than the overview failed, which the overview's own part shows, each
+ * cause once, with Try again for the reads it failed.
  */
 export const Attention = ({ answers }: { answers: AttentionAnswers }): ReactNode => {
   const now = useNow();
@@ -116,15 +184,8 @@ export const Attention = ({ answers }: { answers: AttentionAnswers }): ReactNode
     items,
     Object.values(answers).some(({ answered }) => problemOf(answered) !== null),
   );
-  // Reads that fail for one cause, such as a missing command, say it once, and Try again asks each of them again; a
-  // remembered answer whose next read failed keeps its items, so it is not asked again.
-  const failures = new Map<string, (() => void)[]>();
-  const others: Asked<unknown>[] = Object.values(answers).filter((asked) => asked !== answers.overview);
-  for (const { answered, again } of others) {
-    const failure = problemOf(answered);
-    const asks = failureOf(answered) === null ? [] : [again];
-    if (failure !== null) failures.set(failure, [...(failures.get(failure) ?? []), ...asks]);
-  }
+  const { problems, groups } = attentionLayout(items, reads);
+  const failures = failuresOf(answers);
   return (
     <Paper withBorder radius="lg" p="md">
       <Stack gap="sm">
@@ -135,7 +196,14 @@ export const Attention = ({ answers }: { answers: AttentionAnswers }): ReactNode
             {text(verdict.code, verdict.params)}
           </Title>
         )}
-        {items.length > 0 && <Items items={items} />}
+        {problems.length > 0 && <Problems items={problems} />}
+        {groups.length > 0 && (
+          <Stack gap="xs">
+            {groups.map((group) => (
+              <WarningGroupPanel key={group.kind} group={group} />
+            ))}
+          </Stack>
+        )}
         {[...failures].map(([message, asks]) => (
           <Failed
             key={message}

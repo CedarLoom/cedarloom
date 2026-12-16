@@ -571,9 +571,11 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(attention).toHaveText([
     "ProblemThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.",
     'ProblemThe check disk failed: free disk 12 GiB, at or below the floor of 20 GiB',
-    'WaitingOwner step merge acme/site#12: green and clean',
-    'WaitingOwner step needs-owner acme/docs#7: review threads',
   ]);
+  const groups = panel.locator('details.attention-group');
+  await expect(groups.locator('summary')).toHaveText(['Ready to merge1', 'Pull requests needing you1']);
+  await expect(groups.nth(0).getByRole('listitem')).toHaveText(['Merge readyacme/site#12']);
+  await expect(groups.nth(1).getByRole('listitem')).toHaveText(['Needs owneracme/docs#7review threads']);
   await expect(panel).toContainText('4242');
   await expect(panel).toContainText('Running since4 days ago');
   await expectHomeTiles(panel);
@@ -595,6 +597,42 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   again.resolve();
   await expect(panel).not.toContainText('4242');
   await expect(attention.first()).toHaveText('ProblemThe watcher is not running. Start it with cedarloom start.');
+});
+
+test('the home view keeps problems expanded above collapsed warning groups and shows titles with pills', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const manySteps = {
+    steps: [
+      {
+        kind: 'owner-issue',
+        target: 'acme/app#1',
+        reason: 'labeled needs-owner: Plan: split the catalog',
+        page: 'https://github.com/acme/app/issues/1',
+      },
+      ...[2, 3, 4, 5, 6].map((n) => ({
+        kind: 'owner-issue',
+        target: `acme/app#${String(n)}`,
+        reason: `labeled needs-owner: Issue ${String(n)}`,
+        page: `https://github.com/acme/app/issues/${String(n)}`,
+      })),
+    ],
+    findings: [],
+  };
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/');
+  const panel = page.getByRole('main');
+  const problems = panel.getByRole('list').first().getByRole('listitem');
+  await expect(problems).toHaveCount(2);
+  const group = panel.locator('details.attention-group');
+  await expect(group).toHaveCount(1);
+  await expect(group).not.toHaveAttribute('open', '');
+  await expect(group.locator('summary')).toHaveText('Issues needing you6');
+  await group.locator('summary').click();
+  await expect(group).toHaveAttribute('open', '');
+  await expect(group.getByRole('listitem').first()).toHaveText('PlanPlan: split the catalogacme/app#1');
+  await expect(group.getByRole('listitem').nth(1)).toHaveText('Needs ownerIssue 2acme/app#2');
+  await accessibleInBoth(page);
 });
 
 test('the work board shows ready, running, review and done cards, the worker slots and the owner steps', async ({

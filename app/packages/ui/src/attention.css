@@ -1,0 +1,35 @@
+/* Collapsible warning groups on Home: summary with a rotating chevron and a count pill. */
+.attention-group {
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+}
+
+.attention-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.attention-summary::-webkit-details-marker {
+  display: none;
+}
+
+.attention-summary:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+  border-radius: var(--cl-radius-sm);
+}
+
+.attention-chevron {
+  flex: none;
+  color: var(--cl-ink-2);
+  transition: transform 120ms ease;
+}
+
+.attention-group[open] > .attention-summary .attention-chevron {
+  transform: rotate(90deg);
+}

@@ -9,6 +9,8 @@ export const MESSAGE_IDS = [
   'ui.agents.intro',
   'ui.agents.section',
   'ui.agents.state',
+  'ui.attention.group',
+  'ui.attention.pill',
   'ui.attention.severity',
   'ui.bench.add',
   'ui.bench.axis',
@@ -314,6 +316,8 @@ export interface MessagePlaceholders {
   'ui.agents.intro': never;
   'ui.agents.section': 'section';
   'ui.agents.state': 'state';
+  'ui.attention.group': 'kind';
+  'ui.attention.pill': 'pill';
   'ui.attention.severity': 'severity';
   'ui.bench.add': never;
   'ui.bench.axis': 'axis';
