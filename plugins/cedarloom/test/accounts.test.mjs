@@ -10,6 +10,7 @@ import { accountsMap, modelLine, Refused, resolveConfig } from '../core/config.m
 import { pickAccount } from '../providers/accounts/contract.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
+import { codexHome } from './codex-home.mjs';
 import { clonedRepo, initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -310,7 +311,7 @@ esac
 
   const clone = clonedRepo(root);
   const stateHome = join(root, 'state-plain');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: stateHome, CLAUDE_CONFIG_DIR: join(root, 'preset-claude'), CEDARLOOM_LINGER_MS: '50' };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: stateHome, CLAUDE_CONFIG_DIR: join(root, 'preset-claude'), CODEX_HOME: codexHome(), CEDARLOOM_LINGER_MS: '50' };
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'nudge-me\n');
 
@@ -342,6 +343,9 @@ esac
   }
   assert.ok(calls[2][2].includes('--resume 11111111-1111-4111-8111-111111111111'));
 
+  // Ensure the lingering runner process exited before continue (status reports done as soon as GRACE is written).
+  execFileSync(process.execPath, [PLAIN, 'stop', started.job], { env, encoding: 'utf8' });
+
   // plain.mts continue with --account 4 runs through cswap run 4 --require-session --.
   const brief2 = join(root, 'brief2.md');
   writeFileSync(brief2, 'continued-work\n');
@@ -355,6 +359,7 @@ esac
   assert.equal(st.session.open, `cd '${cont.worktree}' && cswap run 4 -- --resume 22222222-2222-4222-8222-222222222222`);
   const afterCont = readFileSync(cswapLog, 'utf8').trim().split('\n').slice(3).map((l) => l.split('\t'));
   assert.ok(afterCont.some((c) => c[0] === '4' && c[2].includes(`--plugin-dir ${PLUGIN_ROOT}`)));
+  execFileSync(process.execPath, [PLAIN, 'stop', cont.job], { env, encoding: 'utf8' });
 
   // Active slot refusal via workerSettings redacts cswap stderr (never leaks email).
   const activeFail = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/acc-1', '--base', 'main', '--brief-file', brief2, '--agent', 'claude', '--permission-mode', 'auto', '--account', '1', '--sandbox', 'none'], { env, encoding: 'utf8' });
@@ -368,6 +373,7 @@ esac
     [['--agent', 'claude', '--account=-2', '--sandbox', 'none'], /usage: --account must be a positive account number/],
     [['--agent', 'claude', '--account=--help', '--sandbox', 'none'], /usage: --account must be a positive account number/],
     [['--agent', 'codex', '--account', '2', '--sandbox', 'none'], /usage: --account is for claude only/],
+    [['--agent', 'antigravity', '--account', '2', '--sandbox', 'none'], /usage: --account is for claude only/],
     [['--agent', 'claude', '--account', '2', '--sandbox', 'srt'], /usage: --account requires --sandbox none, not srt/],
   ]) {
     const r = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
@@ -442,6 +448,14 @@ if (args[0] === 'continue') { console.log(JSON.stringify({ job: 'cont-1', worktr
 console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
 `);
     writeFileSync(join(wState, 'cedarloom', 'watcher', 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, load: { holdPerCore: 20, hardPerCore: 20 } }));
+    // Seed 5 small memory samples so Linux runners with low os.freemem() do not hold the second start under the 3 GiB default seed.
+    const nowMs = Date.now();
+    writeFileSync(join(wState, 'cedarloom', 'watcher', 'worker-memory.json'), JSON.stringify({
+      swap: [],
+      reserves: [],
+      matched: [],
+      samples: [1, 2, 3, 4, 5].map((pid) => ({ pid, bytes: 1024, at: nowMs - 60_000 })),
+    }));
     const init = typeof initialJobs === 'function' ? initialJobs(prov) : initialJobs;
     if (init.length) writeFileSync(join(wState, 'cedarloom', 'watcher', 'jobs.json'), JSON.stringify(init));
     writeFileSync(join(wCfg, 'cedarloom', 'cedarloom.json'), JSON.stringify({
