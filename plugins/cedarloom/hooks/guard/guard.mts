@@ -439,29 +439,39 @@ function guarded(words: string[], depth: number): string[][] {
     const npmEnd = npmLike ? (dash > 0 ? dash : rest.length) : 0;
     const pushWithNpmVariants = (prefix: string[], tail: string[], beforeDash: number) => {
       out.push([...prefix, ...tail]);
-      if (!npmLike || beforeDash <= 0) return;
+      if (!npmLike || beforeDash < 0) return;
       const head = tail.slice(0, beforeDash);
-      if (!head.some((w) => w.startsWith('-'))) return;
-      const after = tail.slice(beforeDash);
-      const dropBool = head.filter((w) => !w.startsWith('-'));
-      const dropVal: string[] = [];
+      const hasDash = tail[beforeDash] === '--';
+      if (!hasDash && !head.some((w) => w.startsWith('-'))) return;
+      const after = hasDash ? tail.slice(beforeDash + 1) : tail.slice(beforeDash);
+      let variants: string[][] = [[]];
       for (let j = 0; j < head.length; j++) {
         const w = head[j]!;
-        if (w.startsWith('-')) {
-          if (!w.includes('=') && !NPM_BOOL.has(w) && j + 1 < head.length && !head[j + 1]!.startsWith('-')) j += 1;
-        } else {
-          dropVal.push(w);
+        if (!w.startsWith('-')) {
+          variants = variants.map((v) => [...v, w]);
+          continue;
         }
+        const unambiguousBool = w.includes('=') || w.startsWith('--no-') || NPM_BOOL.has(w) || /^-[ysqdvgl]+$/.test(w);
+        if (unambiguousBool || j + 1 >= head.length || head[j + 1]!.startsWith('-')) continue;
+        // Ambiguous npm flag without '=': emit both 0-arg (keep next word) and 1-arg (consume next word), capped at 16.
+        const nextWord = head[j + 1]!;
+        const expanded: string[][] = [];
+        for (const v of variants) {
+          expanded.push(v);
+          if (expanded.length < 16) expanded.push([...v, nextWord]);
+        }
+        variants = expanded;
+        j += 1;
       }
-      out.push([...prefix, ...dropBool, ...after], [...prefix, ...dropVal, ...after]);
+      for (const v of variants) out.push([...prefix, ...v, ...after]);
     };
     if (npmLike) {
       for (let k = 1; k < npmEnd; k++) {
         const w = rest[k]!;
         if ((w === '--call' || /^-[A-Za-z]*c$/.test(w)) && rest[k + 1] !== undefined) {
           out.push(...guardLine(rest[k + 1]!, depth + 1, false));
-        } else if (w.startsWith('--call=')) {
-          out.push(...guardLine(w.slice(7), depth + 1, false));
+        } else if (/^(?:--call|-[A-Za-z]*c)=/.test(w)) {
+          out.push(...guardLine(w.slice(w.indexOf('=') + 1), depth + 1, false));
         }
       }
     }
