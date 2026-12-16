@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/flow-template.json",
+  "title": "CedarLoom Flow Template",
+  "description": "Canonical JSON schema for *.flow.json workflow templates (ADR 0013).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "name", "description", "entry", "steps"],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\r\\n]+$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "entry": {
+      "$ref": "#/$defs/stepId"
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "routine": { "$ref": "#/$defs/partialGate" },
+        "elevated": { "$ref": "#/$defs/partialGate" },
+        "critical": { "$ref": "#/$defs/partialGate" }
+      }
+    },
+    "followUps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/agentStep" },
+          { "$ref": "#/$defs/scriptStep" },
+          { "$ref": "#/$defs/gateStep" },
+          { "$ref": "#/$defs/terminalStep" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "stepId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "writeAccess": {
+      "type": "string",
+      "enum": ["read-only", "workspace"]
+    },
+    "role": {
+      "type": "string",
+      "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "gate", "triage", "judge", "analyze"]
+    },
+    "staticScriptId": {
+      "type": "string",
+      "enum": [
+        "risk-classes",
+        "stale-check",
+        "wait-checks",
+        "threads-list",
+        "gate",
+        "review-prep",
+        "text-pr",
+        "backlog-fetch",
+        "backlog-propose",
+        "proposals-list"
+      ]
+    },
+    "partialGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "review": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "fixRounds": { "type": "integer", "minimum": 0, "maximum": 5 },
+        "recheck": { "type": "string", "enum": ["never", "blocking", "always"] },
+        "spec": { "type": "boolean" },
+        "securityReview": { "type": "boolean" }
+      }
+    },
+    "transitions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "$ref": "#/$defs/stepId" },
+        "fail": { "$ref": "#/$defs/stepId" },
+        "findings": { "$ref": "#/$defs/stepId" },
+        "approved": { "$ref": "#/$defs/stepId" },
+        "rejected": { "$ref": "#/$defs/stepId" },
+        "escalated": { "$ref": "#/$defs/stepId" },
+        "retry": { "$ref": "#/$defs/stepId" }
+      }
+    },
+    "agentStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "agent" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": { "$ref": "#/$defs/role" },
+        "skill": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "prompt": { "type": "string", "minLength": 1 },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "scriptStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "scriptId", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "script" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": { "$ref": "#/$defs/role" },
+        "scriptId": { "$ref": "#/$defs/staticScriptId" },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^\\u0000]*$"
+          }
+        },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "gateStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "gateKind", "transitions"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "gate" },
+        "writeAccess": { "const": "read-only" },
+        "role": { "$ref": "#/$defs/role" },
+        "gateKind": {
+          "type": "string",
+          "enum": ["owner", "checks", "review", "spec"]
+        },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "terminalStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "outcome"],
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "terminal" },
+        "writeAccess": { "const": "read-only" },
+        "role": { "$ref": "#/$defs/role" },
+        "outcome": {
+          "type": "string",
+          "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only"]
+        }
+      }
+    }
+  }
+}

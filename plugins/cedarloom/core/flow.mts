@@ -1,9 +1,25 @@
-// The flow's defaults (docs/decisions/0010-flow-as-code.md); the flow key of cedarloom.json sets gates and followUps over them
-// (config.mts). Per pull request (docs/watcher/follow-ups.md): followUps counted follow-ups, and conflictFollowUps conflict follow-up
-// workers over every head of the default branch; past either the watcher hands the pull request to the owner.
-// gates: the review depth per risk class (docs/review-loop.md): review, the reviews of the branch, 0 or 1; fixRounds, the fix rounds
-// after it; recheck, when a fix round's diff is reviewed again (RECHECKS; 'blocking': only after it fixed a Blocking finding); spec,
-// whether a spec with an acceptance table comes first; securityReview, whether a Claude reviewer adds the security review command.
+// The flow's defaults (docs/decisions/0010-flow-as-code.md) and canonical JSON flow template engine
+// (docs/decisions/0013-flow-templates-and-run-journal.md): schema checks, pinned static script allowlist, code-enforced
+// writeAccess, 0010 post-write dominance verification, tighten-only project floor verification, step transitions, and atomic
+// planHash compare-and-write persistence.
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  type Stats,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { withLock } from './lock.mts';
+
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
@@ -20,6 +36,12 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
+export const FLOW_RANGES = {
+  review: [0, 1] as const,
+  fixRounds: [0, 5] as const,
+  followUps: [0, 10] as const,
+};
+
 // Why a project config's value of a gate field of risk is refused against before, the value of the layers before it, as the text after
 // the value, or null where it is equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the user's to set.
 export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K], before: Gate[K]): string | null {
@@ -28,4 +50,892 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
   if (field === 'fixRounds') return risk !== 'critical' ? `differs from ${String(before)} from the layers before it: the fix rounds of routine and elevated work are the user's to set` : value < before ? `${than}; a project config may only raise it` : null;
   const order: readonly unknown[] = field === 'recheck' ? RECHECKS : field === 'review' ? [0, 1] : [false, true];
   return order.indexOf(value) < order.indexOf(before) ? `${than}; a project config may only tighten it` : null;
+}
+
+export const MAX_FLOW_BYTES = 256 * 1024;
+export const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
+
+export const WRITE_ACCESS_MODES = ['read-only', 'workspace'] as const;
+export type WriteAccess = (typeof WRITE_ACCESS_MODES)[number];
+
+export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal'] as const;
+export type StepKind = (typeof STEP_KINDS)[number];
+
+export const STEP_ROLES = ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate', 'triage', 'judge', 'analyze'] as const;
+export type StepRole = (typeof STEP_ROLES)[number];
+
+export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
+export type GateKind = (typeof GATE_KINDS)[number];
+
+export const TERMINAL_OUTCOMES = ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only'] as const;
+export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
+
+const SHIPPING_OUTCOMES: ReadonlySet<TerminalOutcome> = new Set(['done', 'merged']);
+
+export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
+export type TransitionOutcome = (typeof TRANSITION_OUTCOMES)[number];
+
+export type StaticScriptDescriptor = {
+  readonly scriptPath: string;
+  readonly fixedArgs: readonly string[];
+  readonly maxWriteAccess: WriteAccess;
+  readonly watcherSafe: boolean;
+};
+
+// Static allowlist of executable plugin CLI scripts: every entry pins its subcommand via fixedArgs and caps writeAccess/watcherSafe.
+export const STATIC_SCRIPTS = Object.freeze({
+  'risk-classes': Object.freeze({ scriptPath: 'skills/workflow/scripts/risk-classes.mts', fixedArgs: Object.freeze([]), maxWriteAccess: 'read-only', watcherSafe: true }),
+  'stale-check': Object.freeze({ scriptPath: 'skills/workflow/scripts/stale.mts', fixedArgs: Object.freeze([]), maxWriteAccess: 'read-only', watcherSafe: false }),
+  'wait-checks': Object.freeze({ scriptPath: 'skills/workflow/scripts/wait-checks.mts', fixedArgs: Object.freeze([]), maxWriteAccess: 'read-only', watcherSafe: true }),
+  'threads-list': Object.freeze({ scriptPath: 'skills/workflow/scripts/threads.mts', fixedArgs: Object.freeze(['list']), maxWriteAccess: 'read-only', watcherSafe: true }),
+  gate: Object.freeze({ scriptPath: 'skills/workflow/scripts/gate.mts', fixedArgs: Object.freeze([]), maxWriteAccess: 'read-only', watcherSafe: false }),
+  'review-prep': Object.freeze({ scriptPath: 'skills/workflow/scripts/review.mts', fixedArgs: Object.freeze(['run']), maxWriteAccess: 'read-only', watcherSafe: false }),
+  'text-pr': Object.freeze({ scriptPath: 'skills/workflow/scripts/text.mts', fixedArgs: Object.freeze(['pr']), maxWriteAccess: 'read-only', watcherSafe: false }),
+  'backlog-fetch': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['fetch']), maxWriteAccess: 'workspace', watcherSafe: false }),
+  'backlog-propose': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['propose']), maxWriteAccess: 'read-only', watcherSafe: false }),
+  'proposals-list': Object.freeze({ scriptPath: 'watcher/proposals.mts', fixedArgs: Object.freeze(['list']), maxWriteAccess: 'read-only', watcherSafe: true }),
+} satisfies Record<string, StaticScriptDescriptor>);
+
+export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
+export const STATIC_SCRIPT_IDS = Object.freeze(Object.keys(STATIC_SCRIPTS) as StaticScriptId[]);
+
+export type StepTransitions = Partial<Record<TransitionOutcome, string>>;
+
+export type AgentFlowStep = {
+  id: string;
+  kind: 'agent';
+  writeAccess: WriteAccess;
+  role?: StepRole | undefined;
+  skill?: string | undefined;
+  prompt?: string | undefined;
+  transitions: StepTransitions;
+};
+
+export type ScriptFlowStep = {
+  id: string;
+  kind: 'script';
+  writeAccess: WriteAccess;
+  role?: StepRole | undefined;
+  scriptId: StaticScriptId;
+  args?: string[] | undefined;
+  transitions: StepTransitions;
+};
+
+export type GateFlowStep = {
+  id: string;
+  kind: 'gate';
+  writeAccess: 'read-only';
+  role?: StepRole | undefined;
+  gateKind: GateKind;
+  transitions: StepTransitions;
+};
+
+export type TerminalFlowStep = {
+  id: string;
+  kind: 'terminal';
+  writeAccess: 'read-only';
+  role?: StepRole | undefined;
+  outcome: TerminalOutcome;
+};
+
+export type FlowStep = AgentFlowStep | ScriptFlowStep | GateFlowStep | TerminalFlowStep;
+
+export type PartialGate = Partial<Gate>;
+export type FlowLayer = 'builtin' | 'user' | 'project';
+
+export type FlowTemplate = {
+  $schema?: string | undefined;
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  description: string;
+  entry: string;
+  gates?: Partial<Record<Risk, PartialGate>> | undefined;
+  followUps?: number | undefined;
+  steps: FlowStep[];
+};
+
+export type ValidateFlowOptions = {
+  risk?: Risk | undefined;
+  baseFloor?: Flow | undefined;
+  layer?: FlowLayer | undefined;
+  watcherContext?: boolean | undefined;
+};
+
+export type FlowPreview = {
+  template: FlowTemplate;
+  previousPlanHash: string | null;
+  nextPlanHash: string;
+  changed: boolean;
+  stepsAdded: string[];
+  stepsRemoved: string[];
+  stepsChanged: string[];
+};
+
+export class FlowValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FlowValidationError';
+  }
+}
+
+export class FlowAccessError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'FlowAccessError';
+  }
+}
+
+export class FlowPlanHashMismatchError extends Error {
+  readonly expectedPlanHash: string | null;
+  readonly actualPlanHash: string | null;
+
+  constructor(expectedPlanHash: string | null, actualPlanHash: string | null) {
+    super(`flow template planHash mismatch: expected ${expectedPlanHash ?? 'null'}, actual ${actualPlanHash ?? 'null'}`);
+    this.name = 'FlowPlanHashMismatchError';
+    this.expectedPlanHash = expectedPlanHash;
+    this.actualPlanHash = actualPlanHash;
+  }
+}
+
+const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SINGLE_LINE = /^[^\r\n]+$/;
+const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
+const AGENT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'skill', 'prompt', 'transitions']);
+const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'scriptId', 'args', 'transitions']);
+const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
+const TERMINAL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
+const PARTIAL_GATE_KEYS = new Set(['review', 'fixRounds', 'recheck', 'spec', 'securityReview']);
+const RISK_KEY_SET = new Set<string>(RISKS);
+const TRANSITION_SET = new Set<string>(TRANSITION_OUTCOMES);
+
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isIntInRange = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max;
+
+function rejectUnknownKeys(obj: Record<string, unknown>, allowed: ReadonlySet<string>, at: string): void {
+  for (const k of Object.keys(obj)) {
+    if (!allowed.has(k)) throw new FlowValidationError(`${at}: unknown key ${k}`);
+  }
+}
+
+export function resolveStaticScript(scriptId: string): StaticScriptDescriptor {
+  if (!Object.hasOwn(STATIC_SCRIPTS, scriptId)) {
+    throw new FlowValidationError(`unknown static scriptId: ${scriptId}`);
+  }
+  return STATIC_SCRIPTS[scriptId as StaticScriptId];
+}
+
+// Recursively sorts object keys so canonical serialization and planHash are invariant to JSON key order.
+export function canonicalValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalValue);
+  if (isObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(value).sort()) {
+      if (value[k] !== undefined) out[k] = canonicalValue(value[k]);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function canonicalFlowJson(template: FlowTemplate): string {
+  return JSON.stringify(canonicalValue(template));
+}
+
+export function planHashOf(template: FlowTemplate): string {
+  return createHash('sha256').update(canonicalFlowJson(template)).digest('hex');
+}
+
+function validateTransitions(raw: unknown, at: string): StepTransitions {
+  if (!isObject(raw)) throw new FlowValidationError(`${at}.transitions: must be an object`);
+  const entries = Object.entries(raw);
+  if (entries.length === 0) throw new FlowValidationError(`${at}.transitions: must have at least one transition`);
+  const out: StepTransitions = {};
+  for (const [k, v] of entries) {
+    if (!TRANSITION_SET.has(k)) throw new FlowValidationError(`${at}.transitions: unknown outcome ${k}`);
+    if (typeof v !== 'string' || !STEP_ID.test(v)) throw new FlowValidationError(`${at}.transitions.${k}: invalid target step id`);
+    out[k as TransitionOutcome] = v;
+  }
+  return out;
+}
+
+function validatePartialGate(raw: unknown, at: string): PartialGate {
+  if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
+  rejectUnknownKeys(raw, PARTIAL_GATE_KEYS, at);
+  const out: PartialGate = {};
+  if (raw['review'] !== undefined) {
+    if (!isIntInRange(raw['review'], FLOW_RANGES.review[0], FLOW_RANGES.review[1])) {
+      throw new FlowValidationError(`${at}.review: must be ${FLOW_RANGES.review[0]} or ${FLOW_RANGES.review[1]}`);
+    }
+    out.review = raw['review'];
+  }
+  if (raw['fixRounds'] !== undefined) {
+    if (!isIntInRange(raw['fixRounds'], FLOW_RANGES.fixRounds[0], FLOW_RANGES.fixRounds[1])) {
+      throw new FlowValidationError(`${at}.fixRounds: must be ${FLOW_RANGES.fixRounds[0]}..${FLOW_RANGES.fixRounds[1]}`);
+    }
+    out.fixRounds = raw['fixRounds'];
+  }
+  if (raw['recheck'] !== undefined) {
+    if (typeof raw['recheck'] !== 'string' || !(RECHECKS as readonly string[]).includes(raw['recheck'])) {
+      throw new FlowValidationError(`${at}.recheck: must be one of ${RECHECKS.join(', ')}`);
+    }
+    out.recheck = raw['recheck'] as Gate['recheck'];
+  }
+  if (raw['spec'] !== undefined) {
+    if (typeof raw['spec'] !== 'boolean') throw new FlowValidationError(`${at}.spec: must be boolean`);
+    out.spec = raw['spec'];
+  }
+  if (raw['securityReview'] !== undefined) {
+    if (typeof raw['securityReview'] !== 'boolean') throw new FlowValidationError(`${at}.securityReview: must be boolean`);
+    out.securityReview = raw['securityReview'];
+  }
+  return out;
+}
+
+function validateStep(raw: unknown, idx: number): FlowStep {
+  const at = `steps[${idx}]`;
+  if (!isObject(raw)) throw new FlowValidationError(`${at}: must be an object`);
+  const id = raw['id'];
+  if (typeof id !== 'string' || !STEP_ID.test(id)) throw new FlowValidationError(`${at}.id: invalid step id`);
+  const kind = raw['kind'];
+  if (typeof kind !== 'string' || !(STEP_KINDS as readonly string[]).includes(kind)) {
+    throw new FlowValidationError(`${at}.kind: must be one of ${STEP_KINDS.join(', ')}`);
+  }
+  const writeAccess = raw['writeAccess'];
+  if (typeof writeAccess !== 'string' || !(WRITE_ACCESS_MODES as readonly string[]).includes(writeAccess)) {
+    throw new FlowValidationError(`${at}.writeAccess: must be read-only or workspace`);
+  }
+  let role: StepRole | undefined;
+  if (raw['role'] !== undefined) {
+    if (typeof raw['role'] !== 'string' || !(STEP_ROLES as readonly string[]).includes(raw['role'])) {
+      throw new FlowValidationError(`${at}.role: invalid step role`);
+    }
+    role = raw['role'] as StepRole;
+  }
+
+  switch (kind) {
+    case 'agent': {
+      rejectUnknownKeys(raw, AGENT_KEYS, at);
+      let skill: string | undefined;
+      if (raw['skill'] !== undefined) {
+        if (typeof raw['skill'] !== 'string' || !SKILL_NAME.test(raw['skill'])) {
+          throw new FlowValidationError(`${at}.skill: invalid skill name`);
+        }
+        skill = raw['skill'];
+      }
+      let prompt: string | undefined;
+      if (raw['prompt'] !== undefined) {
+        if (typeof raw['prompt'] !== 'string' || raw['prompt'].trim().length === 0) {
+          throw new FlowValidationError(`${at}.prompt: must be a non-empty string`);
+        }
+        prompt = raw['prompt'];
+      }
+      const transitions = validateTransitions(raw['transitions'], at);
+      return {
+        id,
+        kind: 'agent',
+        writeAccess: writeAccess as WriteAccess,
+        ...(role !== undefined ? { role } : {}),
+        ...(skill !== undefined ? { skill } : {}),
+        ...(prompt !== undefined ? { prompt } : {}),
+        transitions,
+      };
+    }
+    case 'script': {
+      rejectUnknownKeys(raw, SCRIPT_KEYS, at);
+      const scriptId = raw['scriptId'];
+      if (typeof scriptId !== 'string') throw new FlowValidationError(`${at}.scriptId: must be a static script id`);
+      const desc = resolveStaticScript(scriptId);
+      if (writeAccess === 'workspace' && desc.maxWriteAccess !== 'workspace') {
+        throw new FlowValidationError(`${at}: static script ${scriptId} does not permit writeAccess=workspace`);
+      }
+      let args: string[] | undefined;
+      if (raw['args'] !== undefined) {
+        if (!Array.isArray(raw['args']) || !raw['args'].every((a) => typeof a === 'string' && !a.includes('\0'))) {
+          throw new FlowValidationError(`${at}.args: must be an array of strings without NUL`);
+        }
+        args = [...(raw['args'] as string[])];
+      }
+      const transitions = validateTransitions(raw['transitions'], at);
+      return {
+        id,
+        kind: 'script',
+        writeAccess: writeAccess as WriteAccess,
+        ...(role !== undefined ? { role } : {}),
+        scriptId: scriptId as StaticScriptId,
+        ...(args !== undefined ? { args } : {}),
+        transitions,
+      };
+    }
+    case 'gate': {
+      rejectUnknownKeys(raw, GATE_KEYS, at);
+      if (writeAccess !== 'read-only') throw new FlowValidationError(`${at}.writeAccess: gate steps must be read-only`);
+      const gateKind = raw['gateKind'];
+      if (typeof gateKind !== 'string' || !(GATE_KINDS as readonly string[]).includes(gateKind)) {
+        throw new FlowValidationError(`${at}.gateKind: must be one of ${GATE_KINDS.join(', ')}`);
+      }
+      const transitions = validateTransitions(raw['transitions'], at);
+      return {
+        id,
+        kind: 'gate',
+        writeAccess: 'read-only',
+        ...(role !== undefined ? { role } : {}),
+        gateKind: gateKind as GateKind,
+        transitions,
+      };
+    }
+    case 'terminal': {
+      rejectUnknownKeys(raw, TERMINAL_KEYS, at);
+      if (writeAccess !== 'read-only') throw new FlowValidationError(`${at}.writeAccess: terminal steps must be read-only`);
+      const outcome = raw['outcome'];
+      if (typeof outcome !== 'string' || !(TERMINAL_OUTCOMES as readonly string[]).includes(outcome)) {
+        throw new FlowValidationError(`${at}.outcome: must be one of ${TERMINAL_OUTCOMES.join(', ')}`);
+      }
+      return {
+        id,
+        kind: 'terminal',
+        writeAccess: 'read-only',
+        ...(role !== undefined ? { role } : {}),
+        outcome: outcome as TerminalOutcome,
+      };
+    }
+    default:
+      throw new FlowValidationError(`${at}.kind: unsupported step kind`);
+  }
+}
+
+function stepOutgoing(step: FlowStep): string[] {
+  return step.kind === 'terminal' ? [] : Object.values(step.transitions).filter((t): t is string => typeof t === 'string');
+}
+
+function isShippingTerminal(step: FlowStep): boolean {
+  return step.kind === 'terminal' && SHIPPING_OUTCOMES.has(step.outcome);
+}
+
+// Reachability from startId in the step graph, skipping any step matching blocked(step).
+function canReach(
+  byId: ReadonlyMap<string, FlowStep>,
+  startId: string,
+  target: (step: FlowStep) => boolean,
+  blocked: (step: FlowStep) => boolean = () => false,
+): boolean {
+  const visited = new Set<string>([startId]);
+  const queue: string[] = [startId];
+  while (queue.length > 0) {
+    const curId = queue.shift()!;
+    const step = byId.get(curId);
+    if (!step) continue;
+    for (const nextId of stepOutgoing(step)) {
+      if (visited.has(nextId)) continue;
+      const next = byId.get(nextId);
+      if (!next) continue;
+      if (target(next)) return true;
+      if (blocked(next)) continue;
+      visited.add(nextId);
+      queue.push(nextId);
+    }
+  }
+  return false;
+}
+
+// Checks whether ANY path from entry to targetId fails to satisfy: visit a non-fix workspace writer strictly BEFORE visiting checkpoint.
+// Returns true if there exists a bypassing path (violation).
+function hasFixPreDominanceBypass(
+  byId: ReadonlyMap<string, FlowStep>,
+  entryId: string,
+  targetId: string,
+  isCheckpoint: (step: FlowStep) => boolean,
+): boolean {
+  // State: (stepId, stage):
+  //   0 = no non-fix workspace write yet
+  //   1 = saw non-fix workspace write, no checkpoint after it yet
+  //   2 = saw non-fix workspace write followed by checkpoint (satisfied!)
+  const startStep = byId.get(entryId);
+  if (!startStep) return true;
+  const isNonFixWrite = (s: FlowStep) => s.writeAccess === 'workspace' && s.role !== 'fix';
+  const initStage = isNonFixWrite(startStep) ? 1 : 0;
+  const visited = new Set<string>([`${entryId}:${initStage}`]);
+  const queue: [string, number][] = [[entryId, initStage]];
+
+  while (queue.length > 0) {
+    const [curId, stage] = queue.shift()!;
+    if (curId === targetId && stage < 2) return true;
+    const step = byId.get(curId);
+    if (!step) continue;
+    for (const nextId of stepOutgoing(step)) {
+      const next = byId.get(nextId);
+      if (!next) continue;
+      let nextStage = stage;
+      if (nextId !== targetId) {
+        if (stage === 0 && isNonFixWrite(next)) nextStage = 1;
+        else if (stage === 1 && isCheckpoint(next)) nextStage = 2;
+      }
+      const key = `${nextId}:${nextStage}`;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      queue.push([nextId, nextStage]);
+    }
+  }
+  return false;
+}
+
+function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: Flow): Gate {
+  const base = baseFloor.gates[risk];
+  const over = template.gates?.[risk];
+  return over ? { ...base, ...over } : { ...base };
+}
+
+// 0010 post-write dominance verification: no workspace-writing path can reach a shipping terminal (done/merged) bypassing
+// review, recheck (after fix), securityReview (at critical / when effectiveGate.securityReview), or gate.
+export function verifyWriteDominance(
+  template: FlowTemplate,
+  opts: { risk?: Risk | undefined; baseFloor?: Flow | undefined } = {},
+): void {
+  const byId = new Map(template.steps.map((s) => [s.id, s]));
+  const baseFloor = opts.baseFloor ?? FLOW;
+  const risksToCheck: readonly Risk[] = opts.risk ? [opts.risk] : RISKS;
+
+  // Reachable steps from entry.
+  const reachable = new Set<string>([template.entry]);
+  const bfs: string[] = [template.entry];
+  while (bfs.length > 0) {
+    const cur = byId.get(bfs.shift()!);
+    if (!cur) continue;
+    for (const nextId of stepOutgoing(cur)) {
+      if (!reachable.has(nextId)) {
+        reachable.add(nextId);
+        bfs.push(nextId);
+      }
+    }
+  }
+
+  const isReview = (s: FlowStep) => s.writeAccess === 'read-only' && s.role === 'review';
+  const isRecheck = (s: FlowStep) => s.writeAccess === 'read-only' && (s.role === 'recheck' || s.role === 'review');
+  const isSecurityReview = (s: FlowStep) => s.writeAccess === 'read-only' && s.role === 'securityReview';
+  const isGate = (s: FlowStep) => s.writeAccess === 'read-only' && (s.kind === 'gate' || s.role === 'gate');
+
+  const writers = template.steps.filter((s) => reachable.has(s.id) && s.writeAccess === 'workspace' && canReach(byId, s.id, isShippingTerminal));
+
+  for (const risk of risksToCheck) {
+    const gate = effectiveGateFor(template, risk, baseFloor);
+    for (const w of writers) {
+      // Every workspace writer reaching a shipping terminal must pass through a read-only gate step.
+      if (canReach(byId, w.id, isShippingTerminal, isGate)) {
+        throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only gate step`);
+      }
+      if (w.role === 'fix') {
+        if (gate.review > 0 && hasFixPreDominanceBypass(byId, template.entry, w.id, isReview)) {
+          throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} is reachable without a prior workspace write followed by a read-only review step`);
+        }
+        if (gate.securityReview && hasFixPreDominanceBypass(byId, template.entry, w.id, isSecurityReview)) {
+          throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} is reachable without a prior workspace write followed by a read-only securityReview step`);
+        }
+        if (gate.recheck !== 'never' && canReach(byId, w.id, isShippingTerminal, isRecheck)) {
+          throw new FlowValidationError(`dominance (${risk}): fix step ${w.id} can reach a shipping terminal without a read-only recheck step`);
+        }
+      } else {
+        if (gate.review > 0 && canReach(byId, w.id, isShippingTerminal, isReview)) {
+          throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only review step`);
+        }
+        if (gate.securityReview && canReach(byId, w.id, isShippingTerminal, isSecurityReview)) {
+          throw new FlowValidationError(`dominance (${risk}): workspace step ${w.id} can reach a shipping terminal without a read-only securityReview step`);
+        }
+      }
+    }
+  }
+}
+
+// Tighten-only verification: project templates may never loosen gates/followUps against baseFloor, claim builtin/* ids, or
+// run non-watcherSafe commands/args at watcher points.
+export function verifyTightenOnly(
+  template: FlowTemplate,
+  baseFloor: Flow = FLOW,
+  opts: { layer?: FlowLayer | undefined; watcherContext?: boolean | undefined } = {},
+): void {
+  const layer = opts.layer ?? 'project';
+  if (layer !== 'builtin' && template.id.startsWith('builtin/')) {
+    throw new FlowValidationError(`layer ${layer}: template id ${template.id} must not use reserved builtin/ prefix`);
+  }
+  if (template.followUps !== undefined && template.followUps > baseFloor.followUps) {
+    throw new FlowValidationError(`followUps ${template.followUps} exceeds floor ${baseFloor.followUps}; a project template may only tighten it`);
+  }
+  if (template.gates) {
+    for (const risk of RISKS) {
+      const over = template.gates[risk];
+      if (!over) continue;
+      for (const field of GATE_FIELDS) {
+        const val = over[field];
+        if (val === undefined) continue;
+        const problem = looser(risk, field, val as never, baseFloor.gates[risk][field] as never);
+        if (problem !== null) {
+          throw new FlowValidationError(`gates.${risk}.${field}: ${problem}`);
+        }
+      }
+    }
+  }
+  if (layer === 'project' && opts.watcherContext === true) {
+    for (const step of template.steps) {
+      if (step.kind !== 'script') continue;
+      const desc = resolveStaticScript(step.scriptId);
+      if (!desc.watcherSafe) {
+        throw new FlowValidationError(`step ${step.id}: project template cannot run script ${step.scriptId} at a watcher point`);
+      }
+      if (step.args && step.args.length > 0) {
+        throw new FlowValidationError(`step ${step.id}: project template cannot pass custom args to script ${step.scriptId} at a watcher point`);
+      }
+    }
+  }
+}
+
+// Validates canonical schema, step graph structure, 0010 post-write dominance, and (when project or baseFloor given) tighten-only floors.
+export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {}): FlowTemplate {
+  if (!isObject(raw)) throw new FlowValidationError('flow template must be a JSON object');
+  rejectUnknownKeys(raw, TOP_KEYS, 'flow');
+  if (raw['$schema'] !== undefined && (typeof raw['$schema'] !== 'string' || raw['$schema'].length === 0)) {
+    throw new FlowValidationError('flow.$schema: must be a non-empty string');
+  }
+  if (raw['schemaVersion'] !== 1) throw new FlowValidationError('flow.schemaVersion: must be 1');
+  if (typeof raw['id'] !== 'string' || !TEMPLATE_ID.test(raw['id'])) throw new FlowValidationError('flow.id: invalid template id');
+  if (typeof raw['name'] !== 'string' || raw['name'].trim().length === 0 || raw['name'].length > 120 || !SINGLE_LINE.test(raw['name'])) {
+    throw new FlowValidationError('flow.name: must be one non-empty line of 1..120 characters');
+  }
+  if (typeof raw['description'] !== 'string' || raw['description'].trim().length === 0 || raw['description'].length > 500) {
+    throw new FlowValidationError('flow.description: must be a non-empty string of 1..500 characters');
+  }
+  if (typeof raw['entry'] !== 'string' || !STEP_ID.test(raw['entry'])) throw new FlowValidationError('flow.entry: invalid step id');
+
+  let gates: Partial<Record<Risk, PartialGate>> | undefined;
+  if (raw['gates'] !== undefined) {
+    if (!isObject(raw['gates'])) throw new FlowValidationError('flow.gates: must be an object');
+    rejectUnknownKeys(raw['gates'], RISK_KEY_SET, 'flow.gates');
+    gates = {};
+    for (const r of RISKS) {
+      if (raw['gates'][r] !== undefined) gates[r] = validatePartialGate(raw['gates'][r], `flow.gates.${r}`);
+    }
+  }
+
+  let followUps: number | undefined;
+  if (raw['followUps'] !== undefined) {
+    if (!isIntInRange(raw['followUps'], FLOW_RANGES.followUps[0], FLOW_RANGES.followUps[1])) {
+      throw new FlowValidationError(`flow.followUps: must be ${FLOW_RANGES.followUps[0]}..${FLOW_RANGES.followUps[1]}`);
+    }
+    followUps = raw['followUps'];
+  }
+
+  if (!Array.isArray(raw['steps']) || raw['steps'].length === 0 || raw['steps'].length > 128) {
+    throw new FlowValidationError('flow.steps: must be a non-empty array of 1..128 steps');
+  }
+  const steps = raw['steps'].map((s, i) => validateStep(s, i));
+  const byId = new Map<string, FlowStep>();
+  for (const s of steps) {
+    if (byId.has(s.id)) throw new FlowValidationError(`duplicate step id: ${s.id}`);
+    byId.set(s.id, s);
+  }
+  if (!byId.has(raw['entry'])) throw new FlowValidationError(`flow.entry: unknown step ${raw['entry']}`);
+
+  // Verify every transition target exists.
+  for (const s of steps) {
+    for (const target of stepOutgoing(s)) {
+      if (!byId.has(target)) throw new FlowValidationError(`step ${s.id}: transition targets unknown step ${target}`);
+    }
+  }
+
+  // Verify all steps are reachable from entry and every non-terminal step can reach some terminal step.
+  const reachable = new Set<string>([raw['entry']]);
+  const q: string[] = [raw['entry']];
+  while (q.length > 0) {
+    const cur = byId.get(q.shift()!);
+    if (!cur) continue;
+    for (const nextId of stepOutgoing(cur)) {
+      if (!reachable.has(nextId)) {
+        reachable.add(nextId);
+        q.push(nextId);
+      }
+    }
+  }
+  for (const s of steps) {
+    if (!reachable.has(s.id)) throw new FlowValidationError(`step ${s.id}: unreachable from entry ${raw['entry']}`);
+    if (s.kind !== 'terminal' && !canReach(byId, s.id, (t) => t.kind === 'terminal')) {
+      throw new FlowValidationError(`step ${s.id}: cannot reach any terminal step`);
+    }
+  }
+
+  const template: FlowTemplate = {
+    ...(raw['$schema'] !== undefined ? { $schema: raw['$schema'] } : {}),
+    schemaVersion: 1,
+    id: raw['id'],
+    name: raw['name'],
+    description: raw['description'],
+    entry: raw['entry'],
+    ...(gates !== undefined ? { gates } : {}),
+    ...(followUps !== undefined ? { followUps } : {}),
+    steps,
+  };
+
+  const effectiveFloor = opts.baseFloor ?? FLOW;
+  if (opts.layer === 'project' || opts.baseFloor !== undefined) {
+    verifyTightenOnly(template, effectiveFloor, { layer: opts.layer ?? 'project', watcherContext: opts.watcherContext });
+  } else if (opts.layer === 'user' && template.id.startsWith('builtin/')) {
+    throw new FlowValidationError(`layer user: template id ${template.id} must not use reserved builtin/ prefix`);
+  }
+
+  verifyWriteDominance(template, { risk: opts.risk, baseFloor: effectiveFloor });
+  return template;
+}
+
+// Code-enforced writeAccess guard for step execution.
+export function assertStepWriteAccess(step: Pick<FlowStep, 'id' | 'writeAccess'>, required: WriteAccess): void {
+  if (required === 'workspace' && step.writeAccess !== 'workspace') {
+    throw new FlowAccessError(`step ${step.id} is read-only and cannot perform workspace writes`);
+  }
+}
+
+// Pure step transition evaluator.
+export function nextStep(template: FlowTemplate, currentStepId: string, outcome: TransitionOutcome): FlowStep {
+  const byId = new Map(template.steps.map((s) => [s.id, s]));
+  const cur = byId.get(currentStepId);
+  if (!cur) throw new FlowValidationError(`unknown current step: ${currentStepId}`);
+  if (cur.kind === 'terminal') throw new FlowValidationError(`step ${currentStepId} is terminal and has no transitions`);
+  const targetId = cur.transitions[outcome];
+  if (!targetId) throw new FlowValidationError(`step ${currentStepId}: no transition for outcome ${outcome}`);
+  const target = byId.get(targetId);
+  if (!target) throw new FlowValidationError(`step ${currentStepId}: unknown transition target ${targetId}`);
+  return target;
+}
+
+function assertDirMode(path: string, st: Stats, strictGroupWrite: boolean): void {
+  if (st.isSymbolicLink() || !st.isDirectory()) throw new FlowValidationError(`${path}: not a real directory`);
+  const forbidden = strictGroupWrite ? 0o022 : 0o002;
+  if ((st.mode & forbidden) !== 0) {
+    throw new FlowValidationError(`${path}: directory has unsafe write permissions`);
+  }
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) {
+    throw new FlowValidationError(`${path}: directory is not owned by the current user`);
+  }
+}
+
+function assertFlowParentDir(
+  file: string,
+  opts: { rootDir?: string | undefined; create: boolean; strictGroupWrite: boolean },
+): string | null {
+  const absFile = resolve(file);
+  const parent = dirname(absFile);
+  if (opts.rootDir !== undefined) {
+    const absRoot = resolve(opts.rootDir);
+    let rootStat: Stats;
+    try {
+      rootStat = lstatSync(absRoot);
+    } catch (e) {
+      if (!opts.create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+    assertDirMode(absRoot, rootStat, opts.strictGroupWrite);
+    const relFile = relative(absRoot, absFile);
+    if (!relFile || relFile.startsWith('..') || isAbsolute(relFile)) {
+      throw new FlowValidationError(`${file}: escapes root ${opts.rootDir}`);
+    }
+    const relParent = relative(absRoot, parent);
+    const segments = relParent ? relParent.split(sep).filter(Boolean) : [];
+    const realRoot = realpathSync(absRoot);
+    let cur = absRoot;
+    for (const seg of segments) {
+      if (seg === '.' || seg === '..') throw new FlowValidationError(`${file}: escapes root ${opts.rootDir}`);
+      cur = join(cur, seg);
+      if (opts.create) {
+        try {
+          mkdirSync(cur, { mode: 0o700 });
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        }
+      }
+      let st: Stats;
+      try {
+        st = lstatSync(cur);
+      } catch (e) {
+        if (!opts.create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw e;
+      }
+      assertDirMode(cur, st, opts.strictGroupWrite);
+    }
+    const realParent = realpathSync(cur);
+    if (realParent !== realRoot && !realParent.startsWith(`${realRoot}${sep}`)) {
+      throw new FlowValidationError(`${file}: escapes root ${opts.rootDir}`);
+    }
+    return cur;
+  }
+
+  let st: Stats;
+  try {
+    st = lstatSync(parent);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (!opts.create) return null;
+      mkdirSync(parent, { recursive: true, mode: 0o700 });
+      st = lstatSync(parent);
+    } else {
+      throw e;
+    }
+  }
+  assertDirMode(parent, st, opts.strictGroupWrite);
+  return parent;
+}
+
+function readBoundedFlowFile(file: string): string | null {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new FlowValidationError(`${file}: not a regular file`);
+    if (st.size > MAX_FLOW_BYTES) throw new FlowValidationError(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const chunkSize = 65_536;
+    const scratch = Buffer.allocUnsafe(chunkSize);
+    for (;;) {
+      const remaining = MAX_FLOW_BYTES + 1 - total;
+      const n = readSync(fd, scratch, 0, Math.min(chunkSize, remaining), null);
+      if (n === 0) break;
+      total += n;
+      if (total > MAX_FLOW_BYTES) throw new FlowValidationError(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+      chunks.push(Buffer.from(scratch.subarray(0, n)));
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function loadFlowTemplate(
+  file: string,
+  opts: ValidateFlowOptions & { rootDir?: string | undefined } = {},
+): { template: FlowTemplate; planHash: string; canonicalJson: string } {
+  const strictGroupWrite = opts.layer === 'user';
+  const dir = assertFlowParentDir(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+  if (dir === null) throw new FlowValidationError(`${file}: does not exist`);
+  const rawText = readBoundedFlowFile(file);
+  if (rawText === null) throw new FlowValidationError(`${file}: does not exist`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (e) {
+    throw new FlowValidationError(`${file}: invalid JSON (${(e as Error).message})`);
+  }
+  const template = validateFlowTemplate(parsed, opts);
+  const canonicalJson = canonicalFlowJson(template);
+  return { template, planHash: planHashOf(template), canonicalJson };
+}
+
+export function previewFlowTemplate(
+  raw: unknown,
+  opts: ValidateFlowOptions & { file?: string | undefined; rootDir?: string | undefined } = {},
+): FlowPreview {
+  const template = validateFlowTemplate(raw, opts);
+  const nextPlanHash = planHashOf(template);
+
+  let previous: FlowTemplate | null = null;
+  let previousPlanHash: string | null = null;
+  if (opts.file !== undefined) {
+    const strictGroupWrite = opts.layer === 'user';
+    const dir = assertFlowParentDir(opts.file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+    if (dir !== null) {
+      const existingText = readBoundedFlowFile(opts.file);
+      if (existingText !== null) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(existingText);
+        } catch (e) {
+          throw new FlowValidationError(`${opts.file}: existing file is invalid JSON (${(e as Error).message})`);
+        }
+        previous = validateFlowTemplate(parsed, opts);
+        previousPlanHash = planHashOf(previous);
+      }
+    }
+  }
+
+  const prevMap = new Map((previous?.steps ?? []).map((s) => [s.id, JSON.stringify(canonicalValue(s))]));
+  const nextMap = new Map(template.steps.map((s) => [s.id, JSON.stringify(canonicalValue(s))]));
+  const stepsAdded = [...nextMap.keys()].filter((id) => !prevMap.has(id));
+  const stepsRemoved = [...prevMap.keys()].filter((id) => !nextMap.has(id));
+  const stepsChanged = [...nextMap.entries()].filter(([id, val]) => prevMap.has(id) && prevMap.get(id) !== val).map(([id]) => id);
+
+  return {
+    template,
+    previousPlanHash,
+    nextPlanHash,
+    changed: previousPlanHash !== nextPlanHash,
+    stepsAdded,
+    stepsRemoved,
+    stepsChanged,
+  };
+}
+
+export function saveFlowTemplate(
+  file: string,
+  raw: unknown,
+  opts: ValidateFlowOptions & {
+    expectedPlanHash: string | null;
+    rootDir?: string | undefined;
+    lockWaitMs?: number | undefined;
+  },
+): { file: string; template: FlowTemplate; previousPlanHash: string | null; planHash: string } {
+  const effectiveLayer: FlowLayer = opts.layer ?? 'user';
+  if (effectiveLayer === 'builtin') {
+    throw new FlowValidationError('builtin flow templates are read-only and cannot be saved');
+  }
+  const template = validateFlowTemplate(raw, { ...opts, layer: effectiveLayer });
+  const nextPlanHash = planHashOf(template);
+  const strictGroupWrite = effectiveLayer === 'user';
+
+  assertFlowParentDir(file, { rootDir: opts.rootDir, create: true, strictGroupWrite });
+
+  return withLock(`${file}.lock`, () => {
+    const existingText = readBoundedFlowFile(file);
+    let currentPlanHash: string | null = null;
+    if (existingText !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(existingText);
+      } catch (e) {
+        throw new FlowValidationError(`${file}: existing file is invalid JSON (${(e as Error).message})`);
+      }
+      const existingTemplate = validateFlowTemplate(parsed, { ...opts, layer: effectiveLayer });
+      currentPlanHash = planHashOf(existingTemplate);
+    }
+
+    if (opts.expectedPlanHash !== currentPlanHash) {
+      throw new FlowPlanHashMismatchError(opts.expectedPlanHash, currentPlanHash);
+    }
+
+    const formatted = `${JSON.stringify(canonicalValue(template), null, 2)}\n`;
+    const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
+    let tmpCreated = false;
+    let renamed = false;
+    try {
+      const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+      tmpCreated = true;
+      try {
+        if (!fstatSync(fd).isFile()) throw new FlowValidationError(`${tmp}: not a regular file`);
+        writeFileSync(fd, formatted);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(tmp, file);
+      renamed = true;
+    } finally {
+      if (tmpCreated && !renamed) rmSync(tmp, { force: true });
+    }
+
+    return { file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
+  }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
 }

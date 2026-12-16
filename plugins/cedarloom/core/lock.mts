@@ -1,8 +1,34 @@
 // One holder at a time across processes: the scoring run's lock (monitor/score.mts) and the watcher's state files that the cedarloom
 // command edits too (queue.json, caps.json).
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { linkSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
-import { startTime } from '../providers/session/plain.mts';
+import { executable } from './git.mts';
+
+// The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
+// Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
+export const startTime = (pid: number, { excludeExited = false } = {}): string | null => {
+  if (process.platform === 'linux') {
+    try {
+      const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.split(' ');
+      if (excludeExited && (fields?.[0] === 'Z' || fields?.[0] === 'X')) return null;
+      return fields?.[19] ?? null;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw e;
+    }
+  }
+  const ps = executable('ps');
+  if (!ps) throw new Error('ps is in no absolute folder of PATH');
+  try {
+    const line = execFileSync(ps, ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+    const [, state, started] = /^(\S+)\s+(.+)$/.exec(line) ?? [];
+    return excludeExited && state?.startsWith('Z') ? null : started ?? null;
+  } catch (e) {
+    if ((e as { status?: number }).status === 1) return null;
+    throw e;
+  }
+};
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
 

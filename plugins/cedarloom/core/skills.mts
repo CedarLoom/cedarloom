@@ -1,5 +1,5 @@
 // Locates the pinned @cedarloom/skills package or host-installed skill plugins and reads their SKILL.md and shared references.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,9 +23,9 @@ export type ExternalSkill = {
 };
 
 export type ResolveOptions = {
-  skillsDir?: string;
-  startDir?: string;
-  env?: NodeJS.ProcessEnv;
+  skillsDir?: string | undefined;
+  startDir?: string | undefined;
+  env?: NodeJS.ProcessEnv | undefined;
 };
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -134,6 +134,48 @@ function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.Pro
     out.push(join(base, pin.bundle, 'skills', skillName, 'SKILL.md'));
     out.push(join(base, `cedarloom-${skillName}`, 'skills', skillName, 'SKILL.md'));
   }
+  return out;
+}
+
+// Candidate <realRoot>/skills directories for skillName across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and
+// node_modules/@cedarloom/skills, without reading SKILL.md. Resolves ONLY realpathSync(pkgRoot) so pnpm's symlinked package root
+// works while keeping any symlinked skills/ or <skill>/ subdirectory visible to the caller's lstatSync checks.
+export function externalSkillRoots(skillName: string, opts: ResolveOptions = {}): { pkgRoot: string; skillsDir: string }[] {
+  if (!SKILL_NAME.test(skillName)) return [];
+  const env = opts.env ?? process.env;
+  const seen = new Set<string>();
+  const out: { pkgRoot: string; skillsDir: string }[] = [];
+  const pushRoot = (root: string) => {
+    let realRoot: string;
+    try {
+      realRoot = realpathSync(root);
+    } catch {
+      return;
+    }
+    if (seen.has(realRoot)) return;
+    seen.add(realRoot);
+    out.push({ pkgRoot: realRoot, skillsDir: join(realRoot, 'skills') });
+  };
+
+  const explicit = explicitSkillsRoot(opts);
+  if (explicit !== undefined) {
+    if (explicit) pushRoot(explicit);
+    return out;
+  }
+
+  const pin = skillsVersion();
+  const home = absEnv(env, 'HOME') ?? homedir();
+  const hostCandidates = [
+    ...claudeSkillPaths(skillName, pin.marketplace, env, home),
+    ...codexSkillPaths(skillName, pin, env, home),
+    ...hostPluginSkillPaths(skillName, pin, env, home),
+  ];
+  // Each host candidate has the shape <pluginRoot>/skills/<skillName>/SKILL.md.
+  for (const candidate of hostCandidates) {
+    pushRoot(dirname(dirname(dirname(candidate))));
+  }
+  const pkgRoot = resolveSkillsPackageRoot(opts);
+  if (pkgRoot) pushRoot(pkgRoot);
   return out;
 }
 

@@ -40,6 +40,7 @@ import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
 import { FLOW, GATE_FIELDS, looser, RECHECKS, RISKS, type Flow, type Risk } from './flow.mts';
+import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -341,10 +342,7 @@ export class Refused extends Error {
   }
 }
 
-// The user's CedarLoom folder by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config, with the
-// user config, scorers/ and bench/ in it.
-export const configHome = (env: Env) => (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
-export const userFolder = (env: Env) => join(configHome(env), 'cedarloom');
+export { configHome, userFolder };
 const userFile = (env: Env) => join(userFolder(env), 'cedarloom.json');
 
 // The project's folder .cedarloom/<name> under its root top (scorers, bench). It is refused when .cedarloom or it is a link or a file:
