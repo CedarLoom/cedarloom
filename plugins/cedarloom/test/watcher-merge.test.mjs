@@ -485,7 +485,8 @@ if (cmd === 'exec') process.exitCode = spawnSync('/bin/sh', rest.slice(rest.inde
 if (process.platform !== 'linux') symlinkSync('/bin/ps', join(bin, 'ps'));
 writeFileSync(join(bin, 'docker'), `#!/bin/sh\n[ "$1 $2" = 'context show' ] && echo default\nexit 0\n`, { mode: 0o755 });
 // A comment key stays out of the job's spec.
-const REGENERATE = { '//': 'the lockfile from package.json', commands: ["printf 'lock regenerated\\n' > pnpm-lock.yaml"], gate: 'test -f pnpm-lock.yaml' };
+const conflictPoint = (gate) => ({ flow: { points: { followUp: { conflict: { '//': 'the lockfile from package.json', steps: [{ container: "printf 'lock regenerated\\n' > pnpm-lock.yaml" }], gate: { container: gate } } } } } });
+const CONFLICT = conflictPoint('test -f pnpm-lock.yaml');
 const plainJobs = join(root, 'state', 'cedarloom', 'session', 'plain');
 
 // One cycle on conflicting pull request n with room for a worker (a home that does not exist: the host check cannot read the machine;
@@ -512,7 +513,7 @@ const workerTried = (lines, n) => lines.some((l) => l.startsWith(`o/a#${n}: `) &
 test('watcher merge: generated conflict merge: a conflict in a lockfile alone is regenerated in the dev container, gated and pushed by a regenerate job, no worker', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const head = tip('feat/13-x');
-  const lines = roomy(13, { regenerate: REGENERATE });
+  const lines = roomy(13, CONFLICT);
   assert.ok(lines.some((l) => /^o\/a#13: conflict follow-up: regenerate job \S+ started for pnpm-lock\.yaml, no worker$/.test(l)), lines.join('\n'));
   assert.ok(!workerTried(lines, 13), lines.join('\n'));
   const { result, log } = await regenerated(13);
@@ -520,16 +521,16 @@ test('watcher merge: generated conflict merge: a conflict in a lockfile alone is
   assert.deepEqual(result, { summary: `regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}`, reason: null }, log);
   assert.equal(git(origin, 'log', '-1', '--format=%P%n%s', pushed), `${head} ${MAIN}\nMerge branch 'main' into feat/13-x`);
   assert.equal(git(origin, 'show', `${pushed}:pnpm-lock.yaml`), 'lock regenerated');
-  const ended = roomy(13, { regenerate: REGENERATE }, '[]');
+  const ended = roomy(13, CONFLICT, '[]');
   assert.ok(ended.includes(`o/a#13: conflict follow-up: regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}, no worker`), ended.join('\n'));
   assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main on the (green )?head [0-9a-f]{40}\\. The watcher merged the base in, took its side of the generated files that conflicted \\(\`pnpm-lock\\.yaml\`\\)`));
 });
 
-test('watcher merge: generated conflict no sandbox: without regenerate in the default branch\'s cedarloom.json, or with a head that changes the dev container config, the worker takes the conflict', () => {
+test('watcher merge: generated conflict no sandbox: without followUp.conflict in the default branch\'s cedarloom.json, or with a head that changes the dev container config, the worker takes the conflict', () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const unset = roomy(14, null);
   assert.ok(workerTried(unset, 14), unset.join('\n'));
-  const changed = roomy(15, { regenerate: REGENERATE });
+  const changed = roomy(15, CONFLICT);
   assert.ok(workerTried(changed, 15), changed.join('\n'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.regenerate), []);
 });
@@ -537,12 +538,12 @@ test('watcher merge: generated conflict no sandbox: without regenerate in the de
 test('watcher merge: generated conflict red gate: a gate that fails pushes nothing, and the next cycle starts the conflict worker', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const head = tip('feat/14-x');
-  const lines = roomy(14, { regenerate: { ...REGENERATE, gate: 'exit 1' } });
+  const lines = roomy(14, conflictPoint('exit 1'));
   assert.ok(lines.some((l) => l.startsWith('o/a#14: conflict follow-up: regenerate job ')), lines.join('\n'));
   const { job, result, log } = await regenerated(14);
   assert.deepEqual(result, { reason: 'the gate failed: exit 1' }, log);
   assert.equal(tip('feat/14-x'), head);
-  const next = roomy(14, { regenerate: { ...REGENERATE, gate: 'exit 1' } });
+  const next = roomy(14, conflictPoint('exit 1'));
   assert.ok(next.includes(`o/a#14: conflict follow-up: regenerate job ${job.job} failed: the gate failed: exit 1`), next.join('\n'));
   assert.ok(workerTried(next, 14), next.join('\n'));
   assert.ok(!next.some((l) => l.includes('regenerate job') && l.includes('started')), next.join('\n'));
