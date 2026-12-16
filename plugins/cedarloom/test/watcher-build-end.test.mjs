@@ -34,7 +34,8 @@ esac
 `);
 chmodSync(join(bin, 'gh'), 0o755);
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const { cycle, readPrFiles } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { readPrFiles } = await import('../watcher/issues.mts');
 
 // A fake session provider: each worker's status is the file status-<job>.json.
 const provider = installSessionProvider(`import { readFileSync } from 'node:fs';

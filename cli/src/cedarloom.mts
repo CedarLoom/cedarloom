@@ -281,7 +281,7 @@ function startOrder(): StartRow[] {
   return rows as StartRow[];
 }
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
-// watcher/cedarloom.mts): priority, the cl:p label; size, the body's Size line; blockers, the open issues that block it (`#12`, or
+// watcher/issues.mts): priority, the cl:p label; size, the body's Size line; blockers, the open issues that block it (`#12`, or
 // `owner/repo#12` in another repository), null where that read read none.
 type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; blockers: string[] | null };
 function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
