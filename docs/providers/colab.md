@@ -1,6 +1,38 @@
 # Colab
 
-The `colab` batch provider (experimental) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file ([decision 0009](../decisions/0009-providers-by-capability.md)). The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt. Its contract is `plugins/cedarloom/providers/batch/contract.mts`.
+CedarLoom ships two experimental Colab providers ([decision 0009](../decisions/0009-providers-by-capability.md)):
+
+- The `colab` **batch** provider (`plugins/cedarloom/providers/batch/contract.mts`) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file. The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt.
+- The `colab` **session** provider (`plugins/cedarloom/providers/session/colab.mts`, [Session providers](session.md)) runs a whole routine worker job inside one Colab GPU session (H100, else A100): vLLM serves `Qwen/Qwen3.6-27B-FP8` on `127.0.0.1` inside the VM only, OpenCode runs the brief against that local server with zero GitHub credentials, and the host downloads a git bundle from the VM and pushes the branch and opens or updates the pull request from the host.
+
+## Session provider (`session: "colab"`)
+
+Set `session: "colab"` (in JSON: `"session": "colab"`) in your user config, with a GitHub App credential under `workers.tokens.github`:
+
+```json
+{
+  "session": "colab",
+  "workers": {
+    "tokens": {
+      "github": {
+        "app": {
+          "client": "Iv1.0123456789abcdef",
+          "key": { "file": "/path/to/github-app.pem" }
+        }
+      }
+    }
+  }
+}
+```
+
+### What a Colab session job does
+
+1. `start` validates the brief, target GitHub repository, `colab` CLI, and GitHub App config, then starts a detached runner and returns immediately.
+2. The runner starts one session (`colab new --gpu H100`, else `A100`) under a unique name (`cedarloom-job-<random>`).
+3. **Clone step (read-only token):** mints a fresh single-repository GitHub App installation token (`contents: read`, expires within an hour), passes it only via `colab exec --env GH_TOKEN=<token>` using git `GIT_CONFIG_COUNT` environment variables (never on `argv` or `.git/config`), unsets `GH_TOKEN` and removes IPython `history.sqlite*` in `finally`, deletes local `colab-cli` history under `~/.config` and `$XDG_CONFIG_HOME`, and runs `colab restart-kernel` before the agent starts.
+4. **Agent step (no GitHub token):** refuses repositories or VM paths containing `.opencode`, `opencode.json` or `opencode.jsonc`, installs `vllm>=0.19.0` and pinned `opencode-ai`, starts `vllm serve` bound strictly to `127.0.0.1:8000` with a random per-session API key and `--tool-call-parser qwen3_coder --reasoning-parser qwen3`, and runs OpenCode with isolated `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME` pointing only at `http://127.0.0.1:8000/v1`. Logs and `.cedarloom/result.json` are always downloaded in `finally` even on failure.
+5. **Bundle and host push step (write token never enters the VM):** after OpenCode exits, a zero-token VM step validates `.cedarloom/result.json` and writes a `git bundle` when commits exist ahead of base with no `question`, `reason` or `done`. The host downloads the bundle, mints a fresh single-repository write token (`contents: write`, `pull_requests: write`), pushes `refs/heads/<branch>` from a temporary host bare repository, opens or reuses the pull request via the GitHub REST API, and records `pr` in `.cedarloom/result.json`.
+6. `stop` and every end of a job, failed or not, run `colab stop -s <session>` so units stop burning immediately; `stop` and `cleanup` fail with manual stop instructions if `colab stop` cannot stop the session.
 
 ## What a batch does
 

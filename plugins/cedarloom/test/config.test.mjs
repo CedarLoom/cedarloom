@@ -365,8 +365,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Extension session provider approval is checked where the provider runs, not during config load.
   assert.equal(resolveConfig(setup({ user: { session: 'cloud-ext/sandbox' } })).session, 'cloud-ext/sandbox');
   assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
+  assert.equal(resolveConfig(setup({ user: { session: 'colab' } })).session, 'colab');
   for (const badSession of [join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
-    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca or <extension id>\/<provider>/, badSession);
+    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca, colab or <extension id>\/<provider>/, badSession);
   }
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
@@ -835,6 +836,16 @@ test('config: a worker credential is named by an absolute file or an absolute pr
   }
   // A token is named by a provider the registry lists.
   assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { bitbucket: { file: '/s/bb' } } } } })), /workers\.tokens\.bitbucket: unknown key, expected one of github/);
+  // workers.tokens.github also accepts a GitHub App credential ({ app: { client, key } }).
+  const appWorkers = { tokens: { github: { app: { client: 'Iv1.1234567890abcdef', key: { file: '/s/app.pem' } } } } };
+  assert.deepEqual(resolveConfig(setup({ user: { workers: appWorkers } })).workers.tokens.github, appWorkers.tokens.github);
+  for (const badApp of [
+    { app: { client: 'bad client with spaces', key: { file: '/s/app.pem' } } },
+    { app: { client: 'Iv1.1234567890abcdef', key: '-----BEGIN RSA PRIVATE KEY-----' } },
+    { app: { client: 'Iv1.1234567890abcdef', key: { file: 'relative.pem' } } },
+  ]) {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: badApp } } } })), /workers\.tokens\.github/);
+  }
 });
 
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {

@@ -83,7 +83,7 @@ const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // The providers whose job folders lie in <state>/cedarloom/session/<provider>/.
-const UNLISTED_PROVIDERS = ['plain', 'terminal'];
+const UNLISTED_PROVIDERS = ['plain', 'terminal', 'colab'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
