@@ -12,7 +12,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, trustedAuthors: ['coderabbitai[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -61,7 +61,7 @@ git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
 // gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
-// those in the file prs, and the inline comments of #10 of o/a are the lines of the file comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
+// those in the file prs, and #10 of o/a has no inline comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -77,8 +77,6 @@ const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
 const NO_LINKS = '{"truncated":false,"links":[]}';
 writeFileSync(treeFile, NO_LINKS);
-const comments = join(root, 'comments');
-writeFileSync(comments, '');
 // #10's body as a JSON string, its closing issues as the watcher's --jq filter prints them, and the body of issue o/a#5 as a JSON string.
 const bodyFile = join(root, 'body.json');
 const closingFile = join(root, 'closing.json');
@@ -122,7 +120,7 @@ case "$*" in
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
-  "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${comments}' ;;
+  "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -363,7 +361,7 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   const bare = gate([10], { files: A_TXT, grade: { body: '## Summary\n\nThe change.\n' } });
   assert.ok(bare.lines.includes('o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines: no ## Merge risk section)'), bare.lines.join('\n'));
   // Low lines count only on the watcher's own pull request: a trusted bot's body may quote them from anywhere.
-  const bot = gate([10], { files: A_TXT, author: 'coderabbitai[bot]' });
+  const bot = gate([10], { files: A_TXT, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
   assert.ok(bot.lines.includes("o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines: not counted on a pull request the watcher's login did not open)"), bot.lines.join('\n'));
   const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass' }, grade: { body: risk(...ONE_WAY) } });
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
@@ -454,18 +452,6 @@ test('watcher merge: a base that moved after the poll read it holds the pull req
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
   const notices = join(root, 'state', 'cedarloom', 'watcher', 'notices.json');
   assert.ok(!existsSync(notices) || !readFileSync(notices, 'utf8').includes('step failed o/a#10'));
-});
-
-test('watcher merge: a minor bot text at merge is listed in the merge comment', () => {
-  // #10 of o/a carries one inline review bot comment tagged Minor.
-  writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '**<picture><img alt=""></picture> Minor** · **Functional Correctness**\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/10#discussion_r1' })}\n`);
-  let result;
-  try { result = gate([10], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' }); } finally { writeFileSync(comments, ''); }
-  const { lines, gh } = result;
-  assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
-  const posted = gh.findIndex((c) => c === 'pr comment 10 -R o/a --body-file -');
-  assert.ok(posted > gh.findIndex((c) => c.startsWith('pr merge 10 -R o/a --squash')), gh.join('\n'));
-  assert.ok(gh[posted + 1].includes('https://github.com/o/a/pull/10#discussion_r1'), gh[posted + 1]);
 });
 
 // The dev container CLI: read-configuration reads the workspace's config, up and build start nothing, and exec runs its command with
