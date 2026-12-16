@@ -48,12 +48,16 @@ test('cli run show: prints the reduced run and its events from the run journal; 
 
   const text = cli('run', 'show', 'j1');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /builtin\/default/);
+  assert.match(text.stdout, /^run j1: open\n/);
 
-  assert.deepEqual([cli('run', 'show', 'nope', '--json').status, cli('run', 'show', 'nope', '--json').stdout], [1, '']);
+  const unknown = cli('run', 'show', 'nope', '--json');
+  assert.deepEqual([unknown.status, unknown.stdout], [1, '']);
+  assert.match(unknown.stderr, /not found/);
   const torn = join(home, 'state', 'cedarloom', 'watcher', 'runs', 'j2');
   mkdirSync(torn, { mode: 0o700 });
   writeFileSync(join(torn, 'journal.jsonl'), '{"seq":1,"at":"2026', { mode: 0o600 });
-  assert.equal(cli('run', 'show', 'j2').status, 1);
+  const tornOnly = cli('run', 'show', 'j2');
+  assert.equal(tornOnly.status, 1);
+  assert.match(tornOnly.stderr, /torn/);
   assert.equal(cli('run', 'show', '..').status, 2);
 });
