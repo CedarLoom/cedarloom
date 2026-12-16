@@ -46,6 +46,16 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
   }
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
   assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
+  const prev = process.env.GITLAB_HOST;
+  try {
+    process.env.GITLAB_HOST = 'gitlab.example.com';
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 7 }));
+    assert.equal(readResult(worktree, () => 'git@gitlab.example.com:g/p.git\n').pr, 'https://gitlab.example.com/g/p/-/merge_requests/7');
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://gitlab.example.com/g/p/-/merge_requests/9' }));
+    assert.equal(readResult(worktree, () => 'https://gitlab.example.com/g/p.git\n').pr, 'https://gitlab.example.com/g/p/-/merge_requests/9');
+  } finally {
+    if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
+  }
 });
 
 test('readResult reads a default and a done commit as text and refuses another type', () => {
