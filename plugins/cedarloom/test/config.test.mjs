@@ -195,7 +195,6 @@ function picked(review, room) {
   const { models, grades } = resolveConfig(setup({
     user: {
       agents: ['claude', 'codex', 'antigravity', 'opencode'],
-      grades: { opencode: { frontier: { model: 'openai/gpt-x', effort: 'high' }, standard: { model: 'openai/gpt-x', effort: 'medium' }, fast: { model: 'openai/gpt-x', effort: 'medium' } } },
       models: { review },
     },
   }));
