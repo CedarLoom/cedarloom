@@ -432,20 +432,21 @@ function guarded(words: string[], depth: number): string[][] {
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
+    // A word that names call.mts hides no cedarloom command the runner also runs (node --import <call.mts> cedarloom.mts merge): both are judged.
     const call = rest.findIndex((w, k) => k > 0 && program(w) === CALL_FILE);
-    if (call > 0) return [rest.slice(call)];
+    const calls = call > 0 ? [rest.slice(call)] : [];
     let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
-    if (at < 1) return [];
+    if (at < 1) return calls;
     // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
     // that names the cedarloom command, as in npx -p @cedarloom/cli --loglevel silent cedarloom merge. A package given as the
     // command, as in npx @cedarloom/cli merge, runs with the words after it.
     if (/^(-p|--package)$/.test(rest[at - 1] ?? '')) {
       const dash = rest.indexOf('--', at + 1);
       at = rest.findIndex((w, k) => k > (dash > 0 ? dash : at) && CLI_FILES.has(program(w)));
-      if (at < 0) return [];
+      if (at < 0) return calls;
     }
     while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
-    return [['cedarloom', ...rest.slice(at + 1)]];
+    return [...calls, ['cedarloom', ...rest.slice(at + 1)]];
   }
   return Object.hasOwn(JUDGES, name) ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }

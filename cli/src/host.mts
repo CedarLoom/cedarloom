@@ -9,7 +9,7 @@ const BATCH = 10;
 const callGate = gate(4);
 
 // The answers of calls of operation, in order: each call's result, or an Error with its first error line. A process that fails fails
-// each of its calls.
+// each of its calls, with the first line of its stderr that names an error (Node puts the failed file's location first), else its first.
 export async function calls<T>(script: string, capability: Capability, operation: string, list: Call[]): Promise<(T | Error)[]> {
   const parts = Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, i * BATCH + BATCH));
   const answered = await Promise.all(parts.map(async (part) => {
@@ -17,7 +17,8 @@ export async function calls<T>(script: string, capability: Capability, operation
     let answers: unknown;
     try { answers = JSON.parse(out.stdout); } catch { /* the failure below */ }
     if (out.status !== 0 || !Array.isArray(answers) || answers.length !== part.length) {
-      const failed = new Error(`${capability} ${operation}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+      const lines = out.stderr.split('\n');
+      const failed = new Error(`${capability} ${operation}: ${lines.find((l) => /^\w*Error\b/.test(l)) || lines[0] || `exit status ${out.status}`}`);
       return part.map(() => failed);
     }
     return (answers as ({ value: T } | { error: string })[]).map((a) => ('error' in a ? new Error(`${capability} ${operation}: ${a.error}`) : a.value));

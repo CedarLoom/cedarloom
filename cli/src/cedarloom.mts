@@ -71,7 +71,7 @@ export const USAGE = `usage: cedarloom <command>
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
-                                   check of a spec; prints owner/repo#n, else the failures, and files nothing
+                                   check of a spec; prints the issue's link, else the failures, and files nothing
   watch add <owner>                watch every repository of a user or organization on the host
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>

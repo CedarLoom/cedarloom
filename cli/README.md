@@ -136,7 +136,7 @@ Adds the ready label (`readyIssues.label` of the repository's config, as the wat
 Files one issue in the repository from the file: its first line, without a heading's `#`, is the title, and the lines after it are the body.
 
 - The body must pass the plugin's ready check of a spec (`text.mts ready`: a Size of S or M, 1 to 4 Done when items each with its `Check:` command, within the word cap, no open question or HTML comment); else the command prints the failures, exits 1 and files nothing.
-- It prints the new issue as `<owner/repo>#<n>` and adds no label: `cedarloom ready` adds the ready label.
+- It prints the new issue's link, as the issue provider gives it, and adds no label: `cedarloom ready` adds the ready label.
 
 ### `cedarloom watch add <owner>`
 
