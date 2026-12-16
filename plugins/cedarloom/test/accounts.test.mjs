@@ -240,12 +240,12 @@ test('worker runs on its own account', async (t) => {
   );
   assert.deepEqual(pickAccount('claude', modelPool, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '1', active: true });
   assert.deepEqual(pickAccount('claude', modelPool, { claude: 'cswap' }, { model: 'sonnet', now: NOW }), { id: '2', active: false });
-  // Look-ahead fallback: if active slot 1 is over weekly line and slot 2 is at 5h line resetting within 2h, slot 2 still wins instead of returning null.
+  // No look-ahead fallback past a 5-hour line: when active slot 1 is over its weekly line and slot 2 is past its 5h line (even resetting within 2h), pick returns null.
   const lookAheadPool = usage(
     acct(1, { active: true, p5: 10, p7: 98, r7: NOW + 48 * H }),
     acct(2, { p5: 92, r5: NOW + 30 * 60_000, p7: 30, r7: NOW + 24 * H }),
   );
-  assert.deepEqual(pickAccount('claude', lookAheadPool, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false });
+  assert.equal(pickAccount('claude', lookAheadPool, { claude: 'cswap' }, { model: 'opus', now: NOW }), null);
   // accounts.claude: "signed-in" never picks a cswap account.
   assert.equal(pickAccount('claude', pool, { claude: 'signed-in' }, { model: 'opus', now: NOW }), null);
 
@@ -543,4 +543,42 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
   assert.equal(contPoll.jobs[0].job, 'cont-1');
   assert.equal(contPoll.jobs[0].agent, 'codex');
   assert.equal(contPoll.jobs[0].account, undefined);
+});
+
+test('pick skips an account past its own line', () => {
+  const H = 3_600_000;
+  const NOW = Date.parse('2026-12-16T10:00:00Z');
+  const acct = (id, { active = false, p5, r5, p7 = 30, r7 = NOW + 24 * H, lines }) => ({
+    agent: 'claude',
+    id: String(id),
+    active,
+    disabled: false,
+    status: 'ok',
+    age: 10,
+    five: { pct: p5, resetsAt: r5 },
+    seven: { pct: p7, resetsAt: r7 },
+    models: {},
+    lines,
+  });
+  const usage = (...accounts) => ({ agent: 'claude', reader: 'cswap', state: 'read', accounts });
+
+  // Account 1 is at its 90% line; account 2 has its own 60% line at 85% resetting in 90 minutes (within the 2h look-ahead). Neither qualifies.
+  const allPastOwnLine = usage(
+    acct(1, { active: true, p5: 90, r5: NOW + 3 * H, lines: { fiveHour: 90, weekly: 95 } }),
+    acct(2, { p5: 85, r5: NOW + 90 * 60_000, lines: { fiveHour: 60, weekly: 95 } }),
+  );
+  assert.equal(pickAccount('claude', allPastOwnLine, { claude: 'cswap' }, { model: 'opus', now: NOW }), null);
+
+  // Account 2 at exact boundary (60% >= 60%) is skipped; account 3 under its own line is picked instead.
+  const withEligible = usage(
+    acct(2, { p5: 60, r5: NOW + 30 * 60_000, p7: 5, r7: NOW + 10 * H, lines: { fiveHour: 60, weekly: 95 } }),
+    acct(3, { p5: 59, r5: NOW + 4 * H, p7: 40, r7: NOW + 24 * H, lines: { fiveHour: 60, weekly: 95 } }),
+  );
+  assert.deepEqual(pickAccount('claude', withEligible, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '3', active: false });
+
+  // Once account 2's 5-hour window has already reset (resetsAt <= now), effective 5-hour usage is 0% and it becomes eligible.
+  const afterReset = usage(
+    acct(2, { p5: 85, r5: NOW, lines: { fiveHour: 60, weekly: 95 } }),
+  );
+  assert.deepEqual(pickAccount('claude', afterReset, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false });
 });

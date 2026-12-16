@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { program } from '../../core/git.mts';
-import { counted, LOOK_AHEAD_MS } from '../../watcher/account-usage.mts';
+import { counted } from '../../watcher/account-usage.mts';
 import type { Account, AgentUsage, Window, Windows, Agent } from '../agent/contract.mts';
 import { call, env, failed, iso, isObject, json, line, percent, unknown } from '../agent/usage.mts';
 import type { AccountLoginCheck, AccountsProvider, PickedAccount, PickOptions, WrappedCommand } from './contract.mts';
@@ -119,44 +119,39 @@ async function check(agentName: Agent): Promise<AccountLoginCheck> {
 }
 
 // Picks the eligible cswap account with the highest weekly pace: weekly room below its weekly line divided by hours to its reset
-// (at least 1h, or 168h when already reset or unknown), divided by one plus the workers already running on that account. Prefers
-// accounts strictly under their 5-hour line at now, falling back to accounts whose 5-hour window resets within LOOK_AHEAD_MS only
-// when none qualifies at now (matching usageTerms).
+// (at least 1h, or 168h when already reset or unknown), divided by one plus the workers already running on that account. Never
+// picks an account at or past its own 5-hour line, even when its 5-hour window resets soon; returns null so the caller waits.
 function pick(usage: AgentUsage, options?: PickOptions): PickedAccount | null {
   if (usage.state !== 'read' || usage.agent !== 'claude' || usage.reader !== 'cswap') return null;
   const now = options?.now ?? Date.now();
   const modelKey = options?.model?.toLowerCase();
   const effectivePct = (w: Window) => (w.resetsAt !== null && w.resetsAt <= now ? 0 : w.pct);
-  const scored = (fiveGate: (a: Account, fivePct: number, fiveLine: number) => boolean) => {
-    const candidates: { account: Account; score: number; fiveRoom: number; slot: number }[] = [];
-    for (const a of counted(usage.accounts)) {
-      if (!CSWAP_ACCOUNT.test(a.id) || (!a.active && a.disabled) || !a.five || !a.seven) continue;
-      const lines = a.lines ?? options?.lines;
-      if (!lines) continue;
-      const fivePct = effectivePct(a.five);
-      if (!fiveGate(a, fivePct, lines.fiveHour)) continue;
-      const sevenPct = effectivePct(a.seven);
-      if (sevenPct >= lines.weekly) continue;
-      const modelSeven = modelKey ? a.models[modelKey]?.seven ?? null : null;
-      const modelPct = modelSeven ? effectivePct(modelSeven) : -1;
-      if (modelSeven && modelPct >= lines.weekly) continue;
-      const tighter = modelSeven && modelPct > sevenPct ? modelSeven : a.seven;
-      const weeklyRoom = lines.weekly - effectivePct(tighter);
-      const hours = tighter.resetsAt !== null && tighter.resetsAt > now ? Math.max(1, (tighter.resetsAt - now) / 3_600_000) : WEEK_HOURS;
-      const busy = Math.max(0, options?.running?.[a.id] ?? 0);
-      candidates.push({
-        account: a,
-        score: (weeklyRoom / hours) / (1 + busy),
-        fiveRoom: Math.max(0, lines.fiveHour - fivePct),
-        slot: Number(a.id),
-      });
-    }
-    candidates.sort((x, y) => (y.score - x.score) || (y.fiveRoom - x.fiveRoom) || (x.slot - y.slot));
-    const best = candidates[0]?.account;
-    return best ? { id: best.id, active: best.active } : null;
-  };
-  return scored((_a, fivePct, fiveLine) => fivePct < fiveLine)
-    ?? scored((a) => a.five !== null && a.five.resetsAt !== null && a.five.resetsAt <= now + LOOK_AHEAD_MS);
+  const candidates: { account: Account; score: number; fiveRoom: number; slot: number }[] = [];
+  for (const a of counted(usage.accounts)) {
+    if (!CSWAP_ACCOUNT.test(a.id) || (!a.active && a.disabled) || !a.five || !a.seven) continue;
+    const lines = a.lines ?? options?.lines;
+    if (!lines) continue;
+    const fivePct = effectivePct(a.five);
+    if (fivePct >= lines.fiveHour) continue;
+    const sevenPct = effectivePct(a.seven);
+    if (sevenPct >= lines.weekly) continue;
+    const modelSeven = modelKey ? a.models[modelKey]?.seven ?? null : null;
+    const modelPct = modelSeven ? effectivePct(modelSeven) : -1;
+    if (modelSeven && modelPct >= lines.weekly) continue;
+    const tighter = modelSeven && modelPct > sevenPct ? modelSeven : a.seven;
+    const weeklyRoom = lines.weekly - effectivePct(tighter);
+    const hours = tighter.resetsAt !== null && tighter.resetsAt > now ? Math.max(1, (tighter.resetsAt - now) / 3_600_000) : WEEK_HOURS;
+    const busy = Math.max(0, options?.running?.[a.id] ?? 0);
+    candidates.push({
+      account: a,
+      score: (weeklyRoom / hours) / (1 + busy),
+      fiveRoom: lines.fiveHour - fivePct,
+      slot: Number(a.id),
+    });
+  }
+  candidates.sort((x, y) => (y.score - x.score) || (y.fiveRoom - x.fiveRoom) || (x.slot - y.slot));
+  const best = candidates[0]?.account;
+  return best ? { id: best.id, active: best.active } : null;
 }
 
 // Wraps Claude Code arguments in `cswap run <n> --require-session --` using cswap resolved from an absolute folder of PATH.
