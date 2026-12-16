@@ -2343,7 +2343,7 @@ if (args[0] === 'issue' && args[1] === 'view' && args[2] === '12') {
   assert.equal(editCall.input, 'Updated body');
 
   const beforeRefused = calls().length;
-  const refusedLabel = ghCli('issue', 'edit', 'acme/site#12', '--add-label', 'cl:removal-ok');
+  const refusedLabel = ghCli('issue', 'edit', 'acme/site#12', '--add-label', ' cl:removal-ok ');
   assert.equal(refusedLabel.status, 2);
   assert.match(refusedLabel.stderr, /owner-only label/);
   assert.equal(calls().length, beforeRefused);

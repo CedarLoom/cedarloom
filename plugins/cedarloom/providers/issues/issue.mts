@@ -5,30 +5,36 @@
 //        node issue.mts block <ref> <blocker> [--remove] [--json]
 // <ref>: <repo>#<n> (owner/repo#n, group/sub/project#n, org/project/repo#n) or <KEY>-<n> (Linear/Jira key).
 // <blocker>: <ref>, or a bare issue number in the same repository.
-// Exit 0 ok, 1 provider or runtime error, 2 bad input or refused label.
-import { readFileSync, realpathSync } from 'node:fs';
+// Exit 0 ok, 1 provider or runtime error, 2 bad input or guard refusal.
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveConfig } from '../../core/config.mts';
+import { hookSettings, resolveConfig } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
-import { hosted, REPO_NAME, standalone } from '../../core/registry.mts';
+import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
+import { CONSENT, PLAN_ACCEPTED, UNCAPPED } from '../../hooks/guard/categories.mts';
+import { quickCategory } from '../../hooks/guard/gitlab.mts';
+import { doneItems } from '../../skills/workflow/scripts/text.mts';
 import type { IssueProvider } from './contract.mts';
 
-export type IssueRef = { repo: string; number: number; keyForm: boolean };
-export type LoadedProvider = { name: string; issues: IssueProvider };
-export type RunDeps = {
+type IssueRef = { repo: string; number: number; keyForm: boolean };
+type LoadedProvider = { name: string; issues: IssueProvider };
+type GuardPolicy = { guard: boolean; allowRemovals: boolean };
+type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   provider?: (repo: string) => LoadedProvider;
+  guardPolicy?: GuardPolicy;
   print?: (line: string) => void;
 };
 
 // Owner-only labels that only the repository owner sets; never added through issue edit or split.
-const OWNER_LABELS = new Set(['cl:removal-ok', 'cl:plan-accepted', 'cl:uncapped']);
+const OWNER_LABELS = new Set([CONSENT, PLAN_ACCEPTED, UNCAPPED]);
 const REPO_SEGMENT = /^(?!\.\.?$)[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const HASH_REF = /^([^#]+)#([1-9]\d{0,9})$/;
 const KEY_REF = /^([A-Za-z][A-Za-z0-9_]*)-([1-9]\d{0,9})$/;
 const BARE_NUMBER = /^[1-9]\d{0,9}$/;
+const INVALID_LABEL_CHAR = /[,;\p{Cc}\p{Cf}]/u;
 
 export class BadInput extends Error {}
 
@@ -41,9 +47,10 @@ const firstLine = (error: unknown) => {
 const printable = (value: unknown) =>
   JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const safeLine = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ');
-const safeText = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+const safeText = (text: string) =>
+  text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 
-export function formatRef(repo: string, number: number, keyForm = false): string {
+function formatRef(repo: string, number: number, keyForm = false): string {
   return keyForm ? `${repo}-${number}` : `${repo}#${number}`;
 }
 
@@ -85,38 +92,71 @@ export function parseIssueFile(text: string, source: string): { title: string; b
 export function numberFromUrl(url: string, repo: string): number | null {
   const trimmed = url.trim();
   if (BARE_NUMBER.test(trimmed)) return Number(trimmed);
-  const keyMatch = new RegExp(`(?:^|/)${escapeRegex(repo)}-([1-9]\\d*)(?:/|$|\\?|#)`, 'i').exec(trimmed);
+  const keyMatch = new RegExp(`(?:^|/(?:issue|browse)/)${escapeRegex(repo)}-([1-9]\\d*)(?:/|$|\\?|#)`, 'i').exec(trimmed);
   if (keyMatch) return Number(keyMatch[1]);
   const pathMatch = /(?:\/issues\/|\/_workitems\/edit\/)([1-9]\d*)(?:\/|$|\?|#)/.exec(trimmed);
   if (pathMatch) return Number(pathMatch[1]);
-  const tailMatch = /\/([1-9]\d*)(?:\/|$|\?|#)/.exec(trimmed);
+  const tailMatch = /\/([1-9]\d*)\/?(?:[?#]|$)/.exec(trimmed);
   return tailMatch ? Number(tailMatch[1]) : null;
 }
 
 function checkLabels(labels: string[], checkOwner: boolean): string[] {
-  for (const label of labels) {
-    if (!label.trim() || label.includes(',')) throw new BadInput(`invalid label name: ${safeLine(label)}`);
-    if (checkOwner && OWNER_LABELS.has(label.toLowerCase())) {
-      throw new BadInput(`owner-only label cannot be set here: ${label}`);
+  return labels.map((label) => {
+    const trimmed = label.trim();
+    if (!trimmed || INVALID_LABEL_CHAR.test(trimmed)) throw new BadInput(`invalid label name: ${safeLine(label)}`);
+    if (checkOwner && OWNER_LABELS.has(trimmed.toLowerCase())) {
+      throw new BadInput(`owner-only label cannot be set here: ${trimmed}`);
     }
-  }
-  return labels;
+    return trimmed;
+  });
 }
 
 function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) => LoadedProvider {
   return (repo: string) => {
-    const cfg = resolveConfig({ project: cwd, ...(REPO_NAME.test(repo) ? { repo } : {}), env });
+    const cfg = resolveConfig({ project: cwd, skipProject: true, ...(REPO_NAME.test(repo) ? { repo } : {}), env });
     const name = cfg.providers.issues;
-    const { issues } = hosted(cfg.providers, name === 'github' ? { issues: standalone() } : undefined);
+    const { issues } = hosted(cfg.providers, name === 'github' ? { issues: runner() } : undefined);
     return { name, issues };
   };
 }
 
+function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
+  const settings = hookSettings(cwd, env);
+  if (settings.error) return { guard: true, allowRemovals: false };
+  return { guard: settings.features.guard, allowRemovals: settings.allowRemovals };
+}
+
+// Reads a regular file without hanging on a FIFO or special device.
 function readInputFile(path: string): string {
+  let fd: number | undefined;
   try {
-    return readFileSync(path, 'utf8');
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    if (!fstatSync(fd).isFile()) throw new Error('not a regular file');
+    return readFileSync(fd, 'utf8');
   } catch (error) {
     throw new BadInput(`${path}: cannot be read (${firstLine(error)})`);
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function checkGitLabBody(body: string, policy: GuardPolicy) {
+  if (!policy.guard) return;
+  const blocked = quickCategory(body, policy.allowRemovals);
+  if (blocked) throw new BadInput(`refused by guard: ${blocked}`);
+}
+
+function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
+  if (!policy.guard) return;
+  if (name === 'gitlab') checkGitLabBody(body, policy);
+  if (policy.allowRemovals) return;
+  if (name !== 'github') {
+    throw new BadInput(`refused by guard: ${name} issue body edits require allowRemovals in the user config`);
+  }
+  const existing = issues.view(target.repo, target.number);
+  if (existing.labels.some((l) => l.name.toLowerCase() === CONSENT)) return;
+  if (doneItems(body).length < doneItems(existing.body).length) {
+    throw new BadInput(`refused by guard: body edit drops Done when items without ${CONSENT} or allowRemovals`);
   }
 }
 
@@ -159,7 +199,7 @@ function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
     `state: ${safeLine(issue.state)}${issue.stateReason ? ` (${safeLine(issue.stateReason)})` : ''}`,
     `labels: ${payload.labels.length ? payload.labels.map(safeLine).join(', ') : 'none'}`,
     ...(issue.milestone ? [`milestone: ${safeLine(issue.milestone)}`] : []),
-    ...(blockers.length ? [`blockers: ${blockers.map((b) => `${safeLine(b.repo)}#${b.number} (${safeLine(b.state)})`).join(', ')}`] : []),
+    ...(blockers.length ? [`blockers: ${blockers.map((b) => `${formatRef(safeLine(b.repo), b.number, target.keyForm)} (${safeLine(b.state)})`).join(', ')}`] : []),
     '',
     safeText(issue.body),
     ...comments.flatMap((c, i) => ['', `--- comment ${i + 1} by ${safeLine(c.author ?? 'unknown')} (${safeLine(c.at)}) ---`, safeText(c.body)]),
@@ -168,7 +208,7 @@ function viewCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   return 0;
 }
 
-function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {
+function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, policy: GuardPolicy, print: (line: string) => void): number {
   const usage = 'usage: issue edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]';
   let parsed;
   try {
@@ -213,6 +253,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   if (!Object.keys(change).length) throw new BadInput(`edit requires at least one change; ${usage}`);
 
   const { name, issues } = getProvider(target.repo);
+  if (body !== undefined) checkBodyEdit(name, issues, target, body, policy);
   issues.edit(target.repo, target.number, change);
   const ref = formatRef(target.repo, target.number, target.keyForm);
   if (values.json) {
@@ -223,7 +264,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   return 0;
 }
 
-function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void): number {
+function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, policy: GuardPolicy, print: (line: string) => void): number {
   const usage = 'usage: issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]';
   let parsed;
   try {
@@ -244,11 +285,19 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   if (parsed.positionals.length < 2) throw new BadInput(usage);
   const [rawParent, ...files] = parsed.positionals;
   const parent = parseRef(rawParent!);
+  const parentRef = formatRef(parent.repo, parent.number, parent.keyForm);
   const labels = checkLabels(parsed.values.label ?? [], true);
   // Read and validate every split file before creating any issue on the tracker.
   const drafts = files.map((file) => parseIssueFile(readInputFile(file), file));
 
   const { name, issues } = getProvider(parent.repo);
+  if (name === 'gitlab') {
+    for (const draft of drafts) checkGitLabBody(draft.body, policy);
+  }
+  // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.
+  const parentId = issues.id(parent.repo, parent.number).trim();
+  if (!parentId) throw new Error(`no issue id for ${parentRef}`);
+
   const created: { repo: string; number: number | null; ref: string | null; title: string; url: string }[] = [];
   for (const draft of drafts) {
     const url = issues.create(parent.repo, draft.title, labels, draft.body);
@@ -263,35 +312,44 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   }
 
   const blockedBy: { repo: string; number: number; blocker: string }[] = [];
+  const childIds = new Map<number, string>();
   const resolveId = (num: number | null, url: string) => {
     if (num === null) throw new Error(`could not determine issue number from created URL: ${safeLine(url)}`);
+    const cached = childIds.get(num);
+    if (cached !== undefined) return { num, id: cached };
     const id = issues.id(parent.repo, num).trim();
     if (!id) throw new Error(`no issue id for ${formatRef(parent.repo, num, parent.keyForm)}`);
+    childIds.set(num, id);
     return { num, id };
   };
 
-  if (parsed.values.chain && created.length > 1) {
-    for (let i = 1; i < created.length; i++) {
-      const prev = created[i - 1]!;
-      const curr = created[i]!;
-      const { num: prevNum, id: prevId } = resolveId(prev.number, prev.url);
-      if (curr.number === null) throw new Error(`could not determine issue number from created URL: ${safeLine(curr.url)}`);
-      issues.addBlocker(parent.repo, curr.number, prevId);
-      blockedBy.push({ repo: parent.repo, number: curr.number, blocker: formatRef(parent.repo, prevNum, parent.keyForm) });
+  try {
+    if (parsed.values.chain && created.length > 1) {
+      for (let i = 1; i < created.length; i++) {
+        const prev = created[i - 1]!;
+        const curr = created[i]!;
+        const { num: prevNum, id: prevId } = resolveId(prev.number, prev.url);
+        if (curr.number === null) throw new Error(`could not determine issue number from created URL: ${safeLine(curr.url)}`);
+        issues.addBlocker(parent.repo, curr.number, prevId);
+        blockedBy.push({ repo: parent.repo, number: curr.number, blocker: formatRef(parent.repo, prevNum, parent.keyForm) });
+      }
     }
-  }
-  if (parsed.values['block-parent']) {
-    for (const child of created) {
-      const { num: childNum, id: childId } = resolveId(child.number, child.url);
-      issues.addBlocker(parent.repo, parent.number, childId);
-      blockedBy.push({ repo: parent.repo, number: parent.number, blocker: formatRef(parent.repo, childNum, parent.keyForm) });
+    if (parsed.values['block-parent']) {
+      for (const child of created) {
+        const { num: childNum, id: childId } = resolveId(child.number, child.url);
+        issues.addBlocker(parent.repo, parent.number, childId);
+        blockedBy.push({ repo: parent.repo, number: parent.number, blocker: formatRef(parent.repo, childNum, parent.keyForm) });
+      }
     }
+  } catch (error) {
+    const summary = created.map((c) => c.ref ?? safeLine(c.url)).join(', ');
+    throw new Error(`${firstLine(error)} (created: ${summary})`);
   }
 
   if (parsed.values.json) {
     print(printable({
       provider: name,
-      parent: { repo: parent.repo, number: parent.number, ref: formatRef(parent.repo, parent.number, parent.keyForm) },
+      parent: { repo: parent.repo, number: parent.number, ref: parentRef },
       created,
       blockedBy,
     }));
@@ -352,11 +410,12 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
   const cwd = deps.cwd ?? process.cwd();
   const env = deps.env ?? process.env;
   const getProvider = deps.provider ?? defaultProvider(cwd, env);
+  const policy = deps.guardPolicy ?? readGuardPolicy(cwd, env);
   const print = deps.print ?? console.log;
   switch (command) {
     case 'view': return viewCommand(rest, getProvider, print);
-    case 'edit': return editCommand(rest, getProvider, print);
-    case 'split': return splitCommand(rest, getProvider, print);
+    case 'edit': return editCommand(rest, getProvider, policy, print);
+    case 'split': return splitCommand(rest, getProvider, policy, print);
     case 'block': return blockCommand(rest, getProvider, print);
     default:
       throw new BadInput('usage: issue view <ref> [--json] | edit <ref> [options] | split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json] | block <ref> <blocker> [--remove] [--json]');
