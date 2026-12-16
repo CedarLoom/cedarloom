@@ -38,14 +38,14 @@ Identify languages, frameworks, and infrastructure tools from build files, depen
 
 ## 2. Where the agent runs (ask)
 
-Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agent already running in the container, give the answer. Otherwise ask. Where the repository has a dev container configuration (`.devcontainer/` or `.devcontainer.json`), recommend in this order:
+Commands in `AGENTS.md` that already run through `devcontainer exec`, or an agent already running in the container, give the answer. Otherwise ask. Where the repository has a dev container configuration (`.devcontainer/` or `.devcontainer.json`), and in the `devcontainer` form, recommend in this order:
 - `container`: the agent and the project commands run in the dev container.
 - `host-agent`: the agent on the host, project commands in the dev container.
 - `host`: no container.
 
-Without one, recommend `host` first, then `container`, then `host-agent`: the watcher's workers run their agent on the host either way.
+Without either, recommend `host` first, then `container`, then `host-agent`: the watcher's workers run their agent on the host either way.
 
-With `host`, offer the user config's `sandbox` key as `"srt"`: it sandboxes the watcher's workers of the plain session provider. [Sandbox](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/sandbox.md) names the agents it covers, the srt install and the credentials. The install, the credentials and then `cedarloom config set sandbox srt` are the user's steps. The plan and the report name them: a worker start refuses until all are in place.
+With `host` and Claude Code selected, offer the user config's `sandbox` key as `"srt"`. It sandboxes the watcher's Claude workers of the plain session provider in every watched repository, and they reach no container engine. So offer it only when the user confirms that no watched repository's workers need a dev container. [Sandbox](https://github.com/CedarLoom/cedarloom/blob/main/docs/providers/sandbox.md) names the srt install and the credentials. The install, the credentials and then `cedarloom config set sandbox srt` are the user's steps. The plan and the report name them: a worker start refuses until all are in place.
 
 For Antigravity, follow [its rules](references/devcontainer.md#antigravity). For `container` and `host-agent`, offer the dev container: [devcontainer.md](references/devcontainer.md).
 
