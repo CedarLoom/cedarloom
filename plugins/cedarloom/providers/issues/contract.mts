@@ -10,6 +10,7 @@ import { GH_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
 export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', config: ['JIRA_EMAIL'], repo: [] };
+export const GITLAB_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
 // of its CLI.
@@ -17,6 +18,7 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
   github: { experimental: false, guarded: true, env: GH_ENV },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV },
   jira: { experimental: true, guarded: true, env: JIRA_ENV },
+  gitlab: { experimental: true, guarded: true, env: GITLAB_ENV },
 };
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the

@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { hosted, status } from '../core/registry.mts';
+import { gitlabIssues } from '../providers/issues/gitlab.mts';
+
+const FIXTURES = fileURLToPath(new URL('./fixtures/gitlab', import.meta.url));
+const load = (name) => {
+  const f = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8'));
+  return JSON.stringify({ status: f.status, headers: f.headers ?? {}, body: typeof f.body === 'string' ? f.body : JSON.stringify(f.body) });
+};
+
+const withEnv = (vars, fn) => {
+  const prev = {};
+  for (const [k, v] of Object.entries(vars)) {
+    prev[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try { return fn(); } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+};
+
+const replay = (steps) => {
+  const calls = [];
+  let i = 0;
+  const run = (args, input) => {
+    const parsed = input ? JSON.parse(input) : {};
+    calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
+    const next = steps[i++];
+    assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
+    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
+  };
+  return { run, calls };
+};
+
+test('gitlab registry and reads', () => withEnv(
+  { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
+  () => {
+    assert.equal(status('issues', 'gitlab').experimental, true);
+    assert.equal(status('issues', 'gitlab').guarded, true);
+    const { run, calls } = replay(['list', 'list', 'issue', 'issue', 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
+    const p = hosted({ repository: 'github', issues: 'gitlab' }, run).issues;
+    const listed = p.list('example/project', { state: 'open', label: 'bug', search: 'login', limit: 20 });
+    assert.match(calls[0].url, /^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/example%2Fproject\/issues\?/);
+    assert.equal(calls[0].headers['PRIVATE-TOKEN'], 'glpat-test');
+    assert.deepEqual(listed[0], {
+      number: 1,
+      title: 'Bug fix in login page',
+      state: 'CLOSED',
+      body: 'The login button disappears on smaller viewport sizes.',
+      url: 'https://gitlab.example.com/example/project/-/issues/1',
+      labels: [{ name: 'bug' }, { name: 'frontend' }],
+      createdAt: '2026-01-04T15:31:46.176Z',
+      updatedAt: '2026-01-05T15:31:46.176Z',
+      closedAt: '2026-01-05T15:31:46.176Z',
+    });
+    assert.deepEqual(p.updatedSince('example/project', '2026-01-04T00:00:00Z', 10), [
+      { title: 'Bug fix in login page', user: { login: 'johndoe' }, labels: ['bug', 'frontend'] },
+    ]);
+    assert.deepEqual(p.view('example/project', 1), {
+      state: 'CLOSED',
+      stateReason: 'COMPLETED',
+      title: 'Bug fix in login page',
+      body: 'The login button disappears on smaller viewport sizes.',
+      labels: [{ name: 'bug' }, { name: 'frontend' }],
+      milestone: 'v1.0',
+      createdAt: '2026-01-04T15:31:46.176Z',
+      updatedAt: '2026-01-05T15:31:46.176Z',
+    });
+    assert.deepEqual(p.read('example/project', 1), {
+      author: 'johndoe',
+      association: 'MEMBER',
+      body: 'The login button disappears on smaller viewport sizes.',
+      at: '2026-01-04T15:31:46.176Z',
+      url: 'https://gitlab.example.com/example/project/-/issues/1',
+      number: 1,
+      title: 'Bug fix in login page',
+      state: 'CLOSED',
+      labels: [{ name: 'bug' }, { name: 'frontend' }],
+      repo: 'example/project',
+      pullRequest: false,
+    });
+    assert.deepEqual(p.closing('example/project', 1), {
+      state: 'CLOSED',
+      labels: ['bug', 'frontend'],
+      closedBy: [
+        { number: 7, state: 'OPEN', headRefName: 'fix/login', headRefOid: '38002cb5eed6e268c1d6b5e0c65a4c5aa9174f83', isCrossRepository: false },
+        { number: 5, state: 'CLOSED', headRefName: 'fork-fix', headRefOid: 'aa002cb5eed6e268c1d6b5e0c65a4c5aa9174f83', isCrossRepository: true },
+      ],
+    });
+    assert.equal(p.closing('example/project', 999), null);
+    assert.deepEqual(p.issue('example/project', 1), {
+      state: 'CLOSED',
+      title: 'Bug fix in login page',
+      body: 'The login button disappears on smaller viewport sizes.',
+      createdAt: '2026-01-04T15:31:46.176Z',
+      updatedAt: '2026-01-05T15:31:46.176Z',
+      labels: ['bug', 'frontend'],
+      closedBy: [{ state: 'OPEN', isCrossRepository: false }],
+    });
+    assert.equal(p.issue('example/project', 999), null);
+    assert.deepEqual(p.labelled([{ repo: 'example/project', number: 1 }, { repo: 'example/project', number: 999 }]), [
+      { labels: ['bug', 'frontend'], added: [{ label: 'a1', labelUpdatedAt: '2018-08-20T13:38:20.077Z', at: '2018-08-20T13:38:20.077Z', actor: 'root' }] },
+      null,
+    ]);
+    assert.equal(p.id('example/project', 1), '4:1');
+    assert.equal(p.lastComment('example/project', 1), 'Text of the comment');
+  },
+));
+
+test('gitlab writes, quick actions, events and blockers', () => withEnv(
+  { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
+  () => {
+    const { run, calls } = replay([
+      'issue', 'milestones', 'issue', 'note-create', 'note-create', 'issue', 'issue',
+      'issue', 'issue', 'issue', 'issue',
+      'label', 'labels', 'label',
+      'notes', JSON.stringify({ status: 304, headers: {}, body: '' }), 'note-create', 'note-create',
+      'label-events', 'state-events', 'label-events', 'state-events',
+      'links', 'links', 'links', 'no-content',
+    ]);
+    const p = gitlabIssues(run);
+    assert.equal(p.create('example/project', 'New issue', ['bug'], 'Body'), 'https://gitlab.example.com/example/project/-/issues/1');
+    p.edit('example/project', 1, { title: 'Edited', body: 'Updated', addLabels: ['a'], removeLabels: ['b'], milestone: 'v1.0' });
+    assert.deepEqual(calls[2].body, { title: 'Edited', description: 'Updated', add_labels: 'a', remove_labels: 'b', milestone_id: 12 });
+    assert.equal(p.canCloseAsDuplicate(), true);
+    p.close('example/project', 1, { duplicateOf: 2, comment: 'Closing as duplicate' });
+    assert.deepEqual(calls[4].body, { body: '/duplicate #2' });
+    p.close('example/project', 1, { reason: 'completed' });
+    assert.deepEqual(calls[5].body, { state_event: 'close' });
+    p.reopen('example/project', 1);
+    assert.deepEqual(calls[6].body, { state_event: 'reopen' });
+    p.addLabel('example/project', 1, 'cl:ready');
+    p.removeLabel('example/project', 1, 'bug');
+    assert.throws(() => p.removeLabel('example/project', 1, 'missing'), /HTTP 404/);
+    p.createLabel('example/project', { name: 'bug', description: 'Bug', color: 'd9534f' });
+    p.createLabel('example/project', { name: 'bug', description: 'Updated', color: '#d9534f' }, true);
+    assert.equal(calls[13].method, 'PUT');
+    const c1 = p.comments('example/project', 1, true);
+    const c2 = p.comments('example/project', 1, true);
+    assert.deepEqual(c1, [{ author: 'pipin', association: 'MEMBER', body: 'Text of the comment', at: '2013-10-02T09:22:45Z', url: 'https://gitlab.example.com/example/project/-/issues/1#note_305' }]);
+    assert.deepEqual(c2, c1);
+    assert.equal(calls[15].headers['If-None-Match'], '"gl-notes-1"');
+    assert.equal(p.comment('example/project', 1, 'Hi'), 'https://gitlab.example.com/example/project/-/issues/1#note_306');
+    assert.equal(p.commentPullRequest('example/project', 7, 'MR note'), 'https://gitlab.example.com/example/project/-/merge_requests/7#note_306');
+    const expectedEvents = [
+      { event: 'labeled', label: 'a1', actor: 'root', at: '2018-08-20T13:38:20.077Z' },
+      { event: 'unlabeled', label: 'p1', actor: 'root', at: '2018-08-20T13:39:20.077Z' },
+      { event: 'closed', label: null, actor: 'root', at: '2018-08-21T14:38:20.077Z' },
+    ];
+    assert.deepEqual(p.events('example/project', 1, false), expectedEvents);
+    assert.deepEqual(p.timeline('example/project', 1), expectedEvents);
+    assert.deepEqual(p.blockers('example/project', 1, false), [{ repo: 'example/project', number: 14, state: 'OPEN' }]);
+    p.addBlocker('example/project', 1, '4:14');
+    assert.deepEqual(calls[23].body, { target_project_id: '4', target_issue_iid: '14', link_type: 'is_blocked_by' });
+    p.removeBlocker('example/project', 1, '4:14');
+    assert.equal(calls[25].method, 'DELETE');
+    assert.match(calls[25].url, /\/issues\/1\/links\/1$/);
+  },
+));

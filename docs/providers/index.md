@@ -13,6 +13,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
 | Linear | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 | Jira | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
+| GitLab | experimental | none | `gitlab` | self-managed GitLab through `GITLAB_HOST` (default `gitlab.com`) |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -58,4 +59,14 @@ Use the Jira project key (for example `PROJ`) as the repository identifier; issu
 
 ```sh
 cedarloom config set --scope local providers.issues jira
+```
+
+## GitLab
+
+The `gitlab` issue provider (`experimental`, guarded) talks to GitLab's REST API v4 (`/api/v4`) on `gitlab.com` or the host `GITLAB_HOST` names. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope, or configure `workers.tokens.gitlab` for sandboxed workers.
+
+Use the project path (for example `group/project` or `group/sub/project`) as the repository identifier. Closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`.
+
+```sh
+cedarloom config set --scope local providers.issues gitlab
 ```
