@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../../core/git.mts';
 import { AGENTS, agent, type Agent } from '../../../providers/agent/contract.mts';
-import { cswapRoom } from '../../../providers/agent/claude.mts';
+import { cswapRoom } from '../../../providers/accounts/cswap.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 

@@ -15,24 +15,39 @@ import { gate, run, started } from './process.mts';
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 const MARKETPLACE = 'cedarloom';
 const PLUGIN = 'cedarloom';
+const REPO_SOURCE = 'CedarLoom/cedarloom';
 // The marketplace source the README installs from, as owner/repo#branch.
-const SOURCE = 'CedarLoom/cedarloom#stable';
-// Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
-const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
-// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, install command and update
-// commands, and whether an update replaces the installed folder in place. Antigravity has no update command: installing again
-// replaces its copy.
+const SOURCE = `${REPO_SOURCE}#stable`;
+// Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.
+const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/${PLUGIN}`;
+const AGY_INSTALL = agyInstall('stable');
+// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
+// command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
+// command: installing again replaces its copy.
 type PluginAgent = 'claude' | 'codex' | 'antigravity';
-const PLUGIN_AGENTS: Record<PluginAgent, { name: string; install: string; update: string[][]; inPlace?: true }> = {
+const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
-    name: 'Claude Code', install: `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
-    update: [['claude', 'plugin', 'marketplace', 'update', MARKETPLACE], ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user']],
+    name: 'Claude Code', program: 'claude',
+    install: `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
+    update: (tag) => [
+      { cmd: ['claude', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`] },
+      { cmd: ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+    ],
   },
   codex: {
-    name: 'Codex', install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`,
-    update: [['codex', 'plugin', 'marketplace', 'upgrade', MARKETPLACE], ['codex', 'plugin', 'add', `${PLUGIN}@${MARKETPLACE}`]],
+    name: 'Codex', program: 'codex',
+    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`,
+    update: (tag) => [
+      { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
+      { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
+      { cmd: ['codex', 'plugin', 'add', `${PLUGIN}@${MARKETPLACE}`] },
+    ],
   },
-  antigravity: { name: 'Antigravity', install: AGY_INSTALL, update: [AGY_INSTALL.split(' ')], inPlace: true },
+  antigravity: {
+    name: 'Antigravity', program: 'agy', install: AGY_INSTALL,
+    update: (tag) => [{ cmd: agyInstall(tag).split(' ') }],
+    inPlace: true,
+  },
 };
 // As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
 const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -74,8 +89,16 @@ export const USAGE = `usage: cedarloom <command>
                                    post your option letter (and text) on an open pull request or issue after reading its newest
                                    CedarLoom question again; refuses when the letter is not an option, a newer question or answer
                                    exists, or needs-owner is no longer on
+  ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
+                                   at least one Check: command fails on origin/HEAD
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
                                    check of a spec; prints owner/repo#n, else the failures, and files nothing
+  issue view <ref> [--json]        read an issue, its comments and blockers through the configured IssueProvider
+  issue edit <ref> [options]       edit an issue's title, body, labels or milestone through the configured IssueProvider
+  issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
+                                   create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
+  issue block <ref> <blocker> [--remove] [--json]
+                                   add or remove a blocked-by dependency on an issue through the configured IssueProvider
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -121,6 +144,8 @@ export const USAGE = `usage: cedarloom <command>
                                    grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
+  kaizen improve <read|group|rank|file|report> [args...]
+                                   run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -167,7 +192,10 @@ export type Command =
   | { name: 'take' | 'release'; task: string }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
+  | { name: 'ready-check'; file: string; redFirst: boolean }
   | { name: 'issue new'; repo: string; file: string }
+  | { name: 'issue'; args: string[] }
+  | { name: 'kaizen improve'; args: string[] }
   | { name: 'config show'; json: boolean }
   | { name: 'config schema' }
   | { name: 'capabilities' }
@@ -230,6 +258,9 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'ext') return ext(argv.slice(1));
+  if (first === 'issue') return issueArgs(argv.slice(1));
+  if (first === 'kaizen') return kaizenArgs(argv.slice(1));
+  if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
@@ -269,10 +300,6 @@ export function parse(argv: string[]): Command {
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
       return { name: 'ready', issue: second };
-    case 'issue':
-      if (second !== 'new' || !fourth) throw new Usage('issue new <owner/repo> <file>');
-      count(4);
-      return { name: 'issue new', repo: repoArg(third), file: resolve(fourth) };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -555,6 +582,45 @@ function ext(args: string[]): Command {
   throw new Usage('ext add <git url> [--commit <sha>], ext list [--json] or ext remove <id>');
 }
 
+// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
+function issueArgs(args: string[]): Command {
+  const [sub, ...rest] = args;
+  if ((sub === '--help' || sub === '-h') && !rest.length) return { name: 'help' };
+  if (sub === 'new') {
+    if (rest.length !== 2 || !rest[1]) throw new Usage('issue new <owner/repo> <file>');
+    return { name: 'issue new', repo: repoArg(rest[0]), file: resolve(rest[1]) };
+  }
+  if (sub && ['view', 'edit', 'split', 'block'].includes(sub)) {
+    if (!rest.length) throw new Usage(`issue ${sub}: missing arguments`);
+    return { name: 'issue', args: [sub, ...rest] };
+  }
+  throw new Usage('issue new <owner/repo> <file> | issue view <ref> [--json] | issue edit <ref> [options] | issue split <ref> <file>... [options] | issue block <ref> <blocker> [--remove] [--json]');
+}
+
+// ready-check <file> [--red-first]: forwarded to the plugin's skills/workflow/scripts/text.mts ready.
+function readyCheckArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  let file: string | undefined;
+  let redFirst = false;
+  for (const arg of args) {
+    if (arg === '--red-first' && !redFirst) redFirst = true;
+    else if (!file && arg && !arg.startsWith('-')) file = resolve(arg);
+    else throw new Usage('ready-check <file> [--red-first]');
+  }
+  if (!file) throw new Usage('ready-check <file> [--red-first]');
+  return { name: 'ready-check', file, redFirst };
+}
+
+// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's skills/kaizen/scripts/improve.mts.
+function kaizenArgs(args: string[]): Command {
+  const [sub, action, ...rest] = args;
+  if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };
+  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if ((action === '--help' || action === '-h') && !rest.length) return { name: 'kaizen improve', args: ['--help'] };
+  if (!['read', 'group', 'rank', 'file', 'report'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  return { name: 'kaizen improve', args: [action, ...rest] };
+}
+
 // config set's arguments: [--scope <scope>] <key> <value>.
 function configSet(args: string[]): Command {
   const scoped = args[0] === '--scope';
@@ -742,15 +808,15 @@ const pluginInstall = () => installOf(pluginAgent());
 // Help prints it in place of the agent when the user config cannot name one.
 const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 
-// What brings the command and agent's plugin at version to one version. cedarloom update updates the plugin agent's plugin, then the
-// command to its version; for another agent, an older plugin takes that agent's update commands and a newer one the command's install.
+// What brings the command and agent's plugin at version to one version. cedarloom update brings the command and every installed
+// host plugin to the version npm serves; for a newer plugin outside npm or another agent, name the direct command.
 function versionFix(agent: PluginAgent, version: string): string {
   let current = false;
   try { current = agent === pluginAgent(); } catch { /* an invalid pluginAgent is no current agent */ }
   if (current) return 'cedarloom update';
-  // npm installs a release version only (updateCommand): any other version takes the agent's update commands.
+  // npm installs a release version only (updateCommand): any other version takes cedarloom update.
   const older = !/^\d+\.\d+\.\d+$/.test(version) || version.localeCompare(VERSION, 'en', { numeric: true }) < 0;
-  return older ? PLUGIN_AGENTS[agent].update.map((c) => c.join(' ')).join(' && ') : `npm install --global ${PACKAGE}@${version}`;
+  return older ? 'cedarloom update' : `npm install --global ${PACKAGE}@${version}`;
 }
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
@@ -1367,22 +1433,74 @@ function start(debug: boolean) {
   if (typeof s['warning'] === 'string') console.error(s['warning']);
 }
 
-// Updates the plugin agent's plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs
-// outside the watcher, and the new watcher picks them up from jobs.json. Where the agent keeps the old version's folder, the old
-// watcher runs on from it during the update and end comes from the new folder, so a plugin that predates it is never asked; where
-// the update replaces the folder in place, the watcher ends before it.
+// Reads the latest published version of @cedarloom/cli from npm; returns null when npm has no version yet (E404/ETARGET).
+function npmPublishedVersion(npm: string): string | null {
+  const viewed = run(npm, ['view', PACKAGE, 'version'], NPM_LIMITS);
+  if (viewed.status !== 0) {
+    if (/\b(?:E404|ETARGET)\b/.test(viewed.stderr)) return null;
+    throw new Error(`npm view ${PACKAGE} version failed: ${printable(viewed.stderr.trim())}`);
+  }
+  const version = viewed.stdout.trim();
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`npm view ${PACKAGE} version returned no release version: ${printable(version)}`);
+  return version;
+}
+
+// Best-effort read of the latest GitHub release version, null when gh is absent or does not return a release tag.
+function latestReleaseVersion(): string | null {
+  if (!onPath('gh')) return null;
+  const out = releaseTag(REPO_SOURCE);
+  if (out.status !== 0) return null;
+  const m = /^v?(\d+\.\d+\.\d+)$/.exec(out.stdout.trim());
+  return m ? (m[1] ?? null) : null;
+}
+
+// Updates every installed host's plugin and this command to the one version `npm view @cedarloom/cli version` reports, from its
+// release tag `v<version>`, then restarts a running watcher from the new folder. A release still waiting on npm is never installed
+// anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
+// plugin agent replaces the folder in place, the watcher ends before the install.
 function update() {
-  const agent = pluginAgent();
-  const watched = installOf(agent) !== undefined;
+  const npm = onPath('npm');
+  if (!npm) throw new Error(`npm not found on PATH: cannot read ${PACKAGE} version`);
+  const version = npmPublishedVersion(npm);
+  if (version === null) {
+    console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
+    return;
+  }
+  const tag = `v${version}`;
+  const active = pluginAgent();
+  const installed = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => installOf(h) !== undefined);
+  const hosts = installed.length ? installed : [active];
+  const latest = latestReleaseVersion();
+  const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
+  const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
+  if (newerWaiting && allAtNpm) {
+    console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); nothing installed`);
+    return;
+  }
+  // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
+  const bins = new Map<PluginAgent, string>();
+  for (const host of hosts) {
+    const bin = onPath(PLUGIN_AGENTS[host].program);
+    if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
+    bins.set(host, bin);
+  }
+  const watched = installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
   // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
   // command reads.
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
-  const endFirst = running && PLUGIN_AGENTS[agent].inPlace === true;
+  const endFirst = running && PLUGIN_AGENTS[active].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
-  for (const [file = '', ...args] of PLUGIN_AGENTS[agent].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
-  updateCommand();
+  for (const host of hosts) {
+    const bin = bins.get(host)!;
+    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
+      const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+      if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
+    }
+  }
+  updateCommand(npm, version);
+  if (newerWaiting) console.log(`v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
   if (!running) return;
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
   const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
@@ -1404,20 +1522,16 @@ function ended(message: string) {
 const PACKAGE = '@cedarloom/cli';
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 
-// Installs this command at the installed plugin's version when it came from npm's global folder, else names the command to run.
+// Installs this command at the published npm version when it came from npm's global folder, else names the command to run.
 // Neither failure stops the update: the watcher still restarts.
-function updateCommand() {
-  const version = pluginInstall()?.version ?? '';
+function updateCommand(npm: string, version: string) {
   if (version === VERSION) return;
-  // The version goes into npm's argv: a spec such as a git URL would install other code.
-  if (!/^\d+\.\d+\.\d+$/.test(version)) return warn(`the cedarloom command stays at ${VERSION}: the plugin's version ${printable(version)} is no release version`);
   const install = ['install', '--global', `${PACKAGE}@${version}`];
-  const npm = onPath('npm');
-  const root = npm ? run(npm, ['root', '--global'], LIMITS) : null;
-  const folder = root?.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';
+  const root = run(npm, ['root', '--global'], LIMITS);
+  const folder = root.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';
   // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
   const fromNpm = isAbsolute(folder) && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
-  if (!npm || !fromNpm) {
+  if (!fromNpm) {
     return console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
   }
   const out = run(npm, install, NPM_LIMITS);
@@ -1448,13 +1562,13 @@ const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
-// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's providers/agent/run.mts prints each
-// cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
-async function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
-  const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+// Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's providers/accounts/run.mts
+// prints each cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
+async function usageLinesOfAccounts(plugin: Install, line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
+  const out = await started(process.execPath, [join(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', '--provider', 'claude=cswap', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
-  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
+  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's accounts reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
   if (reading['state'] !== 'read' || !Array.isArray(reading['accounts'])) return line('usage-lines:claude', false, `claude usage lines not read: ${printable(String(reading['why']))}${reading['hold'] ? '; the watcher holds Claude starts' : ''}`);
   // Accounts by their lines, as numbers and account numbers only.
   const byLines = new Map<string, string[]>();
@@ -1478,11 +1592,11 @@ async function doctor(json: boolean) {
     if (!own) first.push(line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent: ${PLUGIN_AGENTS[agent].install}`));
     else first.push(line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin agent${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`));
   } catch (e) { first.push(line('plugin', false, (e as Error).message)); }
-  // cswap as the watcher reads it: on the PATH, unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
+  // Usage as the watcher reads it: on unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
   // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
   let usageOff = false;
-  try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
-  const cswap = onPath('cswap');
+  try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads accounts */ }
+  const cfgPromise = own ? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }) : undefined;
 
   const login = async () => {
     const out = await ghLogin();
@@ -1490,13 +1604,22 @@ async function doctor(json: boolean) {
   };
   const accounts = async () => {
     if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
-    if (!cswap) return [line('cswap', null, 'cswap is not on the PATH')];
-    // Only account numbers and fixed states are shown: cswap's other output can hold addresses.
-    const out = await started(cswap, ['list', '--json'], LIMITS);
-    let listed: unknown;
-    try { listed = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
-    if (out.status !== 0 || !Array.isArray(listed)) return [line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`)];
-    const relogin = listed.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
+    if (!own) return [line('cswap', null, 'plugin is not installed')];
+    let resolved: Resolved | undefined;
+    if (cfgPromise) {
+      const cfg = await cfgPromise;
+      if (cfg.status === 0) try { resolved = JSON.parse(cfg.stdout) as Resolved; } catch { /* handled below */ }
+    }
+    const claudeAccount = resolved?.accounts?.['claude'];
+    if (claudeAccount?.layer === 'user' && claudeAccount.provider === 'signed-in') return [line('cswap', null, 'accounts.claude is signed-in')];
+    const out = await started(process.execPath, [join(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
+    let checked: Doc | undefined;
+    try { checked = JSON.parse(out.stdout); } catch { /* reported below */ }
+    if (!isObject(checked)) return [line('cswap', false, out.status === 127 ? out.stderr : `accounts check exited with status ${out.status}`)];
+    if (checked['state'] === 'skipped') return [line('cswap', null, printable(String(checked['text'] ?? 'skipped')))];
+    if (checked['state'] !== 'read' || !Array.isArray(checked['accounts'])) return [line('cswap', false, printable(String(checked['text'] ?? 'cswap check failed')))];
+    const listed = checked['accounts'].filter(isObject);
+    const relogin = listed.filter((a) => LOGIN_STATES.includes(String(a['status']))).map((a) => `account ${Number(a['id'])} needs a login (${String(a['status'])})`);
     return [line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${listed.length} accounts, none needs a login`)];
   };
   const disk = () => {
@@ -1511,7 +1634,7 @@ async function doctor(json: boolean) {
     const claude = onPath('claude');
     const [cc, cfg, watching] = await Promise.all([
       claude ? started(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' },
-      started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
+      cfgPromise ?? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
       watcherAsync('status').then((s) => { const running = s['running'] === true; return line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`); }, (e: unknown) => line('watcher', false, `watcher status not read: ${(e as Error).message}`)),
     ]);
     const have = cc.status === 0 ? versionOf(cc.stdout) : undefined;
@@ -1529,7 +1652,7 @@ async function doctor(json: boolean) {
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
       const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
-      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved), providerChecks(resolved, local)]);
+      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
       checks.push(...hosts, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
@@ -1552,21 +1675,22 @@ async function doctor(json: boolean) {
     try { each = local.length ? await configsOf(new Map(local.map((repo) => [repo, null]))) : new Map(); } catch (e) { each = new Map(local.map((repo) => [repo, e as Error])); }
     return [line('providers', true, `providers: ${shown(resolved)}`), ...[...each].map(([repo, cfg]) => (cfg instanceof Error ? line(`providers:${repo}`, false, `${repo}: providers not read: ${cfg.message.split('\n')[0]}`) : line(`providers:${repo}`, true, `${repo}: providers ${shown(cfg)}`)))];
   };
-  const usageLines = async (resolved: Resolved): Promise<Check[]> => {
+  const usageLines = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
     // A plugin older than this command prints no usage lines.
     if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
-    return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && cswap ? usageLinesOfCswap(line)
+    return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && resolved.accounts?.[agent]?.provider === 'cswap' ? usageLinesOfAccounts(plugin, line)
       : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
   };
-  // A worker agent signed in here (an active account read ok by the plugin's usage reader) but not in the user config's agents,
+  // A worker agent signed in here (an active account read ok by the plugin's accounts reader) but not in the user config's agents,
   // where no graded role runs.
-  const unlistedAgents = async (resolved: Resolved): Promise<Check[]> => {
+  const unlistedAgents = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
     // A plugin older than this command prints no agents; the plugin check names the update.
     if (usageOff || !Array.isArray(resolved.agents)) return [];
     const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
     if (!missing.length) return [];
-    const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
+    const flags = missing.flatMap((a) => (resolved.accounts?.[a]?.provider ? ['--provider', `${a}=${resolved.accounts[a].provider}`] : []));
+    const out = await started(process.execPath, [join(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', ...flags, ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
     let read: unknown;
     try { read = JSON.parse(out.stdout); } catch { /* none read: none noted */ }
     const signedIn = (Array.isArray(read) ? read : []).filter((r): r is Doc => isObject(r) && r['state'] === 'read' && Array.isArray(r['accounts'])
@@ -2039,7 +2163,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -3112,8 +3236,9 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
   const installedAgents: AgentName[] = [];
   const active = pluginAgent();
-  // The plugin agent's version fix is cedarloom update, which updates that agent only.
-  const updateFix = (agent: PluginAgent) => (agent === active ? 'cedarloom update' : PLUGIN_AGENTS[agent].update.map((a) => a.join(' ')).join(' && '));
+  // cedarloom update brings every installed host plugin and the command to the npm version.
+  const updateFix = () => 'cedarloom update';
+  const sourceMatches = (actual: string | null) => actual !== null && (actual === SOURCE || new RegExp(`^${REPO_SOURCE.replace('/', '\\/')}#v\\d+\\.\\d+\\.\\d+$`).test(actual));
 
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
   const own = claudeInstall();
@@ -3125,8 +3250,8 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('claude-code', 'installed', true, true, ''),
-      compared('claude-code', 'version', latest, own.version, versionFix(updateFix('claude'))),
-      compared('claude-code', 'source', SOURCE, sourceOf(source?.repo ?? source?.url ?? source?.path, source?.ref), `claude plugin marketplace remove ${MARKETPLACE} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`),
+      compared('claude-code', 'version', latest, own.version, versionFix(updateFix())),
+      (() => { const actual = sourceOf(source?.repo ?? source?.url ?? source?.path, source?.ref); return compared('claude-code', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `claude plugin marketplace remove ${MARKETPLACE} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`); })(),
       compared('claude-code', 'enabled', true, settings?.enabledPlugins?.[`${PLUGIN}@${MARKETPLACE}`] ?? null, `claude plugin enable ${PLUGIN}@${MARKETPLACE}`),
       compared('claude-code', 'hooks', true, settings?.disableAllHooks !== true, `set disableAllHooks to false in ${join(claudeDir, 'settings.json')}`),
     ]));
@@ -3155,8 +3280,8 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
       const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
       return [
         compared('codex', 'installed', true, true, ''),
-        compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
-        compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
+        compared('codex', 'version', latest, codexVersion, versionFix(updateFix())),
+        (() => { const actual = sourceOf(market?.['source'], market?.['ref']); return compared('codex', 'source', sourceMatches(actual) ? actual : SOURCE, actual, `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`); })(),
         compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
         compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
       ];
@@ -3170,7 +3295,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
     if (typeof agy['path'] === 'string' && isAbsolute(agy['path'])) folders.antigravity = agy['path'];
     agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('antigravity', 'installed', true, true, ''),
-      compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix('antigravity'))),
+      compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix())),
       compared('antigravity', 'enabled', true, typeof agy['enabled'] === 'boolean' ? agy['enabled'] : null, `agy plugin enable ${PLUGIN}`),
     ]));
   }
@@ -3380,7 +3505,25 @@ async function main(c: Command) {
     case 'take': case 'release': return take(c.name, c.task);
     case 'ready': return ready(c.issue);
     case 'answer': return answer(c);
+    case 'ready-check': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'issue new': return issueNew(c.repo, c.file);
+    case 'issue': {
+      const out = run(process.execPath, [join(pluginFolder(), 'providers', 'issues', 'issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    case 'kaizen improve': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
