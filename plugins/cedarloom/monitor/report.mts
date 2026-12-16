@@ -7,8 +7,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { runner } from '../providers/repository/github.mts';
-import { githubIssues } from '../providers/issues/github.mts';
+import { hosted, runner } from '../core/registry.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, readLog } from '../watcher/log.mts';
@@ -71,13 +70,18 @@ function spentOf(rows: Tokens[]): Spent[] {
   return [...sums.values()];
 }
 
-// The ready label's time from the issue's label events, read through the issue provider; the label is the repository's readyIssues.label of this
-// machine, resolved once per repository.
-const labels = new Map<string, string>();
+// The ready label's time from the issue's label events, read through the issue provider; the label and providers are resolved once
+// per repository.
+const configs = new Map<string, { label: string; providers: ReturnType<typeof resolveConfig>['providers'] }>();
 const readyAt: ReadyAt = (repo, issue, merged, ms) => {
-  const label = labels.get(repo) ?? labels.set(repo, resolveConfig({ project: null, repo, skipProject: true }).readyIssues.label.toLowerCase()).get(repo)!;
-  const events = githubIssues(runner({ timeout: ms, maxBuffer: 1 << 20 })).events(repo, issue, false);
-  return events.filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === label && Date.parse(e.at) <= Date.parse(merged)).map((e) => e.at).sort().at(-1) ?? null;
+  let cfg = configs.get(repo);
+  if (!cfg) {
+    const resolved = resolveConfig({ project: null, repo, skipProject: true });
+    cfg = { label: resolved.readyIssues.label.toLowerCase(), providers: resolved.providers };
+    configs.set(repo, cfg);
+  }
+  const events = hosted(cfg.providers, runner({ timeout: ms, maxBuffer: 1 << 20 })).issues.events(repo, issue, false);
+  return events.filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === cfg.label && Date.parse(e.at) <= Date.parse(merged)).map((e) => e.at).sort().at(-1) ?? null;
 };
 // The first line of gh's error output, else of the error.
 const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as { stderr: unknown }).stderr).trim() : '').split('\n')[0] || (e instanceof Error ? e.message.split('\n')[0] : String(e));
