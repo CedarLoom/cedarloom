@@ -4,7 +4,7 @@
 // that builds as cedarloom-<repo>-<hash>/<service>:<key>, and starts the worktree's containers from them, with a package cache volume
 // of that repository.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -397,8 +397,9 @@ async function up(args: string[]) {
     if (named.length) throw new Error(`services ${named.join(', ')} share an image name with another service: rename one`);
     image = images.get(service) as string;
     // The main service's Compose base image shares repository and key with its sibling images so concurrent cleanup never treats it as a
-    // competing key, sits under /base so it cannot collide with a service image, and is untagged once features finish or fail.
-    const baseTag = `${image.slice(0, image.lastIndexOf(':'))}/base:${key}`;
+    // competing key, uses a per-run /base-<id> path so concurrent workers do not untag each other's base and it cannot collide with a
+    // service image, and is untagged once features finish or fail.
+    const baseTag = `${image.slice(0, image.lastIndexOf(':'))}/base-${randomUUID().slice(0, 8)}:${key}`;
     const composeBuild = (targets: [string, string][]) => {
       const names = join(gitDir, 'cedarloom-compose-build.json');
       writeFileSync(names, JSON.stringify({ services: Object.fromEntries(targets.map(([s, tag]) => [s, { image: tag }])) }));

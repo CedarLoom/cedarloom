@@ -241,7 +241,8 @@ else if (args.includes('config')) {
   const [[, appBase, tool, worker, heir], [, app, builtFrom]] = a;
   // In the clone's repository, as the cleanup names it from the clone: its folder name and the hash of its real path.
   assert.match(app, new RegExp(`^cedarloom-clone-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}/app:[0-9a-f]{16}$`));
-  assert.equal(appBase, app.replace('/app:', '/app/base:'));
+  const [appRepo, appKey] = app.split(':');
+  assert.match(appBase, new RegExp(`^${appRepo}/base-[0-9a-f]{8}:${appKey}$`));
   assert.equal(builtFrom, appBase);
   assert.deepEqual(a.slice(0, 2), [['compose build', appBase, tool, worker, heir], ['build', app, appBase]]);
   assert.deepEqual([tool, worker, heir], [app.replace('/app:', '/tool:'), app.replace('/app:', '/worker:'), app.replace('/app:', '/heir:')]);
@@ -265,14 +266,20 @@ else if (args.includes('config')) {
   writeFileSync(race, '/app:');
   const raced = up('b');
   rmSync(race);
-  assert.deepEqual(raced.map(([step, first]) => (step === 'up' ? step : [step, first])), [['compose build', tool], ['compose build', appBase], ['build', app], 'up']);
+  assert.equal(raced.length, 4);
+  assert.deepEqual([raced[0][0], raced[0][1], raced[1][0], raced[2][0], raced[2][1], raced[3][0]], ['compose build', tool, 'compose build', 'build', app, 'up']);
+  assert.match(raced[1][1], new RegExp(`^${appRepo}/base-[0-9a-f]{8}:${appKey}$`));
+  assert.equal(raced[2][2], raced[1][1]);
 
   // A cleanup removes app/base while slow siblings finish in the same compose build: app/base is rebuilt before features run.
   writeFileSync(state, JSON.stringify([]));
-  writeFileSync(race, '/app/base:');
+  writeFileSync(race, '/app/base-');
   const racedBase = up('b');
   rmSync(race);
-  assert.deepEqual(racedBase.map(([step, first]) => (step === 'up' ? step : [step, first])), [['compose build', appBase], ['compose build', appBase], ['build', app], 'up']);
+  assert.equal(racedBase.length, 4);
+  assert.deepEqual([racedBase[0][0], racedBase[1][0], racedBase[2][0], racedBase[2][1], racedBase[3][0]], ['compose build', 'compose build', 'build', app, 'up']);
+  assert.equal(racedBase[1][1], racedBase[0][1]);
+  assert.equal(racedBase[2][2], racedBase[1][1]);
 
   // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
   // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context; the tool's
