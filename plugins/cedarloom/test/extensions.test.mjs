@@ -257,6 +257,53 @@ test('ext add pins and validates', (t) => {
   assert.equal(JSON.parse(readFileSync(join(sha256Store, 'extensions.json'), 'utf8'))['sha256-ext'].commit, sha256Commit);
 });
 
+test('ext add refuses a pinned commit no branch or tag of the source holds', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-fork-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'repo');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest(), null, 2));
+  commitAll(repo, 'v1');
+  // A commit only another repository of the fork network holds: here an object no ref reaches, which the server, as GitHub does,
+  // still serves by its id.
+  git(repo, 'checkout', '-q', '-b', 'fork');
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '9.9.9' }), null, 2));
+  const forked = commitAll(repo, 'fork');
+  git(repo, 'checkout', '-q', 'main');
+  git(repo, 'branch', '-q', '-D', 'fork');
+  git(repo, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  const { env, store } = makeEnv(root);
+  const res = runExt(env, 'add', pathToFileURL(repo).href, '--commit', forked);
+  assert.equal(res.status, 1, res.stderr);
+  assert.equal(existsSync(join(store, 'sample-ext')), false);
+  assert.equal(existsSync(join(store, 'extensions.json')), false);
+  assert.deepEqual(readdirSync(store).filter((e) => e.startsWith('.add-')), []);
+  // Once a tag holds it, the same commit installs.
+  git(repo, 'tag', 'v9', forked);
+  const tagged = runExt(env, 'add', pathToFileURL(repo).href, '--commit', forked);
+  assert.equal(tagged.status, 0, tagged.stderr);
+  assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].commit, forked);
+  // A commit a branch holds below its tip installs, also with the store inside a repository whose own config sets a rewrite, with
+  // safe.bareRepository=explicit, and with a malformed old commit in the source's history.
+  const first = git(repo, 'rev-list', '--max-parents=0', 'HEAD');
+  writeFileSync(join(repo, 'later.txt'), 'later\n');
+  commitAll(repo, 'v2');
+  git(repo, 'checkout', '-q', '-b', 'old');
+  const tree = git(repo, 'rev-parse', `${first}^{tree}`);
+  const bad = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { cwd: repo, input: `tree ${tree}\nauthor A <a@example.com> 0 +0000\n\nno committer\n`, encoding: 'utf8' }).trim();
+  git(repo, 'update-ref', 'refs/heads/old', bad);
+  git(repo, 'checkout', '-q', 'main');
+  const home = join(root, 'home');
+  initRepo(home);
+  git(home, 'config', 'url.file:///nowhere/.insteadOf', 'file:///');
+  const global = join(root, 'gitconfig');
+  writeFileSync(global, '[safe]\n\tbareRepository = explicit\n');
+  const { env: strict, store: inner } = makeEnv(home, { GIT_CONFIG_GLOBAL: global, GIT_CONFIG_NOSYSTEM: '1' });
+  const below = runExt(strict, 'add', pathToFileURL(repo).href, '--commit', first);
+  assert.equal(below.status, 0, below.stderr);
+  assert.equal(JSON.parse(readFileSync(join(inner, 'extensions.json'), 'utf8'))['sample-ext'].commit, first);
+});
+
 test('ext list json', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-list-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -312,6 +359,9 @@ test('ext list json', (t) => {
       approved: false,
       catalog: 'unlisted',
       contributions: { commands: ['fetch'], views: ['board'] },
+      views: [{ name: 'board', kind: 'list', command: 'fetch' }],
+      actions: [],
+      settings: [],
     },
     {
       id: 'beta-ext',
@@ -321,6 +371,9 @@ test('ext list json', (t) => {
       approved: false,
       catalog: 'unlisted',
       contributions: { commands: ['run'] },
+      views: [],
+      actions: [],
+      settings: [],
     },
   ]);
 });
@@ -815,6 +868,20 @@ function writeExecutable(filePath, body) {
   chmodSync(filePath, 0o755);
 }
 
+function makeRunnableExtension(root, id, scriptBody, manifestFields) {
+  const repo = join(root, `repo-${id}`);
+  initRepo(repo);
+  writeExecutable(join(repo, 'bin', 'run.mjs'), scriptBody);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    id,
+    version: '1.0.0',
+    description: `Test extension ${id}.`,
+    ...manifestFields,
+  }, null, 2));
+  commitAll(repo, 'init');
+  return repo;
+}
+
 test('ext run refuses unapproved', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-auth-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -982,7 +1049,7 @@ test('ext run refuses unapproved', async (t) => {
   // 10. Clean approved extension runs and prints validated JSON; unknown command exits 1.
   const unknownCmd = await invokeExt(['run', 'sample-ext', 'missing-cmd'], { env });
   assert.equal(unknownCmd.status, 1);
-  assert.match(unknownCmd.stderr, /has no command missing-cmd/);
+  assert.match(unknownCmd.stderr, /has no command or action missing-cmd/);
   assert.equal(existsSync(marker), false);
 
   const okRes = await invokeExt(['run', 'sample-ext', 'status', '--json'], { env });
@@ -1298,4 +1365,279 @@ test('ext run limits', async (t) => {
   assert.equal(deepRes.status, 1);
   assert.equal(deepRes.stdout, '');
   assert.match(deepRes.stderr, /nesting exceeds/);
+});
+
+test('ext set checks the schema', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-set-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+
+  // 1. Secret settings are refused in the manifest before install.
+  for (const [label, secretSchema] of [
+    ['writeOnly', { type: 'string', writeOnly: true }],
+    ['secret', { type: 'string', secret: true }],
+    ['x-secret', { type: 'string', 'x-secret': true }],
+    ['password format', { type: 'string', format: 'password' }],
+    ['nested writeOnly', { type: 'object', properties: { token: { type: 'string', writeOnly: true } } }],
+  ]) {
+    const secRepo = join(root, `sec-${label.replaceAll(' ', '-')}`);
+    initRepo(secRepo);
+    writeFileSync(join(secRepo, 'cedarloom-extension.json'), JSON.stringify(validManifest({
+      id: 'sec-ext',
+      settings: [{ name: 'token', description: 'API token.', schema: secretSchema }],
+    })));
+    commitAll(secRepo, 'secret');
+    const secRes = await invokeExt(['add', pathToFileURL(secRepo).href], { env });
+    assert.equal(secRes.status, 1, label);
+    assert.match(secRes.stderr, /secret settings are not allowed/, label);
+  }
+
+  // 2. Install a valid extension with typed settings.
+  const repo = join(root, 'repo-set');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({
+    id: 'cfg-ext',
+    settings: [
+      { name: 'interval', description: 'Poll interval.', schema: { type: 'integer', minimum: 5, maximum: 60 } },
+      { name: 'offset', description: 'Signed offset.', schema: { type: 'integer', minimum: -10, maximum: 10 } },
+    ],
+  })));
+  commitAll(repo, 'init');
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+
+  // Before setting, ext list --json includes views, actions, and settings without value.
+  const beforeList = await invokeExt(['list', '--json'], { env });
+  assert.equal(beforeList.status, 0, beforeList.stderr);
+  const [beforeRow] = JSON.parse(beforeList.stdout);
+  assert.deepEqual(beforeRow.views, [{ name: 'overview', kind: 'table', command: 'status' }]);
+  assert.deepEqual(beforeRow.actions, [{ name: 'refresh', description: 'Refresh view.', view: 'overview' }]);
+  assert.equal(beforeRow.settings.length, 2);
+  assert.equal(Object.hasOwn(beforeRow.settings[0], 'value'), false);
+
+  // 3. Values failing schema, invalid JSON, or undeclared keys are refused and write nothing.
+  const settingsFile = join(store, 'settings.json');
+  for (const badArgs of [
+    ['set', 'cfg-ext', 'interval', '"thirty"'],
+    ['set', 'cfg-ext', 'interval', '3'],
+    ['set', 'cfg-ext', 'interval', 'not-json'],
+    ['set', 'cfg-ext', 'unknown', '10'],
+    ['set', 'missing-ext', 'interval', '10'],
+  ]) {
+    const res = await invokeExt(badArgs, { env });
+    assert.equal(res.status, 1, badArgs.join(' '));
+    assert.equal(readdirSync(store).includes('settings.json'), false, badArgs.join(' '));
+  }
+
+  // 4. Valid JSON values (including negative integers) are stored with mode 0600 and appear in ext list --json.
+  const ok1 = await invokeExt(['set', 'cfg-ext', 'interval', '30'], { env });
+  assert.equal(ok1.status, 0, ok1.stderr);
+  const ok2 = await invokeExt(['set', 'cfg-ext', 'offset', '-5'], { env });
+  assert.equal(ok2.status, 0, ok2.stderr);
+  const readSettings = () => {
+    const fd = openSync(settingsFile, 'r');
+    try {
+      assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+      return JSON.parse(readFileSync(fd, 'utf8'));
+    } finally {
+      closeSync(fd);
+    }
+  };
+  assert.equal(readSettings()['cfg-ext'].interval, 30);
+
+  const afterList = await invokeExt(['list', '--json'], { env });
+  assert.equal(afterList.status, 0, afterList.stderr);
+  const [afterRow] = JSON.parse(afterList.stdout);
+  assert.equal(afterRow.settings[0].value, 30);
+  assert.equal(afterRow.settings[1].value, -5);
+
+  // 5. A later refused set leaves the existing stored value intact.
+  const badLater = await invokeExt(['set', 'cfg-ext', 'interval', '999'], { env });
+  assert.equal(badLater.status, 1);
+  assert.equal(readSettings()['cfg-ext'].interval, 30);
+
+  // 6. Defense-in-depth: even if extensions.json holds a secret setting schema, ext set refuses it.
+  const recFile = join(store, 'extensions.json');
+  const origRecs = readFileSync(recFile, 'utf8');
+  const mutated = JSON.parse(origRecs);
+  mutated['cfg-ext'].manifest.settings.push({ name: 'secret-key', description: 'Secret.', schema: { type: 'string', writeOnly: true } });
+  writeFileSync(recFile, JSON.stringify(mutated, null, 2));
+  const secSet = await invokeExt(['set', 'cfg-ext', 'secret-key', '"tok"'], { env });
+  assert.equal(secSet.status, 1);
+  assert.match(secSet.stderr, /marked secret/);
+  assert.equal(Object.hasOwn(readSettings()['cfg-ext'], 'secret-key'), false);
+  writeFileSync(recFile, origRecs);
+
+  // 7. ext remove cleans up the removed extension's settings entry.
+  assert.equal((await invokeExt(['remove', 'cfg-ext'], { env })).status, 0);
+  assert.deepEqual(readSettings(), {});
+});
+
+test('ext run passes settings', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-settings-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+
+  const repo = makeRunnableExtension(
+    root,
+    'set-run-ext',
+    `#!${process.execPath}\nimport { readFileSync } from 'node:fs';\nconst raw = readFileSync(0, 'utf8').trim();\nconsole.log(JSON.stringify({ received: raw ? JSON.parse(raw) : null }));\n`,
+    {
+      settings: [
+        { name: 'interval', description: 'Poll interval.', schema: { type: 'integer', minimum: 1 } },
+        { name: 'mode', description: 'Mode.', schema: { type: 'string', enum: ['fast', 'safe'] } },
+      ],
+      commands: [{
+        name: 'echo',
+        description: 'Echoes stdin settings.',
+        argv: ['bin/run.mjs'],
+        output: { type: 'object', required: ['received'], properties: { received: { type: 'object' } } },
+      }],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'set-run-ext', '--confirm', 'set-run-ext'], { env })).status, 0);
+  assert.equal((await invokeExt(['set', 'set-run-ext', 'interval', '15'], { env })).status, 0);
+  assert.equal((await invokeExt(['set', 'set-run-ext', 'mode', '"fast"'], { env })).status, 0);
+
+  const ran = await invokeExt(['run', 'set-run-ext', 'echo', '--json'], { env });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(JSON.parse(ran.stdout), { received: { interval: 15, mode: 'fast' } });
+});
+
+test('action input in the manifest', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-action-manifest-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+
+  const inputSchema = {
+    type: 'object',
+    required: ['account', 'percent'],
+    properties: {
+      account: { type: 'integer', minimum: 1 },
+      percent: { type: 'integer', minimum: 0, maximum: 100 },
+    },
+    additionalProperties: false,
+  };
+
+  // 1. Valid action input schema is accepted and exposed in ext list --json.
+  const repo = join(root, 'repo-valid');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'act-ext',
+    version: '1.0.0',
+    description: 'Action input test.',
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+    actions: [
+      { name: 'set-limit', description: 'Set account limit.', view: 'accounts', argv: ['bin/run.mjs', '--set'], input: inputSchema, output: { type: 'object' } },
+      { name: 'refresh', description: 'Refresh.', view: 'accounts', argv: ['bin/run.mjs', '--refresh'], output: { type: 'object' } },
+    ],
+  }));
+  commitAll(repo, 'init');
+  const added = await invokeExt(['add', pathToFileURL(repo).href], { env });
+  assert.equal(added.status, 0, added.stderr);
+
+  const listed = await invokeExt(['list', '--json'], { env });
+  assert.equal(listed.status, 0, listed.stderr);
+  const [row] = JSON.parse(listed.stdout);
+  assert.deepEqual(row.actions, [
+    { name: 'set-limit', description: 'Set account limit.', view: 'accounts', input: inputSchema },
+    { name: 'refresh', description: 'Refresh.', view: 'accounts' },
+  ]);
+
+  // 2. Non-object input, unsupported schema keyword ($ref), and command/action name collisions fail ext add.
+  for (const [label, actions, expectErr] of [
+    ['non-object input', [{ name: 'act', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], input: 'string', output: { type: 'object' } }], /actions\[0\]\.input: must be a JSON Schema object/],
+    ['unsupported $ref', [{ name: 'act', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], input: { $ref: '#/$defs/x' }, output: { type: 'object' } }], /unsupported JSON Schema keyword \$ref/],
+    ['collides with command', [{ name: 'status', description: 'A.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' } }], /collides with a command/],
+  ]) {
+    const badRepo = join(root, `bad-${label.replaceAll(' ', '-')}`);
+    initRepo(badRepo);
+    writeFileSync(join(badRepo, 'cedarloom-extension.json'), JSON.stringify({
+      id: 'bad-act',
+      version: '1.0.0',
+      description: 'Bad action.',
+      commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+      views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+      actions,
+    }));
+    commitAll(badRepo, 'bad');
+    const res = await invokeExt(['add', pathToFileURL(badRepo).href], { env });
+    assert.equal(res.status, 1, label);
+    assert.match(res.stderr, expectErr, label);
+  }
+});
+
+test('ext run passes action input', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-action-run-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const marker = join(root, 'ran-marker');
+
+  const inputSchema = {
+    type: 'object',
+    required: ['account', 'percent'],
+    properties: {
+      account: { type: 'integer', minimum: 1 },
+      percent: { type: 'integer', minimum: 0, maximum: 100 },
+    },
+    additionalProperties: false,
+  };
+  const repo = makeRunnableExtension(
+    root,
+    'act-run-ext',
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'ran');\nconsole.log(JSON.stringify({ argv: process.argv.slice(2) }));\n`,
+    {
+      commands: [{
+        name: 'status',
+        description: 'Status.',
+        argv: ['bin/run.mjs', '--status'],
+        output: { type: 'object', required: ['argv'] },
+      }],
+      views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+      actions: [
+        {
+          name: 'set-limit',
+          description: 'Set limit.',
+          view: 'accounts',
+          argv: ['bin/run.mjs', '--set-limit'],
+          input: inputSchema,
+          output: { type: 'object', required: ['argv'] },
+        },
+        {
+          name: 'refresh',
+          description: 'Refresh.',
+          view: 'accounts',
+          argv: ['bin/run.mjs', '--refresh'],
+          output: { type: 'object', required: ['argv'] },
+        },
+      ],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'act-run-ext', '--confirm', 'act-run-ext'], { env })).status, 0);
+
+  // 1. Refused inputs fail closed BEFORE spawning any code.
+  for (const [label, args, pattern] of [
+    ['missing required --input', ['run', 'act-run-ext', 'set-limit'], /requires --input/],
+    ['schema violation', ['run', 'act-run-ext', 'set-limit', '--input', '{"account":1,"percent":200}'], /input failed schema/],
+    ['invalid json', ['run', 'act-run-ext', 'set-limit', '--input', '{bad'], /must be valid JSON/],
+    ['input for action without schema', ['run', 'act-run-ext', 'refresh', '--input', '{}'], /declares no input schema/],
+    ['input for command', ['run', 'act-run-ext', 'status', '--input', '{}'], /takes no --input/],
+  ]) {
+    const res = await invokeExt(args, { env });
+    assert.equal(res.status, 1, label);
+    assert.match(res.stderr, pattern, label);
+    assert.equal(existsSync(marker), false, `${label} must not execute extension code`);
+  }
+
+  // 2. Valid input reaches the process as one JSON text argument right after the action's argv.
+  const okAction = await invokeExt(['run', 'act-run-ext', 'set-limit', '--input', '{"account":2,"percent":80}', '--json'], { env });
+  assert.equal(okAction.status, 0, okAction.stderr);
+  assert.deepEqual(JSON.parse(okAction.stdout), { argv: ['--set-limit', '{"account":2,"percent":80}'] });
+
+  // 3. Action without input schema runs without --input.
+  const okNoInput = await invokeExt(['run', 'act-run-ext', 'refresh', '--json'], { env });
+  assert.equal(okNoInput.status, 0, okNoInput.stderr);
+  assert.deepEqual(JSON.parse(okNoInput.stdout), { argv: ['--refresh'] });
 });

@@ -1,13 +1,13 @@
 # Accounts providers
 
-An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings) and reviewer routing use accounts only through `plugins/cedarloom/providers/accounts/`.
+An accounts provider reads account usage windows and login health for a worker agent (`claude`, `codex`, `antigravity`, `opencode`), picks an account per worker by weekly pace and wraps non-active worker launches without switching the global default login or running a model turn ([decision 0009](../decisions/0009-providers-by-capability.md), [decision 0011](../decisions/0011-extensions.md)). The watcher, session providers, `cedarloom doctor`, `cedarloom usage` (through the watcher's kept readings) and reviewer routing use accounts only through `plugins/cedarloom/providers/accounts/`.
 
 ## Built-in providers
 
 | Provider | Agents | Reads | Usage lines |
 |---|---|---|---|
 | `cswap` | `claude` | `cswap list --json` and `cswap config list --json` | per account from `cswap` (`threshold`, `autoswitch.threshold`, `autoswitch.weeklyThreshold`); unreadable lines hold Claude starts (`hold: true`) |
-| `signed-in` | `claude`, `codex`, `antigravity` | each agent's own signed-in usage reader (`plugins/cedarloom/providers/agent/`) | from `usage.lines.<agent>` in the user config (default `90/95%`) |
+| `signed-in` | `claude`, `codex`, `antigravity`, `opencode` | each agent's own signed-in usage reader (`plugins/cedarloom/providers/agent/`) | from `usage.lines.<agent>` in the user config (default `90/95%`) |
 
 ## Configuration
 
@@ -24,7 +24,7 @@ The user config's `accounts` key selects the accounts provider per worker agent 
 When `accounts.<agent>` is unset:
 
 - `claude` defaults to `cswap` while `cswap` is on `PATH` (and usage reading is enabled in `host.json`), else `signed-in`.
-- `codex` and `antigravity` default to `signed-in`.
+- `codex`, `antigravity` and `opencode` default to `signed-in`. OpenCode's reader reads one account of unknown room, as an API key has no usage windows.
 
 Setting `accounts.claude` to `"signed-in"` reads Claude Code's signed-in account directly even when `cswap` is on `PATH`, uses `usage.lines.claude` instead of cswap thresholds, and skips `cedarloom doctor`'s `cswap` check.
 

@@ -52,7 +52,6 @@ async function readUsage(): Promise<AgentUsage> {
 
 export const claude = {
   program: 'claude',
-  worker: true,
   token: { key: 'claudeToken', env: 'CLAUDE_CODE_OAUTH_TOKEN' },
   flags,
   args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, text],

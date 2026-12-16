@@ -18,10 +18,10 @@ import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { originMatch } from '../../core/registry.mts';
-import { configHome, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
+import { configHome, regenerateLine, resolveConfig } from '../../core/config.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
-import { agent, workerOf, type Worker, type WorkerAgent, type WorkerProvider } from '../agent/contract.mts';
+import { agent, workerOf, type Worker, type Agent, type WorkerProvider } from '../agent/contract.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
@@ -29,7 +29,7 @@ import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string; account?: string } | { script: true });
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: Agent; sandbox: string; account?: string } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -37,6 +37,8 @@ export type Result = { pr: string | null; summary: string | null; followUps: str
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// An OpenCode session id as a shell word may hold it.
+const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{1,64}$/;
 const STATE = stateFolder();
 // A provider's folder of job folders: session/plain, session/terminal, session/orca.
 export const stateDir = (name: string) => join(STATE, name);
@@ -650,9 +652,10 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker pushes with it');
   const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
   const deadline = Date.now() + COMMANDS_MS;
-  // A credential by its key under workers, as workers.codexToken or workers.tokens.github.
-  const secret = (key: string, source: typeof resolved.workers[typeof SECRETS[number]] | undefined) => {
+  // A credential by its key under workers, as workers.claudeToken or workers.tokens.github.
+  const secret = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
     if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
+    if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which local sandboxed workers do not mint: use a { file } or { command } token for local sandboxes`);
     const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
     const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
     if ('file' in source) {
@@ -670,7 +673,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
     }
     try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }
   };
-  const token = (key: string, source: typeof resolved.workers[typeof SECRETS[number]] | undefined) => {
+  const token = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
     const value = secret(key, source).toString('utf8').trim();
     if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
     return value;
@@ -698,14 +701,15 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 
 // The sandbox a start or continue names, which it must name, with the worker's credentials, the install folder of each of its other
 // Claude Code plugins and the sandbox's own program, refused before any worktree is made or moved: srt runs Claude Code workers only
-// (Codex and Antigravity start a sandbox of their own, which srt cannot nest), a container sandbox each agent with a token of its own;
-// either on the credentials the user config names (credentialsOf), as it reaches no other, each plugin needs its install folder, and
-// the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses nothing and reads no credential.
+// (Codex and Antigravity start a sandbox of their own, which srt cannot nest, and OpenCode's worker is untested inside one), a container
+// sandbox each agent with a token of its own; either on the credentials the user config names (credentialsOf), as it reaches no other,
+// each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach. The none sandbox refuses
+// nothing and reads no credential.
 function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
-  if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
+  if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
   const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
   // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
@@ -1135,8 +1139,9 @@ function continueJob(id: string, argv: string[]) {
 export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The worker's own session id and shell command to open it, from output.jsonl: Claude Code's session_id from its result object,
-// Codex's thread_id from its thread.started event, null for Antigravity, regenerate jobs, or before the output names one. A Codex
-// worker in a container keeps its session and key in the container's CODEX_HOME, which the host's Codex cannot resume: null.
+// Codex's thread_id from its thread.started event, OpenCode's sessionID from its first event, null for Antigravity, regenerate jobs,
+// or before the output names one. A Codex worker in a container keeps its session and key in the container's CODEX_HOME, which the
+// host's Codex cannot resume: null.
 function sessionOf(id: string, job: Job): SessionLink | null {
   if ('script' in job || job.agent === 'antigravity' || (job.agent === 'codex' && CONTAINER_SANDBOXES.includes(job.sandbox))) return null;
   let output = '';
@@ -1160,6 +1165,13 @@ function sessionOf(id: string, job: Job): SessionLink | null {
       }
     }
     return null;
+  }
+  for (const line of output.split('\n')) {
+    let v: { sessionID?: unknown } | null;
+    try { v = JSON.parse(line) as { sessionID?: unknown } | null; } catch { continue; }
+    if (typeof v?.sessionID === 'string' && OPENCODE_SESSION.test(v.sessionID)) {
+      return { id: v.sessionID, open: `cd ${quoted(job.worktree)} && opencode --session ${v.sessionID}` };
+    }
   }
   return null;
 }
@@ -1478,7 +1490,7 @@ function cleanup(id: string, mode: Mode) {
 }
 
 // Parses `capabilities --agent <agent>` and returns the validated worker agent.
-export function capabilitiesAgent(argv: string[]): WorkerAgent {
+export function capabilitiesAgent(argv: string[]): Agent {
   const { values } = parseArgs({ args: argv, options: { agent: { type: 'string' } }, strict: true });
   return workerOf({ agent: values['agent'] }).agent;
 }

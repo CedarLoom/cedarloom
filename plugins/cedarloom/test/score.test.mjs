@@ -53,7 +53,7 @@ try {
 `], { env, encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 }
 
-const lockMachine = () => machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
+const lockMachine = () => machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
 const lockAnswer = () => ({ text: '{"label":"concise"}', tokens: null });
 
 test('scoring lock excludes a second process until the first has written its rows', () => {
@@ -81,14 +81,14 @@ test('scoring lock stale holder is replaced after the process dies', () => {
 });
 
 test('scorer precedence: a project scorer replaces the user\'s of its name for the project\'s jobs, and a user scorer the plugin\'s', () => {
-  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   write(join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers', 'verbosity', 'scorer.md'), scorer('verbosity', ['user-terse', 'user-wordy']));
   const project = clone('acme/app', { '.cedarloom/scorers/words/scorer.md': scorer('verbosity', ['project-terse', 'project-wordy']) });
   assert.deepEqual(graded(score({ env: m.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'project-terse'], ['job-o', 'verbosity', 'user-terse']]);
 });
 
 test('scorer selection: scoring.scorers of the local config narrows the run for that repository only, and its project config narrows it further', () => {
-  const config = { models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency', 'verbosity'] } } } };
+  const config = { models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency', 'verbosity'] } } } };
   const jobs = [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })];
   const others = [['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise']];
   const local = machine(config, jobs);
@@ -142,7 +142,7 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
     'README.md +2 -3',
   ].join('\n'));
   // job-d continues job-d0, which stopped at its usage limit: one run by both their sessions.
-  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-errors']), ended('job-d0', ['s-clean'], { outcome: 'limit' }), ended('job-d', ['s-meta'], { first: 'job-d0' })]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-errors']), ended('job-d0', ['s-clean'], { outcome: 'limit' }), ended('job-d', ['s-meta'], { first: 'job-d0' })]);
   // A fake judge: a run with a failed call is wasteful.
   const judge = (c, prompt) => ({ text: `Graded.\n{"label": "${/^error /m.test(prompt) ? 'wasteful' : 'efficient'}", "reason": "Read\\u0007 the calls."}`, tokens: null });
   const rows = score({ env: m.env, since: SINCE, judge, now, log: () => {} });
@@ -154,7 +154,7 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
 });
 
 test('the runner reads a sandboxed job\'s transcripts in its private home, and no project folder there that is a link', () => {
-  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-h', ['s-home']), ended('job-l', ['s-linked'])]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-h', ['s-home']), ended('job-l', ['s-linked'])]);
   const projects = (job) => join(m.env.XDG_STATE_HOME, 'cedarloom', 'session', 'plain', job, 'home', '.claude', 'projects');
   const transcript = readFileSync(join(FIXTURES, 'projects', '-work-alpha', 's-clean.jsonl'), 'utf8');
   write(join(projects('job-h'), '-w-job-h', 's-home.jsonl'), transcript);
@@ -166,13 +166,13 @@ test('the runner reads a sandboxed job\'s transcripts in its private home, and n
   assert.deepEqual(logged, ['job-l: a transcript of its sessions is gone, not graded']);
 });
 
-test('the judge switch: off grades nothing; on, the light role\'s other vendor grades the sampled jobs by the chosen scorers', () => {
+test('the judge switch: off grades nothing; on, the judge role\'s other vendor grades the sampled jobs by the chosen scorers', () => {
   const answer = () => ({ text: '{"label": "concise", "reason": "Short {ok}."}', tokens: null });
   const jobs = ['job-1', 'job-2', 'job-3', 'job-4'].map((j) => ended(j, ['s-clean']));
   const off = machine({}, jobs);
   assert.deepEqual(score({ env: off.env, since: SINCE, judge: answer, now, log: () => {} }), []);
   assert.equal(existsSync(off.scores), false);
-  const on = machine({ agents: ['claude', 'codex'], models: { light: [CLAUDE, CODEX] }, features: { judge: true }, scoring: { sample: 50, scorers: ['verbosity'] } }, jobs);
+  const on = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE, CODEX] }, features: { judge: true }, scoring: { sample: 50, scorers: ['verbosity'] } }, jobs);
   const rows = score({ env: on.env, since: SINCE, judge: answer, now, log: () => {} });
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.reason, r.judge]), [['job-2', 'verbosity', 'concise', 'Short {ok}.', CODEX], ['job-4', 'verbosity', 'concise', 'Short {ok}.', CODEX]]);
   // The user config's section of the repository turns the judge off there.
@@ -183,20 +183,10 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
 
 test('scoring batch checks every judge agent: the user config and each repository section name their judge agent, and a batch on one agent grades only the jobs it judges', () => {
   const answer = () => ({ text: '{"label": "concise", "reason": "Short."}', tokens: null });
-  const m = machine({ agents: ['claude', 'codex'], models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { light: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  const m = machine({ agents: ['claude', 'codex'], models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { judge: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
   assert.deepEqual(graded(score({ env: m.env, agent: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
   assert.deepEqual(graded(score({ env: m.env, agent: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
-});
-
-test('the judge role: unset, the judge comes from models.light; set, from models.judge', () => {
-  const answer = () => ({ text: '{"label": "concise", "reason": "Short."}', tokens: null });
-  const judgeOfRows = (models) => {
-    const m = machine({ models, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-1', ['s-clean'])]);
-    return score({ env: m.env, since: SINCE, judge: answer, now, log: () => {} }).map((r) => r.judge);
-  };
-  assert.deepEqual(judgeOfRows({ light: [CLAUDE] }), [CLAUDE]);
-  assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ agent: 'claude', model: 'haiku', effort: 'medium' }]);
 });
 
 test('a Colab judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', () => {
@@ -219,7 +209,7 @@ test('a Colab judge grades every due prompt of a scoring pass in one batch, and 
 });
 
 test('judge records tokens: a Claude Code or Codex judge\'s input, output and cache write tokens go on its row', () => {
-  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
+  const m = machine({ models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
   const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));
   // Claude Code's -p --output-format json answer, with the first label of the prompt.
   writeFileSync(join(bin, 'claude'), `#!${process.execPath}
@@ -233,7 +223,7 @@ console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ label, rea
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.tokens]), [['job-a', 'verbosity', { input: 1200, output: 80, cacheWrite: 300 }]]);
 
   // Codex's exec --json JSONL answer, with cached reads subtracted from input_tokens.
-  const c = machine({ agents: ['claude', 'codex'], models: { light: [CODEX] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-b', ['s-clean'])]);
+  const c = machine({ agents: ['claude', 'codex'], models: { judge: [CODEX] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-b', ['s-clean'])]);
   writeFileSync(join(bin, 'codex'), `#!${process.execPath}
 const prompt = require('node:fs').readFileSync(0, 'utf8');
 const label = /^- (\\S+) \\(score/m.exec(prompt)[1];

@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { accountHash } from '../monitor/account.mts';
 import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
-import { agent, runs, WORKERS, workerOf, type Worker, type WorkerAgent } from '../providers/agent/contract.mts';
+import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
@@ -50,8 +50,8 @@ type Variant = (typeof VARIANTS)[number];
 const ANY_AGENT: Variant[] = ['full', 'no-review', 'no-recheck'];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
 // review: the one reviewer of the review and fix rounds of its runs, in place of the user config's models.review.
-export type Reviewer = { agent: WorkerAgent; model: string; effort?: string };
-export type Configuration = { agent: WorkerAgent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string };
+export type Reviewer = { agent: Agent; model: string; effort?: string };
+export type Configuration = { agent: Agent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string };
 // A task and a suite of a bench suite file (docs/plugins/suites.md): successCriteria holds the task's checks, startingRepoRefs its commit. repo:
 // the task's owner/repo as written, else that of a title owner/repo#n; none without either. mergeRef: the commit that solved it, the
 // merge of its closing pull request; its checks must fail at its start and pass there. referencePaths: the files at mergeRef that
@@ -106,9 +106,9 @@ export const labelOf = (c: Configuration) => `${modelLabel(c)}/${c.variant}${c.r
 // A reviewer as a configuration names it: an agent that runs a worker, its model and effort; undefined when it is none, or when
 // models.review would refuse it (the effort Claude Code and Codex need).
 function reviewerOf(v: unknown): Reviewer | undefined {
-  if (!isObject(v) || !(WORKERS as unknown[]).includes(v['agent']) || !text(v['model']) || !(v['effort'] === undefined || typeof v['effort'] === 'string')) return undefined;
+  if (!isObject(v) || !(AGENTS as readonly unknown[]).includes(v['agent']) || !text(v['model']) || !(v['effort'] === undefined || typeof v['effort'] === 'string')) return undefined;
   try { workerOf({ agent: v['agent'] as string, model: v['model'] as string, effort: v['effort'] }); } catch { return undefined; }
-  const reviewer = { agent: v['agent'] as WorkerAgent, model: v['model'] as string, ...(v['effort'] === undefined ? {} : { effort: v['effort'] }) };
+  const reviewer = { agent: v['agent'] as Agent, model: v['model'] as string, ...(v['effort'] === undefined ? {} : { effort: v['effort'] }) };
   return modelOnAgent(reviewer.agent, reviewer, 'review').length ? undefined : reviewer;
 }
 const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) === labelOf(b);
@@ -130,14 +130,14 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
   else for (const [i, c] of doc['configurations'].entries()) {
     const at = `configurations[${i}]`;
-    if (!isObject(c) || !(WORKERS as unknown[]).includes(c['agent']) || !text(c['model'])) { found.push(`${at}: must hold agent (${WORKERS.join(', ')}) and model`); continue; }
+    if (!isObject(c) || !(AGENTS as readonly unknown[]).includes(c['agent']) || !text(c['model'])) { found.push(`${at}: must hold agent (${AGENTS.join(', ')}) and model`); continue; }
     const variant = c['variant'] ?? 'full';
     if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
     if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) { found.push(`${at}.version: ${VERSION_RULE}`); continue; }
     if (c['agent'] !== 'claude' && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) { found.push(`${at}: ${String(c['agent'])} runs the variants ${ANY_AGENT.slice(0, -1).join(', ')} and ${ANY_AGENT.at(-1)} without a version, as the others switch Claude Code's harness`); continue; }
     try { workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
     const review = reviewerOf(c['review']);
-    if (c['review'] !== undefined && review === undefined) { found.push(`${at}.review: must hold agent (${WORKERS.join(', ')}), model and effort as a configuration does`); continue; }
+    if (c['review'] !== undefined && review === undefined) { found.push(`${at}.review: must hold agent (${AGENTS.join(', ')}), model and effort as a configuration does`); continue; }
     if (review !== undefined && variant === 'no-review') { found.push(`${at}: no-review runs no reviewer for review to name`); continue; }
     const configuration = { agent: c['agent'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(review === undefined ? {} : { review }), ...(c['version'] === undefined ? {} : { version: c['version'] }) } as Configuration;
     if (configurations.some((o) => sameConfiguration(o, configuration))) found.push(`${at}: ${labelOf(configuration)} is named twice`);
@@ -343,7 +343,7 @@ function listIn(answer: string, key: string): unknown[] | undefined {
 // The reviewer and judge of a run's final diff on builder: the first review candidate a judge call can run, and the judge role's first
 // candidate on another vendor than builder (else its first), each a child run: a batch provider's judge answers no single call.
 // findingsLeft runs neither unless both exist.
-export function diffReviewers(models: { review: ({ candidates: Candidate[] } | { command: string })[]; judge: { candidates: Candidate[] } }, builder: WorkerAgent): { reviewer: Candidate | undefined; judge: Candidate | undefined } {
+export function diffReviewers(models: { review: ({ candidates: Candidate[] } | { command: string })[]; judge: { candidates: Candidate[] } }, builder: Agent): { reviewer: Candidate | undefined; judge: Candidate | undefined } {
   const child = (candidates: Candidate[]) => ({ candidates: candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent)) });
   const reviewer = judgeOf(child(models.review.flatMap((r) => ('candidates' in r ? r.candidates : []))), null);
   const judge = judgeOf(child(models.judge.candidates), builder);
@@ -565,7 +565,7 @@ const execFileAsync = promisify(execFile);
 
 // The tokens of a's sessions in clone since since, as the usage scan reads them; else why they are unread: the scan failed or found no
 // session.
-async function scanned(a: WorkerAgent, clone: string, since: string, env: Env): Promise<Tokens | string> {
+async function scanned(a: Agent, clone: string, since: string, env: Env): Promise<Tokens | string> {
   let rows: unknown;
   try { rows = (JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc)['tokens']; } catch (e) { return `the usage scan: ${said(e)}`; }
   if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
@@ -957,9 +957,9 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
 // first candidate there without a size (models.build.candidates), in the role's order.
 function buildConfigurations(env: Env): Configuration[] {
   const config = resolveConfig({ env });
-  const candidates = config.models.build.candidates.filter((m) => (WORKERS as string[]).includes(m.agent) && runs(m.agent, config.workerPermissionMode));
+  const candidates = config.models.build.candidates.filter((m) => runs(m.agent, config.workerPermissionMode));
   if (!candidates.length) throw new Error(`the build role names no candidate whose agent runs a worker in workerPermissionMode ${config.workerPermissionMode}: write the suite file by hand`);
-  return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent as WorkerAgent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
+  return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
 }
 
 const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title']).toLowerCase() === ref.toLowerCase();
