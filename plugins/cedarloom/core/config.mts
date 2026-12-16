@@ -1086,7 +1086,14 @@ function extensionsErrors(value: unknown): string[] {
       errors.push(`${at}: must be an extension catalog id or git URL`);
       return;
     }
-    const norm = entry.toLowerCase();
+    const norm = (() => {
+      const s = entry.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+      const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(s);
+      if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
+      const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(s);
+      if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
+      return s;
+    })();
     if (seen.has(norm)) errors.push(`${at}: duplicate extension request ${shown(entry)}`);
     else seen.add(norm);
   });

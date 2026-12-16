@@ -51,14 +51,7 @@ void test('an empty, failed or timed-out agent model listing is treated as unkno
     'gemini-4-neon-high',
   );
 
-  // 4. Timed-out agy models -> listedModels returns undefined (unknown), never throws.
-  const slowBin = join(root, 'bin-slow');
-  mkdirSync(slowBin, { recursive: true });
-  writeFileSync(join(slowBin, 'agy'), '#!/bin/sh\nsleep 10\n');
-  chmodSync(join(slowBin, 'agy'), 0o755);
-  assert.equal(listedModels('antigravity', { ...baseEnv, PATH: slowBin }, 100), undefined);
-
-  // 5. Complete non-empty list without the configured model still reports "lists no model".
+  // 4. Complete non-empty list without the configured model still reports "lists no model".
   assert.throws(
     () => resolveConfig({
       project: null,

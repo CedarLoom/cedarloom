@@ -19,7 +19,7 @@ import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
-import { readRegularJsonFile, verifyStoreDir } from './verify.mts';
+import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--input <json>] [--json] | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
@@ -143,11 +143,22 @@ function readAllSettings(realStore: string): Record<string, Record<string, unkno
   return out;
 }
 
+function hasNonFiniteNumber(value: unknown): boolean {
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (Array.isArray(value)) return value.some(hasNonFiniteNumber);
+  if (isObject(value)) return Object.values(value).some(hasNonFiniteNumber);
+  return false;
+}
+
 function writeAllSettings(realStore: string, allSettings: Record<string, Record<string, unknown>>): void {
+  const payload = `${JSON.stringify(allSettings, null, 2)}\n`;
+  if (Buffer.byteLength(payload, 'utf8') > MAX_JSON_FILE_BYTES) {
+    fail(`settings.json: larger than ${MAX_JSON_FILE_BYTES} bytes`);
+  }
   const file = settingsPath(realStore);
   const tmp = `${file}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(tmp, `${JSON.stringify(allSettings, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+    writeFileSync(tmp, payload, { flag: 'wx', mode: 0o600 });
     renameSync(tmp, file);
   } finally {
     rmSync(tmp, { force: true });
@@ -789,6 +800,9 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   } catch (e) {
     fail(`ext set: value must be valid JSON: ${escaped((e as Error).message)}`);
   }
+  if (hasNonFiniteNumber(parsedValue)) {
+    fail('ext set: value must not contain non-finite numbers');
+  }
 
   const store = storeDir(rt.env);
   let realStore: string | null;
@@ -864,6 +878,9 @@ function parseRunArgs(args: string[]): { id: string; command: string; hasInput: 
       input = JSON.parse(rawInput!);
     } catch (e) {
       fail(`ext run: --input must be valid JSON: ${escaped((e as Error).message)}`);
+    }
+    if (hasNonFiniteNumber(input)) {
+      fail('ext run: --input must not contain non-finite numbers');
     }
   }
   return { id, command, hasInput, ...(hasInput ? { input } : {}) };

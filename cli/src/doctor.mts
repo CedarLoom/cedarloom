@@ -592,7 +592,16 @@ async function directoryFindings(): Promise<Check[]> {
 const EXT_ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const SAFE_SHELL_ARG = /^[A-Za-z0-9._:/@-]+$/;
 const shellArg = (s: string) => (SAFE_SHELL_ARG.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
-const normGitUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase();
+const normGitUrl = (u: string) => {
+  const trimmed = u.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+  const gh = githubRepo(trimmed);
+  if (gh) return `github:${gh.toLowerCase()}`;
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(trimmed);
+  if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
+  const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(trimmed);
+  if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
+  return trimmed;
+};
 const urlIdOf = (url: string) => {
   const raw = url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop()?.toLowerCase() ?? '';
   if (EXT_ID.test(raw)) return raw;
@@ -642,7 +651,7 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
       const owner = typeof item['owner'] === 'string' ? item['owner'] : '';
       const repo = typeof item['repo'] === 'string' ? item['repo'] : '';
       const name = typeof item['name'] === 'string' ? item['name'] : '';
-      if (ghRepo && owner && repo && same(`${owner}/${repo}`, ghRepo)) return true;
+      if (sourceUrl) return Boolean(ghRepo && owner && repo && same(`${owner}/${repo}`, ghRepo));
       return item['id'] === reqId || same(name, reqId);
     });
     let rating: Rating | null = null;
