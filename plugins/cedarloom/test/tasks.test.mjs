@@ -17,7 +17,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   const run = (sha, created, updated, conclusion, status = 'completed') => ({ headSha: sha, createdAt: `2026-12-01T${created}:00Z`, updatedAt: `2026-12-01T${updated}:00Z`, status, conclusion });
   const text = (kind, at, body, state) => ({ kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
   const label = (event, name, at) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
-  const closed = closing({
+  const closed = closing({ needsHuman: 'cl:needs-human',
     repo: 'o/r', issue: null, pr: 9, state: 'merged', opened: '2026-12-01T10:50:00Z', at: '2026-12-01T14:00:00Z',
     // Head a: one run red, so its round is red; head b green; head c still runs, so it is no round.
     runs: [run('a', '10:45', '10:55', 'success'), run('a', '10:50', '11:05', 'failure'), run('b', '13:00', '13:10', 'success'), run('c', '13:30', '13:40', null, 'in_progress')],
@@ -29,7 +29,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       // A pending review, which has no submit time, is no round.
       { kind: 'review', author: 'me', association: 'OWNER', body: '1. **Blocking: q** r', at: null, state: 'PENDING' },
     ],
-    labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'needs-owner', '11:30'), label('unlabeled', 'needs-owner', '12:20'), label('labeled', 'needs-owner', '13:50')],
+    labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'cl:needs-human', '11:30'), label('unlabeled', 'cl:needs-human', '12:20'), label('labeled', 'cl:needs-human', '13:50')],
   });
   const events = [
     { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
@@ -38,7 +38,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
-    { ...closing({ repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
+    { ...closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 6, pr: null },
     { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' },
     // Issue 7's worker failed, then the owner's retry claimed it again: the task is open again.
@@ -96,7 +96,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
 
 test('tasks: a fix job that stopped at its usage limit before its pull request and the run that continued it are one task', () => {
   const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable', ...(first ? { first } : {}) });
-  const closed = closing({ repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
+  const closed = closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
   const tasks = fold([end('a', '10:00', null, 'limit'), end('b', '11:30', 15, null, 'a'), closed]);
   assert.deepEqual(tasks.map((k) => [k.pr, k.outcome, k.jobs.map((j) => j.outcome)]), [[15, 'merged', ['limit', null]]]);
 });
@@ -112,7 +112,7 @@ test('tasks: the ended event of a scheduled run, or of a kind no worker has, joi
 const merged = (n, input, calls) => [
   { event: 'ended', at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', sessions: [], calls,
     tokens: input === null ? null : [{ agent: 'claude', model: 'opus', account: null, subagent: false, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
-  closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
+  closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
 ];
 
 test('tasks: four failed tool calls and one repeated command earn half the efficiency part', () => {
@@ -210,13 +210,13 @@ test('tasks: job effort: a task record\'s job lists the effort and the CedarLoom
   assert.deepEqual([job.effort, job.version], ['high', '0.37.0']);
 });
 
-test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner, in CI and at a usage limit; a job\'s owner wait counts where no needs-owner span covers it at the same time', () => {
+test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner, in CI and at a usage limit; a job\'s owner wait counts where no cl:needs-human span covers it at the same time', () => {
   const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
-  const closed = closing({
+  const closed = closing({ needsHuman: 'cl:needs-human',
     repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: at('12:00'), at: at('15:00'),
     runs: [{ headSha: 'a', createdAt: at('12:00'), updatedAt: at('12:30'), status: 'completed', conclusion: 'failure' }, { headSha: 'b', createdAt: at('13:00'), updatedAt: at('13:20'), status: 'completed', conclusion: 'success' }],
     texts: [],
-    labels: [{ event: 'labeled', label: 'needs-owner', at: at('11:00') }, { event: 'unlabeled', label: 'needs-owner', at: at('11:30') }, { event: 'labeled', label: 'needs-owner', at: at('14:00') }],
+    labels: [{ event: 'labeled', label: 'cl:needs-human', at: at('11:00') }, { event: 'unlabeled', label: 'cl:needs-human', at: at('11:30') }, { event: 'labeled', label: 'cl:needs-human', at: at('14:00') }],
   });
   const events = [
     { event: 'queued', at: t('08:00'), repo: 'o/r', issue: 5, pr: null },
@@ -234,10 +234,10 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   assert.deepEqual(JSON.parse(r.stdout).map((k) => k.waits), [{ queue: 2, owner: 1.75, ci: 0.83, limit: 0.5 }]);
 });
 
-test('tasks: owner wait overlap: a job\'s owner wait counts in full where a needs-owner span in its run does not cover it at the same time', () => {
-  // The worker waited for the owner from 10:00 to 11:00 without the label; the owner set needs-owner from 12:00 to 13:00.
+test('tasks: owner wait overlap: a job\'s owner wait counts in full where a cl:needs-human span in its run does not cover it at the same time', () => {
+  // The worker waited for the owner from 10:00 to 11:00 without the label; the owner set cl:needs-human from 12:00 to 13:00.
   const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 4, pr: 8, job: 'b4', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 150, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  const closed = closing({ repo: 'o/r', issue: 4, pr: 8, state: 'merged', opened: t('09:30'), at: t('14:00'), runs: [], texts: [], labels: [{ event: 'labeled', label: 'needs-owner', at: t('12:00') }, { event: 'unlabeled', label: 'needs-owner', at: t('13:00') }] });
+  const closed = closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 4, pr: 8, state: 'merged', opened: t('09:30'), at: t('14:00'), runs: [], texts: [], labels: [{ event: 'labeled', label: 'cl:needs-human', at: t('12:00') }, { event: 'unlabeled', label: 'cl:needs-human', at: t('13:00') }] });
   const [task] = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 4, pr: null }, ended, closed]);
   assert.equal(waits(task, t('14:00')).owner, 2);
 });
@@ -245,7 +245,7 @@ test('tasks: owner wait overlap: a job\'s owner wait counts in full where a need
 test('tasks: score waits once: a job\'s owner wait during a CI round leaves that hour out of the time to merge once', () => {
   // Claimed 09:00, merged 14:00; the worker waited for the owner from 10:00 to 11:00, without the label, while CI ran.
   const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 3, pr: 6, job: 'b3', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 210, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
-  const closed = closing({ repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ headSha: 'a', createdAt: t('10:00'), updatedAt: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
+  const closed = closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ headSha: 'a', createdAt: t('10:00'), updatedAt: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, ended, closed]);
   // Merged 40, first CI green 10, rounds 10, owner touches 10, 4 hours to merge 8.75 of 10; tokens and efficiency left out: of 80.
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [98]);
@@ -257,7 +257,7 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
     ...(queued ? [{ event: 'queued', at: day(1, '08:00'), repo: 'o/r', issue: n, pr: null }] : []),
     { event: 'claimed', at: day(2, '08:00'), repo: 'o/r', issue: n, pr: null },
     { event: 'ended', at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner: owner ? 1440 : 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: owner ? [{ from: day(2, '08:30'), to: day(3, '08:30') }] : [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
-    closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: end, at: new Date(Date.parse(end) + 30 * 60_000).toISOString(), runs: [], texts: [], labels: [] }),
+    closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: end, at: new Date(Date.parse(end) + 30 * 60_000).toISOString(), runs: [], texts: [], labels: [] }),
   ];
   const tasks = fold([...task(1, true, day(3, '09:00'), true), ...task(2, false, day(2, '09:00'), false)]);
   // Merged 40, rounds 10, owner touches 10, 1.5 hours to merge 9.79 of 10; CI, tokens and efficiency left out: of 70.
@@ -289,14 +289,14 @@ test('tasks: a revert is a commit after the merge that names the merge commit, o
 
 test('tasks: task score parts: tasks --json includes each score component with points summing to score and reasons for deductions', () => {
   const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
-  const closed = closing({
+  const closed = closing({ needsHuman: 'cl:needs-human',
     repo: 'o/r', issue: 12, pr: 22, state: 'merged', opened: at('10:30'), at: at('16:00'),
     runs: [
       { headSha: 'a', createdAt: at('10:30'), updatedAt: at('11:00'), status: 'completed', conclusion: 'failure' },
       { headSha: 'b', createdAt: at('12:00'), updatedAt: at('12:30'), status: 'completed', conclusion: 'success' },
     ],
     texts: [],
-    labels: [{ event: 'labeled', label: 'needs-owner', at: at('13:00') }, { event: 'unlabeled', label: 'needs-owner', at: at('14:00') }],
+    labels: [{ event: 'labeled', label: 'cl:needs-human', at: at('13:00') }, { event: 'unlabeled', label: 'cl:needs-human', at: at('14:00') }],
   });
   const tok = (n) => [{ agent: 'claude', model: 'opus', account: null, subagent: false, input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
   const events = [
@@ -337,7 +337,7 @@ test('tasks: task score parts: tasks --json includes each score component with p
   // Omitted parts when CI/tokens/calls are absent scale remaining maxPoints to 100.
   const sparse = fold([
     { event: 'claimed', at: at('10:00'), repo: 'o/r', issue: 99, pr: null },
-    closing({ repo: 'o/r', issue: 99, pr: 199, state: 'closed', opened: at('10:10'), at: at('10:20'), runs: [], texts: [], labels: [] }),
+    closing({ needsHuman: 'cl:needs-human', repo: 'o/r', issue: 99, pr: 199, state: 'closed', opened: at('10:10'), at: at('10:20'), runs: [], texts: [], labels: [] }),
   ])[0];
   const sparseParts = scoreParts(sparse, new Map(), false);
   const sparseSum = sparseParts.reduce((s, p) => s + (p.points ?? 0), 0);

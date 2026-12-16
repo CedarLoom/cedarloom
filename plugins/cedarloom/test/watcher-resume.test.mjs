@@ -70,7 +70,7 @@ const run = (open) => {
 const { cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher resume: a build worker that pushed its branch but whose pull request failed with a GitHub 5xx opens after 5xx, and a later poll opens once', () => {
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'pushed', sessionProvider: providerScript, repo: 'o/a', issue: 20, ready: 'cl:ready', branch: 'feat/20-x', started: new Date().toISOString() }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'pushed', sessionProvider: providerScript, repo: 'o/a', issue: 20, ready: 'cl:ready-for-agent', branch: 'feat/20-x', started: new Date().toISOString() }]));
   const first = run([]);
   assert.match(first.gh, /^pr create -R o\/a --head feat\/20-x --title fix: open the pull request --body-file - << Built the change\.  Closes o\/a#20  <!-- cedarloom: agent -->>>$/m);
   assert.ok(first.lines.includes('o/a#20: worker pushed pushed feat/20-x without a pull request after a GitHub 5xx, pull request opened'), first.lines.join('\n'));
@@ -81,7 +81,7 @@ test('watcher resume: a build worker that pushed its branch but whose pull reque
 });
 
 test('watcher resume: a create after a GitHub 5xx that fails, whose end then fails too, is not tried again when the next poll retries the end', () => {
-  const job = { job: 'retried', sessionProvider: providerScript, repo: 'o/a', issue: 21, ready: 'cl:ready', branch: 'feat/21-x', started: new Date().toISOString() };
+  const job = { job: 'retried', sessionProvider: providerScript, repo: 'o/a', issue: 21, ready: 'cl:ready-for-agent', branch: 'feat/21-x', started: new Date().toISOString() };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, job]));
   const first = run([]);
   assert.match(first.gh, /^pr create -R o\/a --head feat\/21-x /m);
@@ -93,7 +93,7 @@ test('watcher resume: a create after a GitHub 5xx that fails, whose end then fai
   assert.match(later.gh, /^pr list -R o\/a --head feat\/21-x /m);
 });
 
-test('watcher resume: a default taken is posted on the pull request without needs-owner above strict, and as a question with needs-owner at strict', () => {
+test('watcher resume: a default taken is posted on the pull request without cl:needs-human above strict, and as a question with cl:needs-human at strict', () => {
   const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
   const end = (ownerAsk) => {
@@ -104,11 +104,11 @@ test('watcher resume: a default taken is posted on the pull request without need
   try {
     const balanced = end('balanced');
     assert.match(balanced, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
-    assert.doesNotMatch(balanced, /issues\/30\/labels -f labels\[\]=needs-owner/);
+    assert.doesNotMatch(balanced, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
 
     const strict = end(null);
     assert.doesNotMatch(strict, /CedarLoom default taken:/);
     assert.match(strict, /pr comment 30 -R o\/a --body-file - << CedarLoom follow-up question: .*Port 8080\./);
-    assert.match(strict, /issues\/30\/labels -f labels\[\]=needs-owner/);
+    assert.match(strict, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
   } finally { writeFileSync(user, kept); }
 });

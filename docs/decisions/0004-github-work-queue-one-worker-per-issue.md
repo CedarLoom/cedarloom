@@ -8,7 +8,7 @@ A model session per repository could do this: read each issue, fill the worker b
 
 ## Decision
 
-- **Queue.** GitHub issues are the work queue. An issue joins it with the `cl:ready` label, takes a priority with `cl:p<n>` and waits for another issue through GitHub's blocked-by relationship. The watcher's pick rules decide which issue starts ([Ready issues](../watcher/start-order.md#ready-issues)). Your local queue, `queue.json`, only moves issues ahead in the [start order](../watcher/start-order.md#start-order).
+- **Queue.** GitHub issues are the work queue. An issue joins it with the ready label (`cl:ready-for-agent` by default), takes a priority with `cl:p<n>` and waits for another issue through GitHub's blocked-by relationship. The watcher's pick rules decide which issue starts ([Ready issues](../watcher/start-order.md#ready-issues)). Your local queue, `queue.json`, only moves issues ahead in the [start order](../watcher/start-order.md#start-order).
 - **One worker per issue.** The watcher starts one build worker per ready issue, in code, after its stall check. It reads the issue's trusted text, writes the brief from `instructions/worker.md`, starts the worker through the session provider and tracks it in `jobs.json`, as it does for follow-up workers. The worker builds, reviews and opens one pull request that closes its issue.
 - **No orchestrating session.** No model session starts or tracks workers.
 

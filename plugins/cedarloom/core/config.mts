@@ -4,7 +4,7 @@
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
-// --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
+// --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, labels.ready; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
 // SessionStart hook's JSON, its context holding the active capability line, the model roles line, the gates line of each risk class and the agent notes: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
 // --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
@@ -30,6 +30,7 @@ import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
+import { openRoutes } from '../providers/model/run.mts';
 import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
@@ -49,6 +50,8 @@ const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+// An open model in OpenCode's grade rows: its Hugging Face repo id, owner/name.
+const OPEN_MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 // A command line: one line with a non-space character and no control or format character.
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 // A program's name, which git.mts looks up on PATH: no folder, no leading - or ..
@@ -62,8 +65,32 @@ const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
+// The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
+// worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
+// filed through the issue template, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
+// one the owner parked, followUp one found during other work, removalOk the owner's consent to a removal, fromBacklog, fromMaintain
+// and fromImprove a plan's source, and uncapped the lift of a task's usage caps.
+export const LABELS = {
+  ready: 'cl:ready-for-agent',
+  session: 'cl:session',
+  needsHuman: 'cl:needs-human',
+  decision: 'cl:needs-decision',
+  triage: 'cl:needs-triage',
+  plan: 'cl:plan',
+  planAccepted: 'cl:plan-accepted',
+  deferred: 'cl:deferred',
+  followUp: 'cl:follow-up',
+  removalOk: 'cl:removal-ok',
+  fromBacklog: 'cl:from-backlog',
+  fromMaintain: 'cl:from-maintain',
+  fromImprove: 'cl:from-improve',
+  uncapped: 'cl:uncapped',
+} as const;
+export type LabelRole = keyof typeof LABELS;
+export type Labels = Record<LabelRole, string>;
+const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -74,8 +101,9 @@ const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
-// features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers'];
+// features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts, and labels the names
+// the guard and the watcher trust as the owner's.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers', 'labels'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
@@ -116,13 +144,13 @@ const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent
 // they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
 // files only is regenerated and gated by, only there too: they run only in the repository's dev container.
 const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
+// The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
-  'providers.repository', 'providers.issues', 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -145,7 +173,7 @@ const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
-// The default maxNeedsOwner: the watcher's open pull requests labelled needs-owner at which no ready issue starts.
+// The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
 const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
@@ -164,7 +192,6 @@ const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-const READY_LABEL = 'cl:ready';
 // The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
 // switches it on.
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
@@ -180,8 +207,15 @@ const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
-// read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
-const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
+// read an option), no control or format character.
+const LABEL = /^(?![\s-])(?!.*\s$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/u;
+const LABEL_RULE = 'must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end';
+// The roles of labels that share a name, case aside, in pairs.
+// A name that is no string is the label rule's to refuse.
+const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLES.flatMap((a, i) => LABEL_ROLES.slice(i + 1).flatMap((b) => {
+  const [x, y] = [labels[a], labels[b]];
+  return typeof x === 'string' && typeof y === 'string' && x.toLowerCase() === y.toLowerCase() ? [`${a} and ${b}`] : [];
+}));
 
 type ListRole = (typeof LIST_ROLES)[number];
 // A model on an agent; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
@@ -191,8 +225,12 @@ type Size = (typeof SIZES)[number];
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };
 type Grade = (typeof GRADES)[number];
-// Per agent, each grade's model and effort.
-type Grades = Partial<Record<Agent, Record<Grade, { model: string; effort?: string }>>>;
+type Row = { model: string; effort?: string };
+// Per agent, each grade's model and effort. OpenCode's grade lists open models instead, each by its Hugging Face repo id, which a pick
+// runs on the route it finds (rowOn).
+type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row> };
+// The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
+type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. from: light, on a monitor role no
 // layer sets, which runs as the light role. sized: build's candidates for one issue size each, kept out of candidates (buildFor).
@@ -264,7 +302,9 @@ type Resolved = {
   scheduleHours: number;
   sessionHours: number;
   resumeOnReply: boolean;
-  readyIssues: { enabled: boolean; label: string };
+  readyIssues: { enabled: boolean };
+  // The name of each label role (LABELS), each from the last layer that sets it.
+  labels: Labels;
   priority: Priority | null;
   // bypass where the user config sets it, else the repository's ownerAsk level, null where no repository is named.
   ownerAsk: OwnerAsk | null;
@@ -423,7 +463,18 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
   return found;
 }
 
-// The errors of the user config's grade table at path: per agent, per grade, the row { model, effort } that replaces the default's.
+// The errors of OpenCode's grade at at: a non-empty list of { model }, each an open model's Hugging Face repo id.
+function openErrors(row: unknown, at: string): string[] {
+  if (!Array.isArray(row) || !row.length) return [`${at}: must be a non-empty list of open models { model }`];
+  return row.flatMap((entry, i) => {
+    const bad = unknownKeys(entry, `${at}[${i}]`, ['model']);
+    if (bad.length || !isObject(entry)) return bad;
+    return typeof entry['model'] === 'string' && OPEN_MODEL.test(entry['model']) ? [] : [`${at}[${i}].model: must be a Hugging Face repo id, owner/name of letters, digits, ., _ and -`];
+  });
+}
+
+// The errors of the user config's grade table at path: per agent, per grade, the row { model, effort } that replaces the default's;
+// OpenCode's, the list of open models.
 function gradeErrors(grades: unknown, path: string): string[] {
   const bad = unknownKeys(grades, path, [...AGENTS]);
   if (bad.length || !isObject(grades)) return bad;
@@ -432,27 +483,43 @@ function gradeErrors(grades: unknown, path: string): string[] {
     if (badRows.length || !isObject(rows)) return badRows;
     return entries(rows).flatMap(([grade, row]) => {
       const at = `${path}.${agent}.${grade}`;
+      if (agent === 'opencode') return openErrors(row, at);
       if (!isObject(row)) return [`${at}: must be an object { model, effort }`];
       return modelOnAgent(agent as Agent, row, at, true);
     });
   });
 }
 
-// The errors of the user config's agents at path: the agents a grade names, in order, each with a row of every grade in table.
-function agentsErrors(agents: unknown, path: string, table: Grades): string[] {
-  if (!(Array.isArray(agents) && agents.every((h) => AGENTS.includes(h)) && new Set(agents).size === agents.length && agents.includes('claude'))) return [`${path}: must be a list of agents from ${AGENTS.join(', ')}, each once, claude among them`];
-  return (agents as Agent[]).flatMap((agent) => GRADES.filter((g) => !table[agent]?.[g]).map((g) => `${path}: ${agent} has no row for ${g}, set grades.${agent}.${g}`));
+// The errors of the user config's agents at path: the agents a grade names, in order. The defaults hold a row of every grade on each.
+function agentsErrors(agents: unknown, path: string): string[] {
+  return Array.isArray(agents) && agents.every((h) => AGENTS.includes(h)) && new Set(agents).size === agents.length && agents.includes('claude') ? [] : [`${path}: must be a list of agents from ${AGENTS.join(', ')}, each once, claude among them`];
 }
 
 // The grade table: the defaults', each row the user config sets replacing its own.
 function gradeTable(defaults: Grades, user: unknown): Grades {
   const table: Grades = structuredClone(defaults);
-  for (const [agent, rows] of entries(isObject(user) ? user : {})) table[agent as Agent] = { ...table[agent as Agent], ...(rows as object) } as NonNullable<Grades[Agent]>;
+  for (const [agent, rows] of entries(isObject(user) ? user : {})) (table as Record<string, object>)[agent] = { ...table[agent as Agent], ...(rows as object) };
   return table;
 }
 
-// The candidates a grade names: its row on each agent, in the order of agents.
-const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.map((agent) => ({ ...(table[agent]?.[grade] as { model: string; effort?: string }), agent }));
+// The candidates a grade names: its row on each agent, in the order of agents. OpenCode's grade names none: a session there runs the
+// open model a route takes when it starts (rowOn).
+const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.flatMap((agent) => (agent === 'opencode' ? [] : [{ ...(table[agent]?.[grade] as Row), agent }]));
+
+// The candidate a grade runs on agent: its row there; on OpenCode, the first open model of its list that a route takes now (routes), as
+// that route's OpenCode model. undefined where the agent has no row, or no open model of the grade has a route: a pick treats an
+// unavailable model as absent and never takes another grade's.
+export function rowOn(table: Grades, agent: Agent, grade: Grade, routes: Routes): Candidate | undefined {
+  if (agent !== 'opencode') {
+    const row = table[agent]?.[grade];
+    return row && { ...row, agent };
+  }
+  const rows = table.opencode?.[grade] ?? [];
+  if (!rows.length) return undefined;
+  const found = routes(rows.map((r) => r.model));
+  const model = rows.map((r) => found[r.model]).find((m) => typeof m === 'string');
+  return model ? { agent, model } : undefined;
+}
 
 // Each candidate of a checked models section at path, with its key path; a grade names none.
 function candidatesOf(models: unknown, path: string): [string, Candidate][] {
@@ -626,11 +693,17 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const inProject = layer === 'project';
   const ready = section['readyIssues'];
   if (ready !== undefined) {
-    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label'], ignored);
+    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled'], ignored);
     if (bad.length || !isObject(ready)) found.push(...bad);
+    else found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, inProject));
+  }
+  const labels = section['labels'];
+  if (labels !== undefined && !inProject) {
+    const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
+    if (bad.length || !isObject(labels)) found.push(...bad);
     else {
-      found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, inProject), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, inProject));
-      if (ready['label'] !== undefined && !(typeof ready['label'] === 'string' && LABEL.test(ready['label']))) found.push(`${prefix}readyIssues.label: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
+      for (const r of LABEL_ROLES) if (labels[r] !== undefined && !(typeof labels[r] === 'string' && LABEL.test(labels[r]))) found.push(`${prefix}labels.${r}: ${LABEL_RULE}`);
+      for (const pair of sharedLabels(labels)) found.push(`${prefix}labels: ${pair} share a name: each role needs its own`);
     }
   }
   if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, inProject, ignored));
@@ -722,13 +795,12 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[], sandb
 
 // The errors of the user config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
 // watch.repos keyed by owner/repo, and the watch.paused list.
-function userErrors(doc: unknown, defaults: Grades): string[] {
+function userErrors(doc: unknown): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
   const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, ${Object.hasOwn(REPLACED, k) ? `set ${REPLACED[k as keyof typeof REPLACED]} instead` : `expected one of ${USER_KEYS.join(', ')}`}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
-  const badGrades = doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades');
-  found.push(...badGrades);
-  if (doc['agents'] !== undefined && !badGrades.length) found.push(...agentsErrors(doc['agents'], 'agents', gradeTable(defaults, doc['grades'])));
+  if (doc['grades'] !== undefined) found.push(...gradeErrors(doc['grades'], 'grades'));
+  if (doc['agents'] !== undefined) found.push(...agentsErrors(doc['agents'], 'agents'));
   found.push(...settingErrors(doc, '', 'user'));
   if (doc['rules'] !== undefined) found.push(...rulesErrors(doc['rules']));
   const monitor = doc['monitor'];
@@ -1130,7 +1202,7 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     throw error instanceof Refused ? new Refused(error.message, 'user') : error;
   }
   if (user && userDoc !== undefined) {
-    const errors = userErrors(userDoc, defaults.grades);
+    const errors = userErrors(userDoc);
     if (errors.length) throw new Refused(errors.map((e) => `${user}: ${e}`).join('\n'), 'user');
     const { models, repos } = userDoc as { models?: unknown; repos?: Record<string, unknown> };
     found.push({ layer: 'user', path: user, at: 'models', models: models ?? {}, settings: userDoc as Record<string, unknown> });
@@ -1161,7 +1233,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   const userFound = found.find(({ layer }) => layer === 'user');
   const { agents, grades } = (userFound?.settings ?? {}) as { agents?: Agent[]; grades?: unknown };
   const table = gradeTable(defaults.grades, grades);
-  for (const agent of (agents ?? []).filter((h) => h !== 'claude')) {
+  // OpenCode lists no models: its grades name open models, which run on the route a pick finds.
+  for (const agent of (agents ?? []).filter((h) => h !== 'claude' && h !== 'opencode')) {
     for (const grade of GRADES) {
       const model = table[agent]?.[grade]?.model ?? '';
       if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
@@ -1187,15 +1260,16 @@ export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neit
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
 // two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
-// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none.
-export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readAccounts, env: Env = process.env): Candidate | null | undefined {
+// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none. On
+// OpenCode the row is the grade's first open model a route takes now (rowOn, routes).
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
   const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent) || c.agent === agent;
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
     return found.find(runs) ?? (found.length ? null : undefined);
   }
-  const row = grades[agent]?.[r.grade];
-  const all = [...(row ? [candidate({ ...row, agent })] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
+  const row = rowOn(grades, agent, r.grade, routes);
+  const all = [...(row ? [candidate(row)] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   const [first, ...others] = all.filter(runs);
   if (!first) return all.length ? null : undefined;
   if (!others.length || !(WORKERS as string[]).includes(first.agent)) return first;
@@ -1221,9 +1295,11 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
   return { agent: name, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
-// The same candidates or command, whether a grade or a list names them.
-const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
-const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
+// The same candidates or command, whether a grade or a list names them, ignoring derived run lines; a grade on OpenCode includes its open-model list, which graded leaves out.
+const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
+  JSON.stringify('command' in r ? r.command : [r.candidates.map(({ agent: a, model, effort }) => ({ agent: a, model, effort })), r.grade && agents.includes('opencode') ? (grades.opencode?.[r.grade] ?? []).map((row) => row.model) : []]);
+const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
+  ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
@@ -1252,12 +1328,13 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
-  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's Codex candidate gets its run line;
+  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's candidate gets its agent's run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
   const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
     if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
     const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
-    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
+    // A project config's Claude candidate gets no run line, so on another agent's session a cloned repository never spawns claude -p.
+    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews && layer !== 'project')), layer, ...(sized.length ? { sized } : {}) };
   };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
     isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
@@ -1277,7 +1354,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'user') review.length = 0;
-      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r, agents, grades))) review.push(r);
       if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
     }
     const lowered: string[] = [];
@@ -1380,7 +1457,10 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   const refused = [...sooner, ...loosened];
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
+  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false) };
+  const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
+  const shared = sharedLabels(labels);
+  if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
   const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null) };
@@ -1491,6 +1571,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
     readyIssues,
+    labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
     regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
@@ -1515,12 +1596,14 @@ export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | u
 // The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts))): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
   const fallback = defaultModel(agent);
-  // A role's model on agent, without reading usage: a grade's row there, else its first candidate there.
+  // The routes of every open model of the grade table, found in one search for all roles at their first use.
+  let found: Record<string, string | null> | undefined;
+  const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
+  // A role's model on agent, without reading usage: a grade's row there (rowOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
-    const row = r.grade === undefined ? undefined : result.grades[agent]?.[r.grade];
-    const c = row ? candidate({ ...row, agent }) : r.candidates.find((c) => c.agent === agent);
+    const c = r.grade === undefined ? r.candidates.find((c) => c.agent === agent) : rowOn(result.grades, agent, r.grade, routed);
     return c ? modelOf(c) : fallback;
   };
   const readings = new Map<string, AgentUsage>();
@@ -1537,7 +1620,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   const runs = (r: Reviewer) => {
     if (!('candidates' in r)) return commandLabel(r);
     unread = false;
-    const c = pickReviewer(r, agent, result.grades, once);
+    const c = pickReviewer(r, agent, result.grades, once, process.env, routed);
     if (c === null) return `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}`;
     if (unread) return `${r.grade}: ${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
     return c ? described(c) : `review agent ${fallback}`;
@@ -1619,7 +1702,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     return got.every((u) => u !== undefined) ? got : null;
   };
   const reviewer = (r: Reviewer) => ('candidates' in r
-    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
+    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
     'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',
@@ -1656,15 +1739,35 @@ function leftOut(project: string, env: Env = process.env, listAgents = false): {
   }
 }
 
-// The features, the monitor's switches, mode, dispatchWorkflows and allowRemovals a hook in project reads before anything else. A refused file is
-// left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow, no
-// removal and the error.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; error?: string } {
+// The owner's labels by role, in lower case: each name the defaults, the user config or any of its repos sections give the role, so a
+// session cannot add one in any repository whatever folder it runs in.
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped', string[]>;
+function ownersOf(env: Env): OwnerLabels {
+  const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; repos?: Record<string, { labels?: Partial<Labels> } | undefined> };
+  const sections = [doc.labels, ...Object.values(doc.repos ?? {}).map((entry) => entry?.labels)];
+  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped') };
+}
+
+// The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.
+export function removalOkFor(repo: string, env: Env = process.env): string | null {
   try {
-    const { features, monitor, mode, dispatchWorkflows, allowRemovals } = leftOut(project, env).result;
-    return { features, monitor, mode, dispatchWorkflows, allowRemovals };
+    return resolveConfig({ project: '.', repo, skipProject: true, env }).labels.removalOk.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+// The features, the monitor's switches, mode, dispatchWorkflows, allowRemovals and the owner's labels a hook in project reads before
+// anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all
+// gives the defaults, no workflow, no removal and the error. owners is null where the user config is left out or not read, as its
+// names are then unknown: the guard counts every label as the owner's.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; owners: OwnerLabels | null; error?: string } {
+  try {
+    const { result: { features, monitor, mode, dispatchWorkflows, allowRemovals }, warnings } = leftOut(project, env);
+    return { features, monitor, mode, dispatchWorkflows, allowRemovals, owners: warnings.some((w) => w.layer === 'user') ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, owners: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -1676,8 +1779,8 @@ const VENDOR_MODEL_NOT_LOW = `^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][O
 // slugs), else the default grades' models from models.json.
 type AgentModels = { models: string[]; efforts: string[] | null; modelPattern?: string; effortPattern?: string };
 function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined>): Record<Agent, AgentModels> {
-  const gradeModels = (a: Agent) => [...new Set(GRADES.map((g) => defaults[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
-  const listed = (a: Agent, keep: (m: string) => boolean = () => true) => {
+  const gradeModels = (a: 'codex' | 'antigravity') => [...new Set(GRADES.map((g) => defaults[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
+  const listed = (a: 'codex' | 'antigravity', keep: (m: string) => boolean = () => true) => {
     const found = lists?.get(a)?.filter(keep);
     return found?.length ? [...new Set(found)] : gradeModels(a);
   };
@@ -1730,7 +1833,7 @@ function main() {
     options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
   });
   const { repository, repo, repos, schema, capabilities, json, get, hook, agent: name } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema(), null, 2));
@@ -1828,7 +1931,8 @@ function main() {
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
-  console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
+  console.log(`readyIssues: ${on(result.readyIssues.enabled)}`);
+  console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   console.log(`regenerate, the project config's: ${result.regenerate ? `${result.regenerate.commands.map(shown).join(', ')}, gate ${shown(result.regenerate.gate)}` : 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
@@ -1870,6 +1974,7 @@ const EFFECTS: Record<string, Effect[]> = {
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
   providers: ['security', 'merging'],
+  labels: ['security'],
   preGate: ['security'],
   regenerate: ['security'],
   trustedAuthors: ['security', 'merging'],
@@ -1961,7 +2066,8 @@ function configSchema(): Schema {
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
-    readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready.', d.readyIssues.enabled), label: { ...pattern(LABEL, 'The label that marks an issue ready.'), default: d.readyIssues.label } }, 'The issues the watcher builds on its own.'),
+    readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready (labels.ready).', d.readyIssues.enabled) }, 'The issues the watcher builds on its own.'),
+    labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
     schedules: fields({
       enabled: bool('false switches every scheduled run off.', d.schedules.enabled),
       minRoom: whole(RANGE.minRoom, 'The usage room in percent a scheduled run needs.', d.schedules.minRoom),
@@ -1982,7 +2088,9 @@ function configSchema(): Schema {
       maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
     }, 'What a bench run takes.'),
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
-    grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults.'),
+    grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, agent === 'opencode'
+      ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } }])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
+      : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; OpenCode\'s open models.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
     accounts: fields(Object.fromEntries(WORKERS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
     usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
@@ -1993,7 +2101,7 @@ function configSchema(): Schema {
     }, 'The usage caps that stop a job.'),
     maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
-    maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers labelled needs-owner at which no ready issue starts.', d.maxNeedsOwner),
+    maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
     mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({

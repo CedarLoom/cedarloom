@@ -7,8 +7,8 @@ export const UNREAD = 'a GraphQL query from a file or stdin, which the guard can
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless the user config's allowRemovals is on: closing an issue as not planned or as a
 // duplicate, deleting it, and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
-// LABEL: an owner's label set by a session: the consent label, unless allowRemovals is on, and the labels that accept a plan
-// (plan.mts PLAN_ACCEPTED) and lift a task's usage caps (UNCAPPED), always.
+// LABEL: an owner's label set by a session (github.mts ownerLabel): the consent label (removalOk), unless allowRemovals is on, and the
+// labels that accept a plan (planAccepted) and lift a task's usage caps (uncapped), always.
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
@@ -44,14 +44,11 @@ export const JR_ADMIN = 'a Jira admin operation';
 export const JR_TOKEN = 'a command that changes an Atlassian sign-in';
 export const JR_REMOVAL = "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)";
 export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
-export const CONSENT = 'cl:removal-ok';
-export const PLAN_ACCEPTED = 'cl:plan-accepted';
-export const UNCAPPED = 'cl:uncapped';
 // What a session does instead of a refused call, by category.
 export const NEXT: Record<string, string> = {
-  [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
-  [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
-  [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}.`,
+  [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
+  [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
+  [LABEL]: 'Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config.',
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
   [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` themselves after reviewing the extension.',

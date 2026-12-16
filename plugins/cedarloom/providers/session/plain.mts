@@ -587,7 +587,7 @@ function secretFile(path: string) {
 }
 
 // The time one secret command may take, and the time the three may take together: the watcher gives a start 120 seconds
-// (watcher/cedarloom.mts exec), and its fetch and launch need the rest.
+// (watcher/common.mts exec), and its fetch and launch need the rest.
 const COMMAND_MS = 10_000;
 const COMMANDS_MS = 20_000;
 
@@ -725,7 +725,7 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
-// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
+// The watcher kills a start or continue at 120 s (watcher/common.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
 // together (COMMANDS_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
 // so 90 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
 // calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.

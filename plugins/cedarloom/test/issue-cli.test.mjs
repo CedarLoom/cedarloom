@@ -52,7 +52,8 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     },
   });
 
-  const guarded = { guard: true, allowRemovals: false };
+  const owners = { removalOk: ['cl:removal-ok'], planAccepted: ['cl:plan-accepted'], uncapped: ['cl:uncapped'] };
+  const guarded = { guard: true, allowRemovals: false, owners };
   const linear = makeProvider('linear');
   const dir = mkdtempSync(join(tmpdir(), 'issue-cli-'));
   try {
@@ -80,7 +81,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
 
     // GitLab quick actions refused on both edit (even with allowRemovals for owner labels) and split.
     const gitlab = makeProvider('gitlab');
-    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, allowRemovals: true } }), BadInput);
+    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, allowRemovals: true, owners } }), BadInput);
     const glDraft = join(dir, 'gl.md');
     writeFileSync(glDraft, '# Split\n\n/duplicate #2\n');
     assert.throws(() => runIssue(['split', 'acme/app#1', glDraft], { provider: gitlab, guardPolicy: guarded }), BadInput);

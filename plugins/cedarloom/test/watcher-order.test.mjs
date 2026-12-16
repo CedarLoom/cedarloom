@@ -49,13 +49,13 @@ case "$*" in
   "issue list -R o/lo"*) printf '%s\\n' '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
   "issue comment"*) printf '%s\\n%s\\n' "$*" "$in" >> '${join(root, 'comments')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"repos/o/hi/issues/2/comments --paginate"*) cat '${join(root, 'comments-hi-2.json')}' 2>/dev/null || true ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
-  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
+  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready-for-agent\\"}],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
@@ -63,7 +63,8 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { builtCritical, cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { builtCritical, cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
@@ -272,7 +273,7 @@ test('watcher critical issue: follow-ups on a pull request that a critical build
   // A closed critical pull request on the same branch, which a retry reuses, makes the next one no critical work.
   assert.equal(builtCritical([job({ pr: 5 })], 'o/hi', pr), false);
   assert.equal(builtCritical([job({ closed: true })], 'o/hi', pr), false);
-  // A needs-owner follow-up's role, another repository's job and a build worker of another risk count as none.
+  // A cl:needs-human follow-up's role, another repository's job and a build worker of another risk count as none.
   assert.equal(builtCritical([job({ followUp: true, pr: 7 })], 'o/hi', pr), false);
   assert.equal(builtCritical([job({ repo: 'o/lo' })], 'o/hi', pr), false);
   assert.equal(builtCritical([job({ role: role(false) })], 'o/hi', pr), false);

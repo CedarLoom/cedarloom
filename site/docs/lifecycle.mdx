@@ -14,7 +14,7 @@ This page follows one GitHub issue to the merged pull request in four steps: Pla
 
 ## Plan
 
-Each GitHub issue is one piece of work. Add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. With `readyIssues.enabled` switched on in your user config ([watcher switches](/concepts#terms)), a watcher that runs on that repository starts a worker for the issue at its next read of ready issues. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher/start-order.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. It starts nothing for an issue whose author it does not trust: that issue gets `needs-owner`. Off, the default, the watcher leaves ready issues alone.
+Each GitHub issue is one piece of work. Add the ready label (`cl:ready-for-agent` by default) to an issue, or ask the [assistant](/skills) to. With `readyIssues.enabled` switched on in your user config ([watcher switches](/concepts#terms)), a watcher that runs on that repository starts a worker for the issue at its next read of ready issues. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher/start-order.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. It starts nothing for an issue whose author it does not trust: that issue gets `cl:needs-human`. Off, the default, the watcher leaves ready issues alone.
 
 <StartDecision />
 
@@ -28,7 +28,7 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 
 **Verify.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix in the same run: by default one round, re-reviewed when it fixed a Blocking finding, or two re-reviewed rounds for critical work, as `flow.gates` sets them per risk class. A question the worker cannot settle safely ends the worker and comes to you.
 
-**Ship.** The [watcher](../../docs/watcher/index.md) takes each pull request once its worker ends. A failed check, a merge conflict, a trusted request for changes or a review bot's thread starts a follow-up worker, again for each new one until the pull request merges. A safety stop ends a fix loop after 2 follow-ups (the default of `flow.followUps`) or 3 conflict follow-up workers, or after one that changed nothing, with `needs-owner`. The watcher merges only when all of these hold:
+**Ship.** The [watcher](../../docs/watcher/index.md) takes each pull request once its worker ends. A failed check, a merge conflict, a trusted request for changes or a review bot's thread starts a follow-up worker, again for each new one until the pull request merges. A safety stop ends a fix loop after 2 follow-ups (the default of `flow.followUps`) or 3 conflict follow-up workers, or after one that changed nothing, with `cl:needs-human`. The watcher merges only when all of these hold:
 
 - [`merge`](/settings#merge) is on.
 - Every check on the head is green, and GitHub's merge state is clean.
@@ -36,7 +36,7 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 - The pull request deletes no JS or TS test file and adds no `.only(` or `.skip(` to one.
 - Its [merge grade](../../docs/watcher/follow-ups.md#merge-grade) is low, or medium within `mergeHours`: the highest of its worker's five merge risk lines, its issue's Risk class and its agent's revert rate.
 
-Otherwise the pull request stays open for you, and one the watcher refuses gets the `needs-owner` label.
+Otherwise the pull request stays open for you, and one the watcher refuses gets the `cl:needs-human` label.
 
 :::note
 

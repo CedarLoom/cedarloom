@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { LABELS } from '../core/config.mts';
 import { due, fileRunPlan, issueChange, kept, mergesSince, runBrief, scheduled, slot, spacingHold, trigger } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
@@ -120,17 +121,17 @@ test('schedules: backlog without change skips its time; a merge or an issue chan
 
 test('schedules: the backlog change read leaves out the watcher\'s own backlog and maintain plans, closed, edited, ticked or relabelled', () => {
   const item = (title, login, labels = []) => ({ title, user: { login }, labels });
-  const plan = (login, labels = ['cl:from-backlog', 'needs-owner']) => item('Plan: backlog 2026-12-14', login, labels);
-  assert.equal(issueChange([], 'cl-bot'), false);
-  assert.equal(issueChange([plan('cl-bot'), plan('CL-Bot', ['cl:from-maintain'])], 'cl-bot'), false);
+  const plan = (login, labels = ['cl:from-backlog', 'cl:needs-human']) => item('Plan: backlog 2026-12-14', login, labels);
+  assert.equal(issueChange([], 'cl-bot', LABELS), false);
+  assert.equal(issueChange([plan('cl-bot'), plan('CL-Bot', ['cl:from-maintain'])], 'cl-bot', LABELS), false);
   // Someone else's plan, another source's plan, or any other issue or pull request, is a change.
-  assert.equal(issueChange([plan('mallory')], 'cl-bot'), true);
-  assert.equal(issueChange([plan('cl-bot', ['cl:from-improve', 'needs-owner'])], 'cl-bot'), true);
-  assert.equal(issueChange([plan('cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
+  assert.equal(issueChange([plan('mallory')], 'cl-bot', LABELS), true);
+  assert.equal(issueChange([plan('cl-bot', ['cl:from-improve', 'cl:needs-human'])], 'cl-bot', LABELS), true);
+  assert.equal(issueChange([plan('cl-bot'), item('Fix the login', 'owner')], 'cl-bot', LABELS), true);
   // An author without a login, as the change read gives a deleted account's, is someone else.
-  assert.equal(issueChange([plan(null)], 'cl-bot'), true);
+  assert.equal(issueChange([plan(null)], 'cl-bot', LABELS), true);
   // A full page of 10 may hide more: a change.
-  assert.equal(issueChange(Array.from({ length: 10 }, () => plan('cl-bot')), 'cl-bot'), true);
+  assert.equal(issueChange(Array.from({ length: 10 }, () => plan('cl-bot')), 'cl-bot', LABELS), true);
 });
 
 test('schedules: scheduled starts keep their spacing: one per poll, the next spacing minutes after the newest, the analysis included', () => {
@@ -183,11 +184,11 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
   assert.equal(first.plan, 'https://github.com/acme/app/issues/101');
   assert.deepEqual(first.added, [{ n: 1, title: 'Fix a' }, { n: 2, title: 'Fix b' }]);
   assert.equal(first.dropped.length, 2);
-  assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'needs-owner']]]);
-  // The next run adds only its new finding to the open plan and labels it needs-owner again.
+  assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'cl:needs-human']]]);
+  // The next run adds only its new finding to the open plan and labels it cl:needs-human again.
   issues[101].labels = ['cl:from-maintain'];
   const second = run([draft('a'), draft('d')], '2026-12-21');
   assert.equal(second.plan, 'https://github.com/acme/app/issues/101');
   assert.deepEqual(second.added, [{ n: 3, title: 'Fix d' }]);
-  assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'needs-owner']]]);
+  assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'cl:needs-human']]]);
 });

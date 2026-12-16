@@ -3,7 +3,7 @@
 // id may name a canceled state or an owner's label, so either is refused. Linear has no consent label, so a removal or description
 // edit needs allowRemovals.
 import { LABEL, LN_ADMIN, LN_BODY, LN_REMOVAL, UNREAD } from './categories.mts';
-import { ownerLabel, type ApiRequest } from './github.mts';
+import { holdsOwnerLabel, type ApiRequest } from './github.mts';
 import { unescape } from './gitlab.mts';
 
 // GraphQL's ignored tokens between a name and what follows it: white space, commas and comments.
@@ -30,7 +30,7 @@ export function linearApiCategory({ method, endpoint, fields, unread, own, query
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, and a label renamed to an owner's label.
   if (/\b(issueAddLabel|labelIds|addedLabelIds)\b/.test(text)) return LABEL;
-  if (/\bissueLabelUpdate\b/.test(text) && ownerLabel(unescape(own).match(/cl:[\w-]+/g) ?? [], allow)) return LABEL;
+  if (/\bissueLabelUpdate\b/.test(text) && holdsOwnerLabel(`${unescape(own)} ${text}`, allow)) return LABEL;
   if (ADMIN.test(text)) return LN_ADMIN;
   if (allow) return null;
   if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return LN_REMOVAL;

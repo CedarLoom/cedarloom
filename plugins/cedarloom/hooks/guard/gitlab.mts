@@ -106,7 +106,13 @@ function pathParts(path: string) {
 export function unescape(text: string) {
   for (let last = ''; last !== text; ) {
     last = text;
-    text = text.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))).replace(/\\\//g, '/');
+    text = text
+      .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\u\{([0-9a-fA-F]+)\}/g, (all, hex: string) => {
+        const code = parseInt(hex, 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+      })
+      .replace(/\\\//g, '/');
   }
   return text;
 }

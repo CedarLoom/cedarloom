@@ -56,7 +56,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
     // Unhandled worker that already timed out before an earlier end finished handling it.
     { job: 'done-late', sessionProvider: provider, repo: 'o/r', pr: 13, branch: 'feat/late', started, outOfTime: true },
     // A build worker of a ready issue that is still running.
-    { job: 'live-build', sessionProvider: provider, repo: 'o/r', issue: 2, ready: 'cl:ready', branch: 'feat/2-live', started },
+    { job: 'live-build', sessionProvider: provider, repo: 'o/r', issue: 2, ready: 'cl:ready-for-agent', branch: 'feat/2-live', started },
   ]));
 
   const stopped = run('stop');
