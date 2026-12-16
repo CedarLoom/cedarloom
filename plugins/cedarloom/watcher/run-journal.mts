@@ -1,11 +1,13 @@
 // The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/default
-// flow. Its start records the run and its step; its end records the step's end, the worker's result file as an artifact and the run's
-// end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
+// flow. Its start records the run and its step; its end records the step's end, the worker's result file as an artifact, the verdicts of
+// the worker's reviews and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type StepOutcome } from '../core/journal.mts';
 import { type Risk } from '../core/flow.mts';
+import { hookFreeGit } from '../core/git.mts';
+import { parseVerdict, VERDICTS, type Verdict } from '../core/verdict.mts';
 import { keysOf } from './caps.mts';
 import { type Job, log, message, task } from './common.mts';
 import { type Event } from './tasks.mts';
@@ -17,6 +19,8 @@ export type Ended = Extract<Event, { event: 'ended' }>;
 export const claimRun = (job: string) => `${job}.take`;
 export const isTakeRun = (runId: string) => runId.endsWith('.take');
 const RESULT = join('.cedarloom', 'result.json');
+// The most verdict lines of one job the watcher checks: each takes a few git calls.
+const MAX_VERDICTS = 50;
 
 // The risk level the job started at (Role.risk); a role without one is critical where it says so, else routine, until a later wave
 // records the worker's own class.
@@ -59,6 +63,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
         appendEvent(job.job, { event: 'step.ended', step, outcome: stepOutcome(event.outcome), ...(event.reason ? { reason: event.reason.text } : {}), durationMs: Math.max(0, Date.parse(event.exitAt ?? event.at) - Date.parse(job.started)) });
       }
       result(job, step);
+      verdicts(job, step);
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
     foldRunToIndexes(job.job);
@@ -84,4 +89,42 @@ function result(job: Job, step: string) {
     if (!lstatSync(file, { throwIfNoEntry: false })) return;
     recordArtifact(job.job, { sourcePath: file, name: 'result.json', kind: 'result', step });
   } catch (e) { log(`${job.repo}: job ${job.job}: result file not recorded: ${message(e)}`, 'warn'); }
+}
+
+// Why verdict v does not hold on head, the commit the job's worktree has checked out, or null: its head must be head or an ancestor of it,
+// its tree that head's tree and its base an ancestor of that head.
+function unbound(git: (...args: string[]) => string, head: string, v: Verdict): string | null {
+  const ancestor = (a: string, b: string) => { try { git('merge-base', '--is-ancestor', a, b); return true; } catch { return false; } };
+  if (!ancestor(v.headSha, head)) return `head ${v.headSha} is no commit of the job's head ${head}`;
+  let tree = '';
+  try { tree = git('rev-parse', '--verify', '--quiet', `${v.headSha}^{tree}`).trim(); } catch { /* no such commit: the check below */ }
+  if (tree !== v.treeSha) return `tree ${v.treeSha} is not the tree of ${v.headSha}`;
+  if (!ancestor(v.baseSha, v.headSha)) return `base ${v.baseSha} is no ancestor of ${v.headSha}`;
+  return null;
+}
+
+// The verdicts the worker's reviews wrote in its worktree during this job (core/verdict.mts), each as a verdict event of step. The file is
+// the worker's: the journal copies it as an artifact first, and each line of that copy written since the job started is checked against
+// the job's head before it is recorded; a line that fails is logged and left out.
+function verdicts(job: Job, step: string) {
+  if (!job.worktree) return;
+  const file = join(job.worktree, VERDICTS);
+  try {
+    if (!lstatSync(file, { throwIfNoEntry: false })) return;
+    const { event, artifactPath } = recordArtifact(job.job, { sourcePath: file, name: 'verdicts.jsonl', kind: 'verdicts', step });
+    const git = hookFreeGit(job.worktree, undefined, 10_000);
+    const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
+    const since = Date.parse(job.started);
+    let checked = 0;
+    for (const [i, line] of readFileSync(artifactPath, 'utf8').split('\n').entries()) {
+      if (!line.trim()) continue;
+      const v = parseVerdict(line);
+      // A line of an earlier job in the same worktree is not this job's.
+      if (typeof v !== 'string' && Date.parse(v.at) < since) continue;
+      if (++checked > MAX_VERDICTS) { log(`${job.repo}: job ${job.job}: verdicts past the first ${MAX_VERDICTS} not recorded`, 'warn'); break; }
+      const why = typeof v === 'string' ? v : unbound(git, head, v);
+      if (why !== null || typeof v === 'string') { log(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
+      appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: event.id });
+    }
+  } catch (e) { log(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }
 }

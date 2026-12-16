@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'run-journal-'));
@@ -95,4 +98,45 @@ test('run journal: listRuns and activeClaims read only the runs only names', () 
   assert.ok(listRuns().runs.some((r) => r.runId === 'r'));
   assert.deepEqual(activeClaims({ only: (id) => id === 'nothing' }), { claims: {}, runs: [], unreadable: [] });
   rmSync(join(dir, 'runs', 'bad.take'), { recursive: true });
+});
+
+test("run journal: the verdicts a job's reviews wrote are recorded at its end, each bound to the job's head; a forged or earlier line is not", () => {
+  const worktree = mkdtempSync(join(root, 'wt-v-'));
+  const run = initRepo(worktree);
+  const git = (...a) => run(...a).toString();
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
+  git('commit', '-qam', 'change');
+  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const home = mkdtempSync(join(root, 'home-'));
+  const verdict = (...args) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  const first = verdict('--reviewer', 'opus', '--findings', '1,0,2');
+  assert.equal(first.status, 0, first.stderr);
+  const line = JSON.parse(first.stdout);
+  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0]);
+  assert.equal(verdict('--reviewer', 'neon', '--round', '1', '--void').status, 0);
+  // The file stays out of the worker's commits; a usage error writes nothing.
+  assert.equal(git('status', '--porcelain').trim(), '');
+  assert.equal(verdict('--reviewer', 'x', '--void', '--findings', '0,0,0').status, 2);
+  const forged = [
+    { ...line, reviewer: 'other tree', treeSha: 'a'.repeat(40) },
+    { ...line, reviewer: 'other head', headSha: 'b'.repeat(40) },
+    { ...line, reviewer: 'pass with findings', verdict: 'pass' },
+    { ...line, reviewer: 'earlier job', at: '2026-12-16T09:00:00.000Z' },
+  ];
+  writeFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), `${forged.map((f) => JSON.stringify(f)).join('\n')}\nnot json\n`, { flag: 'a' });
+  const v = job('v', { worktree, started: '2026-12-16T10:00:00.000Z' });
+  runStarted(v, 'build', [v]);
+  const lines = [];
+  const log = console.log;
+  console.log = (l) => lines.push(String(l));
+  try { assert.ok(runEnded(v, ended('v'), false)); } finally { console.log = log; }
+  const events = readJournal('v').events;
+  const recorded = events.filter((e) => e.event === 'verdict.recorded');
+  const artifact = events.find((e) => e.event === 'artifact.recorded' && e.kind === 'verdicts');
+  assert.deepEqual(recorded.map((e) => [e.reviewer, e.verdict, e.step, e.treeSha, e.artifactId]), [['opus', 'fail', 'build', line.treeSha, artifact.id], ['neon', 'void', 'build', line.treeSha, artifact.id]]);
+  assert.deepEqual(recorded[0].findings, { blocking: 1, important: 0, minor: 2 });
+  const refused = lines.filter((l) => l.includes('not recorded'));
+  assert.equal(refused.length, 4, lines.join('\n'));
+  assert.ok(['is not the tree of', "is no commit of the job's head", 'does not match its findings', 'no JSON'].every((why) => refused.some((l) => l.includes(why))), refused.join('\n'));
 });
