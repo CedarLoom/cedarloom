@@ -1180,10 +1180,13 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   const humanReply = say('me', 'OWNER', 'A', '2026-12-01T10:05:00Z');
   const botReply = say(bot, 'NONE', 'A', '2026-12-01T10:05:00Z');
   const askCtx = (texts) => ctx({ trust: noTrust, appBot: bot, resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, texts });
-  // Forged QUESTION by appBot is ignored even when a human replies; genuine QUESTION by self is answered by human, ignored when bot replies.
-  assert.equal(decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say(bot, 'NONE', questionBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'skip');
+  // Forged QUESTION by appBot never resumes needs-owner even when a human replies; genuine QUESTION by self is resumed by human, ignored when bot replies.
+  const forgedQ = decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say(bot, 'NONE', questionBody, '2026-12-01T10:00:00Z'), humanReply]));
+  assert.equal(forgedQ.resume, undefined);
   assert.equal(decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say('me', 'OWNER', questionBody, '2026-12-01T10:00:00Z'), botReply])).action, 'skip');
-  assert.equal(decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say('me', 'OWNER', questionBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'follow-up');
+  const answeredQ = decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say('me', 'OWNER', questionBody, '2026-12-01T10:00:00Z'), humanReply]));
+  assert.equal(answeredQ.action, 'follow-up');
+  assert.equal(answeredQ.resume?.author, 'me');
   // Forged DEFAULT by appBot does not hold merge; genuine DEFAULT holds merge against botReply and starts follow-up on humanReply.
   const defaultBody = `${defaultComment('Port 8080.', 'balanced')}${AGENT}`;
   const defaultCtx = (texts) => ctx({ trust: noTrust, appBot: bot, ownerAsk: 'balanced', now: Date.parse('2026-12-01T10:10:00Z'), texts });
