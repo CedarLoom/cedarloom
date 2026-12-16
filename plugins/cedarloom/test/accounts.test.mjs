@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { accountsMap, Refused, resolveConfig } from '../core/config.mts';
+import { accountsMap, modelLine, Refused, resolveConfig } from '../core/config.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
 
@@ -24,8 +24,8 @@ function makeBin(root) {
         usageAgeSeconds: 10,
         email: 'secret@example.com',
         usage: {
-          fiveHour: { pct: 12, resetsAt: '2026-12-16T12:00:00Z' },
-          sevenDay: { pct: 34, resetsAt: '2026-12-20T12:00:00Z' },
+          fiveHour: { pct: 95, resetsAt: '2026-12-16T12:00:00Z' },
+          sevenDay: { pct: 95, resetsAt: '2026-12-20T12:00:00Z' },
         },
       },
       { number: 2, active: false, usageStatus: 'relogin_required', email: 'private@example.com' },
@@ -63,8 +63,24 @@ function makeBin(root) {
     `#!/bin/sh\nread line\ncase "$line" in *'"subtype":"get_usage"'*) /bin/cat '${answer}' ;; esac\nexec /bin/sleep 30\n`,
     { mode: 0o755 },
   );
+  const nowSec = Math.floor(Date.now() / 1000);
+  const codexAuth = {
+    schema_version: 1,
+    accounts: [{
+      account_key: 'k',
+      active: true,
+      usage: {
+        source: 'cache',
+        updated_at: nowSec,
+        primary: { used_percent: 50, window_minutes: 300, resets_at: nowSec + 3600 },
+        secondary: { used_percent: 50, window_minutes: 10080, resets_at: nowSec + 86400 },
+      },
+    }],
+  };
+  writeFileSync(join(bin, 'codex-auth'), `#!/bin/sh\necho '${JSON.stringify(codexAuth)}'\n`, { mode: 0o755 });
   chmodSync(join(bin, 'cswap'), 0o755);
   chmodSync(join(bin, 'claude'), 0o755);
+  chmodSync(join(bin, 'codex-auth'), 0o755);
   return bin;
 }
 
@@ -115,6 +131,14 @@ test('accounts config picks the provider', async (t) => {
     const capRead = readings(accountsMap(resolvedSignedIn.accounts)).usage(['claude']);
     assert.equal(capRead[0]?.reader, 'claude get_usage');
     assert.equal(capRead[0]?.state, 'read');
+
+    // modelLine / pickReviewer honors accounts.claude: "signed-in" (Claude 60% room > Codex 50% room -> Claude) vs default cswap (5% room < Codex 50% room -> Codex).
+    const cfgReviewSignedIn = userCfg(join(root, 'review-signed-in'), { agents: ['claude', 'codex'], models: { review: ['frontier'] }, accounts: { claude: 'signed-in' } });
+    const cfgReviewDefault = userCfg(join(root, 'review-default'), { agents: ['claude', 'codex'], models: { review: ['frontier'] } });
+    const resReviewSignedIn = resolveConfig({ project: null, skipProject: true, env: { XDG_CONFIG_HOME: cfgReviewSignedIn, PATH: bin } });
+    const resReviewDefault = resolveConfig({ project: null, skipProject: true, env: { XDG_CONFIG_HOME: cfgReviewDefault, PATH: bin } });
+    assert.match(modelLine(resReviewSignedIn, 'claude'), /reviewers claude /);
+    assert.match(modelLine(resReviewDefault, 'claude'), /reviewers codex /);
 
     const syncDefault = readAccounts(['claude'], accountsMap(withCswap.accounts));
     assert.equal(syncDefault[0]?.reader, 'cswap');
