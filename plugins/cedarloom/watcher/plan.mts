@@ -1,6 +1,6 @@
 // Plan issues (docs/plugins/questions.md#plan-issues): an automated backlog, maintain or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
-// Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]
+// Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,21 +9,22 @@ import { agentPost, byAgent } from './thread.mjs';
 import { escaped } from './policy.mjs';
 import { trusts, writers } from './precheck.mjs';
 import type { Run } from '../providers/repository/contract.mts';
-import { resolveConfig } from '../core/config.mts';
+import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
 import { hosted, REPO_NAME, standalone } from '../core/registry.mts';
 import { ready } from '../skills/workflow/scripts/text.mts';
-import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
+import { PLAN_TITLE } from './watch.mts';
 
-// The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/guard).
-export const PLAN_ACCEPTED = 'cl:plan-accepted';
 const PREFIX = PLAN_TITLE;
-const SOURCES = [FROM_BACKLOG, FROM_MAINTAIN, FROM_IMPROVE];
+// The label roles of a plan's source: an automated backlog run's (skills/backlog/references/apply.md, Propose), a scheduled maintain
+// run's, which the watcher files (schedules.mts PLANS), and the kaizen skill's improvement step's. A plan also carries needsHuman.
+export type Source = Extract<LabelRole, 'fromBacklog' | 'fromMaintain' | 'fromImprove'>;
+const SOURCES: Source[] = ['fromBacklog', 'fromMaintain', 'fromImprove'];
 // GitHub takes an issue body of at most 65,536 characters; an item that would pass this waits for a later plan.
 const MAX_BODY = 60_000;
 const MAX_TITLE = 200;
 const MAX_FIELD = 500;
 const MAX_ITEM_BODY = 6_000;
-// A PLAN_ACCEPTED label added within this many milliseconds of the plan's creation came with it.
+// A planAccepted label added within this many milliseconds of the plan's creation came with it.
 const FILED_WITH = 60_000;
 // Each item's data, hidden in the body as JSON: < and > escaped, so no text closes the comment, and U+2028 and U+2029, so it stays one line.
 const DATA = /^<!-- cl-plan-item (\{.*\}) -->$/;
@@ -96,13 +97,13 @@ function whole(repo: string, n: number, body: string) {
 }
 
 // A plan body: what to do, then per item its checkbox line, its why, impact and evidence, the issue it would become and its data.
-export function planBody(list: (Stored & { ticked?: boolean })[]): string {
+export function planBody(list: (Stored & { ticked?: boolean })[], labels: Labels): string {
   const head = [
     `Proposals of automated runs. Nothing changed yet, and nothing is filed for an item until you accept it.`,
     '',
-    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${PLAN_ACCEPTED}\`. The watcher (or \`node watcher/plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
+    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${labels.planAccepted}\`. The watcher (or \`node watcher/plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
     '',
-    `An item marked removal closes issues or drops Done when items: its issue still needs your \`cl:removal-ok\` on each issue it removes.`,
+    `An item marked removal closes issues or drops Done when items: its issue still needs your \`${labels.removalOk}\` on each issue it removes.`,
   ];
   const shown = list.map((i) => [
     `- [${i.ticked ? 'x' : ' '}] ${i.n}. **${i.title}**${i.removal ? ' (removal)' : ''}${i.issue ? ` (filed as #${i.issue})` : ''}`,
@@ -121,20 +122,23 @@ export function planBody(list: (Stored & { ticked?: boolean })[]): string {
   return agentPost([...head, '', ...shown].join('\n'));
 }
 
-// The repository and issue providers of repo by its config, from the registry, over gh.
-const hostsOf = (repo: string, gh: Run) => hosted(resolveConfig({ project: null, repo }).providers, gh);
+// The repository and issue providers of repo by its config, from the registry, over gh, and its label names: the user and local
+// config, the only layers that set either.
+const configOf = (repo: string) => resolveConfig({ project: null, repo });
+const hostsOf = (repo: string, gh: Run) => hosted(configOf(repo).providers, gh);
 
 // The plans of source in repo, open or closed, newest first. Only a person with triage access labels an issue.
-export const plans = (repo: string, source: string, gh: Run) => hostsOf(repo, gh).issues.list(repo, { state: 'all', label: source, limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
+export const plans = (repo: string, source: Source, gh: Run) => hostsOf(repo, gh).issues.list(repo, { state: 'all', label: configOf(repo).labels[source], limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
 const isOpen = (p: Listed) => p.state.toLowerCase() === 'open';
-const hasAccepted = (p: Pick<Listed, 'labels'>) => p.labels.some((l) => l.name.toLowerCase() === PLAN_ACCEPTED);
+const hasAccepted = (p: Pick<Listed, 'labels'>, labels: Labels) => p.labels.some((l) => l.name.toLowerCase() === labels.planAccepted.toLowerCase());
 
-// Files the run's items as one plan issue of source in repo, labelled source and NEEDS_OWNER, titled `Plan: <kind> <date>`; or, while a
-// plan of source is open and not yet accepted, adds them to it, says so in a comment and labels it NEEDS_OWNER again. An item is
+// Files the run's items as one plan issue of source in repo, labelled source and needsHuman, titled `Plan: <kind> <date>`; or, while a
+// plan of source is open and not yet accepted, adds them to it, says so in a comment and labels it needsHuman again. An item is
 // skipped while an open plan of source holds its key, once a closed plan dropped it, so a dropped item stays dropped, and while the
 // issue an accepted one became is open. No new item files nothing. With apply false, a dry run of gh reads.
-export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: string; kind: string; source: string; list: Item[]; gh: Run; now: Date; apply: boolean }) {
+export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: string; kind: string; source: Source; list: Item[]; gh: Run; now: Date; apply: boolean }) {
   const tracker = hostsOf(repo, gh).issues;
+  const { labels } = configOf(repo);
   const found = plans(repo, source, gh);
   // Whether issue n of repo is open; a deleted one is not.
   const issueOpen = (n: number) => {
@@ -160,7 +164,7 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
     known.add(i.key);
     return true;
   });
-  const open = found.find((p) => isOpen(p) && !hasAccepted(p));
+  const open = found.find((p) => isOpen(p) && !hasAccepted(p, labels));
   const kept = open ? whole(repo, open.number, open.body) : [];
   // shortcut: an item's time is this machine's clock, which an accept answer's GitHub time is compared with; NTP keeps them seconds
   // apart. Take the time of the run's comment on GitHub once a skewed clock drops or takes an item.
@@ -168,55 +172,58 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
   let next = Math.max(0, ...kept.map((i) => i.n)) + 1;
   const added: Stored[] = [];
   for (const i of fresh) {
-    if (planBody([...kept, ...added, { ...i, n: next, at }]).length > MAX_BODY) { skipped.push({ title: i.title, why: 'the plan is full: it waits for the next plan' }); continue; }
+    if (planBody([...kept, ...added, { ...i, n: next, at }], labels).length > MAX_BODY) { skipped.push({ title: i.title, why: 'the plan is full: it waits for the next plan' }); continue; }
     added.push({ ...i, n: next++, at });
   }
   if (!added.length) return { plan: open?.url ?? null, added: [], skipped };
-  const body = planBody([...kept, ...added]);
+  const body = planBody([...kept, ...added], labels);
   const numbers = added.map((i) => i.n).join(', ');
   if (!apply) return { dryRun: true, plan: open?.url ?? `a new issue titled ${PREFIX}${kind} ${date}`, added: added.map((i) => ({ n: i.n, title: i.title })), skipped, body };
   if (open) {
     tracker.edit(repo, open.number, { body });
-    tracker.edit(repo, open.number, { addLabels: [NEEDS_OWNER] });
+    tracker.edit(repo, open.number, { addLabels: [labels.needsHuman] });
     tracker.comment(repo, open.number, agentPost(`The ${kind} run of ${date} added items ${numbers}.`));
     return { plan: open.url, added: added.map((i) => ({ n: i.n, title: i.title })), skipped };
   }
-  const url = tracker.create(repo, `${PREFIX}${kind} ${date}`, [source, NEEDS_OWNER], body);
+  const url = tracker.create(repo, `${PREFIX}${kind} ${date}`, [labels[source], labels.needsHuman], body);
   return { plan: url, added: added.map((i) => ({ n: i.n, title: i.title })), skipped };
 }
 
 // The issue an accepted item becomes: its body, the plan it came from and, for a removal, the consent it still needs. No agent line:
 // the owner accepted it, so it counts as the owner's text, and the ready check refuses an HTML comment.
-const issueBody = (repo: string, plan: number, i: Stored) => [
+const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => [
   i.body,
   '',
-  ...(i.removal ? [`Removal: each issue this closes, or whose Done when items it drops, needs the owner's \`cl:removal-ok\` first.`, ''] : []),
+  ...(i.removal ? [`Removal: each issue this closes, or whose Done when items it drops, needs the owner's \`${removalOk}\` first.`, ''] : []),
   `From item ${i.n} of the plan ${repo}#${plan}, which the owner accepted.`,
 ].join('\n');
 
-// Runs an accepted plan: plan n of repo must be open and carry a source label and PLAN_ACCEPTED. The label counts when added last by a
+// Runs an accepted plan: plan n of repo must be open and carry a source label and planAccepted. The label counts when added last by a
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
 // trusted author (watcher/precheck.mjs), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
-// labelled readyLabel when given and its body passes the ready check, else cl:plan; the plan records its number at once, so a rerun
+// labelled ready where ready holds (readyIssues on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
-export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { repo: string; n: number; gh: Run; readyLabel: string | null; trustedAuthors?: string[] }) {
+export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[] }) {
   const { repository, issues: tracker } = hostsOf(repo, gh);
+  const { labels: names } = configOf(repo);
+  const accepts = names.planAccepted;
   const plan = tracker.view(repo, n);
   const labels = plan.labels.map((l) => l.name.toLowerCase());
-  if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || !SOURCES.some((s) => labels.includes(s))) throw new Error(`${repo}#${n} is no open plan: its title starts with ${JSON.stringify(PREFIX)} and it carries ${SOURCES.join(' or ')}`);
-  if (!labels.includes(PLAN_ACCEPTED)) throw new Error(`${repo}#${n} has no ${PLAN_ACCEPTED} label: the owner accepts a plan by adding it`);
+  const sources = SOURCES.map((s) => names[s]);
+  if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || !sources.some((s) => labels.includes(s.toLowerCase()))) throw new Error(`${repo}#${n} is no open plan: its title starts with ${JSON.stringify(PREFIX)} and it carries ${sources.join(' or ')}`);
+  if (!labels.includes(accepts.toLowerCase())) throw new Error(`${repo}#${n} has no ${accepts} label: the owner accepts a plan by adding it`);
   const writes = writers((login) => repository.permission(repo, login));
   // A person with triage access can label an issue, but only write access marks work ready (watcher ready issues). A label added as
   // the plan was filed (the guard does not read a new issue's labels from gh api --input) is no owner's acceptance.
-  const event = tracker.events(repo, n, false).findLast((e) => e.event === 'labeled' && e.label?.toLowerCase() === PLAN_ACCEPTED);
-  const refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${PLAN_ACCEPTED} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
-    : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${PLAN_ACCEPTED} was added as the plan was filed`
+  const event = tracker.events(repo, n, false).findLast((e) => e.event === 'labeled' && e.label?.toLowerCase() === accepts.toLowerCase());
+  const refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${accepts} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
+    : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${accepts} was added as the plan was filed`
     : parse(plan.body).problem;
   if (refused) {
     // The label first: if its removal fails, the next poll posts no second comment.
-    tracker.edit(repo, n, { removeLabels: [PLAN_ACCEPTED] });
-    tracker.comment(repo, n, agentPost(`Not run: ${refused}. Fix it, restoring the body from its history if it was edited, and add \`${PLAN_ACCEPTED}\` again.`));
+    tracker.edit(repo, n, { removeLabels: [accepts] });
+    tracker.comment(repo, n, agentPost(`Not run: ${refused}. Fix it, restoring the body from its history if it was edited, and add \`${accepts}\` again.`));
     return { plan: n, refused };
   }
   const { list } = parse(plan.body);
@@ -230,13 +237,13 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
   const accepted = list.filter((i) => i.ticked || named.has(i.n));
   for (const i of accepted) {
     if (i.issue) continue;
-    const body = issueBody(repo, n, i);
-    const label = readyLabel && !ready(body).length ? readyLabel : PLAN;
+    const body = issueBody(repo, n, i, names.removalOk);
+    const label = readyOn && !ready(body).length ? names.ready : names.plan;
     const url = tracker.create(repo, i.title, [label], body);
     const created = repository.parseWebUrl(url);
     if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);
     i.issue = created.number;
-    tracker.edit(repo, n, { body: planBody(list) });
+    tracker.edit(repo, n, { body: planBody(list, names) });
   }
   const dropped = list.filter((i) => !accepted.includes(i));
   const said = [
@@ -247,17 +254,21 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
   return { plan: n, filed: accepted.map((i) => ({ n: i.n, issue: i.issue! })), dropped: dropped.map((i) => i.n) };
 }
 
-// The open plans of repo that carry PLAN_ACCEPTED.
-export const acceptedPlans = (repo: string, gh: Run) => hostsOf(repo, gh).issues.list(repo, { state: 'open', label: PLAN_ACCEPTED, limit: 100 }).filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => SOURCES.includes(l.name.toLowerCase()))).map((p) => p.number);
+// The open plans of repo that carry planAccepted.
+export const acceptedPlans = (repo: string, gh: Run) => {
+  const { labels } = configOf(repo);
+  const sources = SOURCES.map((s) => labels[s].toLowerCase());
+  return hostsOf(repo, gh).issues.list(repo, { state: 'open', label: labels.planAccepted, limit: 100 }).filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => sources.includes(l.name.toLowerCase()))).map((p) => p.number);
+};
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const usage = 'usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]';
+  const usage = 'usage: node watcher/plan.mts accept <owner/repo> <number> [--ready]';
   try {
-    const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'string' } } });
+    const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'boolean' } } });
     if (command !== 'accept' || !repo || !REPO_NAME.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
     // The trustedAuthors of the user and local config: the watcher adds the project config's from the default branch.
-    const result = acceptPlan({ repo, n: Number(number), gh: standalone(), readyLabel: values.ready ?? null, trustedAuthors: resolveConfig({ project: null, repo }).trustedAuthors });
+    const result = acceptPlan({ repo, n: Number(number), gh: standalone(), ready: values.ready === true, trustedAuthors: configOf(repo).trustedAuthors });
     console.log(JSON.stringify(result, null, 2));
     if ('refused' in result) process.exitCode = 1;
   } catch (e) {

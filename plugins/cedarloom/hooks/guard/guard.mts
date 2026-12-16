@@ -9,7 +9,7 @@ import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, runGh } from './github.mts';
+import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -638,6 +638,8 @@ if ('warning' in loaded || loaded.settings.features.guard) {
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const allow = !('warning' in loaded) && loaded.settings.allowRemovals;
+    // A config it could not load names no owner's label: every label a call names counts as one.
+    ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     reason = typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit)) ? await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh))) : null;

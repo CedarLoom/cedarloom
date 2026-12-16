@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
+import { batchOf, type Answer } from '../providers/batch/contract.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { REPO_NAME } from '../core/registry.mts';
@@ -123,10 +124,11 @@ export function condense(transcript: string): string {
 // The text with its middle left out past MAX characters.
 const capped = (text: string) => (text.length > MAX ? `${text.slice(0, MAX / 2)}\n[${text.length - MAX} characters left out]\n${text.slice(-MAX / 2)}` : text);
 
-// The judge of a run whose builder ran on builder: the judge role's first candidate on a judge agent of another vendor than the builder's,
-// else its first on a judge agent. shortcut: an agent stands for its vendor, so an Antigravity or OpenCode model of the builder's vendor counts as another.
+// The judge of a run whose builder ran on builder: the judge role's first candidate on a judge agent (or a batch provider's model) of
+// another vendor than the builder's, else its first there. shortcut: an agent stands for its vendor, so an Antigravity or OpenCode
+// model of the builder's vendor counts as another.
 export function judgeOf(role: { candidates: Candidate[] }, builder: string | null): Candidate | undefined {
-  const runnable = role.candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent));
+  const runnable = role.candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent) || batchOf(c.agent, c.model));
   return runnable.find((c) => c.agent !== builder) ?? runnable[0];
 }
 
@@ -247,7 +249,14 @@ export function transcriptOf(env: Env, id: string): string | undefined {
 // on, as a leftover batch checked room on it alone (docs/watcher/scheduled.md#leftover-runs); a run whose judge is on another waits.
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[] };
+// A batch runs every prompt of a pass on one model of a batch provider (providers/batch/contract.mts) and answers each in order.
+type Batch = (c: Candidate, prompts: string[]) => Answer[];
+const runBatch: Batch = (c, prompts) => {
+  const found = batchOf(c.agent, c.model);
+  if (!found) throw new Error(`${c.agent} ${c.model}: no batch provider runs it`);
+  return found.provider.run(found.model, prompts);
+};
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; batch?: Batch; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[] };
 // A run a plan would grade: its job, the scorers due and the estimated input tokens of their judge calls.
 type Planned = { job: string | null; scorers: string[]; tokens: number };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
@@ -269,7 +278,7 @@ export function score({ env = process.env, ...options }: Options = {}): Row[] {
   return withLock(`${file}.lock`, () => scoreRows(file, { env, ...options }));
 }
 
-function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runChild, now = () => new Date(), log = console.error, task, plan }: Options): Row[] {
+function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runChild, batch = runBatch, now = () => new Date(), log = console.error, task, plan }: Options): Row[] {
   const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
   const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
@@ -336,6 +345,17 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
       return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.agent, transcripts: transcripts as string[] }];
     });
   const rows: Row[] = [];
+  const named = (run: Run) => run.job ?? run.sessions.join(' ');
+  const record = (run: Run, scorer: Scorer, c: Candidate, answer: { text: string; tokens: Tokens | null }) => {
+    let graded;
+    try { graded = verdict(answer.text, scorer); } catch (e) { log(`${named(run)}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); return; }
+    const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: c, tokens: answer.tokens };
+    // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
+    appendFileSync(file, `\n${JSON.stringify(row)}`);
+    rows.push(row);
+  };
+  // The prompts of a batch provider's judge, by its model: each model's run as one batch after the pass, so one session serves them all.
+  const batched = new Map<string, { c: Candidate; asks: { run: Run; scorer: Scorer; prompt: string }[] }>();
   for (const run of runs) {
     const config = configOf(run.repo);
     const all = selected(run.repo);
@@ -343,21 +363,33 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     const due = all.filter((s) => !done.has(key(run, s.name)) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
-    if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the agents a judge runs on`);
+    if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
     if (only !== undefined && c.agent !== only) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     if (plan) {
       plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: due.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0) });
       continue;
     }
-    for (const scorer of due) {
-      let graded, tokens;
-      try { const answer = judge(c, prompt(scorer, transcript)); tokens = answer.tokens; graded = verdict(answer.text, scorer); } catch (e) { log(`${run.job ?? run.sessions.join(' ')}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
-      const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: c, tokens };
-      // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-      appendFileSync(file, `\n${JSON.stringify(row)}`);
-      rows.push(row);
+    if (batchOf(c.agent, c.model)) {
+      const key = JSON.stringify([c.agent, c.model]);
+      if (!batched.has(key)) batched.set(key, { c, asks: [] });
+      batched.get(key)!.asks.push(...due.map((scorer) => ({ run, scorer, prompt: prompt(scorer, transcript) })));
+      continue;
     }
+    for (const scorer of due) {
+      let answer;
+      try { answer = judge(c, prompt(scorer, transcript)); } catch (e) { log(`${named(run)}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
+      record(run, scorer, c, answer);
+    }
+  }
+  for (const { c, asks } of batched.values()) {
+    let answers: Answer[];
+    try { answers = batch(c, asks.map((a) => a.prompt)); } catch (e) { log(`${c.model}: ${asks.length} judge prompts not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
+    asks.forEach(({ run, scorer }, i) => {
+      const answer = answers[i] ?? { error: 'the batch gave no answer' };
+      if ('error' in answer) log(`${named(run)}: ${scorer.name} not graded: ${answer.error}`);
+      else record(run, scorer, c, answer);
+    });
   }
   return rows;
 }

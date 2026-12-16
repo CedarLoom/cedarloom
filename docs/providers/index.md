@@ -1,6 +1,6 @@
 # Providers
 
-A provider is one interchangeable integration of one capability: the agent CLI a worker runs, the tool that hosts its session, its sandbox, the Git host, the issue tracker and where notifications go ([decision 0009](../decisions/0009-providers-by-capability.md)). This page lists the providers of each capability, which of them are supported or experimental, and how to pick the Git host and the issue tracker of a repository.
+A provider is one interchangeable integration of one capability: the agent CLI a worker runs, the route an open-weight model is served on, the tool that hosts its session, its sandbox, the Git host, the issue tracker and where notifications go ([decision 0009](../decisions/0009-providers-by-capability.md)). This page lists the providers of each capability, which of them are supported or experimental, and how to pick the Git host and the issue tracker of a repository.
 
 ## Support
 
@@ -27,9 +27,11 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`; `opencode` for interactive sessions only | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
+| model | `openrouter`, `deepseek`, `moonshotai`, `zai`, `minimax`, `alibaba`, `mistral`, `openai-compatible`, all experimental | each one's key or endpoint variable ([Model providers](models.md)) |
 | session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt`, `podman`, `docker` | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
+| batch | `colab` (experimental) | a `models.judge` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` ([Colab](colab.md)) |
 
 ## Pick the Git host and the tracker
 

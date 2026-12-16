@@ -41,7 +41,8 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
 config();
-const { cappedRun, ciWaited, cycle, defaultBranch, late, outcomeOf, polledStatus, spent, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { cappedRun, ciWaited, cycle, late, outcomeOf, polledStatus, spent, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { defaultBranch } = await import('../watcher/common.mts');
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the provider's calls and the agent's workers (its slots).
@@ -157,7 +158,7 @@ test('watcher: late counts active time: a scheduled run is out of time after sch
     // A worker has its minutes cap instead.
     [{ followUp: true, pr: 7 }, '23:00:00', false],
     [{ alerts: ['dependabot-1'] }, '23:00:00', false],
-    [{ issue: 3, ready: 'cl:ready' }, '23:00:00', false],
+    [{ issue: 3, ready: 'cl:ready-for-agent' }, '23:00:00', false],
   ]) assert.equal(late({ started, ...job }, at(time), 2), out, JSON.stringify({ job, time }));
 });
 

@@ -52,9 +52,9 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   assert.equal(failed.length, 1);
   assert.deepEqual(lines(), [
     { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: link, risk: 'critical' },
-    { task: 'o/a#11', reason: 'its worker ran out of time (its usage cap of 1000 tokens)', ask: 'balanced', asks: 'strict', choice: 'go on by the usual rules without needs-owner', url: 'https://github.com/o/a/pull/11#issuecomment-2', risk: 'routine' },
+    { task: 'o/a#11', reason: 'its worker ran out of time (its usage cap of 1000 tokens)', ask: 'balanced', asks: 'strict', choice: 'go on by the usual rules without the needs-human label', url: 'https://github.com/o/a/pull/11#issuecomment-2', risk: 'routine' },
     { task: 'o/a#12', reason: 'a follow-up left the head at abc', ask: 'bypass', asks: 'auto', choice: 'one more follow-up', url: 'https://github.com/o/a/pull/12#issuecomment-3', risk: 'elevated' },
-    { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'bypass', asks: 'auto', choice: 'leave the pull request open without needs-owner', url: null, risk: 'critical' },
+    { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'bypass', asks: 'auto', choice: 'leave the pull request open without the needs-human label', url: null, risk: 'critical' },
     { task: 'o/a#14', reason: 'a question of its worker', ask: 'auto', asks: 'balanced', choice: 'Port 8080.', url: 'https://github.com/o/a/pull/14#issuecomment-4', risk: 'elevated' },
     { task: 'o/a#15', reason: 'a question of its worker', ask: 'bypass', asks: 'auto', choice: 'Merge the critical fix.', url: 'https://github.com/o/a/pull/15#issuecomment-5', risk: 'critical' },
     { task: 'o/a#20', reason: 'the fix of red main, critical or not', ask: 'bypass', asks: 'auto', choice: 'merge the fix of the red default branch', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },

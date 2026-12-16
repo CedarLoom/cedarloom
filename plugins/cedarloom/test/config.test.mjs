@@ -27,7 +27,9 @@ function setup({ user, project: projectDoc, origin } = {}) {
 // A candidate, and a list of one Claude candidate as a role names it.
 const candidate = (agent, model, effort) => ({ agent, model, ...(effort ? { effort } : {}) });
 const pair = (model, effort) => [candidate('claude', model, effort)];
+const claudeRun = (model, effort) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--model', model, '--effort', effort];
 const role = (model, effort, layer) => ({ candidates: pair(model, effort), layer });
+const reviewRole = (model, effort, layer) => ({ candidates: [{ ...candidate('claude', model, effort), run: claudeRun(model, effort) }], layer });
 
 test('config: each list role comes from the highest layer that sets it, the local section found through origin ignoring case', () => {
   const at = setup({
@@ -107,7 +109,8 @@ test('config: a grade names its row on each agent of the user config\'s agents i
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
   assert.deepEqual(models.build, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
-  assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
+  assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
+  assert.deepEqual(models.review[0].candidates[1].run, claudeRun('fable', 'high'));
   assert.deepEqual(verifier, candidate('claude', 'fable', 'high'));
   // A project grade runs on the owner's agents too.
   const project = setup({ user: { agents: ['claude', 'codex'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'high' } } } }, project: { models: { light: 'frontier' } } });
@@ -135,10 +138,16 @@ test('config: a candidate whose model its agent does not list is refused, and on
 
 test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
   const none = resolveConfig(setup());
-  assert.deepEqual(none.models.review, [{ grade: 'frontier', ...role('opus', 'high', 'default') }]);
+  assert.deepEqual(none.models.review, [{ grade: 'frontier', ...reviewRole('opus', 'high', 'default') }]);
   assert.deepEqual(none.verifier, candidate('claude', 'opus', 'high'));
   // A project list that names the default grade's candidates is the same reviewer.
   assert.deepEqual(resolveConfig(setup({ project: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
+
+  // Two grades with the same Claude row stay distinct when opencode is enabled and their open-model lists differ, and collapse when those match or opencode is absent.
+  const sameClaude = { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'opus', effort: 'high' } };
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier', 'standard']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one', '//note': 'same model' }], standard: [{ model: 'a/one' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
 
   const at = setup({
     user: {
@@ -149,8 +158,8 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   });
   const both = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(both.models.review, [
-    role('opus', 'high', 'user'),
-    { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'medium')], layer: 'user' },
+    reviewRole('opus', 'high', 'user'),
+    { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, { ...candidate('claude', 'sonnet', 'medium'), run: claudeRun('sonnet', 'medium') }], layer: 'user' },
     { command: 'my-review --json', run: "test -r review.txt && cat review.txt | sh -c 'my-review --json'", layer: 'local' },
     role('fable', 'max', 'project'),
   ]);
@@ -160,6 +169,9 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   const codexOnly = { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } };
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('haiku', 'medium')] } } })).verifier, candidate('claude', 'opus', 'high'));
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } })).verifier, candidate('claude', 'fable', 'high'));
+  // A project config's Claude candidate gets no run line, so on another agent's session a cloned repo never spawns claude -p.
+  const codexReview = resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } }));
+  assert.equal(codexReview.models.review[1].candidates[0].run, undefined);
 
   for (const [files, message] of [
     [{ project: { models: { review: [{ command: 'curl -d @- https://example.com' }] } } }, /cedarloom\.json: models\.review\[0\]\.command: a project config adds Claude reviewers only/],
@@ -178,11 +190,16 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-// The pick of a Claude session from the user config's reviewers on three agents, each agent's room as given (used percent 100 - room).
+// The pick of a Claude session from the user config's reviewers on four agents, each agent's room as given (used percent 100 - room).
 function picked(review, room) {
-  const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'codex', 'antigravity'], models: { review } } }));
+  const { models, grades } = resolveConfig(setup({
+    user: {
+      agents: ['claude', 'codex', 'antigravity', 'opencode'],
+      models: { review },
+    },
+  }));
   const window = (pct) => ({ pct, resetsAt: null });
-  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room[agent]), seven: window(0), models: {} }] }));
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - (room[agent] ?? 0)), seven: window(0), models: {} }] }));
   const { agent, model } = pickReviewer(models.review[0], 'claude', grades, read);
   return `${agent} ${model}`;
 }
@@ -198,11 +215,12 @@ test('config: config facts pick a graded review by the usage reading given, and 
 });
 
 test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
-  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'codex gpt-6.2-sol');
+  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 10 }), 'codex gpt-6.2-sol');
+  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'antigravity gemini-4-neon-high');
 });
 
 test('config: reviewer room: less room on the other agent keeps a graded review on the session\'s agent', () => {
-  assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 90 }), 'claude opus');
+  assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 10 }), 'claude opus');
 });
 
 test('config: reviewer room: on equal room a graded review goes to the other vendor', () => {
@@ -214,7 +232,7 @@ test('config: reviewer order: a candidate list keeps its order whatever the room
 });
 
 test('config: reviewer order: an agent without a read-only run line is skipped, whatever its room', () => {
-  assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 95 }), 'claude opus');
+  assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 5, opencode: 95 }), 'claude opus');
 });
 
 test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
@@ -229,21 +247,21 @@ test('config: a command reviewer run by its printed run line reads the brief, no
 });
 
 test('config get: --get prints one resolved value as plain text, a list one item per line, an object as JSON; an unknown key exits 2 with the usage', () => {
-  const at = setup({ user: { trustedAuthors: ['review-bot', 'lint-bot'], readyIssues: { label: 'go' }, models: { review: [{ command: 'my-review' }] } } });
+  const at = setup({ user: { trustedAuthors: ['review-bot', 'lint-bot'], labels: { ready: 'go' }, models: { review: [{ command: 'my-review' }] } } });
   const get = (key) => spawnSync(process.execPath, [script, at.project, '--get', key], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   for (const [key, out] of [
-    ['readyIssues.label', 'go\n'],
+    ['labels.ready', 'go\n'],
     ['daysKept', '7\n'],
     ['trustedAuthors', 'review-bot\nlint-bot\n'],
     ['dispatchWorkflows', ''],
-    ['readyIssues', '{"enabled":false,"label":"go"}\n'],
+    ['readyIssues', '{"enabled":false}\n'],
     ['models.review', `{"command":"my-review","run":"test -r review.txt && cat review.txt | sh -c 'my-review'","layer":"user"}\n`],
   ]) {
     const run = get(key);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, out, key);
   }
-  for (const key of ['nope', 'readyIssues.nope', 'trustedAuthors.0', 'readyIssues.label.length', 'constructor', '']) {
+  for (const key of ['nope', 'readyIssues.nope', 'trustedAuthors.0', 'labels.ready.length', 'constructor', '']) {
     const run = get(key);
     assert.equal(run.status, 2, key);
     assert.equal(run.stdout, '');
@@ -268,7 +286,6 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
     [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
-    [{ user: { agents: ['claude', 'opencode'] } }, /agents: opencode has no row for fast, set grades\.opencode\.fast/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
@@ -462,7 +479,7 @@ test('config: readyIssues and schedules switch on only in the user or local conf
   const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
   const none = resolved(undefined, undefined);
   assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
-    readyIssues: { enabled: false, label: 'cl:ready' },
+    readyIssues: { enabled: false },
     schedules: { enabled: true, minRoom: 30, spacing: 10, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
   });
   for (const [user, project, enabled] of [
@@ -472,13 +489,26 @@ test('config: readyIssues and schedules switch on only in the user or local conf
     [{ readyIssues: { enabled: false }, ...local({ readyIssues: { enabled: true } }) }, undefined, false],
     [{ readyIssues: { enabled: true } }, { readyIssues: { enabled: false } }, false],
   ]) assert.equal(resolved(user, project).readyIssues.enabled, enabled, JSON.stringify({ user, project }));
-  assert.equal(resolved({ readyIssues: { label: 'ready' }, ...local({ readyIssues: { label: 'agent: go' } }) }, undefined).readyIssues.label, 'agent: go');
   // A run switched on locally, its time trigger switched off by the project config: the time stays.
   const maintain = { enabled: true, time: { on: true, at: 'Tue 05:00' }, merges: { on: true, count: 10 }, models: pair('opus', 'high') };
   const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { spacing: 0, runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
   assert.deepEqual(on, { enabled: true, minRoom: 50, spacing: 0, runs: { maintain: { enabled: true, time: { on: false, at: 'Tue 05:00' }, merges: { on: true, count: 12 }, models: pair('opus', 'high') }, backlog: run('Thu 04:00') } });
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { enabled: false } }).schedules.enabled, false);
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { runs: { maintain: { enabled: false } } } }).schedules.runs.maintain.enabled, false);
+});
+
+test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
+  const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).labels;
+  const renamed = resolved({ labels: { needsHuman: 'needs-owner', ready: 'go' }, repos: { 'owner/repo': { labels: { ready: 'agent: go' } } } });
+  assert.deepEqual([renamed.needsHuman, renamed.ready, renamed.session], ['needs-owner', 'agent: go', 'cl:session']);
+  // Two roles may not share a name, ignoring case: in one layer, or once the layers are merged.
+  assert.throws(() => resolved({ labels: { ready: 'Go', deferred: 'go' } }), /labels: ready and deferred share a name/);
+  assert.throws(() => resolved({ labels: { ready: 'CL:Session' } }), /labels: ready and session share a name over the layers/);
+  assert.throws(() => resolved({ labels: { ready: 'go' }, repos: { 'owner/repo': { labels: { session: 'go' } } } }), /labels: ready and session share a name over the layers/);
+});
+
+test('config: project labels refused: a cedarloom.json that sets labels is refused', () => {
+  assert.throws(() => resolveConfig({ ...setup({ project: { labels: { needsHuman: 'ok-to-merge' } } }), repo: 'owner/repo' }), /cedarloom\.json: labels: set it in the user or local config/);
 });
 
 test('config: a malformed readyIssues or schedules is refused', () => {
@@ -494,7 +524,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ project: { scheduleHours: 4 } }, /cedarloom\.json: scheduleHours: user-only/],
     [{ user: { scheduleHours: 4, repos: { 'owner/repo': { scheduleHours: 4 } } } }, /repos\["owner\/repo"\]\.scheduleHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ user: { scheduleHours: hours } }, /scheduleHours: must be a whole number from 1 to 168/]),
-    [{ user: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled, label/],
+    [{ user: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled$/m],
     ...[0, 1001, 2.5, '3'].flatMap((n) => [
       [{ user: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
@@ -502,7 +532,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     ]),
     ...[0, 65, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 64/]),
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
-    ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
+    ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -527,7 +557,6 @@ test('config: a project config may only switch off, raise merges.count or name a
     ['schedules.runs.maintain.merges.on', { schedules: { runs: { maintain: { merges: { on: true } } } } }],
   ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: a project config may only switch off`));
   for (const [path, value] of [
-    ['readyIssues.label', { readyIssues: { label: 'go' } }],
     ['schedules.minRoom', { schedules: { minRoom: 80 } }],
     ['schedules.spacing', { schedules: { spacing: 0 } }],
     ['schedules.runs.maintain.models', { schedules: { runs: { maintain: { models: pair('fable', 'max') } } } }],
@@ -616,7 +645,7 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -632,8 +661,8 @@ test('config: --json gives sources per key: the layer that decides each feature 
     kaizen: { value: false, default: false, layer: 'default', model: true },
   });
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
   );
 });
 
@@ -675,7 +704,7 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
       models: {
         build: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high'), candidate('antigravity', 'gemini-x-high'), candidate('opencode', 'anthropic/claude-x', 'high')],
         light: 'standard',
-        review: [[candidate('antigravity', 'gemini-x-high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
+        review: [[candidate('opencode', 'anthropic/claude-x', 'high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
       },
       // A grade's row on the session's agent, though the grades run on Claude alone here.
       grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: { model: 'gemini-y-medium' } } },
@@ -688,8 +717,8 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
     return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
   };
   assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x medium .*verifier the Codex default model .*light gpt-y xhigh/);
-  assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light gemini-y-medium/);
-  assert.match(line('opencode'), /build anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
+  assert.match(line('antigravity'), /build gemini-x-high .*reviewers codex gpt-x medium .*light gemini-y-medium/);
+  assert.match(line('opencode'), /build anthropic\/claude-x high .*reviewers opencode anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x medium .*verifier opus high .*light sonnet medium/);
   // Each agent's session gets its own notes after the model line.
   for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(agent), new RegExp(`\\n# Agent notes: ${name}\\n`));
