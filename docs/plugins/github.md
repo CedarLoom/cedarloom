@@ -4,7 +4,7 @@ This page of [the plugin](index.md) states the guard, GitHub texts, review threa
 
 ## Guard
 
-The guard keeps the owner's steps on the repository and issue hosts out of every session with `features.guard` on, subagents included, on each [agent](index.md#agents). Its `PreToolUse` hook for the shell tools gives each call to the judge of its program: one per host CLI (`gh` for GitHub, `glab` for [GitLab](#gitlab), `gt`, `fj` and `tea` for [Gitea and Forgejo](#gitea-and-forgejo), `az` for [Azure DevOps](#azure-devops)), one for `git`, one for the `cedarloom` CLI, and one for the HTTP clients `curl`, `wget` and HTTPie (`http`, `https`), which judges a request to a provider's API host as that provider's CLI judge judges the same API call. It refuses these calls and names what it refused:
+The guard keeps the owner's steps on the repository and issue hosts out of every session with `features.guard` on, subagents included, on each [agent](index.md#agents). Its `PreToolUse` hook for the shell tools gives each call to the judge of its program: one per host CLI (`gh` for GitHub, `glab` for [GitLab](#gitlab), `gt`, `fj` and `tea` for [Gitea and Forgejo](#gitea-and-forgejo), `az` for [Azure DevOps](#azure-devops)), one for `git`, one for the `cedarloom` CLI, and one for the HTTP clients `curl`, `wget` and HTTPie (`http`, `https`), which judges a request to a provider's API host as that provider's CLI judge judges the same API call, and [Linear](#linear)'s API, which has no CLI. It refuses these calls and names what it refused:
 
 - Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest` and `dismissPullRequestReview`, wherever the tool command holds both the word `mutation` and the mutation's name. A GraphQL query the guard cannot read is refused too: one gh reads from a file or stdin (`--input`, `-F query=@<file>`), one the shell fills in (`-f query="$(cat q.graphql)"`, `-f query="$Q"`), or a `-F query=` value with a placeholder gh fills in (`:branch`, `{owner}`). `cedarloom merge` without `on` or `off` is refused too, also through a runner such as `node`, `npx` or `pnpm` (`node cli/src/cedarloom.mts merge`, `npx @cedarloom/cli merge`): it merges pull requests, and only you answer its question. The [watcher](../watcher/index.md) merges through its own merge step; no hook sees its `gh` child processes.
 - Releases: `gh release create` (also `new`), `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.
@@ -77,6 +77,18 @@ The guard refuses the same owner steps on Azure DevOps Services and Server, for 
 - Values it cannot read are refused on work item writes: `--fields @file`, a state or field name the shell fills in, a work item body from a file or stdin, any `$batch` body it cannot read, and an `az devops invoke` work item write, whose body is always a file.
 
 It does not read an az alias, `az interactive`, Azure CLI extensions other than `azure-devops`, `az devops invoke` writes to areas it does not name, nor a custom process state that removes a work item under another name than `Removed`. The PAT scopes and permissions on Azure DevOps bind; the guard stops a mistaken session.
+
+### Linear
+
+Linear has no CLI, so the guard judges `curl`, `wget` and HTTPie requests to `api.linear.app`. It reads each GraphQL mutation by name in the query and the body's raw text, variables included, with `\uXXXX` escapes decoded. It cannot resolve a state or label id to its name, so it refuses every one it is given.
+
+- Removals, unless `allowRemovals` is on: `issueDelete`, `issueArchive`, an `issueRelationCreate` or `issueRelationUpdate` naming `duplicate`, and any mutation that sets a `stateId`, which may name a canceled state.
+- Description edits, unless `allowRemovals` is on: `issueUpdate` or `issueBatchUpdate` with `description` or `descriptionData`.
+- Owner labels: `issueAddLabel`, `labelIds` and `addedLabelIds`, and `issueLabelUpdate` naming `cl:removal-ok`, `cl:plan-accepted` or `cl:uncapped`.
+- Linear admin operations and tokens: mutations whose names start with `webhook`, `integration`, `team`, `user`, `workflowState`, `apiKey`, `oauthClient`, `organization` or `role`, and a write to `/oauth`.
+- A query from a file, stdin or a word the shell fills in, as for gh.
+
+Queries pass, and so do mutations it does not name, such as `commentCreate` and `issueCreate` without labels. Linear has no consent label: the owner removes there, or turns on `allowRemovals`.
 
 ## GitHub texts
 
