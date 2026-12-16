@@ -6,7 +6,7 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update` and `ext remove` ship now; `ext run` follows in CedarLoom/cedarloom#1570.
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update`, `ext run` and `ext remove` ship now.
 
 ## The manifest
 
@@ -52,10 +52,11 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 
 ## The limits of an extension process
 
-Each call of extension code is one child process:
+`cedarloom ext run <id> <command> [--json]` verifies the extension is approved and that its store folder matches the approved commit with a clean working tree and matching manifest before starting any code. Each call of extension code is one child process (run without a shell, in its own process group):
 
-- It gets a scrubbed environment, with no GitHub, agent or provider token.
-- It ends at its timeout, and output past the cap ends it too.
+- It gets a scrubbed environment allowlist (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ` and `GIT_TERMINAL_PROMPT=0`), with no GitHub, agent or provider token.
+- It receives the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}`) as JSON on standard input.
+- It ends at its timeout (30 seconds), and output past the cap (1 MiB) ends it too; the whole process group is killed at exit, timeout or cap.
 - Its standard output must be JSON that passes the entry's schema; anything else is a failed call, and nothing of it reaches a view or a check.
 - It has no CedarLoom call that merges, releases, changes the guard or edits `cedarloom.json`.
 - A check only adds a hold, a finding or context at its flow point. It never skips, approves or merges.

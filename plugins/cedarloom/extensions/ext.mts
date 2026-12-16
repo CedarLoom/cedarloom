@@ -1,8 +1,9 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | run <id> <command> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
-// (clearing approval when changed), or removes one. Nothing from an extension runs here.
+// (clearing approval when changed), runs an approved extension command with a scrubbed environment, timeout, output cap and schema
+// check, or removes one. Only ext run executes extension code.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -15,9 +16,10 @@ import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
-import { contributions, FULL_SHA, ID, isObject, manifestErrors, parseUrl, type Scheme } from './manifest.mts';
+import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
+import { runExtensionCommand } from './run.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | run <id> <command> [--json] | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
@@ -48,6 +50,8 @@ export type ExtOptions = {
   stderr?: (s: string) => void;
   isTTY?: boolean;
   env?: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  maxOutputBytes?: number;
 };
 
 type Runtime = {
@@ -57,6 +61,8 @@ type Runtime = {
   stderr: (s: string) => void;
   isTTY: boolean;
   env: NodeJS.ProcessEnv;
+  timeoutMs?: number;
+  maxOutputBytes?: number;
 };
 
 type ExtensionRecord = {
@@ -640,6 +646,51 @@ function removeExtension(args: string[], rt: Runtime): void {
   rt.stdout(`Removed ${id}.\n`);
 }
 
+// Escapes C1 controls (including 8-bit CSI U+009B), format/bidi chars (including supplementary tags) and line/paragraph
+// separators per UTF-16 code unit so output stays valid JSON while never emitting terminal escape or bidi sequences.
+function terminalSafeJson(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu, (match) => {
+    let out = '';
+    for (let i = 0; i < match.length; i++) {
+      out += `\\u${match.charCodeAt(i).toString(16).padStart(4, '0')}`;
+    }
+    return out;
+  });
+}
+
+function parseRunArgs(args: string[]): { id: string; command: string } {
+  let id: string | undefined;
+  let command: string | undefined;
+  let json = false;
+  for (const arg of args) {
+    if (arg === '--json' && !json) json = true;
+    else if (arg.startsWith('-')) usage('ext run <id> <command> [--json]');
+    else if (id === undefined) id = arg;
+    else if (command === undefined) command = arg;
+    else usage('ext run <id> <command> [--json]');
+  }
+  if (id === undefined || command === undefined) usage('ext run <id> <command> [--json]');
+  if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
+  if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
+  return { id, command };
+}
+
+async function runExtension(args: string[], rt: Runtime): Promise<void> {
+  const { id, command } = parseRunArgs(args);
+  let result: unknown;
+  try {
+    result = await runExtensionCommand(storeDir(rt.env), id, command, {
+      env: rt.env,
+      ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : {}),
+      ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    fail(msg.split('\n').map((line) => escaped(line)).join('\n'));
+  }
+  rt.stdout(`${terminalSafeJson(result)}\n`);
+}
+
 export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {
   const rt: Runtime = {
     catalogFile: opts.catalogFile ?? DEFAULT_CATALOG,
@@ -648,6 +699,8 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     stderr: opts.stderr ?? ((s) => { process.stderr.write(s); }),
     isTTY: opts.isTTY ?? Boolean(process.stdin.isTTY && process.stdout.isTTY),
     env: opts.env ?? process.env,
+    ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+    ...(opts.maxOutputBytes !== undefined ? { maxOutputBytes: opts.maxOutputBytes } : {}),
   };
   try {
     const [sub, ...rest] = argv;
@@ -655,6 +708,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else if (sub === 'list') listExtensions(rest, rt);
     else if (sub === 'approve') await approveExtension(rest, rt);
     else if (sub === 'update') updateExtension(rest, rt);
+    else if (sub === 'run') await runExtension(rest, rt);
     else if (sub === 'remove') removeExtension(rest, rt);
     else usage(USAGE);
     return 0;
