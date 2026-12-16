@@ -211,7 +211,7 @@ export function group(
   if (!found.failures.length) return [];
   const role = resolveConfig({ project: cwd, skipProject: true, ...(repo === undefined ? {} : { repo }), env }).models.improve;
   const candidate = role.candidates.find((c) => Object.hasOwn(CHILD_ARGS, c.agent));
-  if (!candidate) throw new Error(`models.${role.from ?? 'improve'} names no candidate on ${Object.keys(CHILD_ARGS).join(' or ')}, the agents improve.mts group runs on`);
+  if (!candidate) throw new Error(`models.improve names no candidate on ${Object.keys(CHILD_ARGS).join(' or ')}, the agents improve.mts group runs on`);
   const { text, tokens } = run(candidate, groupPrompt(withTranscripts(found.failures, env), surfaceFiles()));
   mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
   // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
