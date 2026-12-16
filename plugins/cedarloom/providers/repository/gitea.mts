@@ -8,10 +8,10 @@ import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, 
 
 type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
-type GtRepo = { full_name: string; default_branch?: string; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
+type GtRepo = { full_name: string; default_branch?: string; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 type GtBranch = { name: string; commit: { id: string } };
 type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; require_signed_commits?: boolean; enable_force_push?: boolean };
-type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string } }; parents?: { sha: string }[]; author?: GtUser; verification?: { verified?: boolean } };
+type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser; verification?: { verified?: boolean } };
 type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };
 type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: GtCompareFile[] };
 type GtTree = { truncated?: boolean; tree: { path: string; type: string; mode: string; sha: string }[] };
@@ -45,7 +45,24 @@ type GtTimeline = { type?: string; ref_action?: string; ref_issue?: { number?: n
 
 const REPO_PART = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const POSITIVE_INT = /^[1-9]\d*$/;
+const COMMIT_SHA = /^[0-9a-f]{40,64}$/i;
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
+
+function safeSegment(value: string, kind: string): string {
+  if (!value || value === '.' || value === '..' || value.includes('/') || /[\0\r\n]/.test(value)) {
+    throw new Error(`Invalid ${kind}: ${value}`);
+  }
+  return encodeURIComponent(value);
+}
+
+function safePath(value: string, kind: string, allowEmpty = false): string {
+  const parts = value.split('/').filter((p, i, arr) => !(p === '' && (i === 0 || i === arr.length - 1)));
+  if (!parts.length) {
+    if (allowEmpty) return '';
+    throw new Error(`Invalid ${kind}: ${value}`);
+  }
+  return parts.map((p) => safeSegment(p, kind)).join('/');
+}
 
 // Host and token env vars per flavor.
 const hostConfig = (flavor: Flavor) => ({
@@ -139,6 +156,11 @@ function makeLinks(flavor: Flavor): RepositoryLinks {
 
 export const giteaLinks: RepositoryLinks = makeLinks('gitea');
 export const forgejoLinks: RepositoryLinks = makeLinks('forgejo');
+
+const isConflictStatus = (e: unknown): boolean => {
+  const status = (e as { status?: unknown }).status;
+  return status === 409 || /\bHTTP 409\b/.test(String((e as { stderr?: unknown; message?: unknown }).stderr ?? (e as { message?: unknown }).message ?? ''));
+};
 
 const isUnsupportedStatus = (e: unknown): boolean => {
   const status = (e as { status?: unknown }).status;
@@ -262,7 +284,7 @@ function originFromCwd(links: RepositoryLinks): string {
   if (!git) throw new Error('git is not on PATH to resolve the current repository');
   const url = hookFreeGit(process.cwd(), git, 10_000)('remote', 'get-url', 'origin').trim();
   const repo = links.parseRepository(url);
-  if (!repo) throw new Error(`origin ${url} names no repository on the configured Gitea/Forgejo host`);
+  if (!repo) throw new Error('origin URL names no repository on the configured Gitea/Forgejo host');
   return repo;
 }
 
@@ -296,7 +318,9 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     const perPage = Math.min(50, limit);
     let url: string | null = `${api}${path}${path.includes('?') ? '&' : '?'}limit=${perPage}&page=1`;
     const out: T[] = [];
-    for (let page = 1; url && out.length < limit; page++) {
+    const seen = new Set<string>();
+    for (let page = 1; url && out.length < limit && !seen.has(url); page++) {
+      seen.add(url);
       const res = json<T[]>(run, 'GET', url, { headers });
       const items = Array.isArray(res.data) ? res.data : [];
       out.push(...items);
@@ -317,12 +341,12 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
 
   const getRepo = (repo: string) => get<GtRepo>(`/repos/${repoPath(repo)}`).data;
   const getPr = (repo: string, n: number | string) => get<GtPr>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}`).data;
-  const getCommit = (repo: string, sha: string) => get<GtCommit>(`/repos/${repoPath(repo)}/git/commits/${encodeURIComponent(sha)}`).data;
+  const getCommit = (repo: string, sha: string) => get<GtCommit>(`/repos/${repoPath(repo)}/git/commits/${safeSegment(sha, 'commit ref')}`).data;
   const getReviews = (repo: string, n: number | string) => all<GtReview>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/reviews`);
   const getProtections = (repo: string) => all<GtBranchProtection>(`/repos/${repoPath(repo)}/branch_protections`);
 
   const commitChecks = (repo: string, sha: string): Check[] => {
-    const statuses = all<GtStatus>(`/repos/${repoPath(repo)}/commits/${encodeURIComponent(sha)}/statuses`);
+    const statuses = all<GtStatus>(`/repos/${repoPath(repo)}/commits/${safeSegment(sha, 'commit ref')}/statuses`);
     const newest = new Map<string, GtStatus>();
     for (const s of statuses) {
       const key = s.context || 'status';
@@ -339,7 +363,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
   };
 
   const combinedStatus = (repo: string, sha: string): CheckState =>
-    combinedStateOf(unlessNotFound<GtCombinedStatus, GtCombinedStatus>({}, () => get<GtCombinedStatus>(`/repos/${repoPath(repo)}/commits/${encodeURIComponent(sha)}/status`).data).state);
+    combinedStateOf(unlessNotFound<GtCombinedStatus, GtCombinedStatus>({}, () => get<GtCombinedStatus>(`/repos/${repoPath(repo)}/commits/${safeSegment(sha, 'commit ref')}/status`).data).state);
 
   const openPrShape = (repo: string, pr: GtPr): OpenPullRequest => {
     const reviews = getReviews(repo, pr.number);
@@ -388,17 +412,27 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
 
   const resolveRepo = (repo: string | null | undefined): string => repo ?? originFromCwd(links);
 
+  const permissionOf = (repo: string, login: string): string => {
+    const p = unlessNotFound<string, string>('none', () => get<{ permission?: string }>(`/repos/${repoPath(repo)}/collaborators/${safeSegment(login, 'login')}/permission`).data.permission ?? 'none');
+    return p === 'owner' ? 'admin' : ['admin', 'write', 'read'].includes(p) ? p : 'none';
+  };
+
   return {
     ...links,
     login: () => get<GtUser>('/user').data?.login ?? '',
     viewerPermission: (repo) => permOf(getRepo(repo).permissions) ?? '',
-    permission: (repo, login) => {
-      const p = unlessNotFound<string, string>('none', () => get<{ permission?: string }>(`/repos/${repoPath(repo)}/collaborators/${encodeURIComponent(login)}/permission`).data.permission ?? 'none');
-      return ['admin', 'write', 'read'].includes(p) ? p : 'none';
+    permission: permissionOf,
+    admins: (repo) => {
+      const collaborators = all<GtUser & { permissions?: { admin?: boolean } }>(`/repos/${repoPath(repo)}/collaborators`);
+      const out: string[] = [];
+      for (const u of collaborators) {
+        if (!u?.login) continue;
+        if (u.permissions?.admin === true || (u.permissions === undefined && permissionOf(repo, u.login) === 'admin')) out.push(u.login);
+      }
+      return out;
     },
-    admins: (repo) => all<GtUser & { permissions?: { admin?: boolean } }>(`/repos/${repoPath(repo)}/collaborators`).flatMap((u) => (u?.login && u.permissions?.admin ? [u.login] : [])),
     teamMembers: (org, team) => {
-      const found = all<GtTeam>(`/orgs/${encodeURIComponent(org)}/teams`).find((t) => t.name.toLowerCase() === team.toLowerCase());
+      const found = all<GtTeam>(`/orgs/${safeSegment(org, 'organization')}/teams`).find((t) => t.name.toLowerCase() === team.toLowerCase());
       if (!found) return [];
       return all<GtUser>(`/teams/${found.id}/members`).flatMap((u) => (u?.login ? [u.login] : []));
     },
@@ -406,7 +440,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     ownerAccount: (repo) => {
       const owner = getRepo(repo).owner;
       const login = owner?.login ?? repo.split('/')[0] ?? '';
-      const isOrg = owner?.type === 'Organization' || unlessNotFound(false, () => Boolean(get<{ id?: number }>(`/orgs/${encodeURIComponent(login)}`).data.id));
+      const isOrg = owner?.type === 'Organization' || unlessNotFound(false, () => Boolean(get<{ id?: number }>(`/orgs/${safeSegment(login, 'owner')}`).data.id));
       return { type: isOrg ? 'Organization' : 'User', id: owner?.id ?? 0 };
     },
     // Gitea and Forgejo expose no rate-limit endpoint; HTTP 429 is propagated directly.
@@ -422,8 +456,8 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     })),
     ruleTypes: (repo, branch) => [...new Set(getProtections(repo).filter((bp) => covers(bp.rule_name || bp.branch_name || '', branch)).flatMap(rulesOfProtection))],
     requiredReviewers: () => [],
-    branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${encodeURIComponent(branch)}`).data.commit.id,
-    branchHead: (repo, branch) => unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${encodeURIComponent(branch)}`).data.commit.id),
+    branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,
+    branchHead: (repo, branch) => unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id),
     commit: (repo, sha) => {
       const c = getCommit(repo, sha);
       return { message: c.commit.message, date: c.commit.committer?.date ?? c.commit.author?.date ?? null };
@@ -436,12 +470,14 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     compareStatus: (repo, base, head) => {
       if (base === head) return 'identical';
       const rp = repoPath(repo);
-      const fwd = get<GtCompare>(`/repos/${rp}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`).data.total_commits ?? 0;
-      const rev = get<GtCompare>(`/repos/${rp}/compare/${encodeURIComponent(head)}...${encodeURIComponent(base)}`).data.total_commits ?? 0;
+      const b = safeSegment(base, 'base ref');
+      const h = safeSegment(head, 'head ref');
+      const fwd = get<GtCompare>(`/repos/${rp}/compare/${b}...${h}`).data.total_commits ?? 0;
+      const rev = get<GtCompare>(`/repos/${rp}/compare/${h}...${b}`).data.total_commits ?? 0;
       return fwd === 0 && rev === 0 ? 'identical' : fwd > 0 && rev === 0 ? 'ahead' : fwd === 0 && rev > 0 ? 'behind' : 'diverged';
     },
     comparedFiles: (repo, base, head) => {
-      const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`).data;
+      const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeSegment(base, 'base ref')}...${safeSegment(head, 'head ref')}`).data;
       if (!Array.isArray(cmp.files)) return null;
       return cmp.files.map((f): ComparedFile => ({
         path: f.filename, previousPath: f.previous_filename ?? null, status: f.status ?? 'modified',
@@ -449,29 +485,32 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
         patch: f.patch ?? null,
       }));
     },
-    treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${encodeURIComponent(ref)}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
+    treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
     treeLinks: (repo, sha) => {
-      const t = get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${encodeURIComponent(sha)}?recursive=1`).data;
+      const t = get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(sha, 'commit ref')}?recursive=1`).data;
       return { truncated: Boolean(t.truncated), links: t.tree.filter((e) => e.mode === '120000').map((e): [string, string] => [e.path, e.sha]) };
     },
-    blobText: (repo, sha) => decodeBase64(get<GtBlob>(`/repos/${repoPath(repo)}/git/blobs/${encodeURIComponent(sha)}`).data.content),
+    blobText: (repo, sha) => decodeBase64(get<GtBlob>(`/repos/${repoPath(repo)}/git/blobs/${safeSegment(sha, 'blob sha')}`).data.content),
     folderFiles: (repo, folder) => {
-      const encoded = folder.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      const encoded = safePath(folder, 'folder path', true);
       const items = get<GtContent[]>(`/repos/${repoPath(repo)}/contents${encoded ? `/${encoded}` : ''}`).data;
       return (Array.isArray(items) ? items : []).filter((e) => e.type === 'file').map((e) => e.name);
     },
-    rawFile: (repo, name) => {
-      const encoded = name.split('/').filter(Boolean).map(encodeURIComponent).join('/');
-      return getRaw(`/repos/${repoPath(repo)}/raw/${encoded}`);
-    },
+    rawFile: (repo, name) => getRaw(`/repos/${repoPath(repo)}/raw/${safePath(name, 'file path')}`),
 
     pullRequests: (repo, { state, head, author, limit = 30 }) => {
+      let targetAuthor = author;
+      if (targetAuthor === '@me') {
+        const self = get<GtUser>('/user').data?.login;
+        if (!self) return [];
+        targetAuthor = self;
+      }
       const apiState = state === 'merged' ? 'closed' : state;
-      const items = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=${apiState}&sort=recentupdate`, state === 'merged' || head || author ? Infinity : limit);
+      const items = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=${apiState}&sort=recentupdate`, state === 'merged' || head || targetAuthor ? Infinity : limit);
       return items.filter((pr) =>
         (state !== 'merged' || Boolean(pr.merged))
         && (head === undefined || pr.head?.ref === head)
-        && (author === undefined || pr.user?.login?.toLowerCase() === author.toLowerCase()),
+        && (targetAuthor === undefined || pr.user?.login?.toLowerCase() === targetAuthor.toLowerCase()),
       ).slice(0, limit).map(refOf);
     },
     openPullRequestList: (repo, limit) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, limit).map((pr): ListedPullRequest => {
@@ -491,7 +530,8 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
         mergedAt: pr.merged_at ?? null, mergeCommit: pr.merged ? (pr.merge_commit_sha ?? null) : null,
       };
     },
-    pullRequestCommits: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => c.sha),
+    // Gitea lists PR commits newest first; contract requires oldest first.
+    pullRequestCommits: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => c.sha).toReversed(),
     closingIssues: (repo, n) => {
       const num = positiveId(n, 'pull request number');
       const found = new Map<string, { repo: string; number: number }>();
@@ -499,14 +539,18 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       for (const e of timeline) {
         if (e.type === 'issue_ref' && e.ref_action === 'closes' && e.ref_issue?.number && !e.ref_issue.pull_request) {
           const targetRepo = e.ref_issue.repository?.full_name ?? repo;
-          found.set(`${targetRepo.toLowerCase()}#${e.ref_issue.number}`, { repo: targetRepo, number: e.ref_issue.number });
+          if (isRepoName(targetRepo) && Number.isSafeInteger(e.ref_issue.number) && e.ref_issue.number > 0) {
+            found.set(`${targetRepo.toLowerCase()}#${e.ref_issue.number}`, { repo: targetRepo, number: e.ref_issue.number });
+          }
         }
       }
       const body = getPr(repo, n).body ?? '';
       for (const m of body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+))?#([1-9]\d*)\b/gi)) {
         const targetRepo = m[1] || repo;
         const issueNum = Number(m[2]);
-        found.set(`${targetRepo.toLowerCase()}#${issueNum}`, { repo: targetRepo, number: issueNum });
+        if (isRepoName(targetRepo) && Number.isSafeInteger(issueNum) && issueNum > 0) {
+          found.set(`${targetRepo.toLowerCase()}#${issueNum}`, { repo: targetRepo, number: issueNum });
+        }
       }
       return [...found.values()];
     },
@@ -520,7 +564,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       return { head: pr.head?.sha ?? '', merge: pr.merge_commit_sha ?? '' };
     },
     pullRequestFiles: (repo, n) => all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/files`).flatMap((f) => (f.previous_filename && f.previous_filename !== f.filename ? [f.filename, f.previous_filename] : [f.filename])),
-    commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.verification?.verified))),
+    commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified ?? c.verification?.verified))),
     createPullRequest: (repo, head, title, body) => {
       const base = getRepo(repo).default_branch || 'main';
       return send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url;
@@ -530,6 +574,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     // head_commit_id pins the checked head; merge_when_checks_succeed is never sent (auto-merge cannot be pinned).
     mergePullRequest: (repo, n, head) => {
+      if (!COMMIT_SHA.test(head)) throw new Error(`Invalid commit sha for pinned merge: ${head}`);
       send('POST', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/merge`, { Do: 'squash', head_commit_id: head });
     },
     mergeQueue: () => ({ required: false, queued: false, entries: 0 }),
@@ -557,7 +602,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
         const login = r.user?.login;
         if (!login) continue;
         const st = reviewStateOf(r);
-        if (st === 'CHANGES_REQUESTED' || (st === 'APPROVED' && r.commit_id === head)) logins.add(login);
+        if ((st === 'CHANGES_REQUESTED' || st === 'APPROVED') && r.commit_id === head) logins.add(login);
       }
       return [...logins];
     },
@@ -676,20 +721,27 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     alerts: (_repo, _kind: AlertKind) => [],
 
     ownerRepositories: (owner) => {
-      const orgRepos = unlessNotFound<GtRepo[], null>(null, () => all<GtRepo>(`/orgs/${encodeURIComponent(owner)}/repos`));
-      const repos = orgRepos ?? all<GtRepo>(`/users/${encodeURIComponent(owner)}/repos`);
+      const orgRepos = unlessNotFound<GtRepo[], null>(null, () => all<GtRepo>(`/orgs/${safeSegment(owner, 'owner')}/repos`));
+      const repos = orgRepos ?? all<GtRepo>(`/users/${safeSegment(owner, 'owner')}/repos`);
       return repos.map((r): OwnedRepository => ({
         nameWithOwner: r.full_name, isArchived: Boolean(r.archived), isFork: Boolean(r.fork), viewerPermission: permOf(r.permissions),
       }));
     },
     defaultBranch: (repo, paths): DefaultBranch | null => {
-      const name = getRepo(repo).default_branch;
-      if (!name) return null;
-      const commits = all<GtCommit>(`/repos/${repoPath(repo)}/commits?sha=${encodeURIComponent(name)}`, 100);
+      const r = getRepo(repo);
+      const name = r.default_branch;
+      if (r.empty || !name) return null;
+      let commits: GtCommit[];
+      try {
+        commits = all<GtCommit>(`/repos/${repoPath(repo)}/commits?sha=${encodeURIComponent(name)}`, 100);
+      } catch (e) {
+        if (isConflictStatus(e) || isNotFound(e)) return null;
+        throw e;
+      }
       const oid = commits[0]?.sha;
       if (!oid) return null;
       const files = paths.map((file): string | null | false => {
-        const encoded = file.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+        const encoded = safePath(file, 'file path');
         const entry = unlessNotFound<GtContent | null, null>(null, () => get<GtContent>(`/repos/${repoPath(repo)}/contents/${encoded}?ref=${encodeURIComponent(oid)}`).data);
         if (!entry) return null;
         if (entry.encoding !== 'base64' || typeof entry.content !== 'string') return false;
@@ -703,12 +755,13 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       };
     },
     defaultBranchHead: (repo) => {
-      const name = getRepo(repo).default_branch;
-      return name ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${encodeURIComponent(name)}`).data.commit.id) : null;
+      const r = getRepo(repo);
+      const name = r.default_branch;
+      return !r.empty && name ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(name, 'branch')}`).data.commit.id) : null;
     },
     openPullRequests: (asks) => asks.map(({ repo, list }) => unlessNotFound(null, () => {
       const r = getRepo(repo);
-      const tip = r.default_branch ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${encodeURIComponent(r.default_branch!)}`).data.commit.id) : null;
+      const tip = !r.empty && r.default_branch ? unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(r.default_branch!, 'branch')}`).data.commit.id) : null;
       const prs = all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`);
       return {
         count: prs.length,

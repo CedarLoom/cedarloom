@@ -21,6 +21,7 @@ const makeProvider = (overrides = {}, flavor = 'gitea') => {
   const routes = {
     'GET /user': 'repo-user',
     'GET /repos/acme/app': 'repo-repo',
+    'GET /repos/acme/app/collaborators/owner1/permission': { status: 200, headers: {}, body: JSON.stringify({ permission: 'owner', user: { id: 1, login: 'owner1' } }) },
     'GET /repos/acme/app/collaborators/alice/permission': 'repo-permission',
     'GET /repos/acme/app/collaborators': 'repo-collaborators',
     'GET /orgs/acme/teams': 'repo-teams',
@@ -178,7 +179,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['rawFile', ['acme/app', 'README.md'], 'raw file text\n'],
     ['pullRequests', ['acme/app', { state: 'open' }], [{ number: 12, headRefName: 'feat/cache', headRefOid: SHA, isCrossRepository: false, labels: [{ name: 'ready' }], createdAt: '2026-12-15T09:00:00Z', closedAt: null }]],
     ['pullRequest', ['acme/app', 12], { number: 12, state: 'OPEN', author: { login: 'alice' }, body: 'Closes #5\nCloses acme/other#9', headRefName: 'feat/cache', headRefOid: SHA, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'ready' }], mergeStateStatus: 'CLEAN', autoMerge: false, createdAt: '2026-12-15T09:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null }],
-    ['pullRequestCommits', ['acme/app', 12], [SHA, BASE_SHA]],
+    ['pullRequestCommits', ['acme/app', 12], [BASE_SHA, SHA]],
     ['closingIssues', ['acme/app', 12], [{ repo: 'acme/app', number: 5 }, { repo: 'acme/other', number: 9 }]],
     ['pullRequestState', ['acme/app', 12], { state: 'open', merged: false }],
     ['testMerge', ['acme/app', 12], { head: SHA, merge: '' }],
@@ -294,4 +295,38 @@ test('gitea pagination, comparedFiles fail-closed, review normalization, and inj
   }
   assert.throws(() => on.pullRequestState('../evil', 12), /Invalid Gitea\/Forgejo repository/);
   assert.throws(() => on.pullRequestState('acme/app', '12/merge'), /Invalid pull request number/);
+  assert.throws(() => on.rawFile('acme/app', '../secret'), /Invalid file path/);
+  assert.throws(() => on.folderFiles('acme/app', 'docs/../../etc'), /Invalid folder path/);
+  assert.throws(() => on.mergePullRequest('acme/app', 12, ''), /Invalid commit sha for pinned merge/);
+  assert.throws(() => on.mergePullRequest('acme/app', 12, 'not-a-sha'), /Invalid commit sha for pinned merge/);
+});
+
+test('gitea edge cases: owner permission, @me author filter, stale change requests, empty repo 409, slash branches, and unsafe closingIssues', () => {
+  const pr = JSON.parse(load('repo-pr').body);
+  const { on, calls } = makeProvider({
+    'GET /repos/acme/app/branches/feat/1638-gitea': 'repo-branch',
+    'GET /repos/acme/app/pulls': { status: 200, headers: {}, body: JSON.stringify([pr, { ...pr, number: 14, user: { login: 'gitea-bot' } }]) },
+    'GET /repos/acme/app/pulls/12': { status: 200, headers: {}, body: JSON.stringify({ ...pr, body: 'Closes ../evil#5\nCloses #5' }) },
+    'GET /repos/acme/app/pulls/12/reviews': {
+      status: 200,
+      headers: {},
+      body: JSON.stringify([
+        { id: 1, user: { login: 'bob' }, state: 'REQUEST_CHANGES', dismissed: false, commit_id: BASE_SHA, submitted_at: '2026-12-15T09:00:00Z' },
+        { id: 2, user: { login: 'carol' }, state: 'REQUEST_CHANGES', dismissed: false, commit_id: SHA, submitted_at: '2026-12-15T10:00:00Z' },
+      ]),
+    },
+  });
+  assert.equal(on.permission('acme/app', 'owner1'), 'admin');
+  assert.deepEqual(on.pullRequests('acme/app', { state: 'open', author: '@me' }).map((p) => p.number), [14]);
+  assert.deepEqual(on.reviewersAt('acme/app', 12, SHA), ['carol']);
+  assert.equal(on.branchHead('acme/app', 'feat/1638-gitea'), BASE_SHA);
+  assert.equal(calls.some((c) => c.path === '/repos/acme/app/branches/feat/1638-gitea'), true);
+  assert.deepEqual(on.closingIssues('acme/app', 12), [{ repo: 'acme/app', number: 5 }]);
+
+  // Empty repo (both empty: true and HTTP 409 on /commits).
+  const emptyFlag = makeProvider({ 'GET /repos/acme/app': { status: 200, headers: {}, body: JSON.stringify({ full_name: 'acme/app', default_branch: 'main', empty: true }) } }).on;
+  assert.equal(emptyFlag.defaultBranch('acme/app', ['cedarloom.json']), null);
+  assert.equal(emptyFlag.defaultBranchHead('acme/app'), null);
+  const empty409 = makeProvider({ 'GET /repos/acme/app/commits': { status: 409, headers: {}, body: '{"message":"Git Repository is empty."}' } }).on;
+  assert.equal(empty409.defaultBranch('acme/app', ['cedarloom.json']), null);
 });

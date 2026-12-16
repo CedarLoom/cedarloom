@@ -7,21 +7,11 @@
   "body": [
     {
       "id": 1,
-      "login": "owner1",
-      "permissions": {
-        "admin": true,
-        "push": true,
-        "pull": true
-      }
+      "login": "owner1"
     },
     {
       "id": 2,
-      "login": "alice",
-      "permissions": {
-        "admin": false,
-        "push": true,
-        "pull": true
-      }
+      "login": "alice"
     }
   ]
 }

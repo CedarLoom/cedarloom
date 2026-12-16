@@ -11,6 +11,9 @@
         "message": "feat: add cache",
         "committer": {
           "date": "2026-12-15T10:00:00Z"
+        },
+        "verification": {
+          "verified": true
         }
       },
       "parents": [
@@ -20,9 +23,6 @@
       ],
       "author": {
         "login": "alice"
-      },
-      "verification": {
-        "verified": true
       }
     },
     {
@@ -31,14 +31,14 @@
         "message": "chore: init",
         "committer": {
           "date": "2026-12-14T10:00:00Z"
+        },
+        "verification": {
+          "verified": false
         }
       },
       "parents": [],
       "author": {
         "login": "gitea-actions"
-      },
-      "verification": {
-        "verified": false
       }
     }
   ]
