@@ -428,7 +428,7 @@ export function pullRequest(values: Values, issue?: string, folder = '.', cli?: 
   if (filled.text === null) return { text: null, problems: filled.problems, warnings: [], from: found.from };
   const { problems, warnings } = check(filled.text, found.text, issue, repoLinks);
   const risk = mergeRisk(filled.text);
-  if ('problem' in risk) problems.push(`${MERGE_RISK}: ${risk.problem}; give the ${MERGE_RISK_FORM}`);
+  if ('problem' in risk) problems.push(`${risk.problem}; give the ${MERGE_RISK_FORM}`);
   return { text: problems.length ? null : filled.text, problems, warnings, from: found.from };
 }
 

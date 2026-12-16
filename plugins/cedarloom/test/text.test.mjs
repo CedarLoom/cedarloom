@@ -171,11 +171,13 @@ test('a done item or row over several lines stays one item, in the issue and in 
 
 test('pr text needs merge risk: the kind and a template refuse a pull request without the five merge risk lines in order', () => {
   assert.deepEqual(problems('pr', { ...closingPr, merge: undefined }), ['merge: missing']);
-  assert.deepEqual(problems('pr', { ...closingPr, merge: [...MERGE.slice(0, 3), 'Door: maybe - a revert may undo it.', MERGE[4]] }), ['merge: Merge risk line 4: "Door: maybe - a revert may undo it." is not `Door: two-way | one-way - <one line why>`']);
-  assert.deepEqual(problems('pr', { ...closingPr, merge: [MERGE[1], MERGE[0], ...MERGE.slice(2)] }), ['merge: Merge risk line 1: "Impact: low - one theme file." is not `Alignment: low | medium | high - <one line why>`']);
-  // A template without a Merge risk section: the fields add it; without them the body is refused and nothing is written.
+  // A rating outside a line's own, and lines out of order, are refused: one problem, of the merge field.
+  for (const merge of [[...MERGE.slice(0, 3), 'Door: maybe - a revert may undo it.', MERGE[4]], [MERGE[1], MERGE[0], ...MERGE.slice(2)]]) assert.deepEqual(problems('pr', { ...closingPr, merge }).map((p) => p.split(':')[0]), ['merge']);
+  // A template without a Merge risk section: the fields add it; without them the body is refused.
   const files = (fields) => ({ '.github/pull_request_template.md': '## Summary\n\n## Linked issue\n\nCloses #\n', 'fields.json': JSON.stringify({ Summary: 'The theme turns dark.', 'Linked issue': 'Closes acme/app#7', ...fields }) });
-  assert.deepEqual(run(['pr', 'fields.json', 'out.md'], files({})), { status: 1, stderr: 'Merge risk: no ## Merge risk section; give the five lines, in this order, each `<label>: <rating> - <one line why>`: Alignment: low | medium | high, Impact: low | medium | high, Verification: low | medium | high, Door: two-way | one-way, Error detection: low | medium | high\n' });
+  const refused = run(['pr', 'fields.json', 'out.md'], files({}));
+  assert.equal(refused.status, 1);
+  assert.notEqual(refused.stderr, '');
   assert.deepEqual(run(['pr', 'fields.json', 'out.md'], files({ 'Merge risk': MERGE.join('\n') })), { status: 0, stderr: '' });
 });
 

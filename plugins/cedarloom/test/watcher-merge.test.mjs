@@ -279,7 +279,7 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade } = {}) => {
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me' } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
@@ -288,7 +288,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   writeFileSync(treeFile, tree);
   writeFileSync(baseFile, base);
   merging(grade);
-  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
   if (!m) {
     m = memory();
@@ -362,6 +362,9 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   assert.ok(held.gh[said + 1].includes('- Door: one-way - it rewrites stored data.'), held.gh[said + 1]);
   const bare = gate([10], { files: A_TXT, grade: { body: '## Summary\n\nThe change.\n' } });
   assert.ok(bare.lines.includes('o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines: no ## Merge risk section)'), bare.lines.join('\n'));
+  // Low lines count only on the watcher's own pull request: a trusted bot's body may quote them from anywhere.
+  const bot = gate([10], { files: A_TXT, author: 'coderabbitai[bot]' });
+  assert.ok(bot.lines.includes("o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines: not counted on a pull request the watcher's login did not open)"), bot.lines.join('\n'));
   const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass' }, grade: { body: risk(...ONE_WAY) } });
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
 });

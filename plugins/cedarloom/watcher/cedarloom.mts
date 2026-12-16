@@ -672,19 +672,23 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
   jobs.some((j) => j.role?.critical && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
 
-// The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines; the Risk mentions of
-// its closing issues and of its build job's issue; whether that job ran as critical work (builtCritical); and the revert rate of its
-// agent in tasks.jsonl. Its build job: the oldest job of pr that no follow-up, regenerate or schedule ran, with an agent.
+// The revert rate of agent in tasks.jsonl (grade.mts revertRate), or why it could not be read.
+const revertOf = (agent: string) => { try { return revertRate(fold(readTasks(TASKS)), agent); } catch (e) { return { agent, unread: message(e) }; } };
+
+// The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines where self, the
+// watcher's login, opened it; the Risk mentions of its closing issues and of its build job's issue; whether that job ran as critical
+// work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
+// of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
-function mergeGrade(repo: string, pr: Pr, jobs: Job[]): Graded {
-  const built = jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && j.agent !== undefined && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
+  const built = jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && j.agent !== undefined && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
   return grade({
-    body: repositoryOf(repo).pullRequest(repo, pr.number).body,
+    body: pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => ({ ref: `${i.repo}#${i.number}`, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null })),
     critical: builtCritical(jobs, repo, pr),
-    revert: built?.agent === undefined ? null : revertRate(fold(readTasks(TASKS)), built.agent),
+    revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
 
@@ -1949,9 +1953,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof links === 'string' ? links : landed;
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
-          // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass), so no grade holds it.
+          // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
           const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
-          const graded = hold.owner === null && !red ? mergeGrade(repo, pr, poll.jobs) : null;
+          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '') : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
             line = `not merged, labelled ${NEEDS_OWNER}: ${hold.owner}`;

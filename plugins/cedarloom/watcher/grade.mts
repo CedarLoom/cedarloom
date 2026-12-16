@@ -5,43 +5,54 @@
 // request lowers its own grade.
 import type { Task } from './tasks.mts';
 
-export const GRADES = ['low', 'medium', 'high'] as const;
-export type Grade = (typeof GRADES)[number];
+const GRADES = ['low', 'medium', 'high'] as const;
+type Grade = (typeof GRADES)[number];
 const highest = (grades: Grade[]): Grade => GRADES[Math.max(0, ...grades.map((g) => GRADES.indexOf(g)))] ?? 'high';
 
-// The heading of the worker's merge risk lines in a pull request body, and each line's label with the grade of each rating, in order.
-// Each line rates risk: low is safe. The rollback cost reads as a door: a two-way door is undone easily, a one-way door is not.
+// The heading of the worker's merge risk lines in a pull request body, and each line's label, the grade of each rating and the risk it
+// rates, in order. Each line rates a risk, so low is safe; the rollback cost reads as a door, which a revert undoes (two-way) or not.
 export const MERGE_RISK = 'Merge risk';
 const RATED: Record<string, Grade> = { low: 'low', medium: 'medium', high: 'high' };
-const LINES: [string, Record<string, Grade>][] = [['Alignment', RATED], ['Impact', RATED], ['Verification', RATED], ['Door', { 'two-way': 'low', 'one-way': 'high' }], ['Error detection', RATED]];
+const LINES: [string, Record<string, Grade>, string][] = [
+  ['Alignment', RATED, 'the risk it misses what was asked'],
+  ['Impact', RATED, 'how much breaks if it is wrong'],
+  ['Verification', RATED, 'the risk its checks missed a fault'],
+  ['Door', { 'two-way': 'low', 'one-way': 'high' }, 'whether a revert undoes it'],
+  ['Error detection', RATED, 'the risk a fault goes unnoticed'],
+];
 // The form of the five lines, for a text that asks for them.
-export const MERGE_RISK_FORM = `five lines, in this order, each \`<label>: <rating> - <one line why>\`: ${LINES.map(([label, ratings]) => `${label}: ${Object.keys(ratings).join(' | ')}`).join(', ')}`;
+export const MERGE_RISK_FORM = `five lines, in this order, each \`<label>: <rating> - <one line why>\` and each rating a risk, so low is safe: ${LINES.map(([label, ratings, rates]) => `${label}: ${Object.keys(ratings).join(' | ')} (${rates})`).join(', ')}`;
 
-const FENCE = /^\s*(?:```|~~~)/;
+const FENCE = /^\s*(`{3,}|~{3,})/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
 
-// The merge risk lines of a body: the lines of its Merge risk section (a heading outside code; HTML comments left out), each with or
-// without a list marker; their grade, the highest rating; or why they do not count: no section, or not the five lines in order.
+// The merge risk lines of a body: the lines of its last Merge risk section (a heading outside code; HTML comments left out), each with
+// or without a list marker; their grade, the highest rating; or why they do not count: no section, or not the five lines in order.
+// A fence closes only with its own character, at least as long, as Markdown reads it, so no text in code hides or forms a section.
 export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { problem: string } {
   const lines = body.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');
-  let fence = false;
+  let fence: string | null = null;
   let inside = false;
   let found = false;
-  const section: string[] = [];
+  let section: string[] = [];
   for (const line of lines) {
-    if (FENCE.test(line)) { fence = !fence; continue; }
-    if (fence) continue;
+    const mark = FENCE.exec(line)?.[1];
+    if (fence === null && mark !== undefined) { fence = mark; continue; }
+    if (fence !== null) {
+      if (mark !== undefined && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = null;
+      continue;
+    }
     const heading = HEADING.exec(line)?.[1];
     if (heading !== undefined) {
-      // The first Merge risk section counts; a later one is no part of it.
-      inside = !found && heading.trim().toLowerCase() === MERGE_RISK.toLowerCase();
-      found ||= inside;
+      // A later Merge risk section replaces an earlier one: the worker's comes last, below any text it quotes.
+      inside = heading.trim().toLowerCase() === MERGE_RISK.toLowerCase();
+      if (inside) { found = true; section = []; }
       continue;
     }
     if (inside && line.trim()) section.push(line.trim().replace(/^(?:[-*+]|\d+[.)])[ \t]+/, ''));
   }
   if (!found) return { problem: `no ## ${MERGE_RISK} section` };
-  if (section.length !== LINES.length) return { problem: `${MERGE_RISK}: ${section.length} lines, not the ${MERGE_RISK_FORM}` };
+  if (section.length !== LINES.length) return { problem: `${MERGE_RISK}: ${section.length} lines, not ${LINES.length}` };
   const grades: Grade[] = [];
   for (const [i, [label, ratings]] of LINES.entries()) {
     const [, rating = '', why = ''] = new RegExp(`^${label}:[ \\t]*(\\S+)[ \\t]+-[ \\t]+(.*)$`).exec(section[i] ?? '') ?? [];
@@ -56,15 +67,15 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
 // the highest class, as a grade; null for none.
 const RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
 const CLASS: Record<string, Grade> = { routine: 'low', elevated: 'medium', critical: 'high' };
-export const issueGrade = (body: string): Grade | null => {
+const issueGrade = (body: string): Grade | null => {
   const found = [...body.matchAll(RISK)].map((m) => CLASS[(m[1] ?? '').toLowerCase()] ?? 'high');
   return found.length ? highest(found) : null;
 };
 
 // The grade of an agent's revert rate (revertRate). Below REVERT_MIN merged changes it counts nothing: one revert among a
 // few would hold every pull request of the agent.
-export const REVERT_RATES = { medium: 0.1, high: 0.25 };
-export const REVERT_MIN = 5;
+const REVERT_RATES = { medium: 0.1, high: 0.25 };
+const REVERT_MIN = 5;
 // The job that built a task's change: its last build or fix job, as an earlier attempt's did not merge.
 export const builder = (t: Task) => t.jobs.findLast((j) => j.kind === 'build' || j.kind === 'fix');
 // The merged changes of tasks whose builder ran on agent, and how many of them a commit reverted within tasks.mts REVERT_DAYS of the merge.
@@ -78,16 +89,17 @@ const revertGrade = (r: { reverted: number; merged: number }): Grade | null => {
   return rate >= REVERT_RATES.high ? 'high' : rate >= REVERT_RATES.medium ? 'medium' : 'low';
 };
 
-// The inputs of a grade: the pull request's body; its issues (its closing issues and its build job's issue), each by owner/repo#n with
+// The inputs of a grade: the pull request's body, null where its author is not the watcher's login, whose workers write the lines (a
+// bot's body can quote text from anywhere); its issues (its closing issues and its build job's issue), each by owner/repo#n with
 // its body, null for one that cannot be read (deleted or moved); critical: its build ran as critical work; revert: its build agent's
-// revert rate, null without a build job of the watcher.
-export type Inputs = { body: string; issues: { ref: string; body: string | null }[]; critical: boolean; revert: { agent: string; reverted: number; merged: number } | null };
+// revert rate, or why it could not be read (unread), null without a build job of the watcher.
+type Inputs = { body: string | null; issues: { ref: string; body: string | null }[]; critical: boolean; revert: { agent: string; reverted: number; merged: number } | { agent: string; unread: string } | null };
 export type Graded = { grade: Grade; reasons: string[]; lines: string[] };
 
 // The grade of a pull request: the highest of its inputs' grades, with a reason for each input that is not low; lines: the worker's
 // merge risk lines, else why there are none. Lines that do not count grade high: no worker rated the change.
 export function grade(i: Inputs): Graded {
-  const risk = mergeRisk(i.body);
+  const risk = i.body === null ? { problem: 'not counted on a pull request the watcher\'s login did not open' } : mergeRisk(i.body);
   const parts: [Grade, string][] = [
     'problem' in risk ? ['high', `merge risk lines: ${risk.problem}`] : [risk.grade, `merge risk lines ${risk.grade}`],
     ...i.issues.map(({ ref, body }): [Grade, string] => {
@@ -96,7 +108,8 @@ export function grade(i: Inputs): Graded {
       return g === null ? ['low', `${ref} names no Risk class`] : [g, `${ref} Risk ${Object.keys(CLASS).find((k) => CLASS[k] === g)}`];
     }),
     ...(i.critical ? [['high', 'its build ran as critical work'] as [Grade, string]] : []),
-    ...(i.revert ? [[revertGrade(i.revert) ?? 'low', `revert rate of ${i.revert.agent} ${i.revert.reverted} of ${i.revert.merged} merged${i.revert.merged < REVERT_MIN ? `, below ${REVERT_MIN} not counted` : ''}`] as [Grade, string]] : []),
+    ...(i.revert && 'unread' in i.revert ? [['high', `revert rate of ${i.revert.agent} not read: ${i.revert.unread}`] as [Grade, string]] : []),
+    ...(i.revert && !('unread' in i.revert) ? [[revertGrade(i.revert) ?? 'low', `revert rate of ${i.revert.agent} ${i.revert.reverted} of ${i.revert.merged} merged${i.revert.merged < REVERT_MIN ? `, below ${REVERT_MIN} not counted` : ''}`] as [Grade, string]] : []),
   ];
   return { grade: highest(parts.map(([g]) => g)), reasons: parts.filter(([g]) => g !== 'low').map(([, why]) => why), lines: 'problem' in risk ? [] : risk.lines };
 }
