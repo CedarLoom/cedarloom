@@ -8,21 +8,25 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, runner } from '../../../core/registry.mts';
+import type { Run } from '../../../providers/repository/contract.mts';
 import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
 import { help } from '../../../core/help.mts';
 
-const run = runner({ stderr: 'inherit' });
-const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, (args, input) => {
-  try { return run(args, input); } catch (e) {
+const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => {
+  try { return r(args, input); } catch (e) {
     // The provider CLI already printed its message on the inherited stderr; one that did not run gets the error's.
     if (typeof (e as { status?: unknown }).status !== 'number') console.error((e as Error).message);
     process.exit(1);
   }
-}).repository;
+}, r.of ? { of: (tool: string) => wrap(r.of!(tool)) } : {});
+const run = wrap(runner({ stderr: 'inherit' }));
+const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, run).repository;
 const NUMBER = /^[1-9]\d*$/;
-// GitHub GraphQL node ids (current and legacy base64) or Gitea/Forgejo thread ids (no traversal).
+// GitHub GraphQL node ids, GitLab discussion thread paths, or Gitea/Forgejo thread ids (no traversal).
 const NODE_ID = /^[\w+/=-]+$/;
-const THREAD_ID = (id: string) => NODE_ID.test(id) || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'));
+const THREAD_ID = (id: string) => NODE_ID.test(id)
+  || (/^projects\/(?:[A-Za-z0-9_.~%-]+|:fullpath)\/merge_requests\/[1-9]\d*\/discussions\/[A-Za-z0-9]+$/.test(id) && !id.includes('..') && !/%2e/i.test(id))
+  || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'));
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {

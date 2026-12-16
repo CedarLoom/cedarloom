@@ -210,6 +210,12 @@ Removing the marketplace uninstalls the plugin. Files the plugin wrote into your
 - [Architecture](docs/architecture.md): how the parts fit together, from issue to merge, where state lives and the trust boundaries
 - [How to report a vulnerability](SECURITY.md)
 
+## Acknowledgements
+
+- [concurrent.cd](https://concurrent.cd/): its research on concurrent delivery, where humans and coding agents coordinate and ship software together, informs CedarLoom's workflow design.
+
+Full list: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
+
 ## License
 
 The code and documentation are under the [MIT license](LICENSE). The CedarLoom name and logos are not: see [their terms](LICENSES/LicenseRef-Brand.txt). [`REUSE.toml`](REUSE.toml) maps every file to its license.

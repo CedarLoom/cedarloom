@@ -20,7 +20,7 @@ import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
-import { HOSTED, names, originRepository, refusal, status, type Hosted } from './registry.mts';
+import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
@@ -32,7 +32,6 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { REPO_NAME } from '../providers/repository/github.mts';
 import { FLOW, GATE_FIELDS, looser, RECHECKS, RISKS, type Flow, type Risk } from './flow.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.

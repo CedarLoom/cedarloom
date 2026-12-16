@@ -12,6 +12,30 @@ test('registry: a repository or issue provider name the capability does not list
   assert.throws(() => status('issues', 'toString'), /issues: must be one of github/);
 });
 
+test('registry: gitlab is experimental and guarded, routes hosted calls through run.of("glab"), and parses origins', () => {
+  assert.equal(status('repository', 'gitlab').experimental, true);
+  assert.equal(status('repository', 'gitlab').guarded, true);
+  assert.equal(unguarded({ repository: 'gitlab', issues: 'github' }), null);
+  assert.equal(links('gitlab').closingLine('g/p', 4), 'Closes g/p#4');
+  const seen = [];
+  const baseRun = Object.assign((args) => { seen.push(['gh', args]); return '{}'; }, {
+    of: (tool) => (args) => { seen.push([tool, args]); return JSON.stringify({ username: 'bot' }); },
+  });
+  assert.equal(hosted({ repository: 'gitlab', issues: 'github' }, baseRun).repository.login(), 'bot');
+  assert.equal(seen[0][0], 'glab');
+  const prev = process.env.GITLAB_HOST;
+  try {
+    process.env.GITLAB_HOST = 'gitlab.example.com';
+    assert.equal(originRepository('git@gitlab.example.com:marcel.amirault/test_project.git'), 'marcel.amirault/test_project');
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+    // Malformed GITLAB_HOST must not break GitHub origin detection.
+    process.env.GITLAB_HOST = 'bad host';
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+  } finally {
+    if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
+  }
+});
+
 test('registry: gitea and forgejo are experimental and guarded, ignore bare gh runners, and resolve origins', () => {
   for (const name of ['gitea', 'forgejo']) {
     assert.equal(status('repository', name).experimental, true);
@@ -23,7 +47,7 @@ test('registry: gitea and forgejo are experimental and guarded, ignore bare gh r
   const customRun = (args) => { seen.push(args); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ login: 'bot' }) }); };
   assert.equal(hosted({ repository: 'gitea', issues: 'gitea' }, { repository: customRun }).repository.login(), 'bot');
   assert.equal(seen[0][0], 'GET');
-  // Bare Run functions are forwarded only to GitHub capabilities, never into HTTP providers.
+  // Bare Run functions are forwarded only to CLI repository providers (github, gitlab) and GitHub issues, never into HTTP providers.
   const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
   const both = hosted({ repository: 'gitea', issues: 'gitea' }, ghRun);
   assert.equal(typeof both.repository.login, 'function');

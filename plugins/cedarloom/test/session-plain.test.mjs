@@ -46,16 +46,23 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
   }
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
   assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
+  const prev = process.env.GITLAB_HOST;
   const prevGitea = process.env.GITEA_HOST;
   const prevForgejo = process.env.FORGEJO_HOST;
   try {
+    process.env.GITLAB_HOST = 'gitlab.example.com';
     process.env.GITEA_HOST = 'gitea.example.com';
     process.env.FORGEJO_HOST = 'codeberg.org';
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 7 }));
+    assert.equal(readResult(worktree, () => 'git@gitlab.example.com:g/p.git\n').pr, 'https://gitlab.example.com/g/p/-/merge_requests/7');
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://gitlab.example.com/g/p/-/merge_requests/9' }));
+    assert.equal(readResult(worktree, () => 'https://gitlab.example.com/g/p.git\n').pr, 'https://gitlab.example.com/g/p/-/merge_requests/9');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 12 }));
     assert.equal(readResult(worktree, () => 'git@gitea.example.com:acme/app.git\n').pr, 'https://gitea.example.com/acme/app/pulls/12');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://codeberg.org/acme/app/pulls/9' }));
     assert.equal(readResult(worktree, () => 'https://codeberg.org/acme/app.git\n').pr, 'https://codeberg.org/acme/app/pulls/9');
   } finally {
+    if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
     if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;
     if (prevForgejo === undefined) delete process.env.FORGEJO_HOST; else process.env.FORGEJO_HOST = prevForgejo;
   }
