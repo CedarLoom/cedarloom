@@ -11,7 +11,7 @@ import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from './account-usage.mts';
 import { checkStates } from './merge.mjs';
 import { BRANCH, keep, RATE_LIMIT } from './policy.mjs';
-import { writers } from './precheck.mjs';
+import { authorLogin, writers } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
 import { type LabelRole } from '../core/config.mts';
 import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
@@ -22,8 +22,8 @@ import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, JOBS, key, labelsOf, live, log, message, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, task, TASKS, trackerOf, VERSION, writeJson } from './common.mts';
+import { brief, isOwnAuthor, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { ALERTS, branchKey, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, JOBS, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, task, TASKS, trackerOf, VERSION, writeJson } from './common.mts';
 import { admitted, ended, endWaits, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
@@ -182,12 +182,12 @@ const revertOf = (agent: string) => {
 // still stops the poll); whether that job ran as critical work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
-function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && j.agent !== undefined && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
   return grade({
-    body: self !== '' && pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
+    body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => {
       const ref = `${i.repo}#${i.number}`;
       try { return { ref, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null }; } catch (e) {
@@ -480,9 +480,25 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // opened, by its number or, before it is linked, its branch, and one on the branch of a worker that runs.
   const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
     && (poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
-  // A full list may leave out some of the workers' own: the watcher's are read on their own, up to 1000, the highest
-  // maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll changes on it counts.
-  const mine = (prs.length < 200 ? prs : repositoryOf(repo).pullRequests(repo, { state: 'open', author: '@me', limit: 1000 }).map((o) => prs.find((pr) => pr.number === o.number) ?? o)).filter(worker);
+  // A full list may leave out some of the workers' own: the watcher's (and its configured GitHub App bot's) are read on their own, up to
+  // 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll
+  // changes on it counts.
+  const earlyAppBot = namesOf(repo).repository === 'github' ? poll.appBot ?? null : null;
+  const appSlug = earlyAppBot?.endsWith('[bot]') ? earlyAppBot.slice(0, -5) : null;
+  const ownOpen = () => {
+    const by = [
+      ...repositoryOf(repo).pullRequests(repo, { state: 'open', author: '@me', limit: 1000 }),
+      ...(appSlug ? repositoryOf(repo).pullRequests(repo, { state: 'open', author: `app/${appSlug}`, limit: 1000 }) : []),
+    ];
+    const seen = new Set<number>();
+    return by.filter((o) => !seen.has(o.number) && (seen.add(o.number), true)).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
+  };
+  const listedMine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
+  // A full list while the App bot login is unread leaves out the App's own: those the last count held stay counted until it is read.
+  const kept = prs.length === 200 && namesOf(repo).repository === 'github' && poll.appBot === undefined
+    ? (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => !listedMine.some((c) => c.number === pr.number))
+    : [];
+  const mine = [...listedMine, ...kept];
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
@@ -532,9 +548,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     poll.labelled.add(repo.toLowerCase());
   }
   const writes = writers((login) => repositoryOf(repo).permission(repo, login));
-  // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
+  // Follow-ups and merges only for the watcher's login, its configured GitHub App's bot (on GitHub repositories), a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
-  const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
+  const repoBot = cfg.providers.repository === 'github' ? poll.appBot ?? null : null;
+  const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
   // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed), first in the start
   // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
@@ -639,7 +656,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
-      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits]);
+      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
       const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
@@ -661,16 +678,19 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const needsOwner = { labelled: last('labeled', names.needsHuman), unlabelled: last('unlabeled', names.needsHuman) };
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
-        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll.
+        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
+        // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
+        // closing reference or lose the check for good.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
         if (job?.issue !== undefined) {
-          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '');
+          if (cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]')) throw new NextPoll('closing reference not checked: the GitHub App bot login was not read this poll');
+          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -785,7 +805,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
           // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
           const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
-          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '') : null;
+          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
             line = `not merged, labelled ${names.needsHuman}: ${hold.owner}`;
@@ -964,12 +984,12 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     }
   }
 }
-// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self), gets
-// `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to that issue. Another author's text stays as it
-// is. The log line, or null when nothing changed.
-export function closeLine(repo: string, n: number, issue: number, self: string): string | null {
+// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
+// its configured GitHub App's bot (appBot), gets `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to
+// that issue. Another author's text stays as it is. The log line, or null when nothing changed.
+export function closeLine(repo: string, n: number, issue: number, self: string, appBot?: string | null): string | null {
   const pr = repositoryOf(repo).pullRequest(repo, n);
-  if (pr.state !== 'OPEN' || pr.author?.login.toLowerCase() !== self.toLowerCase() || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && i.repo.toLowerCase() === repo.toLowerCase())) return null;
+  if (pr.state !== 'OPEN' || !isOwnAuthor(pr.author?.login, self, appBot) || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && i.repo.toLowerCase() === repo.toLowerCase())) return null;
   repositoryOf(repo).editPullRequestBody(repo, n, `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
   return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
 }

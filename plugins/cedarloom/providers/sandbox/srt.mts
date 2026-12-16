@@ -54,6 +54,40 @@ if [ "$OPTIND" -gt "$#" ]; then exec /usr/bin/mktemp -p "\${TMPDIR:?}" "$@"; fi
 exec /usr/bin/mktemp "$@"
 `;
 
+// A GitHub App's token of a sandboxed job (Tokens app), which the runner on the host renews (plain.mts renewal): <job>/app/token,
+// and beside it <job>/app/gh, which the worker runs as gh, first on its PATH, and git as its credential helper. The worker reads the
+// folder and writes nothing in it. Each file is written to a new file opened without following a link, then renamed into place, so gh
+// never reads half a token.
+const appFolder = (dir: string) => join(dir, 'app');
+function writeAppFile(dir: string, name: string, text: string, mode: number) {
+  mkdirSync(appFolder(dir), { recursive: true, mode: 0o700 });
+  const fresh = join(appFolder(dir), `${name}.${randomUUID()}`);
+  const fd = openSync(fresh, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode);
+  try {
+    try { writeFileSync(fd, text); } finally { closeSync(fd); }
+    renameSync(fresh, join(appFolder(dir), name));
+  } catch (e) {
+    rmSync(fresh, { force: true });
+    throw e;
+  }
+}
+export const writeAppToken = (dir: string, token: string) => writeAppFile(dir, 'token', token, 0o600);
+export const removeAppToken = (dir: string) => rmSync(appFolder(dir), { recursive: true, force: true, maxRetries: 3 });
+// A word for sh, whatever it holds.
+const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+// The gh the worker runs in the job in dir: the real gh at path, with the token file's token in variable, read at each call.
+export const writeAppGh = (dir: string, path: string, variable: string) => writeAppFile(dir, 'gh', `#!/bin/sh
+${variable}=$(cat ${quoted(join(appFolder(dir), 'token'))}) || exit 1
+export ${variable}
+exec ${quoted(path)} "$@"
+`, 0o700);
+// The folder the worker reads its App's token and gh from, made where tokens has one, else null.
+export function appGh(dir: string, tokens: Tokens) {
+  if (!tokens.app) return null;
+  mkdirSync(appFolder(dir), { recursive: true, mode: 0o700 });
+  return appFolder(dir);
+}
+
 // Whether path is root or inside it.
 const within = (path: string, root: string) => root === '/' || path === root || path.startsWith(`${root}/`);
 const real = (path: string) => { try { return realpathSync(path); } catch { return null; } };
@@ -217,16 +251,16 @@ export function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
 }
 
 // The whole environment of srt and, through it, the worker: the configured tokens first (tokenEnv), so no other setting here takes a
-// token's name, then KEPT of host, the job's bin folder before the PATH entries kept, the private home with Claude Code's config folder
+// token's name, then KEPT of host, the folder of a GitHub App's gh (appGh) and the job's bin folder before the PATH entries kept, the private home with Claude Code's config folder
 // in it, and the user's config home. srt's own temp folder (srtTemp), for its proxy sockets: on macOS the worker cannot reach it, on
 // Linux it reads it and opens no socket there. srt hands the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its
 // cache there too, and Node.js fetch goes through srt's proxy only with NODE_USE_ENV_PROXY.
-function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, tokens: Record<string, string>): NodeJS.ProcessEnv {
+function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, tokens: Record<string, string>, app: string | null): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   return {
     ...tokens,
     ...hostVars(host),
-    PATH: [join(dir, 'bin'), ...entries].join(':'),
+    PATH: [...(app ? [app] : []), join(dir, 'bin'), ...entries].join(':'),
     HOME: home,
     TMPDIR: srtTemp(dir),
     CLAUDE_CODE_TMPDIR: tmp,
@@ -345,9 +379,7 @@ export const srt: SandboxProvider = {
   wrap(command, job, tokens) {
     if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
-    // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
     const gh = must(job.git.gh);
-    if (!/^\/[\w./+@-]+$/.test(gh)) throw new Error(`srt: ${gh} holds a character the shell reads`);
     const host = command.env['GH_HOST'] || 'github.com';
     if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
     const dir = must(job.dir);
@@ -356,14 +388,21 @@ export const srt: SandboxProvider = {
     try { file = lstatSync(key).isFile(); } catch { /* none: refused below */ }
     if (!file) throw new Error(`srt: the signing key ${key} is no file`);
     prepare(dir);
+    // A GitHub App's token reaches gh and git through the job's own gh, which reads it at each call (appGh). git runs its gh through a
+    // shell: a character the shell reads would split or change the command.
+    const app = appGh(dir, tokens);
+    const helper = app ? join(app, 'gh') : gh;
+    if (!/^\/[\w./+@-]+$/.test(helper)) throw new Error(`srt: ${helper} holds a character the shell reads`);
+    const secrets = tokenEnv(command.env, tokens);
+    if (app) writeAppGh(dir, gh, PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined));
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
-    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
+    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
-    const git = gitEnv(gh, host, key, job.git, join(dir, 'home'));
+    const git = gitEnv(helper, host, key, job.git, join(dir, 'home'));
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
-    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokenEnv(command.env, tokens)) };
+    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, secrets, app) };
   },
   proxied: (job) => job.domains.length === 0,
   // srt's temp folder of the job, which on Linux lies outside the job folder: only a real folder of this user's, never through a link.

@@ -7,7 +7,7 @@ import { budget } from '../core/registry.mts';
 import { ownChecks } from './merge.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redBrief, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
-import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
+import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
 import { admitted, limitOf, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { ownerIssue, prOf } from './ends.mts';
 
@@ -148,7 +148,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
       return false;
     }
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const adopted = adoptRed(prs, { base, self: poll.self ?? '', appBot: namesOf(repo).repository === 'github' ? poll.appBot ?? null : null, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
   if (adopted) {
     mark.adopted = adopted.number;
     noteHeld(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`, 'merges');

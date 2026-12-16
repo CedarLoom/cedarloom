@@ -13,7 +13,8 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import type { SandboxProvider } from './contract.mts';
-import { configFiles, configReads, gitEnv, hostVars, tokenEnv } from './srt.mts';
+import { appGh, configFiles, configReads, gitEnv, hostVars, tokenEnv, writeAppGh } from './srt.mts';
+import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 
 const { dirname, join } = posix;
 
@@ -62,8 +63,8 @@ const CODEX_CONFIG = '[plugins."cedarloom@cedarloom"]\nenabled = true\n';
 
 // What the runner gets from wrap, none of it a secret: the engine's real file, the job folder, the worktree, the clone the job came
 // from, the mounts and network of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
-// the agent and its arguments.
-type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: Tool; args: string[] };
+// the agent and its arguments. app: where the github token is a GitHub App's, the variable the job's gh puts it in (srt.mts appGh).
+type Spec = { engine: string; dir: string; worktree: string; repo: string; mounts: string[]; network?: string; env: Record<string, string>; secrets: string[]; agent: Tool; args: string[]; app?: string };
 // The job's container, as the first run's start found it, kept in the job folder for the resume: its id, user, folder and processor.
 type Started = { id: string; user: string; folder: string; arch: Arch };
 
@@ -171,8 +172,10 @@ function provider(engine: string): SandboxProvider {
       const own = agent === 'claude'
         ? { mounts: [join(dir, 'settings.json'), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
         : { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(must(join(dir, 'codex.toml')), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] };
+      // A GitHub App's token reaches gh and git through the job's own gh, which the runner writes for the container's gh.
+      const app = appGh(dir, tokens);
       const mounts = [
-        at(home, false), at(tmp, false),
+        at(home, false), at(tmp, false), ...(app ? [at(app, true)] : []),
         ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
       ];
@@ -183,7 +186,7 @@ function provider(engine: string): SandboxProvider {
         ...hostVars(command.env),
         HOME: home, TMPDIR: tmp, ...own.env, XDG_CONFIG_HOME: job.configHome, ...git, CEDARLOOM_SANDBOX: engine,
       };
-      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args] };
+      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args], ...(app ? { app: PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined) } : {}) };
       return { file: process.execPath, args: [SCRIPT, 'run', JSON.stringify(spec)], env: { ...engineEnv(command.env), ...secrets } };
     },
     reach: (_env, _programs, configHome) => configReads(configHome),
@@ -250,7 +253,8 @@ async function install(spec: Spec, id: string, image: string, tool: Tool, arch: 
 }
 
 // The runner: starts the job's container at its first run, kept in container.json in the job folder, then runs the agent's CLI there
-// with the spec's variables, its tokens by name from this process's environment and the pinned tools first on PATH. The resume runs
+// with the spec's variables, its tokens by name from this process's environment and the pinned tools first on PATH, after the job's
+// own gh where its github token is a GitHub App's. The resume runs
 // in the container the first run started, never one a changed config would start. Its exit code is the CLI's.
 async function run(spec: Spec) {
   const file = join(spec.dir, 'container.json');
@@ -260,7 +264,8 @@ async function run(spec: Spec) {
     started = await start(spec);
     writeFileSync(file, JSON.stringify(started), { mode: 0o600, flag: 'wx' });
   } else started = JSON.parse(kept) as Started;
-  const path = [toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
+  if (spec.app) writeAppGh(spec.dir, join(toolBin('gh', started.arch), 'gh'), spec.app);
+  const path = [...(spec.app ? [join(spec.dir, 'app')] : []), toolBin(spec.agent, started.arch), toolBin('gh', started.arch), toolBin('node', started.arch)].join(':');
   const vars = [...Object.entries(spec.env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), ...spec.secrets.flatMap((k) => ['--env', k])];
   const r = spawnSync(spec.engine, ['exec', '--user', started.user, '--workdir', started.folder, ...vars, started.id, '/bin/sh', '-c', 'PATH="$0:$PATH" exec "$@"', path, spec.agent, ...spec.args], { env: { ...engineEnv(process.env), ...Object.fromEntries(spec.secrets.map((k) => [k, process.env[k]])) }, stdio: ['ignore', 'inherit', 'inherit'] });
   if (r.error) throw r.error;
