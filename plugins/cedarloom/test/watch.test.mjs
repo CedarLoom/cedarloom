@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
@@ -851,13 +851,38 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
 ${providerBody}
 `);
+  // Install one approved extension declaring an agentPlugin in this test's XDG_STATE_HOME.
+  const extStore = join(state, 'cedarloom', 'extensions');
+  const extDir = join(extStore, 'helper-ext');
+  mkdirSync(join(extDir, 'plugin'), { recursive: true });
+  const extManifest = {
+    id: 'helper-ext',
+    version: '1.0.0',
+    description: 'Helper extension.',
+    agentPlugins: [{ name: 'helper', path: 'plugin' }],
+  };
+  writeFileSync(join(extDir, 'cedarloom-extension.json'), JSON.stringify(extManifest, null, 2));
+  writeFileSync(join(extDir, 'plugin', 'plugin.json'), '{"name":"helper"}\n');
+  const extGit = initRepo(extDir);
+  const extCommit = extGit('rev-parse', 'HEAD').toString('utf8').trim();
+  writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
+    'helper-ext': {
+      source: pathToFileURL(extDir).href,
+      commit: extCommit,
+      approved: true,
+      approvedCommit: extCommit,
+      approvedAt: new Date().toISOString(),
+      added: new Date().toISOString(),
+      manifest: extManifest,
+    },
+  }));
+  const expectedPluginDir = realpathSync(join(extDir, 'plugin'));
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 2,
     session: provider,
     workerPermissionMode: 'auto',
     worktreesBesideClone: true,
     terminalCommand: ['my-term', '-e'],
-    workers: { plugins: ['extra@market'] },
     readyIssues: { enabled: true },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: { repos: { 'o/r': { path: clone } } },
@@ -899,6 +924,7 @@ esac
   const jobs = (() => { try { return JSON.parse(readFileSync(jobsPath, 'utf8')); } catch { return []; } })();
   return {
     provider,
+    expectedPluginDir,
     jobs,
     log: run.stdout,
     calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)),
@@ -918,7 +944,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
   assert.equal(allStarts.length, 2);
   for (const args of allStarts) {
     assert.equal(args[args.indexOf('--permission-mode') + 1], 'auto');
-    assert.equal(args[args.indexOf('--plugins') + 1], '["extra@market"]');
+    assert.equal(args[args.indexOf('--plugins') + 1], JSON.stringify([all.expectedPluginDir]));
     assert.equal(args.includes('--worktrees-beside-clone'), true);
     assert.equal(args[args.indexOf('--terminal-command') + 1], '["my-term","-e"]');
   }

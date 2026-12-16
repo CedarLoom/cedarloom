@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { edit, inProgress, mergeRun, parse } from '../src/cedarloom.mts';
+import { edit, parse } from '../src/command.mts';
+import { inProgress } from '../src/cedarloom.mts';
+import { mergeRun } from '../src/todo.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -1294,6 +1296,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     const started = run('start');
     assert.equal(started.status, 0, started.stderr);
     pids.add(pid());
+    const logFile = join(state, 'watcher.log');
+    for (const end = Date.now() + 30_000; Date.now() < end && !(existsSync(logFile) && readFileSync(logFile, 'utf8').includes(' started\n'));) Atomics.wait(pause, 0, 0, 100);
     const updated = run('update');
     pids.add(pid());
     assert.equal(updated.status, 0, updated.stderr);
@@ -1305,6 +1309,10 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
     assert.ok(polled(), 'the new watcher ended a poll');
     assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
+    // The watcher run stopped for the update is recorded as planned (update).
+    const runs = JSON.parse(run('status', '--json').stdout).runs;
+    assert.equal(runs[0]?.cause, 'update');
+    assert.equal(runs[0]?.planned, true);
     // Its active minutes as the poll read them.
     assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
   } finally {

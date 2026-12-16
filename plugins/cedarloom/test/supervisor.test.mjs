@@ -130,6 +130,8 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
   <string>${dir}</string>
   <key>EnvironmentVariables</key>
   <dict>
+    <key>CEDARLOOM_SERVICE</key>
+    <string>launchd</string>
     <key>PATH</key>
     <string>${path}</string>
     <key>XDG_CONFIG_HOME</key>
@@ -169,6 +171,7 @@ Description=CedarLoom watcher supervisor
 [Service]
 ExecStart="${process.execPath}" "${WATCHER}" "supervise" "error"
 WorkingDirectory=${dir}
+Environment="CEDARLOOM_SERVICE=systemd"
 Environment="PATH=${path}"
 Environment="XDG_CONFIG_HOME=${join(root, 'config')}"
 Environment="XDG_STATE_HOME=${join(root, 'state')}"
@@ -291,15 +294,15 @@ test('status runs: each run of the last 7 days from its start line to its first 
     '2026-12-17T12:00:20.000Z started',
   ].join('\n');
   assert.deepEqual(runsOf(log, Date.parse('2026-12-18T12:00:00.000Z'), true), [
-    { start: '2026-12-17T10:00:00.000Z', end: '2026-12-17T11:00:00.000Z', cause: 'signal SIGKILL' },
-    { start: '2026-12-17T11:00:10.000Z', end: '2026-12-17T12:00:00.000Z', cause: 'uncaught exception: x after 5 s failed' },
-    { start: '2026-12-17T12:00:20.000Z', end: null, cause: null },
+    { start: '2026-12-17T10:00:00.000Z', end: '2026-12-17T11:00:00.000Z', cause: 'signal SIGKILL', planned: false },
+    { start: '2026-12-17T11:00:10.000Z', end: '2026-12-17T12:00:00.000Z', cause: 'uncaught exception: x after 5 s failed', planned: false },
+    { start: '2026-12-17T12:00:20.000Z', end: null, cause: null, planned: null },
   ]);
   // A run whose end no line holds counts until its last line, and until now only while the watcher runs.
   const unended = '2026-12-01T10:00:00.000Z error started\n2026-12-11T13:00:00.000Z info o/r#1: merged\n';
-  assert.deepEqual(runsOf(unended, Date.parse('2026-12-18T12:00:00.000Z'), false), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null }]);
+  assert.deepEqual(runsOf(unended, Date.parse('2026-12-18T12:00:00.000Z'), false), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null, planned: false }]);
   assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), false), []);
-  assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), true), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null }]);
+  assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), true), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null, planned: null }]);
   // The watcher script's status: a record whose processes run no more, and a log whose last run logged no end and is older than 7 days.
   const root = mkdtempSync(join(tmpdir(), 'status-runs-'));
   const dir = join(root, 'state', 'cedarloom', 'watcher');
@@ -310,4 +313,165 @@ test('status runs: each run of the last 7 days from its start line to its first 
   assert.equal(out.status, 0, out.stderr);
   const s = JSON.parse(out.stdout);
   assert.deepEqual([s.running, s.started, s.supervisor, s.runs], [false, null, null, []]);
+});
+
+test('runsOf: classifies planned stops (stop, update, restart, handover, shutdown, no work) vs unplanned ends (crash, error exit, unknown signal, missing end)', () => {
+  const log = [
+    '2026-12-17T01:00:00.000Z error started',
+    '2026-12-17T02:00:00.000Z error ended: planned (stop) after 60 min, 0 workers alive',
+    '2026-12-17T02:05:00.000Z error started',
+    '2026-12-17T03:00:00.000Z error ended: planned (update) after 55 min, 0 workers alive',
+    '2026-12-17T03:01:00.000Z error started',
+    '2026-12-17T04:00:00.000Z error ended: planned (restart) after 59 min, 0 workers alive',
+    '2026-12-17T04:01:00.000Z error started',
+    '2026-12-17T05:00:00.000Z error ended: planned (handover) after 59 min, 0 workers alive',
+    '2026-12-17T05:01:00.000Z error started',
+    '2026-12-17T06:00:00.000Z error ended: planned (shutdown) after 59 min, 0 workers alive',
+    '2026-12-17T06:01:00.000Z error started',
+    '2026-12-17T07:00:00.000Z error ended: planned (no work) after 59 min, 0 workers alive',
+    '2026-12-17T07:01:00.000Z error started',
+    '2026-12-17T08:00:00.000Z error ended: unhandled rejection: boom after 59 min, 0 workers alive',
+    '2026-12-17T08:01:00.000Z error started',
+    '2026-12-17T09:00:00.000Z error ended: exit code 1 after 59 min, 0 workers alive',
+    '2026-12-17T09:01:00.000Z error started',
+    '2026-12-17T10:00:00.000Z error ended: signal SIGTERM after 59 min, 0 workers alive',
+    '2026-12-17T10:01:00.000Z error started',
+    '2026-12-17T10:30:00.000Z info o/r#1: poll done',
+    '2026-12-17T11:00:00.000Z error started',
+  ].join('\n');
+  assert.deepEqual(runsOf(log, Date.parse('2026-12-18T12:00:00.000Z'), true), [
+    { start: '2026-12-17T01:00:00.000Z', end: '2026-12-17T02:00:00.000Z', cause: 'stop', planned: true },
+    { start: '2026-12-17T02:05:00.000Z', end: '2026-12-17T03:00:00.000Z', cause: 'update', planned: true },
+    { start: '2026-12-17T03:01:00.000Z', end: '2026-12-17T04:00:00.000Z', cause: 'restart', planned: true },
+    { start: '2026-12-17T04:01:00.000Z', end: '2026-12-17T05:00:00.000Z', cause: 'handover', planned: true },
+    { start: '2026-12-17T05:01:00.000Z', end: '2026-12-17T06:00:00.000Z', cause: 'shutdown', planned: true },
+    { start: '2026-12-17T06:01:00.000Z', end: '2026-12-17T07:00:00.000Z', cause: 'no work', planned: true },
+    { start: '2026-12-17T07:01:00.000Z', end: '2026-12-17T08:00:00.000Z', cause: 'unhandled rejection: boom', planned: false },
+    { start: '2026-12-17T08:01:00.000Z', end: '2026-12-17T09:00:00.000Z', cause: 'exit code 1', planned: false },
+    { start: '2026-12-17T09:01:00.000Z', end: '2026-12-17T10:00:00.000Z', cause: 'signal SIGTERM', planned: false },
+    { start: '2026-12-17T10:01:00.000Z', end: null, cause: null, planned: false },
+    { start: '2026-12-17T11:00:00.000Z', end: null, cause: null, planned: null },
+  ]);
+  // A supervisor "watcher ended:" line is never planned, even if its text starts with planned (...).
+  const sup = '2026-12-17T01:00:00.000Z error started\n2026-12-17T02:00:00.000Z error watcher ended: planned (stop) after 60 min, 0 workers alive\n';
+  assert.deepEqual(runsOf(sup, Date.parse('2026-12-18T12:00:00.000Z'), false), [
+    { start: '2026-12-17T01:00:00.000Z', end: '2026-12-17T02:00:00.000Z', cause: 'planned (stop)', planned: false },
+  ]);
+});
+
+test('watcher: planned stops (stop, update, restart, handover, shutdown) record their reason before exiting, while unknown signals and stale intents record unplanned', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'supervised-reasons-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
+  const env = { HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  const dir = join(root, 'state', 'cedarloom', 'watcher');
+  const logFile = join(dir, 'watcher.log');
+  const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');
+  const record = () => (existsSync(join(dir, 'watcher.json')) ? JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')) : {});
+  const runCmd = (extraEnv, ...args) => {
+    const out = spawnSync(process.execPath, [WATCHER, ...args], { env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+    assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
+    return JSON.parse(out.stdout);
+  };
+  const starts = () => log().match(/ started\n/g)?.length ?? 0;
+  let supPid;
+  try {
+    // 1. stop -> planned (stop)
+    supPid = runCmd({}, 'start').pid;
+    await until(() => starts() === 1 && record().pid !== undefined);
+    assert.equal(runCmd({}, 'stop').watcher, 'stopped');
+    let runs = runCmd({}, 'status').runs;
+    assert.equal(runs.at(-1)?.cause, 'stop');
+    assert.equal(runs.at(-1)?.planned, true);
+
+    // 2. end with CEDARLOOM_END_REASON=update -> planned (update)
+    supPid = runCmd({}, 'start').pid;
+    await until(() => starts() === 2 && record().pid !== undefined);
+    assert.equal(runCmd({ CEDARLOOM_END_REASON: 'update' }, 'end').watcher, 'stopped');
+    runs = runCmd({}, 'status').runs;
+    assert.equal(runs.at(-1)?.cause, 'update');
+    assert.equal(runs.at(-1)?.planned, true);
+
+    // 3. end (default) -> planned (restart)
+    supPid = runCmd({}, 'start').pid;
+    await until(() => starts() === 3 && record().pid !== undefined);
+    assert.equal(runCmd({}, 'end').watcher, 'stopped');
+    runs = runCmd({}, 'status').runs;
+    assert.equal(runs.at(-1)?.cause, 'restart');
+    assert.equal(runs.at(-1)?.planned, true);
+
+    // 4. supervise handover: kill supervisor with SIGKILL, start a new supervisor while orphan watcher runs -> planned (handover)
+    supPid = runCmd({}, 'start').pid;
+    await until(() => starts() === 4 && record().pid !== undefined);
+    const orphanPid = record().pid;
+    process.kill(supPid, 'SIGKILL');
+    await until(() => { try { process.kill(supPid, 0); return false; } catch { return true; } });
+    const handoverSup = spawn(process.execPath, [WATCHER, 'supervise', 'error'], {
+      env: { ...env, CEDARLOOM_SERVICE: 'launchd' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let handoverEnded = false;
+    const exited = new Promise((resolve) => handoverSup.once('exit', () => { handoverEnded = true; resolve(); }));
+    supPid = handoverSup.pid;
+    const chunks = [];
+    handoverSup.stdout.on('data', (c) => { chunks.push(c); });
+    handoverSup.stderr.on('data', (c) => { chunks.push(c); });
+    try {
+      // Wait until the orphan watcher ended and the new supervisor started a replacement watcher.
+      await until(() => record().supervisor?.pid === handoverSup.pid && record().pid !== undefined && record().pid !== orphanPid);
+      assert.match(log(), /error ended: planned \(handover\) after \d+ s, 0 workers alive/);
+      // Wait until replacement watcher has logged started in handoverSup's output, then send SIGTERM to the service-managed supervisor -> planned (shutdown)
+      await until(() => Buffer.concat(chunks).toString('utf8').includes(' started\n'));
+      handoverSup.kill('SIGTERM');
+      await until(() => handoverEnded);
+      assert.equal(handoverEnded, true, 'handover supervisor exited on SIGTERM');
+      await exited;
+    } finally {
+      if (!handoverEnded) {
+        try { handoverSup.kill('SIGKILL'); } catch { /* ended */ }
+      }
+    }
+    const finalText = Buffer.concat(chunks).toString('utf8');
+    assert.match(finalText, /error ended: planned \(shutdown\) after \d+ s, 0 workers alive/);
+    const handoverRuns = runsOf(`${log()}${finalText}`, Date.now(), false);
+    assert.equal(handoverRuns.at(-2)?.cause, 'handover');
+    assert.equal(handoverRuns.at(-2)?.planned, true);
+    assert.equal(handoverRuns.at(-1)?.cause, 'shutdown');
+    assert.equal(handoverRuns.at(-1)?.planned, true);
+
+    // 5. Unknown signals (SIGTERM with stale reused-PID intent, SIGINT, SIGHUP) -> unplanned
+    for (const [index, sig] of ['SIGTERM', 'SIGINT', 'SIGHUP'].entries()) {
+      const expectedStarts = 5 + index;
+      supPid = runCmd({}, 'start').pid;
+      await until(() => starts() === expectedStarts && record().pid !== undefined);
+      if (sig === 'SIGTERM') {
+        // A stale stop intent with matching PID but a different start time must not classify an unknown SIGTERM as planned.
+        writeFileSync(join(dir, 'stop-reason.json'), JSON.stringify({ reason: 'stop', targets: [{ pid: record().pid, started: 'stale-start-time' }], at: '2025-01-01T00:00:00.000Z' }));
+      }
+      const beforeRestarts = log().match(/restart in/g)?.length ?? 0;
+      process.kill(record().pid, sig);
+      await until(() => (log().match(/restart in/g)?.length ?? 0) > beforeRestarts);
+      assert.equal(runCmd({}, 'stop').watcher, 'stopped');
+      runs = runCmd({}, 'status').runs;
+      assert.equal(runs.at(-1)?.cause, `signal ${sig}`);
+      assert.equal(runs.at(-1)?.planned, false);
+    }
+
+    // 6. A running watcher at logLevel off must not turn a prior missing-end run into planned: null.
+    const priorStart = new Date(Date.now() - 60_000).toISOString();
+    writeFileSync(logFile, `${priorStart} error started\n`);
+    writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'off' } }));
+    supPid = runCmd({}, 'start').pid;
+    await until(() => record().pid !== undefined && record().level === 'off');
+    runs = runCmd({}, 'status').runs;
+    assert.deepEqual(runs, [{ start: priorStart, end: null, cause: null, planned: false }]);
+    assert.equal(runCmd({}, 'stop').watcher, 'stopped');
+  } finally {
+    try { runCmd({}, 'stop'); } catch { /* already stopped */ }
+    if (supPid) try { process.kill(supPid, 'SIGTERM'); } catch { /* ended */ }
+  }
 });
