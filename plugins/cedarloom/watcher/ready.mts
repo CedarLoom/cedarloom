@@ -1,5 +1,6 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
+import { RISKS, type Risk } from '../core/flow.mts';
 import type { Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
@@ -20,9 +21,17 @@ export const priority = (labels: { name: string }[]) => labels.map((l) => l.name
 // An issue's tier in the start order (order.mts): the number of its priority label, 2 without one.
 export const tier = (issue: Pick<ReadyIssue, 'labels'>) => Number(priority(issue.labels)?.slice(4) ?? 2);
 
+// The highest risk class an issue's body names (`Risk: routine|elevated|critical`, also in Markdown emphasis); defaults to elevated
+// when none is named, so unlabelled issues never drop to routine.
+const ISSUE_RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
+export function issueRisk(body: string): Risk {
+  const found = [...body.matchAll(ISSUE_RISK)].map((m) => (m[1] ?? '').toLowerCase() as Risk);
+  return found.length ? RISKS[Math.max(...found.map((r) => RISKS.indexOf(r)))]! : 'elevated';
+}
+
 // Whether an issue's body names its risk class critical, as `Risk: critical`, also in Markdown emphasis: its worker starts as critical
 // work. A wider match only makes work wait for the first candidate, the safe side.
-export const criticalIssue = (body: string) => /\bRisk\W{0,6}critical\b/i.test(body);
+export const criticalIssue = (body: string) => issueRisk(body) === 'critical';
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
