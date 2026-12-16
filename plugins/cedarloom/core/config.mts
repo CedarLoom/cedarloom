@@ -18,7 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { EXTENSION_PROVIDER } from '../extensions/manifest.mts';
+import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
@@ -140,7 +140,7 @@ const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
 // they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
 // files only is regenerated and gated by, only there too: they run only in the repository's dev container.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -312,6 +312,8 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
+  // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
+  extensions: string[];
   // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
   regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
@@ -533,12 +535,13 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
 
 // The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
 // Claude Code and OpenCode have no list.
-export function listedModels(name: Agent, env: Env): string[] | undefined {
+export function listedModels(name: Agent, env: Env, timeoutMs = 15_000): string[] | undefined {
   const provider = agent(name);
   const file = provider.models && program(provider.program, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    const parsed: unknown = JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true }));
+    return Array.isArray(parsed) && parsed.length > 0 && parsed.every((m) => typeof m === 'string' && m.length > 0) ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -1068,7 +1071,37 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
+function extensionsErrors(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return ['extensions: must be a list of extension catalog ids or git URLs'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((entry, i) => {
+    const at = `extensions[${i}]`;
+    if (typeof entry !== 'string' || !entry.length || entry.length > 1000) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    if (!ID.test(entry) && parseUrl(entry) === null) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    const norm = (() => {
+      const s = entry.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+      const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(s);
+      if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
+      const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(s);
+      if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
+      return s;
+    })();
+    if (seen.has(norm)) errors.push(`${at}: duplicate extension request ${shown(entry)}`);
+    else seen.add(norm);
+  });
+  return errors;
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -1225,7 +1258,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const [key, c] of candidatesOf(models, at)) {
       if (c.agent === 'claude') continue;
       if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, env ?? {}));
-      if (lists.get(c.agent)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
+      const known = lists.get(c.agent);
+      if (known && known.length > 0 && !known.includes(c.model)) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
     }
   }
   // The grade rows of the user config's other agents.
@@ -1237,7 +1271,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const grade of GRADES) {
       const model = table[agent]?.[grade]?.model ?? '';
       if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
-      if (lists.get(agent)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
+      const known = lists.get(agent);
+      if (known && known.length > 0 && !known.includes(model)) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
     }
   }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
@@ -1567,6 +1602,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
+    extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
     regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
@@ -1969,6 +2005,7 @@ const EFFECTS: Record<string, Effect[]> = {
   labels: ['security'],
   preGate: ['security'],
   regenerate: ['security'],
+  extensions: ['security'],
   trustedAuthors: ['security', 'merging'],
   reviewBots: ['merging'],
   flow: ['merging'],
