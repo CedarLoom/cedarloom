@@ -385,9 +385,15 @@ export function continueLimited(poll: Poll) {
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
-      // Re-check under JOBS lock: if `cedarloom cancel` landed while `continue` spawned, stop the new worker and keep the cancel.
+      // Re-check under JOBS lock: if `cedarloom cancel` landed while `continue` spawned, stop the new worker (retaining it for retry if stop fails) and keep the cancel.
       if (!replaceJobIfNotCancelled(poll.jobs, job, next)) {
-        try { provider(job.sessionProvider, 'stop', out.job); } catch (e) { log(`${at}: cancelled continuation ${out.job} not stopped: ${message(e)}`, 'warn'); }
+        try {
+          provider(job.sessionProvider, 'stop', out.job);
+        } catch (e) {
+          log(`${at}: cancelled continuation ${out.job} not stopped, kept for retry: ${message(e)}`, 'warn');
+          poll.jobs.push({ ...next, stopped: true, cancelled: true, outcome: true });
+          writeJobs(poll.jobs);
+        }
         continue;
       }
       // The new run counts at once, so the next waiting job finds its room taken.

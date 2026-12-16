@@ -221,7 +221,7 @@ export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job)
     const c = cancelled.get(oldJob.job) ?? (oldJob.first === undefined ? undefined : cancelled.get(oldJob.first));
     for (const job of jobs) {
       const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
-      if (!m || job.handled || job.cancelled) continue;
+      if (!m || job.cancelled) continue;
       applyCancellation(job, m);
     }
     if (c) return false;
@@ -239,7 +239,7 @@ export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, next
     const c = cancelled.get(waitedOutJob.job) ?? (waitedOutJob.first === undefined ? undefined : cancelled.get(waitedOutJob.first));
     for (const job of jobs) {
       const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
-      if (!m || job.handled || job.cancelled) continue;
+      if (!m || job.cancelled) continue;
       applyCancellation(job, m);
     }
     if (c) return false;
@@ -257,7 +257,7 @@ export function writeJobs(jobs: Job[]) {
     if (cancelled.size) {
       for (const job of jobs) {
         const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
-        if (!c || job.handled || job.cancelled) continue;
+        if (!c || job.cancelled) continue;
         applyCancellation(job, c);
       }
     }

@@ -343,8 +343,6 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
           write(null);
         }
       }
-      // A set-aside run continues once: in the new run, else its worktree stays for the owner, as a capped run's does.
-      if (capped.waitedOut && !started) { capped.handled = true; endWaits(capped, Date.now()); }
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
@@ -355,10 +353,16 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
         ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
     }
     const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
-    if (capped?.waitedOut && capped.continued) {
+    if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;
-        try { provider(sessionProvider, 'stop', started.job); } catch (e) { log(`${job.repo}#${job.pr}: cancelled set-aside continuation ${started.job} not stopped: ${message(e)}`, 'warn'); }
+        try {
+          provider(sessionProvider, 'stop', started.job);
+        } catch (e) {
+          log(`${job.repo}#${job.pr}: cancelled set-aside continuation ${started.job} not stopped, kept for retry: ${message(e)}`, 'warn');
+          poll.jobs.push({ ...record, stopped: true, cancelled: true, outcome: true });
+          writeJobs(poll.jobs);
+        }
         throw new Error(`set-aside worker ${capped.job} was cancelled before continuation committed`);
       }
     } else {

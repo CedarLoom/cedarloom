@@ -507,6 +507,9 @@ export function cycle(memory: Memory) {
         writeJobs(jobs);
       }
       if (s.status === 'running') {
+        if (job.cancelled) {
+          try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: cancelled worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
+        }
         running.add(live(job));
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
@@ -1552,10 +1555,10 @@ function cancelCommand(target: string) {
     }
   }
   const say = (line: string) => console.error(line);
-  // Collect transcript exit time and token scan outside JOBS lock so a slow scan never blocks the watcher poll.
-  const precomputed = matched.regenerate ? undefined : collectEnded(matched, say);
   const now = Date.now();
-  return edited(JOBS, () => {
+  // Publish cancellation and clear taken.json immediately under JOBS lock so a concurrent poll never finalizes the stopped worker
+  // as an ordinary end while the transcript scan runs outside the lock.
+  const published = edited(JOBS, () => {
     const { jobs } = readJobs();
     const job = jobs.find((j) => j.job === matched.job && isCancellable(j));
     if (!job) throw new Error(`${target}: job ${matched.job} already ended`);
@@ -1567,7 +1570,6 @@ function cancelCommand(target: string) {
     if (job.limited || job.waitedOut) delete job.outcome;
     delete job.limited;
     delete job.waitedOut;
-    ended(job, 'stopped', null, true, say, precomputed);
     writeJson(JOBS, jobs);
     // Clear taken.json inside the same JOBS -> TAKEN lock order; a corrupt taken.json warns rather than failing a committed cancel.
     try {
@@ -1582,8 +1584,23 @@ function cancelCommand(target: string) {
     } catch (e) {
       say(`${TAKEN}: not updated after cancel of ${target}: ${message(e)}`);
     }
-    return { task: key, job: job.job, stopped };
+    return { ...job, ...(job.waited ? { waited: job.waited.map((w) => ({ ...w })) } : {}) };
   });
+  // Collect transcript exit time and token scan outside JOBS lock so a slow scan never blocks the watcher poll.
+  const precomputed = published.regenerate ? undefined : collectEnded(published, say);
+  if (!published.regenerate) {
+    edited(JOBS, () => {
+      const { jobs } = readJobs();
+      const job = jobs.find((j) => j.job === matched.job);
+      if (!job || job.outcome) return;
+      try {
+        ended(job, 'stopped', null, true, say, precomputed);
+      } finally {
+        writeJson(JOBS, jobs);
+      }
+    });
+  }
+  return { task: key, job: published.job, stopped };
 }
 
 // `queue add|move|remove <owner/repo#n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
