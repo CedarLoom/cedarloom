@@ -1,7 +1,8 @@
 // Zero-dependency fail-closed JSON Schema validator for extension output and setting schemas (Draft 7 / 2020-12 core keywords).
 // Validates the entire schema tree first so unsupported keywords (such as $ref) or malformed rules fail closed even on untaken branches.
 import { escaped } from '../watcher/policy.mjs';
-import { isObject } from './manifest.mts';
+
+export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 const MAX_DEPTH = 32;
 const JSON_TYPES = new Set(['null', 'boolean', 'integer', 'number', 'string', 'array', 'object']);
@@ -246,6 +247,27 @@ export function schemaErrors(schema: unknown): string[] {
   const errors: string[] = [];
   checkSchemaNode(schema, '$', 0, errors);
   return errors;
+}
+
+// Returns true if any node in a JSON Schema tree marks a value as secret (writeOnly, secret, x-secret, or format: password).
+export function hasSecretSchema(schema: unknown, depth = 0): boolean {
+  if (depth > MAX_DEPTH || !isObject(schema)) return false;
+  if (own(schema, 'writeOnly') === true || own(schema, 'secret') === true || own(schema, 'x-secret') === true) return true;
+  const format = own(schema, 'format');
+  if (typeof format === 'string' && format.toLowerCase() === 'password') return true;
+  for (const key of ['items', 'additionalProperties', 'not'] as const) {
+    const sub = own(schema, key);
+    if (isObject(sub) && hasSecretSchema(sub, depth + 1)) return true;
+  }
+  for (const key of ['prefixItems', 'allOf', 'anyOf', 'oneOf'] as const) {
+    const list = own(schema, key);
+    if (Array.isArray(list) && list.some((sub) => hasSecretSchema(sub, depth + 1))) return true;
+  }
+  for (const key of ['properties', 'patternProperties'] as const) {
+    const map = own(schema, key);
+    if (isObject(map) && Object.values(map).some((sub) => hasSecretSchema(sub, depth + 1))) return true;
+  }
+  return false;
 }
 
 function validateNode(schema: Record<string, unknown>, value: unknown, path: string, depth: number, errors: string[]): void {

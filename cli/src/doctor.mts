@@ -47,7 +47,8 @@ const DISK_FLOOR = 20 * 2 ** 30;
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 export const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
-// The worker agents of the plugin's providers/agent/contract.mts (WORKERS); the CLI imports no plugin code.
+// The worker agents with a signed-in account to note, of the plugin's providers/agent/contract.mts: OpenCode's API keys are no
+// sign-in. The CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 // Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's providers/accounts/run.mts
@@ -211,8 +212,19 @@ export async function doctor(json: boolean) {
     const scan = await usageScan(own);
     return [...skillFindings(scan), ...memoryFindings(scan)];
   };
+  const requestedExtensions = async (): Promise<Check[]> => {
+    if (!own) return [];
+    const cwd = process.cwd();
+    if (!existsSync(join(cwd, 'cedarloom.json'))) return [];
+    const proj = await started(process.execPath, [loaderPath(), cwd, '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
+    if (proj.status !== 0) return [];
+    let resolvedCfg: Resolved | undefined;
+    try { resolvedCfg = JSON.parse(proj.stdout) as Resolved; } catch { return []; }
+    if (!resolvedCfg.extensions?.length) return [];
+    return extensionFindings(own.folder, resolvedCfg.extensions);
+  };
 
-  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings()]);
+  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings(), requestedExtensions()]);
   const checks = [...first, ...parts.flat()];
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
@@ -577,6 +589,88 @@ async function directoryFindings(): Promise<Check[]> {
     const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
     return { id: check, status: 'advice', text: printable(`${label}: ${text}`), directory: { source, installedCommit: commit, rating } };
   }));
+}
+const EXT_ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const SAFE_SHELL_ARG = /^[A-Za-z0-9._:/@-]+$/;
+const shellArg = (s: string) => (SAFE_SHELL_ARG.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
+const normGitUrl = (u: string) => {
+  const trimmed = u.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+  const gh = githubRepo(trimmed);
+  if (gh) return `github:${gh.toLowerCase()}`;
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(trimmed);
+  if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
+  const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(trimmed);
+  if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
+  return trimmed;
+};
+const urlIdOf = (url: string) => {
+  const raw = url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop()?.toLowerCase() ?? '';
+  if (EXT_ID.test(raw)) return raw;
+  const cleaned = raw.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  return EXT_ID.test(cleaned) ? cleaned : 'extension';
+};
+// Doctor and setup advice for extensions requested by a project's cedarloom.json: reports each missing or unapproved extension
+// with its Directory rating from doctor's cache (or none when unlisted/unavailable). Never installs or approves anything.
+export async function extensionFindings(folder: string, requested: string[]): Promise<Check[]> {
+  if (!requested.length) return [];
+  const extScript = join(folder, 'extensions', 'ext.mts');
+  const [listRes, catRes] = await Promise.all([
+    started(process.execPath, [extScript, 'list', '--json'], LIMITS),
+    started(process.execPath, [extScript, 'list', '--catalog', '--json'], LIMITS),
+  ]);
+  if (listRes.status !== 0) {
+    return [{ id: 'extension', status: 'skipped', text: printable(`requested extensions not checked: ${listRes.stderr.split('\n')[0] || `ext list exited ${listRes.status}`}`) }];
+  }
+  type ExtRow = { id: string; source: string; commit: string; approved: boolean };
+  type CatRow = { id: string; repository: string; commit: string };
+  let installedExts: ExtRow[] = [];
+  let catalogExts: CatRow[] = [];
+  try { installedExts = (JSON.parse(listRes.stdout) as unknown[]).filter(isObject) as unknown as ExtRow[]; } catch { /* empty */ }
+  if (catRes.status === 0) {
+    try { catalogExts = (JSON.parse(catRes.stdout) as unknown[]).filter(isObject) as unknown as CatRow[]; } catch { /* empty */ }
+  }
+  let listed: Doc[] = [];
+  try {
+    const index = await directoryFile('index.json', 32 * 2 ** 20, (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
+    listed = index.items.filter(isObject);
+  } catch { /* offline or uncached Directory leaves extensions with no rating */ }
+
+  const checks = await Promise.all(requested.map(async (req): Promise<Check | null> => {
+    const isId = EXT_ID.test(req);
+    const match = isId
+      ? installedExts.find((e) => e.id === req)
+      : installedExts.find((e) => normGitUrl(e.source) === normGitUrl(req));
+    if (match?.approved) return null;
+
+    const reqId = isId ? req : (match?.id ?? urlIdOf(req));
+    const cat = catalogExts.find((c) => (isId ? c.id === req : normGitUrl(c.repository) === normGitUrl(req)));
+    const sourceUrl = match?.source || cat?.repository || (isId ? '' : req);
+    const ghRepo = githubRepo(sourceUrl) ?? null;
+
+    const entry = listed.find((item) => {
+      if (item['kind'] !== 'extension') return false;
+      const owner = typeof item['owner'] === 'string' ? item['owner'] : '';
+      const repo = typeof item['repo'] === 'string' ? item['repo'] : '';
+      const name = typeof item['name'] === 'string' ? item['name'] : '';
+      if (sourceUrl) return Boolean(ghRepo && owner && repo && same(`${owner}/${repo}`, ghRepo));
+      return item['id'] === reqId || same(name, reqId);
+    });
+    let rating: Rating | null = null;
+    if (entry && typeof entry['id'] === 'string' && DIRECTORY_ID.test(entry['id'])) {
+      try { rating = await ratingOf('extension', entry['id'], entry); } catch { rating = null; }
+    }
+    const ratingText = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}` : 'no rating';
+    const text = match
+      ? `Extension ${reqId}: not approved (${ratingText}); run cedarloom ext approve ${shellArg(reqId)}`
+      : `Extension ${reqId}: missing (${ratingText}); run cedarloom ext add ${shellArg(req)}`;
+    return {
+      id: `extension:${reqId}`,
+      status: 'advice',
+      text: printable(text),
+      directory: { source: ghRepo ?? (sourceUrl || null), installedCommit: match?.commit || null, rating },
+    };
+  }));
+  return checks.filter((c): c is Check => c !== null);
 }
 type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
 // A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix. missing: a

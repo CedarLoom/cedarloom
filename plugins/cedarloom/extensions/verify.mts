@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { hookFreeGit } from '../core/git.mts';
 import { escaped } from '../watcher/policy.mjs';
 
-const MAX_JSON_FILE_BYTES = 1024 * 1024;
+export const MAX_JSON_FILE_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 30_000;
 const MANIFEST_FILE = 'cedarloom-extension.json';

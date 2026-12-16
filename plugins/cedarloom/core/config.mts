@@ -18,19 +18,20 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { EXTENSION_PROVIDER } from '../extensions/manifest.mts';
+import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
-import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
+import { roomOf, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import { openRoutes } from '../providers/model/run.mts';
-import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
+import { AGENTS, agent, LOW, VENDOR_MODEL, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
+import { OPENCODE_MODEL } from '../providers/agent/opencode.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
@@ -46,8 +47,6 @@ const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers instead.
 const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
-// An OpenCode model is provider/model; its variant goes in effort.
-const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 // An open model in OpenCode's grade rows: its Hugging Face repo id, owner/name.
 const OPEN_MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 // A command line: one line with a non-space character and no control or format character.
@@ -141,7 +140,7 @@ const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
 // they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
 // files only is regenerated and gated by, only there too: they run only in the repository's dev container.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -165,7 +164,7 @@ const SESSION_HOURS = 2;
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity'];
 // The used percent of an account's 5-hour and weekly windows at which the watcher starts no more workers on it, by default, for each
-// agent with a usage reader (WORKERS of providers/agent/contract.mts).
+// agent with a usage reader (AGENTS of providers/agent/contract.mts).
 const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 // The most workers maxWorkers may allow: HARD_MAX of watcher/capacity.mts.
 const MAX_WORKERS = 64;
@@ -181,10 +180,16 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SECRETS = ['signingKey', 'claudeToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
+type AppSource = { app: { client: string; key: Secret } };
+type TokenSource = Secret | AppSource;
+const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
 const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command> } }`;
 // Whether v names a secret by a file or a command, each by an absolute path. The error for it never shows v, which may be the secret.
-const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
+const isSecret = (v: unknown): v is Secret => isObject(v) && Object.keys(v).length === 1
   && ((typeof v['file'] === 'string' && v['file'].startsWith('/')) || (isStrings(v['command']) && (v['command'] as string[])[0]?.startsWith('/') === true));
+const isAppSource = (v: unknown): v is AppSource => isObject(v) && Object.keys(v).length === 1 && isObject(v['app'])
+  && Object.keys(v['app']).length === 2 && typeof v['app']['client'] === 'string' && APP_CLIENT.test(v['app']['client']) && isSecret(v['app']['key']);
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
@@ -222,11 +227,11 @@ type Candidate = { agent: Agent; model: string; effort?: string; run?: string[] 
 type Size = (typeof SIZES)[number];
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };
-type Grade = (typeof GRADES)[number];
+export type Grade = (typeof GRADES)[number];
 type Row = { model: string; effort?: string };
 // Per agent, each grade's model and effort. OpenCode's grade lists open models instead, each by its Hugging Face repo id, which a pick
 // runs on the route it finds (rowOn).
-type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row> };
+export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row> };
 // The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
 type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'local' | 'project';
@@ -274,8 +279,8 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   pluginAgent: string;
-  accounts: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
-  usage: { lines: Record<WorkerAgent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
+  accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
+  usage: { lines: Record<Agent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
   // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
@@ -286,7 +291,7 @@ type Resolved = {
   workerPermissionMode: string;
   // The source of each credential of a sandboxed worker, null when unset:
   // tokens holds the set ones by provider name.
-  workers: { tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
+  workers: { tokens: Record<string, TokenSource> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
   // reaches, none for its open network.
@@ -307,6 +312,8 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
+  // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
+  extensions: string[];
   // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
   regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
@@ -528,12 +535,13 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
 
 // The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
 // Claude Code and OpenCode have no list.
-export function listedModels(name: Agent, env: Env): string[] | undefined {
+export function listedModels(name: Agent, env: Env, timeoutMs = 15_000): string[] | undefined {
   const provider = agent(name);
   const file = provider.models && program(provider.program, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    const parsed: unknown = JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true }));
+    return Array.isArray(parsed) && parsed.length > 0 && parsed.every((m) => typeof m === 'string' && m.length > 0) ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -809,10 +817,10 @@ function userErrors(doc: unknown): string[] {
   if (doc['pluginAgent'] !== undefined && !PLUGIN_AGENTS.includes(doc['pluginAgent'] as string)) found.push(`pluginAgent: must be one of ${PLUGIN_AGENTS.join(', ')}`);
   const accounts = doc['accounts'];
   if (accounts !== undefined) {
-    const badAgents = unknownKeys(accounts, 'accounts', [...WORKERS]);
+    const badAgents = unknownKeys(accounts, 'accounts', [...AGENTS]);
     found.push(...badAgents);
     for (const [agent, provider] of badAgents.length ? [] : entries(accounts as Record<string, unknown>)) {
-      const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as WorkerAgent];
+      const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as Agent];
       if (typeof provider !== 'string' || !allowed.includes(provider as AccountProviderName)) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}`);
     }
   }
@@ -822,7 +830,7 @@ function userErrors(doc: unknown): string[] {
     const lines = isObject(usage) ? usage['lines'] : undefined;
     if (bad.length || lines === undefined) found.push(...bad);
     else {
-      const badAgents = unknownKeys(lines, 'usage.lines', [...WORKERS]);
+      const badAgents = unknownKeys(lines, 'usage.lines', [...AGENTS]);
       found.push(...badAgents);
       for (const [agent, entry] of badAgents.length ? [] : entries(lines as Record<string, unknown>)) {
         const badLines = unknownKeys(entry, `usage.lines.${agent}`, ['fiveHour', 'weekly']);
@@ -858,7 +866,7 @@ function userErrors(doc: unknown): string[] {
       if (tokens !== undefined) {
         const badTokens = unknownKeys(tokens, 'workers.tokens', TOKEN_PROVIDERS);
         if (badTokens.length || !isObject(tokens)) found.push(...badTokens);
-        else for (const [name, source] of entries(tokens)) if (!isSecret(source)) found.push(`workers.tokens.${name}: ${SECRET_RULE}`);
+        else for (const [name, source] of entries(tokens)) if (!(isSecret(source) || (name === 'github' && isAppSource(source)))) found.push(`workers.tokens.${name}: ${name === 'github' ? GITHUB_TOKEN_RULE : SECRET_RULE}`);
       }
     }
   }
@@ -1063,7 +1071,37 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
+function extensionsErrors(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return ['extensions: must be a list of extension catalog ids or git URLs'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((entry, i) => {
+    const at = `extensions[${i}]`;
+    if (typeof entry !== 'string' || !entry.length || entry.length > 1000) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    if (!ID.test(entry) && parseUrl(entry) === null) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    const norm = (() => {
+      const s = entry.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+      const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(s);
+      if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
+      const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(s);
+      if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
+      return s;
+    })();
+    if (seen.has(norm)) errors.push(`${at}: duplicate extension request ${shown(entry)}`);
+    else seen.add(norm);
+  });
+  return errors;
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -1220,7 +1258,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const [key, c] of candidatesOf(models, at)) {
       if (c.agent === 'claude') continue;
       if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, env ?? {}));
-      if (lists.get(c.agent)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
+      const known = lists.get(c.agent);
+      if (known && known.length > 0 && !known.includes(c.model)) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
     }
   }
   // The grade rows of the user config's other agents.
@@ -1232,7 +1271,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const grade of GRADES) {
       const model = table[agent]?.[grade]?.model ?? '';
       if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
-      if (lists.get(agent)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
+      const known = lists.get(agent);
+      if (known && known.length > 0 && !known.includes(model)) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
     }
   }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
@@ -1252,10 +1292,10 @@ export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Ant
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
-// two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
+// two or more, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
 // builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity: null when that leaves none. On OpenCode the row is the
 // grade's first open model a route takes now (rowOn, routes).
-export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: Agent[]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
   const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
@@ -1265,10 +1305,10 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   const all = [...(row ? [candidate(row)] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   const [first, ...others] = all.filter(runs);
   if (!first) return all.length ? null : undefined;
-  if (!others.length || !(WORKERS as string[]).includes(first.agent)) return first;
-  const runnable = [first, ...others] as UsageCandidate[];
+  if (!others.length) return first;
+  const runnable = [first, ...others];
   const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
-  const room = (c: Candidate) => roomOf(usage, c as UsageCandidate);
+  const room = (c: Candidate) => roomOf(usage, c);
   const base = room(first);
   if (base === null) return first;
   const most = Math.max(base, ...others.flatMap((c) => room(c) ?? []));
@@ -1532,12 +1572,12 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     alerts,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
-    accounts: Object.fromEntries(WORKERS.map((agent) => {
+    accounts: Object.fromEntries(AGENTS.map((agent) => {
       const set = (user['accounts'] as AccountsConfig | undefined)?.[agent];
       const configured = set === undefined ? undefined : ({ [agent]: set } as AccountsConfig);
       return [agent, { provider: pickAccountsProvider(agent, configured, env['PATH'] ?? ''), layer: set === undefined ? 'default' : 'user' }];
     })) as Resolved['accounts'],
-    usage: { lines: Object.fromEntries(WORKERS.map((agent) => {
+    usage: { lines: Object.fromEntries(AGENTS.map((agent) => {
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[agent];
       return [agent, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
@@ -1547,7 +1587,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
     mergeHours: (user['mergeHours'] as string | undefined) ?? MERGE_HOURS,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
-    workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
+    workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, TokenSource> } | undefined)?.tokens ?? {})) as Record<string, TokenSource>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
@@ -1562,6 +1602,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
+    extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
     regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
@@ -1579,12 +1620,12 @@ export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features'
 
 // Extracts the per-agent accounts provider map from a resolved config's accounts section.
 export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | undefined =>
-  accounts ? Object.fromEntries(WORKERS.map((a) => [a, accounts[a].provider])) as AccountsConfig : undefined;
+  accounts ? Object.fromEntries(AGENTS.map((a) => [a, accounts[a].provider])) as AccountsConfig : undefined;
 
 // The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: Agent[]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
   const fallback = defaultModel(agent);
   // The routes of every open model of the grade table, found in one search for all roles at their first use.
   let found: Record<string, string | null> | undefined;
@@ -1596,7 +1637,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   };
   const readings = new Map<string, AgentUsage>();
   let unread = false;
-  const once = (agents: UsageCandidate['agent'][]) => {
+  const once = (agents: Agent[]) => {
     const got = read(agents.filter((h) => !readings.has(h)));
     if (!got) {
       unread = true;
@@ -1685,7 +1726,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.
 export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
-  const read = (agents: UsageCandidate['agent'][]) => {
+  const read = (agents: Agent[]) => {
     const got = agents.map((h) => (usage.state === 'on' ? usage.agents.find((u) => u.agent === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
   };
@@ -1786,8 +1827,9 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
   // A credential's command shows its program alone: its arguments stay out, as in the text.
-  const shownSource = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
-  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSource(result.workers[key])])) };
+  const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
+  const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
+  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
   return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, repo: repo ?? null };
@@ -1902,7 +1944,7 @@ function main() {
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   // The form and its path or program only: a command's arguments stay out.
-  const form = (source: Secret | null) => (!source ? 'not set' : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
+  const form = (source: TokenSource | null): string => (!source ? 'not set' : 'app' in source ? `app ${shown(source.app.client)} (${form(source.app.key)})` : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
   for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}`);
   const tokens = Object.entries(result.workers.tokens);
   if (!tokens.length) console.log('workers.tokens: none');
@@ -1963,6 +2005,7 @@ const EFFECTS: Record<string, Effect[]> = {
   labels: ['security'],
   preGate: ['security'],
   regenerate: ['security'],
+  extensions: ['security'],
   trustedAuthors: ['security', 'merging'],
   reviewBots: ['merging'],
   flow: ['merging'],
@@ -2077,8 +2120,8 @@ function configSchema(): Schema {
       ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } }])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
       : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; OpenCode\'s open models.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
-    accounts: fields(Object.fromEntries(WORKERS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
-    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
+    accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
+    usage: fields({ lines: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
       waits: { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
@@ -2090,7 +2133,9 @@ function configSchema(): Schema {
     mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({
-      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
+      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, name === 'github'
+        ? { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), { ...fields({ app: { ...fields({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.') }, 'A GitHub App that mints short-lived repository-scoped tokens.'), required: ['client', 'key'] } }, 'A GitHub App credential.'), required: ['app'] }], description: 'A sandboxed or Colab worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key } }.' }
+        : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
