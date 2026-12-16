@@ -7,7 +7,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, Refused } from '../core/config.mts';
-import { REPO_NAME } from '../providers/repository/github.mts';
+import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, parsed, readLog } from '../watcher/log.mts';
 import { read, type Event } from '../watcher/tasks.mts';

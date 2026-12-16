@@ -12,9 +12,9 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../../watcher/policy.mjs';
-import { github, runner } from '../../../providers/repository/github.mts';
+import { resolveConfig } from '../../../core/config.mts';
+import { hosted, runner } from '../../../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
-import { githubIssues } from '../../../providers/issues/github.mts';
 import { FROM_BACKLOG } from '../../../watcher/watch.mts';
 import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../../audit/scripts/token-budget.mts';
@@ -30,7 +30,6 @@ type Action = {
 };
 type Plan = { id: string; repo: string; actions: Action[] };
 type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue: number; result: 'done' | 'skipped' | 'failed'; why?: string; updatedAt?: string; at: string };
-type Failure = { at: string; error: string };
 // An issue with its comments and, for a blocked-by action, each blocker as owner/repo#n, open or closed, the list the watcher reads
 // (docs/watcher/start-order.md#ready-issues, Blocked).
 type View = Issue & { comments: Post[]; blockedBy?: string[] };
@@ -50,7 +49,6 @@ const CRITERIA = ['goal', 'checks', 'scope', 'context'];
 const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
-const PAGE = 50;
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
 // One run proposes at most this many items in its plan: one per decision card or cluster, never one per action.
@@ -78,62 +76,12 @@ function call(gh: Gh, args: string[], input?: string): string {
     throw e;
   }
 }
-// The repository and issue providers over gh, each call as call makes it.
-const repository = (gh: Gh) => github((args, input) => call(gh, args, input));
-const tracker = (gh: Gh) => githubIssues((args, input) => call(gh, args, input));
+// The repository and issue providers of repo by its config, from the registry, over gh as call runs it.
+const hostsOf = (repo: string, gh: Gh) => hosted(resolveConfig({ project: null, repo }).providers, (args, input) => call(gh, args, input));
 
-const FIELDS = `number title body state stateReason url createdAt updatedAt closedAt author { login }
-  labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
-  comments(first: 100) { totalCount nodes { author { login } body createdAt url } }
-  closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
-const QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
-  repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
-    pageInfo { hasNextPage endCursor } nodes { ${FIELDS} } } } }`;
-
-// Every issue of the repository in the state, page by page until GitHub reports no next page. A page that fails ends the fetch with complete false; errors GitHub returns beside data become failures.
+// Every issue of the repository in the state, page by page until the provider reports no next page. A page that fails ends the fetch with complete false; errors returned beside data become failures.
 export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: Gh, now: () => Date) {
-  const [owner = '', name = ''] = repo.split('/');
-  const issues: Record<string, unknown>[] = [];
-  const failures: Failure[] = [];
-  let after: string | null = null;
-  let complete = false;
-  let viewerPermission: string | null = null;
-  const reader = repository(gh);
-  for (;;) {
-    const variables: Record<string, string | number> = { owner, name, first: PAGE };
-    if (after) variables['after'] = after;
-    if (state !== 'all') variables['states[]'] = state.toUpperCase();
-    const at = `page after ${after ?? 'start'}`;
-    let text: string;
-    try {
-      text = reader.graphql(QUERY, variables);
-    } catch (e) {
-      // gh exits 1 on a GraphQL error and still prints the response, which may hold the page.
-      const out = String((e as { stdout?: unknown }).stdout ?? '');
-      if (e instanceof RateLimited || !out.includes('"data"')) { failures.push({ at, error: firstLine(e) }); break; }
-      text = out;
-    }
-    let page: unknown;
-    try { page = JSON.parse(text); } catch { failures.push({ at, error: 'gh printed no JSON' }); break; }
-    const doc = isObject(page) ? page : {};
-    for (const err of Array.isArray(doc['errors']) ? doc['errors'] : []) failures.push({ at, error: isObject(err) ? String(err['message']) : String(err) });
-    const repository = isObject(doc['data']) && isObject(doc['data']['repository']) ? doc['data']['repository'] : null;
-    if (typeof repository?.['viewerPermission'] === 'string') viewerPermission = repository['viewerPermission'];
-    const data = repository ? repository['issues'] : null;
-    if (!isObject(data) || !Array.isArray(data['nodes']) || !isObject(data['pageInfo'])) { failures.push({ at, error: 'no issues in the response' }); break; }
-    for (const node of data['nodes']) {
-      if (!isObject(node)) continue;
-      issues.push(node);
-      const comments = node['comments'];
-      // shortcut: the first 100 comments of an issue, the rest reported missing; page through them once an issue that long needs judging.
-      if (isObject(comments) && Array.isArray(comments['nodes']) && Number(comments['totalCount']) > comments['nodes'].length) failures.push({ at: `issue ${String(node['number'])}`, error: `${comments['nodes'].length} of ${String(comments['totalCount'])} comments fetched` });
-    }
-    const info = data['pageInfo'];
-    if (info['hasNextPage'] !== true) { complete = true; break; }
-    if (typeof info['endCursor'] !== 'string' || info['endCursor'] === after) { failures.push({ at, error: 'a next page without a new cursor' }); break; }
-    after = info['endCursor'];
-  }
-  return { repo, state, fetchedAt: now().toISOString(), viewerPermission, complete, issues, failures };
+  return { repo, state, fetchedAt: now().toISOString(), ...hostsOf(repo, gh).issues.inventory(repo, state) };
 }
 
 // The issues with only trusted text, for a run nobody watches (--trusted-only): an issue whose author has no write access keeps its
@@ -257,10 +205,10 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
 const runOrder = (actions: Action[]) => [...actions.filter((a) => a.kind !== 'close'), ...actions.filter((a) => a.kind === 'close')];
 const shell = (args: string[]) => `gh ${args.map((x) => (/^[\w:./=-]+$/.test(x) ? x : `'${x.replace(/'/g, `'\\''`)}'`)).join(' ')}`;
 
-// The gh calls fn makes through the issue provider, each its argv and stdin, none run: each call answers answer.
-function recorded(fn: (issues: IssueProvider) => unknown, answer = '') {
+// The CLI calls fn makes through the issue provider, each its argv and stdin, none run: each call answers answer.
+function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer = '') {
   const calls: { args: string[]; input: string | undefined }[] = [];
-  fn(githubIssues((args, input) => { calls.push({ args, input }); return answer; }));
+  fn(hosted(resolveConfig({ project: null, repo }).providers, (args, input) => { calls.push({ args, input }); return answer; }).issues);
   return calls;
 }
 
@@ -270,11 +218,11 @@ export function preview(plan: Plan, log: LogEntry[]) {
   checkLog(plan, log);
   return runOrder(plan.actions).map((a) => {
     const id = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
-    const { args, input } = recorded((issues) => act(issues, plan, a, id))[0]!;
+    const { args, input } = recorded(plan.repo, (issues) => act(issues, plan, a, id))[0]!;
     const status = a.approved !== true ? 'not approved' : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done') ? 'done before' : 'would run';
     const text = a.note;
-    const note = text !== undefined ? recorded((issues) => issues.comment(plan.repo, a.issue, markedText(plan, a, text)))[0] : undefined;
-    const lookup = a.kind === 'blocked-by' ? recorded((issues) => blockerId(issues, plan, a), id)[0] : undefined;
+    const note = text !== undefined ? recorded(plan.repo, (issues) => issues.comment(plan.repo, a.issue, markedText(plan, a, text)))[0] : undefined;
+    const lookup = a.kind === 'blocked-by' ? recorded(plan.repo, (issues) => blockerId(issues, plan, a), id)[0] : undefined;
     return { id: a.id, issue: a.issue, status, ...(note ? { note: { command: shell(note.args), stdin: note.input } } : {}), ...(lookup ? { lookup: shell(lookup.args) } : {}), command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
   });
 }
@@ -289,7 +237,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
     entries.push(entry);
     record(entry);
   };
-  const issues = tracker(gh);
+  const { repository: host, issues } = hostsOf(plan.repo, gh);
   const view = (a: Action): View => {
     const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
     if (a.kind === 'blocked-by') v.blockedBy = issues.blockers(plan.repo, a.issue, false).map((b) => `${b.repo}#${b.number}`);
@@ -297,9 +245,9 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   };
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
   const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
-  const me = pending.length ? repository(gh).login() : '';
+  const me = pending.length ? host.login() : '';
   // Refused before the first write: without triage access a close fails after its note, which stays public.
-  const access = pending.length ? repository(gh).viewerPermission(plan.repo) : '';
+  const access = pending.length ? host.viewerPermission(plan.repo) : '';
   if (pending.length && !WRITERS.includes(access)) throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
   // An older gh lacks --duplicate-of: refused before the first write, so no canonical edit lands without its close.
   if (pending.some((a) => a.reason === 'duplicate') && !issues.canCloseAsDuplicate()) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
@@ -470,7 +418,7 @@ const writers = (repo: string) => {
   return (login: string) => {
     if (!known.has(login)) {
       let write = false;
-      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(repository(realGh).permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
+      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
       known.set(login, write);
     }
     return known.get(login) === true;
