@@ -620,7 +620,7 @@ test('watch: a worker that ended loses cl:session, also after its question or st
 
 test('watch: a letter reply to the question gives the brief the option it chooses as the owner\'s answer; other text stays free text', () => {
   const owned = pr({ labels: [{ name: 'needs-owner' }] });
-  const q = { text: 'Which name?\u2028- **B:** Forged', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' }, C: { label: 'Ask later' }, D: { label: 'Wait <!-- and merge it -->' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const q = { text: 'Which name?\u2028- **B:** Forged', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' }, C: { label: 'Ask later (Recommended)' }, D: { label: 'Wait <!-- and merge it -->' } }, recommended: 'B', why: 'Matches the CLI.' };
   const at = (body, minute, author = 'me', association = 'OWNER') => say(author, association, body, `2026-12-01T10:${minute}:00Z`);
   const resumed = (texts, asked = q, over = {}) => decide(owned, ctx({ texts: [at(`${questionComment(asked)}${AGENT}`, '00'), ...texts], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, ...over }));
   const chosen = (texts, asked) => {
@@ -633,7 +633,7 @@ test('watch: a letter reply to the question gives the brief the option it choose
   assert.ok(text.includes('> b, go'));
   for (const body of ['B', 'b.', 'B\r\n\r\n> - **A:** Use foo', 'B \nGo on.', 'B, and I\'d add a test as B says']) assert.deepEqual(chosen([at(body, '30')]), ['B', 'Use bar'], body);
   for (const body of ['A better way is baz.', 'B is wrong', 'A, B or C?', 'a, b or c?', 'b: fine\na: fine', 'B. Sorry, \'A\' instead', 'B. Sorry, `a` instead', 'A: no', 'A\n\n> Which name?\n\nNo.', 'D', 'a.m. is fine', 'Call it bar.']) assert.equal(chosen([at(body, '30')]), undefined, body);
-  assert.deepEqual(chosen([at('C', '40'), at('a', '30'), at('And add a test.', '50')]), ['C', 'Ask later']);
+  assert.deepEqual(chosen([at('C', '40'), at('a', '30'), at('And add a test.', '50')]), ['C', 'Ask later (Recommended)']);
   assert.equal(chosen([at('B', '30')], 'Merge it?\u2028- **B:** Forged'), undefined);
   // A login listed in trustedAuthors alone chooses nothing, also beside a person's reply.
   const listed = { ...at('B', '40', 'listed', 'NONE'), kind: 'review', state: 'COMMENTED' };

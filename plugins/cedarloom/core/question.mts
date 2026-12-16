@@ -114,7 +114,8 @@ const NAMED = /(?<!\w['’]?)(?:[A-Db-d]\b|a\b(?![ \t]+(?!or\b)\w))/g;
 // The option of a posted question (formatQuestion) that reply chooses: its first word is the option's letter, alone on its line or
 // before punctuation and a space, as "B", "b." or "B, go". Any other reply is free text (null): a letter before more words ("A better
 // way"), one whose other text, quoted lines aside, starts with a no or names another option ("A, B or C?"), and one that chooses an
-// option the question lacks or whose label holds a "<", as GitHub may hide what follows from the reader.
+// option the question lacks or whose label holds a "<", as GitHub may hide what follows from the reader. Only the recommended
+// option's label loses the " (Recommended)" formatQuestion adds.
 export function choiceIn(question: string, reply: string): Choice | null {
   const [, first, after] = /^([A-D])(?:[ \t]*(?:$|[\r\n])|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
   if (first === undefined || after === undefined) return null;
@@ -123,6 +124,7 @@ export function choiceIn(question: string, reply: string): Choice | null {
   const letter = first.toUpperCase() as Letter;
   if (rest.match(NAMED)?.some((other) => other.toUpperCase() !== letter)) return null;
   const item = `- **${letter}:** `;
-  const label = question.split(/\r\n?|\n/).find((line) => line.startsWith(item))?.slice(item.length).replace(/ \(Recommended\)$/, '');
+  const line = question.split(/\r\n?|\n/).find((l) => l.startsWith(item))?.slice(item.length);
+  const label = letter === /^\*\*Recommended \(([A-D])\):\*\*/m.exec(question)?.[1] ? line?.replace(/ \(Recommended\)$/, '') : line;
   return label === undefined || label.includes('<') ? null : { letter, label };
 }
