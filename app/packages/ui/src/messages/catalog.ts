@@ -65,6 +65,15 @@ export const MESSAGE_IDS = [
   'ui.board.count',
   'ui.board.done-more',
   'ui.board.follow-ups',
+  'ui.board.matrix.action',
+  'ui.board.matrix.all',
+  'ui.board.matrix.details',
+  'ui.board.matrix.empty-cell',
+  'ui.board.matrix.hint',
+  'ui.board.matrix.repo',
+  'ui.board.matrix.state',
+  'ui.board.matrix.table',
+  'ui.board.matrix.tasks',
   'ui.board.needs-owner',
   'ui.board.next',
   'ui.board.position',
@@ -454,6 +463,15 @@ export interface MessagePlaceholders {
   'ui.board.count': 'count';
   'ui.board.done-more': 'count';
   'ui.board.follow-ups': 'count';
+  'ui.board.matrix.action': 'state';
+  'ui.board.matrix.all': never;
+  'ui.board.matrix.details': never;
+  'ui.board.matrix.empty-cell': never;
+  'ui.board.matrix.hint': never;
+  'ui.board.matrix.repo': never;
+  'ui.board.matrix.state': 'state';
+  'ui.board.matrix.table': never;
+  'ui.board.matrix.tasks': 'count';
   'ui.board.needs-owner': 'reason';
   'ui.board.next': 'next';
   'ui.board.position': 'position';

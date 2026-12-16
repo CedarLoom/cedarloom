@@ -1530,3 +1530,39 @@ msgstr "{tile, select, calls {Aufrufe} errors {Fehler} rate {Fehlerrate} session
 #. js-lingui-explicit-id
 msgid "ui.details.tool.none"
 msgstr "Keine Aufrufe für diesen Eintrag im gewählten Zeitraum aufgezeichnet."
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.table"
+msgstr "Aufgaben nach Repository und Status"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.repo"
+msgstr "Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.all"
+msgstr "Alle"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.state"
+msgstr "{state, select, queued {Bereit} working {In Arbeit} review {Review} needs {Wartet auf Sie} shipped {Erledigt, 24 h} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.action"
+msgstr "{state, select, queued {Jetzt starten} working {Beobachten} review {Review öffnen} needs {Entscheiden} shipped {PR öffnen} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.details"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.tasks"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.hint"
+msgstr "Klicken Sie auf eine Zelle, um deren Aufgaben hier anzuzeigen."
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.empty-cell"
+msgstr "Hier gibt es nichts. Wählen Sie eine andere Zelle."

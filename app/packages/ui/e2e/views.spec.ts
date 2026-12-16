@@ -657,7 +657,7 @@ test('the home factory map filters tasks, fades other repositories and opens tas
   await accessibleInBoth(page);
 });
 
-test('the work board shows ready, running, review and done cards, the worker slots and the owner steps', async ({
+test('the work board shows the repository by state matrix, squares, side panel, worker slots and owner steps', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
@@ -668,30 +668,34 @@ test('the work board shows ready, running, review and done cards, the worker slo
   };
   await changesWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
   const panel = page.getByRole('main');
-  // A role query of these headings before the axe run crashes Firefox's content process (signal 11) on macOS.
-  await expect(panel.locator('.board h2')).toHaveText([
-    'Ready 1 card',
-    'In progress 1 card',
-    'Review 1 card',
-    'Done 1 card',
+  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Repository',
+    'Ready',
+    'Working',
+    'Review',
+    'Waiting on you',
+    'Done, 24 h',
   ]);
   await expect(panel).toContainText('Workers 1 of an automatic cap');
   await expect(panel).toContainText('Next start: acme/app#14 Sort the list');
-  await expect(panel).toContainText('Unblocks 2 issues');
-  await expect(panel.getByRole('link', { name: 'Blocked by #12' })).toHaveAttribute(
+  await inBothSchemes(page, 'board');
+  await table.getByRole('button', { name: /acme\/app, Ready: 2/ }).click();
+  const detail = panel.getByRole('complementary');
+  await expect(detail).toContainText('app · Ready');
+  await expect(detail).toContainText('Unblocks 2 issues');
+  await expect(detail.getByRole('link', { name: 'Blocked by #12' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/issues/12',
   );
-  await expect(panel.getByRole('link', { name: 'Fix the import' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app/issues/13',
-  );
-  await inBothSchemes(page, 'board');
+  await table.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
+  await expect(detail).toContainText('Fix the import');
+  await expect(detail.locator('a[href="https://github.com/acme/app/issues/13"]').first()).toBeVisible();
   await panel.getByRole('link', { name: '2 owner steps' }).click();
   await expect(page).toHaveURL(new URL('/board?tab=steps', url).href);
 });
 
-test('the work board shows its lanes before the owner steps arrive', async ({ page }) => {
+test('the work board shows its matrix before the owner steps arrive', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const todo = Promise.withResolvers<void>();
   await changesWith(
@@ -704,19 +708,15 @@ test('the work board shows its lanes before the owner steps arrive', async ({ pa
     '/board',
   );
   const panel = page.getByRole('main');
-  await expect(panel.locator('.board h2')).toHaveText([
-    'Ready 0 cards',
-    'In progress 1 card',
-    'Review 1 card',
-    'Done 1 card',
-  ]);
+  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  await expect(table.getByRole('columnheader')).toHaveCount(6);
   await expect(panel.getByRole('link', { name: /owner step/ })).toHaveCount(0);
   todo.resolve();
   await expect(panel.getByRole('link', { name: '2 owner steps' })).toBeVisible();
-  await expect(panel.locator('.board h2')).toHaveCount(4);
+  await expect(table.getByRole('columnheader')).toHaveCount(6);
 });
 
-test('the work board keeps its lanes when the owner steps fail to load', async ({ page }) => {
+test('the work board keeps its matrix when the owner steps fail to load', async ({ page }) => {
   const todo = Promise.withResolvers<void>();
   await changesWith(
     page,
@@ -724,10 +724,11 @@ test('the work board keeps its lanes when the owner steps fail to load', async (
     '/board',
   );
   const panel = page.getByRole('main');
-  await expect(panel.locator('.board h2')).toHaveCount(4);
+  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  await expect(table.getByRole('columnheader')).toHaveCount(6);
   todo.resolve();
   await expect(panel.getByRole('alert')).toHaveCount(1);
-  await expect(panel.locator('.board h2')).toHaveCount(4);
+  await expect(table.getByRole('columnheader')).toHaveCount(6);
 });
 
 test('Owner steps after Board answers from the cache while it asks again in the background', async ({ page }) => {
@@ -793,9 +794,12 @@ test("the work board shows each running job's tokens against its cap, and a job 
     [502, refused],
     [200, { output: 'acme/app#20: usage cap of tokens 4000000\n' }],
   ]);
-  const meter = panel.getByRole('meter', { name: 'Tokens of acme/app #12 #13 against its cap' });
+  const table = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  await table.getByRole('button', { name: /acme\/app, Working: 2/ }).click();
+  const detail = panel.getByRole('complementary');
+  const meter = detail.getByRole('meter', { name: 'Tokens of acme/app #12 #13 against its cap' });
   await expect(meter).toHaveAttribute('aria-valuetext', 'Tokens 1.2M of 2M');
-  const job = panel.getByRole('listitem').filter({ has: page.getByRole('meter') });
+  const job = detail.getByRole('listitem').filter({ has: page.getByRole('meter') });
   await job.getByRole('button', { name: 'Change cap of acme/app#12' }).click();
   await job.getByLabel('Tokens cap').fill('3000000');
   await job.getByRole('button', { name: 'Set', exact: true }).click();
@@ -813,7 +817,8 @@ test("the work board shows each running job's tokens against its cap, and a job 
     'cedarloom cap acme/app#12 unlimited stopped with exit code 1: acme/app#12: no running job',
   );
   await expect(job.getByRole('alert')).toBeFocused();
-  const pull = panel.getByRole('listitem').filter({ hasText: 'Approve more usage' });
+  await table.getByRole('button', { name: /acme\/app, Waiting on you: 1/ }).click();
+  const pull = detail.getByRole('listitem').filter({ hasText: 'Approve more usage' });
   await pull.getByRole('button', { name: 'Approve more usage for acme/app#20' }).click();
   await pull.getByRole('button', { name: 'Double' }).click();
   await expect(pull.getByText('acme/app#20: usage cap of tokens 4000000')).toBeVisible();
@@ -1480,16 +1485,17 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
 
   await viewLink(page, 'Board').click();
-  const done = panel.locator('[aria-labelledby="board-done"]');
-  await expect(done.locator('li')).toHaveCount(10);
-  await expect(done.getByRole('link', { name: 'Show 2 more in Tasks' })).toHaveAttribute(
-    'href',
-    '/tasks?status=merged',
-  );
-  await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(10);
+  const boardTable = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const detail = panel.getByRole('complementary');
+  await boardTable.getByRole('button', { name: /acme\/site, Done, 24 h: 12/ }).click();
+  await expect(detail.locator('li')).toHaveCount(10);
+  await detail.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(detail.locator('li')).toHaveCount(12);
+  await boardTable.getByRole('button', { name: /acme\/app, Ready: 12/ }).click();
+  await expect(detail.locator('li')).toHaveCount(10);
   await accessible(page);
-  await panel.getByRole('button', { name: 'Show all (11)' }).click();
-  await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(11);
+  await detail.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(detail.locator('li')).toHaveCount(12);
 });
 
 test('a link to the tasks per day scrolls there once the tasks answer after the overview', async ({ page }) => {

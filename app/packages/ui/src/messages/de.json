@@ -240,6 +240,41 @@
         }
       ]
     ],
+    "ui.board.matrix.action": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Jetzt starten"],
+          "working": ["Beobachten"],
+          "review": ["Review öffnen"],
+          "needs": ["Entscheiden"],
+          "shipped": ["PR öffnen"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.all": ["Alle"],
+    "ui.board.matrix.details": ["Details"],
+    "ui.board.matrix.empty-cell": ["Hier gibt es nichts. Wählen Sie eine andere Zelle."],
+    "ui.board.matrix.hint": ["Klicken Sie auf eine Zelle, um deren Aufgaben hier anzuzeigen."],
+    "ui.board.matrix.repo": ["Repository"],
+    "ui.board.matrix.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Erledigt, 24 h"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.table": ["Aufgaben nach Repository und Status"],
+    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]],
     "ui.board.needs-owner": ["Wartet auf Sie: ", ["reason"]],
     "ui.board.next": [
       ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]

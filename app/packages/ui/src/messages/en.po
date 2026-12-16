@@ -1530,3 +1530,39 @@ msgstr "{tile, select, calls {Calls} errors {Errors} rate {Error rate} sessions 
 #. js-lingui-explicit-id
 msgid "ui.details.tool.none"
 msgstr "No calls recorded for this entry in the selected window."
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.table"
+msgstr "Tasks by repository and state"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.repo"
+msgstr "Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.all"
+msgstr "All"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.state"
+msgstr "{state, select, queued {Ready} working {Working} review {Review} needs {Waiting on you} shipped {Done, 24 h} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.action"
+msgstr "{state, select, queued {Start now} working {Watch} review {Open review} needs {Decide} shipped {Open PR} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.details"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.tasks"
+msgstr "{count, plural, one {# task} other {# tasks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.hint"
+msgstr "Click any cell to list its tasks here."
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.empty-cell"
+msgstr "Nothing here. Click another cell."

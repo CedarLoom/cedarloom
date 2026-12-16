@@ -234,6 +234,41 @@
         }
       ]
     ],
+    "ui.board.matrix.action": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Start now"],
+          "working": ["Watch"],
+          "review": ["Open review"],
+          "needs": ["Decide"],
+          "shipped": ["Open PR"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.all": ["All"],
+    "ui.board.matrix.details": ["Details"],
+    "ui.board.matrix.empty-cell": ["Nothing here. Click another cell."],
+    "ui.board.matrix.hint": ["Click any cell to list its tasks here."],
+    "ui.board.matrix.repo": ["Repository"],
+    "ui.board.matrix.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["Review"],
+          "needs": ["Waiting on you"],
+          "shipped": ["Done, 24 h"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.table": ["Tasks by repository and state"],
+    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
     "ui.board.needs-owner": ["Waits on you: ", ["reason"]],
     "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
     "ui.board.position": ["Start ", ["position"]],
