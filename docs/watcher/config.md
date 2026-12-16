@@ -94,14 +94,15 @@ Steps at the flow's hook points, set as `flow.points.<step>.<point>` ([ADR 0010]
   - `run` names a program on `PATH`, then its arguments; no shell runs it. It runs as the repository's code, as the gate does.
   - Each step takes, appended as arguments, the files changed since the merge base with `--changed <base>` (`HEAD` without it), uncommitted and untracked ones too, deleted ones not, that its `files` match (`*.mts` matches in every folder; without `files`, every changed file).
   - The call names the files a step rewrote, which you commit.
+  - A config file the loader refuses ends the call at every risk class, before any step or the gate runs.
   - A step no changed file matches is skipped; one that fails, or runs past 5 minutes, ends the call with its exit code and output, before the gate.
   - The gate's output goes to a log; the call prints the gate's failing lines and the log's path and exits with the gate's exit code.
 - **`followUp.conflict`**: `{ "steps": [{ "container": "<shell command>" }, ...], "gate": { "container": "<shell command>" } }`, how the watcher finishes a pull request whose merge with the default branch conflicts only in generated files, without a worker ([Generated files](follow-ups.md#follow-ups)). `steps` (1 to 5) rewrite the generated files from the merged sources, such as `pnpm install --lockfile-only`, and may change only those files; `gate` must pass before the merge is pushed and may change no tracked file. Each is one line of at most 500 characters, run with `sh -c` inside the repository's dev container, never on this machine, and stops after 30 minutes. Without it, a worker resolves such a conflict.
 
-An unused-export check before each gate, in `cedarloom.json`:
+An unused-export check before each gate, in `cedarloom.json`. knip checks the whole project and takes no file arguments, so `sh -c` runs it and leaves the appended files as unused positional parameters:
 
 ```json
-{ "flow": { "points": { "gate": { "before": [{ "run": ["pnpm", "exec", "knip"] }] } } } }
+{ "flow": { "points": { "gate": { "before": [{ "run": ["sh", "-c", "pnpm exec knip", "sh"] }] } } } }
 ```
 
 ### `labels`

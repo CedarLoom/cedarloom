@@ -1015,12 +1015,30 @@ test('config: gate.before steps from every layer in order, each with its layer; 
     [{ user: { flow: { points: { gate: { before: [{ container: 'make' }] } } } } }, /flow\.points\.gate\.before\[0\]\.container: gate\.before takes no container step from the user config/],
     [{ user: { flow: { points: { merge: { before: [{ run: ['check'] }] } } } } }, /flow\.points\.merge\.before: this version runs no step at merge\.before/],
     [{ project: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }] } } } } } }, /flow\.points\.followUp\.conflict\.gate: must be a container step/],
-    [{ project: { preGate: [{ run: ['oxlint'] }] } }, null],
+    [{ project: { beforeGate: [{ run: ['oxlint'] }] } }, null],
   ]) {
     if (message) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
-    // The old key is no key: a project config's unknown key is ignored, never run.
-    else assert.deepEqual([resolveConfig(setup(files)).ignored, resolveConfig(setup(files)).flow.points.gate.before], [['preGate'], []]);
+    // A project config's unknown key is ignored, never run.
+    else assert.deepEqual([resolveConfig(setup(files)).ignored, resolveConfig(setup(files)).flow.points.gate.before], [['beforeGate'], []]);
   }
+});
+
+test('config: newer points: a project config ignores an unknown step, point or ext step at a point not run; elsewhere they refuse the file', () => {
+  for (const [points, ignored] of [
+    [{ gate: { after: [{ run: ['echo'] }] } }, ['flow.points.gate.after']],
+    [{ future: { before: [] } }, ['flow.points.future']],
+    [{ future: true }, ['flow.points.future']],
+    [{ merge: { before: [{ ext: 'acme/check' }] } }, ['flow.points.merge.before']],
+  ]) {
+    const config = resolveConfig(setup({ project: { flow: { points } } }));
+    assert.deepEqual([config.ignored, config.flow.points.gate.before], [ignored, []], JSON.stringify(points));
+  }
+  for (const [files, message] of [
+    [{ project: { flow: { points: { merge: { before: [{ ext: 'Acme' }] } } } } }, /flow\.points\.merge\.before\[0\]\.ext: must be an approved extension's check/],
+    [{ user: { flow: { points: { merge: { before: [{ ext: 'acme/check' }] } } } } }, /flow\.points\.merge\.before: this version runs no step at merge\.before/],
+    [{ user: { flow: { points: { gate: { after: [{ run: ['echo'] }] } } } } }, /flow\.points\.gate\.after: unknown key/],
+    [{ user: { flow: { points: { future: true } } } }, /flow\.points\.future: unknown key/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
 });
 
 test('config: no project run at watcher points: a project run step at a point the watcher runs refuses the file', () => {

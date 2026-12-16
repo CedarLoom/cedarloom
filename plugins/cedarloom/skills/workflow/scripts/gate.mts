@@ -32,7 +32,7 @@ const PASSED = /^\s*(?:\u2714|ok \d|PASS\b)/;
 const SHOWN_LINES = 100;
 // The files whose change a user sees in a view, which call for screenshots (screenshots.md).
 const UI = /\.(?:tsx|jsx|vue|svelte|css|scss|html)$/;
-const PRE_GATE_MS = POINTS['gate.before'].timeout * 60_000;
+const GATE_BEFORE_MS = POINTS['gate.before'].timeout * 60_000;
 const GATE_MS = 60 * 60_000;
 
 // The whole file behind fd from its start: the gate moved the shared file position to its end.
@@ -128,7 +128,7 @@ function main(): number {
     const label = `gate.before (${layer}): ${run.map(shown).join(' ')}`;
     if (!changed.length) { console.log(`${label}: no changed file, skipped`); continue; }
     const before = changed.map(text);
-    const r = spawnSync(found(name), [...args, ...changed], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: PRE_GATE_MS, killSignal: 'SIGKILL', windowsHide: true });
+    const r = spawnSync(found(name), [...args, ...changed], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: GATE_BEFORE_MS, killSignal: 'SIGKILL', windowsHide: true });
     const code = r.status ?? 1;
     console.log(`${label}: ${changed.length} files, ${ended(r)}`);
     // A formatter's writes are not committed yet: the gate checks them, the push would leave them out.

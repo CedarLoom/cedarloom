@@ -433,8 +433,8 @@
                       }
                     }
                   },
-                  "description": "Fast checks, such as a formatter that writes, a quick lint or an unused-export check, that the workflow's gate.mts runs in order before the gate, after those of your user and local config, each on the files changed since the base, uncommitted and untracked ones too, deleted ones not, appended as arguments. The call names the files a step rewrote, to be committed. A step no changed file matches is skipped. A step that fails, or runs past 5 minutes, ends the call with its exit code and output, and the gate does not run.",
-                  "examples": [[{ "run": ["pnpm", "exec", "oxlint", "--fix"], "files": ["*.mts"] }, { "run": ["pnpm", "exec", "knip"] }]]
+                  "description": "Fast checks, such as a formatter that writes, a quick lint or an unused-export check, that the workflow's gate.mts runs in order before the gate, after those of your user and local config, each on the files changed since the base, uncommitted and untracked ones too, deleted ones not, appended as arguments. The call names the files a step rewrote, to be committed. A step no changed file matches is skipped. A step that fails, or runs past 5 minutes, ends the call with its exit code and output, and the gate does not run. A whole-project check that takes no file arguments runs through sh -c, where the appended files become unused positional parameters.",
+                  "examples": [[{ "run": ["pnpm", "exec", "oxlint", "--fix"], "files": ["*.mts"] }, { "run": ["sh", "-c", "pnpm exec knip", "sh"] }]]
                 }
               },
               "description": "The gate step's points."
@@ -470,7 +470,7 @@
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
-      "examples": [{ "gates": { "routine": { "recheck": "always" } }, "followUps": 1, "points": { "gate": { "before": [{ "run": ["pnpm", "exec", "knip"] }] } } }]
+      "examples": [{ "gates": { "routine": { "recheck": "always" } }, "followUps": 1, "points": { "gate": { "before": [{ "run": ["sh", "-c", "pnpm exec knip", "sh"] }] } } }]
     },
     "resumeOnReply": {
       "type": "boolean",

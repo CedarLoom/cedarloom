@@ -699,11 +699,13 @@ function pointsErrors(points: unknown, path: string, layer: PointLayer, ignored?
   if (bad.length || !isObject(points)) return bad;
   const found: string[] = [];
   for (const [step, value] of entries(points)) {
+    if (!steps.includes(step)) continue;
     const names = POINT_NAMES.filter((n) => n.startsWith(`${step}.`));
     const badStep = unknownKeys(value, `${path}.${step}`, names.map((n) => n.split('.')[1] as string), ignored);
     if (badStep.length || !isObject(value)) { found.push(...badStep); continue; }
     for (const [point, set] of entries(value)) {
       const name = `${step}.${point}` as PointName;
+      if (!Object.hasOwn(POINTS, name)) continue;
       const at = `${path}.${name}`;
       if (name === 'followUp.conflict') { found.push(...conflictErrors(set, at, layer, ignored)); continue; }
       if (!Array.isArray(set) || set.length > MAX_STEPS) { found.push(`${at}: must be a list of at most ${MAX_STEPS} steps`); continue; }
@@ -725,6 +727,7 @@ function stepErrors(point: PointName, step: unknown, at: string, layer: PointLay
   const rule: Partial<Record<string, readonly PointLayer[]>> = POINTS[point].kinds;
   if (!rule[kind]?.includes(layer)) return [`${at}.${kind}: ${point} takes no ${kind} step from the ${layer} config${kind === 'run' && layer === 'project' && POINTS[point].runner.startsWith('the watcher') ? '; a cloned repository must not choose a command the watcher runs on this machine' : ''}`];
   if (kind === 'container') return [...unknownKeys(step, at, ['container'], ignored), ...(containerLine(step['container']) ? [] : [`${at}.container: must be ${CONTAINER_RULE}`])];
+  if (kind === 'ext') return [...unknownKeys(step, at, ['ext'], ignored), ...(typeof step['ext'] === 'string' && EXTENSION_PROVIDER.test(step['ext']) ? [] : [`${at}.ext: must be an approved extension's check, <extension id>/<check>`])];
   const bad = unknownKeys(step, at, ['run', 'files'], ignored);
   if (bad.length) return bad;
   const { run, files } = step;
@@ -2271,7 +2274,7 @@ function configSchema(): Schema {
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
       points: fields({
         gate: fields({
-          before: { type: 'array', maxItems: MAX_STEPS, items: fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout} minutes and a failure fails the gate.` },
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout} minutes and a failure fails the gate.` },
         }, 'The gate step\'s points.'),
       }, 'Steps at the flow\'s hook points (core/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),

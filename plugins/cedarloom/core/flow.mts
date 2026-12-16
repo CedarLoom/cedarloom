@@ -38,9 +38,9 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
 // A project config takes no run step at a watcher point: a cloned repository must not choose a command the watcher runs on this machine.
 // Each layer sets at most MAX_STEPS steps per point.
 export const STEP_KINDS = ['run', 'container', 'ext'] as const;
-export type StepKind = (typeof STEP_KINDS)[number];
+type StepKind = (typeof STEP_KINDS)[number];
 export type PointLayer = 'user' | 'local' | 'project';
-export type Point = { runner: string; kinds: Partial<Record<StepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step'; wired: boolean };
+type Point = { runner: string; kinds: Partial<Record<StepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step'; wired: boolean };
 export const MAX_STEPS = 5;
 const EVERY: PointLayer[] = ['user', 'local', 'project'];
 const OWNERS: PointLayer[] = ['user', 'local'];
@@ -60,7 +60,7 @@ export const POINT_NAMES = Object.keys(POINTS) as PointName[];
 export type RunStep = { run: string[]; files?: string[] };
 // followUp.conflict: steps regenerate the conflicting generated files and may rewrite only them; then gate checks the result and may
 // change no tracked file.
-export type ContainerStep = { container: string };
+type ContainerStep = { container: string };
 export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
 // The points as resolved: each step with the layer that set it, the layers in order user, local, project.
 export type Points = { gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null } };
