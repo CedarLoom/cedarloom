@@ -1,7 +1,7 @@
 // What setup warns about: on GitHub, a gh login that is an admin of the repository, and no active ruleset that blocks deleting or
 // moving the release tags, or force pushes to and deletion of the branch stable. An experimental provider the user or local config
 // picks for the repository. On an Apple silicon Mac, a Podman machine without Rosetta. A warning blocks nothing.
-// Usage: node warnings.mts <owner/repo> [<a release tag, such as app-v1.0.0>]
+// Usage: node warnings.mts <owner/repo>
 // Exit 0 with one warning per line (no line: nothing found), 2 usage error.
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { resolveConfig } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
 import { help } from '../../../core/help.mts';
 
-// What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
+// What GitHub says about the repository; stable: whether the branch exists; tag: the newest release's tag, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
@@ -73,7 +73,7 @@ export const rosettaWarnings = (machines: Machine[]): string[] => machines.filte
 const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Error).message || '').split('\n')[0]?.replace(/[\p{Cc}\p{Cf}]/gu, '?') ?? '';
 
 // The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
-export function gather(repo: string, tag: string | undefined, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
+export function gather(repo: string, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
   const failed: string[] = [];
   const read = <T,>(what: string, get: () => T, fallback: T): T => {
     try {
@@ -86,13 +86,14 @@ export function gather(repo: string, tag: string | undefined, repository: Reposi
   const meta = read('the repository', () => repository.repository(repo), { admin: false, defaultBranch: '' });
   const rulesets = read('the rulesets', () => repository.rulesets(repo), []);
   const stable = read('the branch stable', () => repository.branchHead(repo, 'stable') !== null, true);
+  const tag = read('the newest release', () => repository.latestRelease(repo) ?? undefined, undefined);
   return { facts: { repo, ...meta, rulesets, stable, tag }, failed };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
-  const [repo, tag, ...rest] = process.argv.slice(2);
+  const [repo, ...rest] = process.argv.slice(2);
   if (!repo || !REPO_NAME.test(repo) || rest.length) {
-    console.error('usage: node warnings.mts <owner/repo> [<release tag>]');
+    console.error('usage: node warnings.mts <owner/repo>');
     process.exitCode = 2;
   } else {
     const hosts: string[] = [];
@@ -107,7 +108,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       console.error(`${providers.repository} CLI is not in an absolute folder of PATH`);
       process.exitCode = 2;
     } else {
-      const { facts, failed } = gather(repo, tag, hosted(providers, runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })).repository);
+      const { facts, failed } = gather(repo, hosted(providers, runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })).repository);
       const machine: string[] = [];
       // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
       const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;

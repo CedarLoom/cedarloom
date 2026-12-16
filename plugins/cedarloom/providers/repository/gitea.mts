@@ -10,7 +10,7 @@ type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 type GtRepo = { full_name: string; default_branch?: string; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 type GtBranch = { name: string; commit: { id: string } };
-type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; require_signed_commits?: boolean; enable_force_push?: boolean };
+type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; status_check_contexts?: string[]; require_signed_commits?: boolean; enable_force_push?: boolean };
 type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
 type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };
 type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: GtCompareFile[] };
@@ -392,8 +392,8 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     };
   };
 
-  const refOf = (pr: GtPr): PullRequestRef => ({
-    number: pr.number, headRefName: pr.head?.ref ?? '', headRefOid: pr.head?.sha ?? '',
+  const refOf = (repo: string) => (pr: GtPr): PullRequestRef => ({
+    number: pr.number, title: pr.title, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), headRefName: pr.head?.ref ?? '', headRefOid: pr.head?.sha ?? '',
     isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),
     createdAt: pr.created_at, closedAt: pr.closed_at ?? pr.merged_at ?? null,
   });
@@ -466,6 +466,12 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     })),
     ruleTypes: (repo, branch) => [...new Set(getProtections(repo).filter((bp) => covers(bp.rule_name || bp.branch_name || '', branch)).flatMap(rulesOfProtection))],
     requiredReviewers: () => [],
+    // Gitea and Forgejo have no rule that requires resolved review threads.
+    pullRequestRules: (repo, branch) => {
+      const found = getProtections(repo).filter((bp) => covers(bp.rule_name || bp.branch_name || '', branch));
+      return { approvals: Math.max(0, ...found.map((bp) => bp.required_approvals ?? 0)), threadResolution: false, checks: [...new Set(found.flatMap((bp) => (bp.enable_status_check ? bp.status_check_contexts ?? [] : [])))] };
+    },
+    latestRelease: (repo) => unlessNotFound(null, () => get<{ tag_name: string }>(`/repos/${repoPath(repo)}/releases/latest`).data.tag_name),
     branchTip: (repo, branch) => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id,
     branchHead: (repo, branch) => unlessNotFound(null, () => get<GtBranch>(`/repos/${repoPath(repo)}/branches/${safePath(branch, 'branch')}`).data.commit.id),
     commit: (repo, sha) => {
@@ -521,7 +527,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
         (state !== 'merged' || Boolean(pr.merged))
         && (head === undefined || pr.head?.ref === head)
         && (targetAuthor === undefined || pr.user?.login?.toLowerCase() === targetAuthor.toLowerCase()),
-      ).slice(0, limit).map(refOf);
+      ).slice(0, limit).map(refOf(repo));
     },
     openPullRequestList: (repo, limit) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=open&sort=recentupdate`, limit).map((pr): ListedPullRequest => {
       const files = all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${pr.number}/files`, 100).map((f) => ({ path: f.filename }));
@@ -532,11 +538,11 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       const decision = pr.state === 'open' ? reviewDecisionOf(getReviews(repo, n)) : '';
       const mergeStateStatus = pr.draft ? 'DRAFT' : pr.mergeable === false ? 'DIRTY' : pr.mergeable !== true ? 'UNKNOWN' : decision === 'CHANGES_REQUESTED' ? 'BLOCKED' : 'CLEAN';
       return {
-        number: pr.number, state: pr.merged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN',
+        number: pr.number, url: pr.html_url || links.webUrl(repo, { kind: 'pullRequest', number: pr.number }), state: pr.merged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN',
         author: pr.user?.login ? { login: pr.user.login } : null, body: pr.body ?? '',
         headRefName: pr.head?.ref ?? '', headRefOid: pr.head?.sha ?? '', baseRefName: pr.base?.ref ?? '',
         isDraft: Boolean(pr.draft), isCrossRepository: isCrossRepo(pr), labels: (pr.labels ?? []).map((l) => ({ name: l.name })),
-        mergeStateStatus, autoMerge: false, createdAt: pr.created_at, closedAt: pr.closed_at ?? pr.merged_at ?? null,
+        mergeStateStatus, reviewDecision: decision, autoMerge: false, createdAt: pr.created_at, closedAt: pr.closed_at ?? pr.merged_at ?? null,
         mergedAt: pr.merged_at ?? null, mergeCommit: pr.merged ? (pr.merge_commit_sha ?? null) : null,
       };
     },

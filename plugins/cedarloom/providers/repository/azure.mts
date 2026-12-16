@@ -482,6 +482,12 @@ function mapStatusToCheck(s: AzureStatus): Check {
   };
 }
 
+// A policy's name as its checks carry it.
+function policyName(cfg: { id?: number; type?: { displayName?: string }; settings?: { [key: string]: unknown } }): string {
+  const displayName = cfg.settings?.['displayName'];
+  return (typeof displayName === 'string' && displayName.trim()) || cfg.type?.displayName || `policy:${cfg.id ?? 'unknown'}`;
+}
+
 function mapPolicyEvalToCheck(e: AzurePolicyEval, prUrl: string): Check | null {
   if (e.configuration?.isEnabled === false || e.configuration?.isDeleted === true) return null;
   const st = (e.status ?? '').toLowerCase();
@@ -494,8 +500,7 @@ function mapPolicyEvalToCheck(e: AzurePolicyEval, prUrl: string): Check | null {
     else if (st === 'rejected' || st === 'broken') conclusion = blocking ? 'FAILURE' : 'NEUTRAL';
     else conclusion = blocking ? 'FAILURE' : 'NEUTRAL';
   }
-  const displayName = e.configuration?.settings?.displayName;
-  const name = (typeof displayName === 'string' && displayName.trim()) || e.configuration?.type?.displayName || `policy:${e.configuration?.id ?? e.evaluationId ?? 'unknown'}`;
+  const name = e.configuration ? policyName(e.configuration) : `policy:${e.evaluationId ?? 'unknown'}`;
   const rawBuildId = e.context?.buildId;
   const runId = typeof rawBuildId === 'number' && Number.isSafeInteger(rawBuildId) && rawBuildId > 0 ? rawBuildId : null;
   return {
@@ -817,6 +822,20 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     };
   };
 
+  // The enabled blocking policies whose scope covers branch.
+  const branchPolicies = (repo: string, branch: string): AzurePolicyConfig[] => {
+    const fullRef = `refs/heads/${branch}`;
+    return getPolicyConfigs(repo).filter((cfg) => {
+      if (cfg.isEnabled === false || cfg.isDeleted || cfg.isBlocking === false) return false;
+      const scopes = cfg.settings?.scope ?? [];
+      return scopes.length === 0 || scopes.some((s) => {
+        if (!s.refName) return true;
+        if ((s.matchKind ?? '').toLowerCase() === 'prefix') return fullRef.startsWith(s.refName);
+        return s.refName === fullRef;
+      });
+    });
+  };
+
   const getPolicyConfigs = (repo: string): AzurePolicyConfig[] => {
     const t = targetOf(repo);
     const meta = getRepoMeta(repo);
@@ -976,20 +995,23 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       rules: [mapPolicyRuleType(cfg)],
     })),
 
-    ruleTypes: (repo, branch) => {
-      const fullRef = `refs/heads/${branch}`;
-      const types = new Set<string>();
-      for (const cfg of getPolicyConfigs(repo)) {
-        if (cfg.isEnabled === false || cfg.isDeleted || cfg.isBlocking === false) continue;
-        const scopes = cfg.settings?.scope ?? [];
-        const applies = scopes.length === 0 || scopes.some((s) => {
-          if (!s.refName) return true;
-          if ((s.matchKind ?? '').toLowerCase() === 'prefix') return fullRef.startsWith(s.refName);
-          return s.refName === fullRef;
-        });
-        if (applies) types.add(mapPolicyRuleType(cfg));
-      }
-      return [...types];
+    ruleTypes: (repo, branch) => [...new Set(branchPolicies(repo, branch).map(mapPolicyRuleType))],
+
+    // Minimum number of reviewers sets the approvals, Comment requirements the thread resolution; build and status policies name checks.
+    pullRequestRules: (repo, branch) => {
+      const found = branchPolicies(repo, branch);
+      const typed = (id: string) => found.filter((cfg) => cfg.type?.id?.toLowerCase() === id);
+      return {
+        approvals: Math.max(0, ...typed('fa4e907d-c16b-4a4c-9dfa-4906e5d171dd').map((cfg) => Number(cfg.settings?.['minimumApproverCount']) || 0)),
+        threadResolution: typed('c6a1889d-b943-4856-b76f-9e46bb6b0df2').length > 0,
+        checks: [...new Set([...typed('0609b952-1397-4640-95ec-e00a01b2c241'), ...typed('cbdc66da-9728-4af8-aada-9a5a32e4a226')].map(policyName))],
+      };
+    },
+
+    // Azure Repos has no releases.
+    latestRelease: (repo) => {
+      targetOf(repo);
+      return null;
     },
 
     requiredReviewers: (repo, _branch): RequiredReviewer[] => {
@@ -1132,6 +1154,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       if (limit !== undefined) items = items.slice(0, limit);
       return items.map((pr): PullRequestRef => ({
         number: pr.pullRequestId,
+        title: pr.title ?? '',
+        url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
         headRefName: stripRef(pr.sourceRefName),
         headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
         isCrossRepository: Boolean(pr.forkSource),
@@ -1166,6 +1190,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       }
       return {
         number: pr.pullRequestId,
+        url: azureLinks.webUrl(repo, { kind: 'pullRequest', number: pr.pullRequestId }),
         state,
         author: authorLogin ? { login: authorLogin } : null,
         body: pr.description ?? '',
@@ -1176,6 +1201,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         isCrossRepository: Boolean(pr.forkSource),
         labels: labelsOfPr(repo, pr),
         mergeStateStatus,
+        reviewDecision: state === 'OPEN' ? mapReviewDecision(pr) : '',
         autoMerge: Boolean(autoId && autoId !== NIL_GUID),
         createdAt: pr.creationDate ?? '',
         closedAt: pr.closedDate ?? null,
