@@ -42,6 +42,10 @@ export type Page = { kind: 'issue' | 'pullRequest' | 'run'; number: number } | {
 // is exempt from it (bypassed), the refs it covers and leaves out by the provider's patterns, and its rule types.
 export type Ruleset = { target: string; active: boolean; bypassed: boolean; include: string[]; exclude: string[]; rules: string[] };
 
+// What a branch's rules require of a pull request before it merges: the approving reviews, whether every review thread is resolved,
+// and the checks by name.
+export type PullRequestRules = { approvals: number; threadResolution: boolean; checks: string[] };
+
 // A team a branch's pull request rule requires as reviewer, by its id, for the files that match one of patterns.
 export type RequiredReviewer = { patterns: string[]; team: number };
 
@@ -90,14 +94,14 @@ export type OpenPullRequest = {
 
 // An open pull request with the paths of its first 100 files and its count of changed files.
 export type ListedPullRequest = OpenPullRequest & { files: { path: string }[]; changedFiles: number };
-// A pull request found by its state, head or author: closedAt null while open.
-export type PullRequestRef = { number: number; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
+// A pull request found by its state, head or author: url its page; closedAt null while open.
+export type PullRequestRef = { number: number; title: string; url: string; headRefName: string; headRefOid: string; isCrossRepository: boolean; labels: { name: string }[]; createdAt: string; closedAt: string | null };
 
-// One pull request: state OPEN, CLOSED or MERGED; author as OpenPullRequest's; autoMerge: whether auto-merge is on; closedAt,
-// mergedAt (ISO times) and mergeCommit (its sha) null until then.
+// One pull request: url its page; state OPEN, CLOSED or MERGED; author, reviewDecision as OpenPullRequest's; autoMerge: whether auto-merge is on;
+// closedAt, mergedAt (ISO times) and mergeCommit (its sha) null until then.
 export type PullRequest = {
-  number: number; state: string; author: { login: string } | null; body: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
-  labels: { name: string }[]; mergeStateStatus: string; autoMerge: boolean; createdAt: string; closedAt: string | null; mergedAt: string | null; mergeCommit: string | null;
+  number: number; url: string; state: string; author: { login: string } | null; body: string; headRefName: string; headRefOid: string; baseRefName: string; isDraft: boolean; isCrossRepository: boolean;
+  labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; autoMerge: boolean; createdAt: string; closedAt: string | null; mergedAt: string | null; mergeCommit: string | null;
 };
 
 // A repository an owner owns: its owner/repo name, whether it is archived or a fork, and the authenticated user's permission on it
@@ -149,6 +153,10 @@ export type RepositoryProvider = RepositoryLinks & {
   // The rule types of branch's rulesets, and the required reviewers of their pull request rules.
   ruleTypes(repo: string, branch: string): string[];
   requiredReviewers(repo: string, branch: string): RequiredReviewer[];
+  // What branch's rules require of a pull request into it.
+  pullRequestRules(repo: string, branch: string): PullRequestRules;
+  // The tag of repo's newest release, null where it has none.
+  latestRelease(repo: string): string | null;
   // The tip of branch, which must exist, and its head, null where the branch does not exist.
   branchTip(repo: string, branch: string): string;
   branchHead(repo: string, branch: string): string | null;

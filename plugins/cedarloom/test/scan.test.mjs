@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { claudeProjects } from '../core/state.mts';
 import { initRepo } from './git-repo.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,7 +34,7 @@ const monitor = (on) => {
   return home;
 };
 const ON = monitor(true);
-const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), ...env }, encoding: 'utf8', timeout: 60_000 });
+const spawn = (home, args, env = {}) => spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json', ...args], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME, XDG_CONFIG_HOME: home, XDG_STATE_HOME: join(HOME, 'state'), XDG_DATA_HOME: join(HOME, 'data'), ...env }, encoding: 'utf8', timeout: 60_000 });
 const scan = (...args) => {
   const r = spawn(ON, args);
   assert.equal(r.status, 0, r.stderr);
@@ -253,6 +254,62 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
   assert.equal(from, started.toISOString());
   assert.ok(Date.parse(to) >= before && Date.parse(to) <= after, to);
   assert.doesNotMatch(r.stdout, /MARKER|gh |watch/);
+});
+
+test('scan: profile session tokens: counts cswap profile transcripts without double-counting shared symlinks or following symlinked profiles', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-profile-'));
+  const home = join(root, 'home');
+  const writeSession = (folder, id, input, accountUuid) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, `${id}.jsonl`),
+      `${JSON.stringify({ type: 'assistant', cwd: '/w/profile-job', accountUuid, timestamp: '2026-12-02T08:00:00.000Z', message: { id: `m-${id}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 7, cache_creation_input_tokens: 3, cache_read_input_tokens: 11 } } })}\n`,
+    );
+  };
+  // Default ~/.claude/projects transcript.
+  const defaultClaude = join(home, '.claude');
+  writeSession(join(defaultClaude, 'projects', '-w-profile-job'), 's-default', 100, 'acct-default');
+  // Unshared cswap session profile under ~/.claude-swap-backup/sessions/<profile>/projects.
+  writeSession(join(home, '.claude-swap-backup', 'sessions', '2-slot', 'projects', '-w-profile-job'), 's-profile', 250, 'acct-slot-2');
+  // Shared cswap session profile whose projects is a symlink to ~/.claude/projects: must not double-count s-default.
+  mkdirSync(join(home, '.claude-swap-backup', 'sessions', '3-shared'), { recursive: true });
+  symlinkSync(join(defaultClaude, 'projects'), join(home, '.claude-swap-backup', 'sessions', '3-shared', 'projects'));
+  // Symlinked profile directory pointing outside: must be ignored.
+  writeSession(join(root, 'outside-profile', 'projects', '-w-profile-job'), 's-outside', 999, 'acct-outside');
+  symlinkSync(join(root, 'outside-profile'), join(home, '.claude-swap-backup', 'sessions', '4-link'));
+
+  const r = spawn(ON, ['--agent', 'claude', '--worktree', '/w/profile-job'], { HOME: home, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') });
+  assert.equal(r.status, 0, r.stderr);
+  const report = JSON.parse(r.stdout);
+  assert.equal(report.sessions, 2);
+  assert.deepEqual(
+    report.tokens.map((t) => [t.session, t.input_tokens, t.output_tokens, t.cache_creation_input_tokens, t.cache_read_input_tokens, typeof t.account === 'string' && t.account.length > 0]),
+    [
+      ['s-default', 100, 7, 3, 11, true],
+      ['s-profile', 250, 7, 3, 11, true],
+    ],
+  );
+  assert.notEqual(report.tokens[0].account, report.tokens[1].account);
+
+  // Linux XDG_DATA_HOME/claude-swap/sessions/<profile>/projects is scanned when absolute; relative XDG_DATA_HOME falls back to ~/.local/share.
+  const xdgData = join(root, 'xdg-data');
+  const xdgProj = join(xdgData, 'claude-swap', 'sessions', '5-linux', 'projects');
+  const defaultShareProj = join(home, '.local', 'share', 'claude-swap', 'sessions', '6-default-share', 'projects');
+  mkdirSync(xdgProj, { recursive: true });
+  mkdirSync(defaultShareProj, { recursive: true });
+  const linuxAbs = claudeProjects({ HOME: home, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: xdgData }, 'linux');
+  assert.ok(linuxAbs.includes(xdgProj), linuxAbs.join(', '));
+  assert.ok(linuxAbs.includes(join(home, '.claude-swap-backup', 'sessions', '2-slot', 'projects')));
+  assert.ok(!linuxAbs.includes(join(home, '.claude-swap-backup', 'sessions', '3-shared', 'projects')));
+  assert.ok(!linuxAbs.includes(join(home, '.claude-swap-backup', 'sessions', '4-link', 'projects')));
+  const linuxRel = claudeProjects({ HOME: home, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: 'relative/path' }, 'linux');
+  assert.ok(linuxRel.includes(defaultShareProj), linuxRel.join(', '));
+  assert.ok(!linuxRel.includes(xdgProj));
+  // A symlink loop at a cswap sessions root is skipped rather than aborting the scan.
+  const loopHome = join(root, 'loop-home');
+  mkdirSync(join(loopHome, '.claude-swap-backup'), { recursive: true });
+  symlinkSync(join(loopHome, '.claude-swap-backup', 'sessions'), join(loopHome, '.claude-swap-backup', 'sessions'));
+  assert.deepEqual(claudeProjects({ HOME: loopHome, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'no-data') }, 'darwin'), [join(defaultClaude, 'projects')]);
 });
 
 test('report call tokens: attributes tool turn splits, subagent transcripts and active skill turns across agents', () => {

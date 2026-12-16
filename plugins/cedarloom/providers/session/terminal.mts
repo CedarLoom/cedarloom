@@ -2,15 +2,16 @@
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
 // Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <n>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
-import { BRIEF, capabilitiesAgent, composeProject, git, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { accountOf, BRIEF, capabilitiesAgent, composeProject, git, PLUGIN, pluginFolder, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
@@ -54,6 +55,8 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
+  let account: string | undefined;
+  let accountDirs: string[] = [];
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const plugins = pluginsOf(values['plugins']);
@@ -77,8 +80,10 @@ function start(argv: string[]) {
     // shortcut: Codex and Antigravity sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
     // With the deny rules and plugin allowlist of a plain worker.
-    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins), ...settings }, null, 2)}\n`);
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json')] : [];
+    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins, undefined, account), ...settings }, null, 2)}\n`);
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(account ? [PLUGIN, ...accountDirs].flatMap((d) => ['--plugin-dir', d]) : [])] : [];
+    const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
+    const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
     const script = join(dir, 'run.sh');
     writeFileSync(script, [
       '#!/bin/sh',
@@ -87,13 +92,14 @@ function start(argv: string[]) {
       // In the script, since the window's environment is the terminal app's, not this call's.
       `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
       // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
-      ...CLAUDE_VARS.map((k) => { const v = process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
+      // With cswap --account, unset CLAUDE_CONFIG_DIR so cswap sets the session profile's own without warning.
+      ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
       // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
       ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
-      `exec ${[cli, ...agent(worker.agent).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
+      `exec ${execArgv.map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
     writeJob(jobsDir(), { job, repo, worktree, gitDir, branch } satisfies Job);
@@ -111,7 +117,11 @@ function start(argv: string[]) {
       if (Date.now() > until) throw new Error(`no worker started in a terminal window within ${LAUNCH_WAIT / 1000} seconds: check terminalCommand; the launcher said: ${readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n')[0] || 'nothing'}`);
       Atomics.wait(pause, 0, 0, 250);
     }
-  }, ['terminal-command', 'plugins']);
+  }, ['terminal-command', 'plugins', 'account'], (worker, values) => {
+    account = accountOf(worker, values['account']);
+    accountDirs = account ? pluginsOf(values['plugins']).map((id) => pluginFolder(id, 'cswap')) : [];
+    return false;
+  });
 }
 
 // The launch script's call: records its own process, which then becomes the agent's CLI, so status and stop follow that process.
@@ -180,7 +190,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false };
+  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude' };
 }
 
 function main() {

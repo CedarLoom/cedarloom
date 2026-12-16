@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const PROVIDERS = ['plain', 'terminal', 'orca'];
 
 // The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false.
-export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link'] as const;
+export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;
 export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean>;
 
 // A worker's own session link in a provider's status: the tool's session id and a shell command that shows it.
