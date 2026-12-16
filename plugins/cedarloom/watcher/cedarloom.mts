@@ -499,7 +499,8 @@ function hostRoom(poll: Poll, role: Role) {
   // Critical work keeps the first candidate that can run, also once its agent refused a worker, and another only where the bench shows
   // it at most CRITICAL_MARGIN below the first (withinMargin); a retry, also of critical work, keeps the first alone: without another they wait
   // rather than moving on.
-  const usable = withOpen(build, cfg).filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
+  const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? build.candidates : withOpen(build, cfg);
+  const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, why]) => `${agent} (${why})`).join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.

@@ -206,7 +206,7 @@ function start(argv: string[]) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Read from the branch's commit, and the one --merge merges in, before Orca makes a worktree.
-  if (worker.agent === 'codex' || worker.agent === 'opencode') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  if (worker.agent === 'codex') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);

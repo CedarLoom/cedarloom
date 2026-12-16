@@ -1148,9 +1148,14 @@ function sessionOf(id: string, job: Job): SessionLink | null {
     }
     return null;
   }
-  const first = (() => { try { return JSON.parse(output.split('\n', 1)[0] ?? '') as { sessionID?: unknown } | null; } catch { return null; } })();
-  const sid = first?.sessionID;
-  return typeof sid === 'string' && OPENCODE_SESSION.test(sid) ? { id: sid, open: `cd ${quoted(job.worktree)} && opencode --session ${sid}` } : null;
+  for (const line of output.split('\n')) {
+    let v: { sessionID?: unknown } | null;
+    try { v = JSON.parse(line) as { sessionID?: unknown } | null; } catch { continue; }
+    if (typeof v?.sessionID === 'string' && OPENCODE_SESSION.test(v.sessionID)) {
+      return { id: v.sessionID, open: `cd ${quoted(job.worktree)} && opencode --session ${v.sessionID}` };
+    }
+  }
+  return null;
 }
 
 // A worker job's status names its session link, its sandbox and the repository it started from.
