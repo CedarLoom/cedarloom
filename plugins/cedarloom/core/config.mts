@@ -241,7 +241,7 @@ type Resolved = {
   workers: { plugins: string[]; tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
-  // reaches, none for its open network (srt.mts SANDBOX_DOMAINS).
+  // reaches, none for its open network.
   sandbox: string;
   sandboxDomains: string[];
   terminalCommand: string[] | null;

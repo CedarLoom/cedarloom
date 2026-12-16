@@ -2,7 +2,7 @@
 // installs, as gh is. srt applies the job's settings file, <job>/srt.json, which the host writes before each run: reads denied but
 // for the system, the job's own files, the toolchain, the plugins and the user config; writes only to the worker's clone (plain.mts
 // prepareJob), its private home and its temp folder. The network is open through CedarLoom's proxy (proxy.mts), or with a list of
-// hosts (sandboxDomains, else SANDBOX_DOMAINS) only those, through srt's own proxy.
+// hosts (sandboxDomains) only those, through srt's own proxy.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,10 +15,8 @@ import type { SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 const { basename, dirname, join } = posix;
 
 // The one srt release CedarLoom runs, and how to install it.
-export const SRT_VERSION = '0.0.83';
+const SRT_VERSION = '0.0.83';
 const INSTALL = `npm install -g @anthropic-ai/sandbox-runtime@${SRT_VERSION}`;
-// The hosts a worker reaches when the user config sets no sandboxDomains: none listed is the open network, through CedarLoom's proxy.
-export const SANDBOX_DOMAINS: string[] = [];
 // A host name srt's allowedDomains takes, in lowercase: labels of letters, digits and -, a dot between them, a letter first in the last
 // one, and srt's own wildcard, *., in front at most. No scheme, port, path or IP address.
 export const HOST_NAME = /^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -63,8 +61,6 @@ const must = (path: string) => {
 // folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config). Then the only hosts the
 // worker reaches, or none for the open network through CedarLoom's proxy at port.
 type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; read: string[]; domains: string[]; port?: number | undefined };
-// The hosts a job's worker is held to: the user config's sandboxDomains, else SANDBOX_DOMAINS; none is the open network.
-const domainsOf = (job: SandboxJob) => (job.domains.length ? job.domains : SANDBOX_DOMAINS);
 
 // The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
 // again. In srt an allow beats a broader deny, so this throws on an allow that holds the home folder or the job folder, one in the
@@ -315,13 +311,13 @@ export const srt: SandboxProvider = {
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
-    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, read, domains: domainsOf(job), port: job.port }));
+    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(gh, host, key, job.git, join(dir, 'home'));
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
     return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokenEnv(command.env, tokens)) };
   },
-  proxied: (job) => domainsOf(job).length === 0,
+  proxied: (job) => job.domains.length === 0,
   reach(env, programs, configHome) {
     const hostHome = must(homedir());
     return [...SYSTEM, ...reachOf(env, programs, hostHome).read, ...configReads(configHome)];
