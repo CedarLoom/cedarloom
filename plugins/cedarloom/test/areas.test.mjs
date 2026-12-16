@@ -53,7 +53,8 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, the oldest first.
 const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {

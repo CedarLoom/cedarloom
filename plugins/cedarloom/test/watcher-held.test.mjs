@@ -70,7 +70,8 @@ const run = () => {
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 
 test('watcher held follow-up: a follow-up for review threads that waits for room says so once per head on the pull request', () => {
   writeFileSync(comments, '');
