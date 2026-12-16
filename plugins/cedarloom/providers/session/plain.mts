@@ -798,7 +798,7 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
   // A credential by its key under workers, as workers.claudeToken or workers.tokens.github.
   const secret = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
     if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
-    if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which local sandboxed workers do not mint: use a { file } or { command } token for local sandboxes`);
+    if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which only workers.tokens.github may be: use a { file } or { command } source`);
     const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
     const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
     if ('file' in source) {
