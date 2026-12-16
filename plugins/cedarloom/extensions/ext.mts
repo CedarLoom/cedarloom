@@ -144,7 +144,7 @@ function loadCatalogOrFail(file: string) {
 function onSourceRef(store: string, git: string, url: string, scheme: Scheme, commit: string): void {
   const scratch = mkdtempSync(join(store, '.add-'));
   try {
-    const remoteEnv = { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store };
+    const remoteEnv = { GIT_ALLOW_PROTOCOL: transports(scheme), GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store };
     let refs: string;
     try {
       refs = hookFreeGit(scratch, git, GIT_TIMEOUT_MS, remoteEnv)(...REMOTE_CFG, 'ls-remote', '--heads', '--tags', '--', url);

@@ -278,6 +278,10 @@ test('ext add follows an insteadOf rewrite between https and ssh, and refuses on
   assert.equal(res.status, 0, res.stderr);
   const record = JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'];
   assert.deepEqual([record.source, record.commit], [`https://example.invalid${repo}`, head]);
+  // A pinned commit's branch and tag check goes over the rewrite too.
+  assert.equal(runExt(env, 'remove', 'sample-ext').status, 0);
+  const pinned = runExt(env, 'add', `https://example.invalid${repo}`, '--commit', head);
+  assert.equal(pinned.status, 0, pinned.stderr);
   // A rewrite to file, a transport no https or ssh source may use, is refused and adds nothing.
   assert.equal(runExt(env, 'remove', 'sample-ext').status, 0);
   const other = runExt(env, 'add', `https://other.invalid${repo}`);
