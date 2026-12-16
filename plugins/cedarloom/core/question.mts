@@ -108,18 +108,20 @@ export function formatQuestion(q: Question): string {
   return `${quote(q.text)}\n\n${items.join('\n')}\n\n${why}`;
 }
 
-// An option letter as a word: a lower-case "a" only where it is no article, before punctuation, "or" or the line's end.
-const NAMED = /(?<!['’\w])(?:[A-Db-d]\b|a(?=\s*(?:$|[.,:;)!?]|or\b)))/g;
+// An option letter as a word, not the end of one ("I'd"): a lower-case "a" before another word than "or" is the article.
+const NAMED = /(?<!\w['’]?)(?:[A-Db-d]\b|a\b(?![ \t]+(?!or\b)\w))/g;
 
 // The option of a posted question (formatQuestion) that reply chooses: its first word is the option's letter, alone on its line or
 // before punctuation and a space, as "B", "b." or "B, go". Any other reply is free text (null): a letter before more words ("A better
 // way"), one whose other text, quoted lines aside, starts with a no or names another option ("A, B or C?"), and one that chooses an
 // option the question lacks or whose label holds a "<", as GitHub may hide what follows from the reader.
 export function choiceIn(question: string, reply: string): Choice | null {
-  const [, first, rest] = /^([A-D])(?:[ \t]*(?:$|[\r\n])|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
-  if (first === undefined || rest === undefined || /^\s*(?:no|not|nope|neither|never|don['’]?t)\b/i.test(rest)) return null;
+  const [, first, after] = /^([A-D])(?:[ \t]*(?:$|[\r\n])|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
+  if (first === undefined || after === undefined) return null;
+  const rest = after.split(/\r\n?|\n/).filter((line) => !line.startsWith('>')).join('\n');
+  if (/^[\s*_"'`]*(?:no|none|not|nope|neither|never|don['’]?t)\b/i.test(rest)) return null;
   const letter = first.toUpperCase() as Letter;
-  if (rest.split(/\r\n?|\n/).some((line) => !line.startsWith('>') && line.match(NAMED)?.some((other) => other.toUpperCase() !== letter))) return null;
+  if (rest.match(NAMED)?.some((other) => other.toUpperCase() !== letter)) return null;
   const item = `- **${letter}:** `;
   const label = question.split(/\r\n?|\n/).find((line) => line.startsWith(item))?.slice(item.length).replace(/ \(Recommended\)$/, '');
   return label === undefined || label.includes('<') ? null : { letter, label };
