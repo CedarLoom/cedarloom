@@ -780,7 +780,8 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   host.host({ ...data, state: { 'o/r#1': 'MERGED', 'o/r#2': 'CLOSED' } });
   const second = bash('n\n');
   assert.equal(second.status, 0, second.stdout);
-  assert.ok(!/^login |pull\//m.test(second.stdout), second.stdout);
+  assert.ok(!/^login /m.test(second.stdout), second.stdout);
+  assert.ok(!second.stdout.includes('pull/'), second.stdout);
 });
 
 test('cli: merge command merges in order and stops: the watcher\'s own code last; at a changed head, a step no longer open or a failed merge', async () => {
