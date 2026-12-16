@@ -8,8 +8,9 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { resolveConfig } from '../../../core/config.mts';
+import { hosted, hostProgram, runner } from '../../../core/registry.mts';
 import type { Check, RepositoryProvider } from '../../../providers/repository/contract.mts';
-import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { escaped } from '../../../watcher/policy.mjs';
 import { help } from '../../../core/help.mts';
 
@@ -39,9 +40,10 @@ async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { repo: { type: 'string', short: 'R' } } });
   const [pr = ''] = positionals;
   if (positionals.length !== 1 || !NUMBER.test(pr) || (values.repo !== undefined && !REPO.test(values.repo))) throw new Failed(USAGE);
-  const gh = ghProgram();
-  if (!gh) throw new Failed('gh not found on PATH');
-  const repository = github(runner({ program: gh, maxBuffer: 16 << 20 }));
+  const providers = resolveConfig({ project: values.repo === undefined ? process.cwd() : null, ...(values.repo === undefined ? {} : { repo: values.repo }), skipProject: true }).providers;
+  const program = hostProgram('repository', providers.repository);
+  if (!program) throw new Failed(`${providers.repository} CLI not found on PATH`);
+  const repository = hosted(providers, runner({ program, maxBuffer: 16 << 20 })).repository;
   for (let empty = 0; ; await sleep(INTERVAL)) {
     const checks = read(repository, pr, values.repo);
     if (!checks.length && ++empty >= EMPTY_READS) throw new Failed(`no checks reported on pull request ${pr}`);
