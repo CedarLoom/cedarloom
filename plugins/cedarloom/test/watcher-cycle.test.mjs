@@ -293,7 +293,7 @@ case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   "api repos/o/r/issues/7 --jq"*) echo '${JSON.stringify(issue)}' ;;
@@ -357,7 +357,7 @@ if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringi
 console.log(JSON.stringify(args[0] === 'continue' || args[0] === 'start' ? { job: 'cont-9' } : { job: args[1] ?? 'j', status: 'done', result: null }));
 `, { id: 'ext-capped', provider: 'p' });
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: cappedProvider, maxWorkers: 2, watch: { repos: { 'o/r': { path: cappedClone } } } }));
-    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:05:00Z' };
+    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:05:00Z' };
     const headJson = `{"target":{"oid":"${mainOid}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
     const qComment = JSON.stringify({ author: 'me', association: 'OWNER', body: 'CedarLoom follow-up question:\n\nWhich port?\n\n<!-- cedarloom: agent -->', at: '2026-12-09T00:01:00Z' });
     const replyComment = JSON.stringify({ author: 'me', association: 'OWNER', body: 'Use port 8080.', at: '2026-12-09T00:05:00Z' });
@@ -372,7 +372,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${headJson.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/r"*) printf '%s\\n' '${JSON.stringify([prObj])}' ;;
   "api repos/o/r/commits/${headOid} "*) echo 2026-12-08T00:00:00Z ;;
-  "api -i repos/o/r/issues/9/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n{"event":"labeled","label":"needs-owner","actor":"me","at":"2026-12-09T00:02:00Z"}\\n' ;;
+  "api -i repos/o/r/issues/9/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n{"event":"labeled","label":"cl:needs-human","actor":"me","at":"2026-12-09T00:02:00Z"}\\n' ;;
   "api -i repos/o/r/issues/9/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${commentsFile}' ;;
   "api -i repos/o/r/pulls/9/"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
