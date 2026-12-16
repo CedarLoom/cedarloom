@@ -19,7 +19,7 @@ const PLANNED = /^planned \(([^)]+)\)$/;
 export const PLANNED_REASONS = ['stop', 'update', 'restart', 'handover', 'shutdown', 'no work'] as const;
 export type PlannedReason = (typeof PLANNED_REASONS)[number];
 
-export type WatcherRun = { start: string; end: string | null; cause: string | null; planned: boolean | null };
+type WatcherRun = { start: string; end: string | null; cause: string | null; planned: boolean | null };
 
 // The watcher's runs of the 7 days before now in the log text, oldest first: each from its started line to its first end line, its
 // own ended line or the supervisor's watcher ended line, with that end's cause and whether it was planned. End, cause and planned are
