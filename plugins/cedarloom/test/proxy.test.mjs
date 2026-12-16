@@ -156,8 +156,8 @@ test('proxy: it connects to the addresses it checked, the next when one refuses,
 
 test('proxy: a job\'s runner hosts it through the resume, and it closes once the worker ends', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'proxy-')));
-  const dir = join(root, 'job'), worktree = join(dir, 'worktree'), commonDir = join(root, 'clone', '.git');
-  for (const folder of [worktree, join(dir, 'signing'), join(commonDir, 'objects'), join(root, 'bin'), join(root, 'config'), join(root, 'home')]) mkdirSync(folder, { recursive: true });
+  const dir = join(root, 'job'), worktree = join(dir, 'worktree');
+  for (const folder of [worktree, join(dir, 'signing'), join(root, 'bin'), join(root, 'config'), join(root, 'home')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
   // An srt that runs the command it is given, with the proxy port of its settings as CEDARLOOM_PROXY_PORT.
   const pkg = join(root, 'srt', 'node_modules', '@anthropic-ai', 'sandbox-runtime');
@@ -186,7 +186,7 @@ case "$*" in *--resume*) mkdir -p .cedarloom && printf '{"pr":null,"summary":"re
 *) echo '{"type":"result","session_id":"596beaa6-1d50-456c-aa11-aa29e85e6bcc"}' ;; esac
 `, { mode: 0o755 });
   symlinkSync(cli, join(root, 'bin', 'gh'));
-  const job = { dir, worktree, commonDir, plugin: PLUGIN, plugins: [], read: [process.execPath], configHome: join(root, 'config'), domains: [], program: join(pkg, 'dist', 'cli.js'), git: { gh: cli, name: 't', email: 't@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [process.execPath], configHome: join(root, 'config'), domains: [], program: join(pkg, 'dist', 'cli.js'), git: { gh: cli, name: 't', email: 't@example.com' } };
   const output = openSync(join(dir, 'output.jsonl'), 'a');
   const runner = spawn(process.execPath, [PLAIN, 'run', join(dir, 'output.jsonl'), cli, JSON.stringify({ agent: 'claude', mode: 'auto' }), 'srt', JSON.stringify(job)], { cwd: dir, env: { PATH: '/usr/bin:/bin', HOME: join(root, 'home') }, stdio: ['pipe', output, 'pipe'] });
   closeSync(output);
