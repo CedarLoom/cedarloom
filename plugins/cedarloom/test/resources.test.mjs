@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, readResources } from '../watcher/resources.mts';
+import { attribute, keepPoll, keepReading, parseCwds, parseProcesses, pastReadings, readResources } from '../watcher/resources.mts';
 
 const KiB = 1024, MiB = 2 ** 20;
 // pid ppid rss(KiB) %cpu command
@@ -60,7 +60,8 @@ test('resources: status JSON carries the machine, the total as the sum of the co
   const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  1000.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  2048.\nSwapins:  0.\nSwapouts:  0.\n';
   const read = () => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 64 * 2 ** 30, free: 0, load: 3.5, parallelism: 12, diskFree: 0 });
   const r = readResources(CONTEXT, read, () => PS, () => CWD, () => null);
-  assert.deepEqual(r.machine, { totalBytes: 64 * 2 ** 30, usedBytes: 64 * 2 ** 30 - 2000 * 16384, compressedBytes: 2048 * 16384, pressure: 'normal', load: 3.5, cores: 12 });
+  assert.deepEqual(r.machine, { totalBytes: 64 * 2 ** 30, usedBytes: 64 * 2 ** 30 - 2000 * 16384, compressedBytes: 2048 * 16384, freeBytes: 1000 * 16384, pressure: 'normal', load: 3.5, cores: 12 });
+  assert.deepEqual(r.holds, { compressedBytes: 16 * 2 ** 30, freeBytes: 64 * MiB });
   // This test's own pid is not in the table, so the cedarloom command and the script it started count as other; without the
   // containers read, no container monitor counts and shared is unknown.
   assert.deepEqual(r.total, { rssBytes: (5000 + 40000 + 30000 + 7000 + 440000 + 200000 + 12000 + 40000 + 9000000 + 80000 + 20000 + 1000 + 4000) * KiB, cpuPercent: 110.8, processes: 15 });
@@ -92,4 +93,49 @@ test('resources: history: a poll whose reading fails logs one warning and goes o
   keepPoll(file, () => { throw new Error('ps output unreadable'); }, (line) => warned.push(line));
   assert.equal(warned.length, 1);
   assert.match(warned[0], /ps output unreadable/);
+});
+
+test('resources report the hold thresholds from host.json or defaults alongside machine.freeBytes', () => {
+  const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  500.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  4096.\nSwapins:  0.\nSwapouts:  0.\n';
+  const read = () => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, load: 1.0, parallelism: 8, diskFree: 0 });
+  const folder = mkdtempSync(join(tmpdir(), 'resources-host-'));
+  const defaults = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
+  assert.equal(defaults.machine.freeBytes, 500 * 16384);
+  assert.equal(defaults.machine.compressedBytes, 4096 * 16384);
+  assert.deepEqual(defaults.holds, { compressedBytes: 8 * 2 ** 30, freeBytes: 64 * MiB });
+
+  writeFileSync(join(folder, 'host.json'), JSON.stringify({ memory: { compressorPct: 30, minFreeMiB: 128 } }));
+  const custom = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
+  assert.deepEqual(custom.holds, { compressedBytes: Math.round(0.3 * 32 * 2 ** 30), freeBytes: 128 * MiB });
+
+  writeFileSync(join(folder, 'host.json'), '{bad json');
+  const invalid = readResources({ ...CONTEXT, folder }, read, () => PS, () => CWD, () => null);
+  assert.equal(invalid.holds, null);
+});
+
+test('readings keep the compressor and free memory, and lines without them still read', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'resources-past-')), 'resources.jsonl');
+  const old = { at: '2026-12-15T10:00:00.000Z', machine: { usedBytes: 8 * 2 ** 30, pressure: 'normal' }, components: { workers: { rssBytes: 1, cpuPercent: 2 } } };
+  writeFileSync(file, `${JSON.stringify(old)}\n`);
+  const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:  750.\nPages inactive:  1000.\nPages purgeable:  0.\nPages occupied by compressor:  3000.\nSwapins:  0.\nSwapouts:  0.\n';
+  const read = () => ({ platform: 'darwin', ps: () => '', vmStat: () => vmStat, sysctl: () => '1', procVmstat: () => '', usage: () => [], total: 32 * 2 ** 30, free: 0, load: 1.0, parallelism: 8, diskFree: 0 });
+  const warned = [];
+  keepPoll(file, () => ({ ...readResources(CONTEXT, read, () => PS, () => CWD, () => null), at: '2026-12-15T12:00:00.000Z' }), (line) => warned.push(line));
+  assert.deepEqual(warned, []);
+  const past = pastReadings(file, '2026-12-15T09:00:00.000Z');
+  assert.equal(past.length, 2);
+  assert.deepEqual(past[0].machine, { usedBytes: 8 * 2 ** 30, pressure: 'normal' });
+  assert.deepEqual(past[1].machine, { usedBytes: 32 * 2 ** 30 - 1750 * 16384, compressedBytes: 3000 * 16384, freeBytes: 750 * 16384, pressure: 'normal' });
+});
+
+test('resources: a job whose worktree is slot 1 does not claim a process that names slot 10', () => {
+  const ps = `
+  1     0  1000  0.0 /sbin/launchd
+600     1  2000  0.0 /usr/bin/node /p/providers/session/plain.mts run /s/slots/repo-0123456789ab/10/x
+601     1  3000  0.0 /usr/bin/node /p/providers/session/plain.mts run /s/slots/repo-0123456789ab/1/x
+`;
+  const job = (id, n) => ({ job: id, repo: 'o/r', number: null, agent: null, model: null, started: '2026-12-15T00:00:00Z', worktree: `/s/slots/repo-0123456789ab/${n}` });
+  const [a, b] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b'];
+  const [workers] = attribute(parseProcesses(ps), { jobs: [job(a, 1), job(b, 10)], supervisor: null, run: null, plugin: '/p', self: [], cwd: new Map(), containers: null });
+  assert.deepEqual(workers.children.map((w) => [w.job, w.rssBytes]), [[a, 3000 * KiB], [b, 2000 * KiB]]);
 });

@@ -19,6 +19,7 @@ initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
 // mode (exit 3); every other one runs. Job "denied" ended after its agent denied its file reads.
 const providerScript = join(root, 'provider.mjs');
 writeFileSync(providerScript, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 const agent = args[args.indexOf('--agent') + 1];
 if ((args[0] === 'start' || args[0] === 'continue') && agent === 'antigravity') {
   console.error('refused start: agy says --mode auto is not available for this account, and its default mode lets a headless worker read no file');

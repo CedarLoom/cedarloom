@@ -17,6 +17,8 @@ The provider ships in the `cedarloom` plugin, as one command that Node.js runs a
 
 Each prints one JSON object. A usage, git or Orca error prints a message on stderr and exits 2.
 
+`capabilities --agent <agent>` prints `{"permissionMode":false,"plugins":true,"worktreesBesideClone":false,"terminalCommand":false,"needsYou":true,"limit":false,"link":true}` for every worker agent.
+
 `start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch), named `<repo>-<issue>-<short>`: the repository's folder name, the issue number a segment of the branch starts with (`12` in `feat/12-login`), and the first 8 characters of the job id; a branch without one gives `<repo>-<short>`. For a Claude Code worker it writes the [worker settings](#worker-settings), then starts the agent of `--agent` in the worktree with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks `--agent`, `--permission-mode`, `--model` and `--effort` as every provider does ([Command](session.md#command); a value the agent does not take exits 2), then ignores the mode with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)). It refuses a Codex worker with exit 2 while Codex would skip a CedarLoom hook ([Known limits](#known-limits)). It passes the model and effort to Orca's `--model` and `--effort`, and `--plugins` to the worker settings. Orca runs no setup for the worker: not the branch's `orca.yaml` setup or default tab commands, nor the setup script in Orca's repository settings. The brief or the worker installs what it needs.
 
 ```sh
@@ -24,13 +26,13 @@ $ node providers/session/orca.mts start --repo /work/app --base main --branch fi
 {"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login"}
 ```
 
-`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it. It only reads. A worker at its prompt without a result file that had no nudge yet reads `needs-you` with `"nudge": true`.
+`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it, and `session` (`{"id", "open"}` with the agent's Orca session id and `orca terminal switch --terminal <handle>` while both exist, else `null`). It only reads. A worker at its prompt without a result file that had no nudge yet reads `needs-you` with `"nudge": true`.
 
 `nudge` gives such a worker its one nudge ([Command](session.md#command)): it records the nudge in the job's `job.json`, sends a prompt to finish the brief's work and write the result file, waits up to 20 seconds for the turn to start, and prints `"nudged": true`. Any other worker, and one that had its nudge, gets `"nudged": false` with a `reason`. A send that fails exits 2 and leaves the nudge spent. The watcher's poll is its only caller.
 
 ```sh
 $ node providers/session/orca.mts status 4d73a13f-5b1e-418f-b66e-b22c403bc2da
-{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null}}
+{"job":"4d73a13f-...","worktree":"/Users/me/orca/workspaces/app/app-12-4d73a13f","branch":"fix/12-login","status":"done","result":{"pr":"https://github.com/o/app/pull/7","summary":"Fixed the login redirect.","followUps":[],"question":null,"reason":null},"session":{"id":"7c500e29-...","open":"orca terminal switch --terminal term_bb156068"}}
 ```
 
 `stop` closes the worker's terminal, which ends the agent and what it runs. For a worker that wrote its result and whose agent is still open, it closes the terminal and prints `"stopped": false` with a `reason`, so the result still counts.

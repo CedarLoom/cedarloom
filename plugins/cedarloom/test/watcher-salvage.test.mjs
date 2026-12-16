@@ -21,8 +21,8 @@ const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
-  "pr view 7 -R o/r --json state,closedAt") echo '{"state":"MERGED","closedAt":"${days(10)}"}' ;;
-  "pr view 8 -R o/r --json state,closedAt") echo '{"state":"MERGED","closedAt":"${days(2)}"}' ;;
+  "pr view 7 -R o/r --json number,"*) echo '{"number":7,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"2026-12-01T00:00:00Z","closedAt":"${days(10)}","mergedAt":"${days(10)}","mergeCommit":null}' ;;
+  "pr view 8 -R o/r --json number,"*) echo '{"number":8,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/8-x","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"2026-12-01T00:00:00Z","closedAt":"${days(2)}","mergedAt":"${days(2)}","mergeCommit":null}' ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });

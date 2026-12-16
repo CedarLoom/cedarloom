@@ -53,7 +53,7 @@ Text from an issue, a pull request or a worker's report never becomes part of a 
 
 :::danger
 
-A misled worker can reach or send whatever its machine and tokens allow. Run unattended CedarLoom work only in an isolated environment with scoped tokens: a dedicated machine or VM you can restore, or a [dev container](https://code.claude.com/docs/en/devcontainer).
+A misled worker can reach or send whatever its machine and tokens allow. What isolates a worker today is the optional `sandbox` key ([Sandbox](../../docs/providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended CedarLoom work only on a dedicated machine or VM you can restore, with scoped tokens.
 
 :::
 

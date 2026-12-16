@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-held-'));
@@ -11,25 +12,34 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, trustedAuthors: ['review-bot[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+const userConfig = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+const config = { maxWorkers: 1, trustedAuthors: ['review-bot[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } };
+writeFileSync(userConfig, JSON.stringify(config));
 
 const HEAD = 'c'.repeat(40);
 // gh: o/a has the green pull request #1 that GitHub blocks for one unresolved review bot thread; its comments are those in the file
-// comments. Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
+// comments, its labels those of labels.json. o/a's ready issues are those of issues-a.json, which me marked ready with admin access.
+// Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
 const comments = join(root, 'comments');
+const prLabels = join(root, 'labels.json');
+const readyIssues = join(root, 'issues-a.json');
 const thread = { id: 'T1', comment: 11, path: 'a.js', line: 1, outdated: false, author: 'review-bot[bot]', bot: true, url: 'https://github.com/o/a/pull/1#discussion_r11', body: 'A finding.' };
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$* <<$input>>" >> '${calls}'
+labels='[]'; [ -e '${prLabels}' ] && read -r labels < '${prLabels}'
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"","statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
+  "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"","statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
+  "issue list -R o/a --label cl:ready "*) issues='[]'; [ -e '${readyIssues}' ] && read -r issues < '${readyIssues}'; printf '%s\\n' "$issues" ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   *reviewThreads*) echo '${JSON.stringify(thread)}' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
@@ -47,7 +57,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('
 `);
 const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Map(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made.
 const run = () => {
   writeFileSync(calls, '');
@@ -97,4 +107,26 @@ test('watcher held follow-up: a quick crash of a follow-up worker costs no try',
   const second = run();
   assert.ok(second.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), second.lines.join('\n'));
   assert.ok(!second.gh.includes('labels[]=needs-owner'), second.gh);
+});
+
+test('watcher held ready issue: needs-owner limit holds a build while maxNeedsOwner pull requests of the workers wait for the owner, and the log names it', () => {
+  writeFileSync(comments, '');
+  writeFileSync(userConfig, JSON.stringify({ ...config, maxWorkers: 3, maxNeedsOwner: 1, readyIssues: { enabled: true } }));
+  writeFileSync(readyIssues, JSON.stringify([{ number: 2, title: 'Issue 2', labels: [{ name: 'cl:ready' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: SPEC }]));
+  writeFileSync(prLabels, '[{"name":"needs-owner"}]');
+  // #1 is a build worker's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and
+  // allows 2 workers, so the one running leaves room.
+  const worker = { job: 'worker-1', sessionProvider: providerScript, repo: 'o/a', issue: 1, branch: 'feat/1-x', pr: 1, handled: true, started: new Date().toISOString() };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([worker]));
+  process.env.HOME = join(root, 'no-home');
+  try {
+    const { lines } = run();
+    assert.ok(lines.includes('o/a#2: not picked: it waits for room under maxNeedsOwner 1 (1 wait for the owner)'), lines.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => j.job), ['worker-1']);
+  } finally {
+    process.env.HOME = root;
+    writeFileSync(userConfig, JSON.stringify(config));
+    rmSync(readyIssues);
+    rmSync(prLabels);
+  }
 });

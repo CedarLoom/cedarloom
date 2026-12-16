@@ -1,5 +1,5 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,8 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { capabilitiesAgent, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import type { Capabilities, SessionLink } from './run.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 
 // nudged: nudge sent the worker its one nudge.
@@ -75,23 +76,35 @@ const terminalsOf = (job: Job) => {
 };
 const workerTerminal = (job: Job) => terminalsOf(job).find((t) => paneOf(t) === job.paneKey);
 
+// A safe unquoted shell argument (Orca terminal handles, e.g. term_abc123).
+const SAFE_ARG = /^[A-Za-z0-9._:-]+$/;
+
 // The worker's status from Orca's agent state: working, blocked or waiting (both mean it needs a person) and done (its turn ended).
 // The agent runs while the worker's terminal names one: a terminal whose agent exited stays open at a shell, and an agent has no row until it first reports to Orca.
 // It only reads: a worker waiting at its prompt without a result file that had no nudge yet gets nudge: true, and nudge sends it.
 function jobStatus(job: Job) {
-  const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, ...(reason === undefined ? {} : { reason }) });
-  let states: string[] = [];
+  let matching: { state: string; paneKey: string; orcaSessionId?: string }[] = [];
   try {
-    states = orca<{ agents: { state: string; paneKey: string }[] }>('agent', 'list', `--worktree=id:${job.worktreeId}`).agents
-      .filter((a) => a.paneKey === job.paneKey).map((a) => a.state);
+    matching = orca<{ agents: { state: string; paneKey: string; orcaSessionId?: string }[] }>('agent', 'list', `--worktree=id:${job.worktreeId}`).agents
+      .filter((a) => a.paneKey === job.paneKey);
   } catch (e) {
     // Orca no longer knows the worktree: nothing runs there.
     if (!gone(e)) throw e;
   }
+  const states = matching.map((a) => a.state);
+  let terminal: Terminal | undefined;
+  try {
+    terminal = workerTerminal(job);
+  } catch (e) {
+    if (!gone(e)) throw e;
+  }
+  const sid = matching.findLast((a) => typeof a.orcaSessionId === 'string' && a.orcaSessionId)?.orcaSessionId;
+  const session: SessionLink | null = sid && terminal?.handle ? { id: sid, open: `orca terminal switch --terminal ${SAFE_ARG.test(terminal.handle) ? terminal.handle : quoted(terminal.handle)}` } : null;
+  const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, session, ...(reason === undefined ? {} : { reason }) });
   if (states.some((s) => s === 'blocked' || s === 'waiting')) return out('needs-you', null, 'Orca shows an approval or a question in the worker');
   // A state Orca adds later counts as running, so cleanup never removes a worker it cannot read.
   if (states.some((s) => s !== 'done')) return out('running', null);
-  const alive = Boolean(workerTerminal(job)?.agentIdentity);
+  const alive = Boolean(terminal?.agentIdentity);
   if (!states.length && alive) return out('running', null);
   let result: Result | null;
   try {
@@ -330,15 +343,21 @@ function cleanup(id: string, mode: Mode) {
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
+function capabilities(argv: string[]): Capabilities {
+  capabilitiesAgent(argv);
+  return { permissionMode: false, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true };
+}
+
 const [command, ...rest] = process.argv.slice(2);
 try {
-  const out = command === 'start' ? start(rest)
+  const out = command === 'capabilities' ? capabilities(rest)
+    : command === 'start' ? start(rest)
     : command === 'status' ? status(rest[0] ?? '')
     : command === 'nudge' ? nudge(rest[0] ?? '')
     : command === 'stop' ? stop(rest[0] ?? '')
     : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
     : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
-    : (() => { throw new Error('usage: orca.mts start|status|nudge|stop|cleanup|continue'); })();
+    : (() => { throw new Error('usage: orca.mts capabilities|start|status|nudge|stop|cleanup|continue'); })();
   console.log(JSON.stringify(out));
   if ('removed' in out && !out.removed) process.exitCode = 1;
 } catch (e) {

@@ -5,26 +5,15 @@
 import { AGENT_LINE } from './thread.mjs';
 import { formatQuestion, QUESTION_SHAPE, quote, type Question } from '../core/question.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
-import type { RepositoryLinks } from '../providers/repository/contract.mts';
+import { ALERT_KINDS, type AlertKind, type RepositoryLinks, type SecurityAlert } from '../providers/repository/contract.mts';
 
-// Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
-export const KINDS = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' } as const;
-export type Kind = keyof typeof KINDS;
 export type Fix = { ecosystem: string; package: string; manifest: string; version: string };
-export type Alert = { key: string; kind: Kind; number: number; url: string; severity: string; fix?: Fix };
+export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; fix?: Fix };
 // An open pull request as gh pr list gives it; gh names a GitHub App author app/<slug>.
 export type OpenPr = { number: number; title: string; headRefName: string; author: { login: string } | null };
 // What the watcher did per alert key (alerts.json): the fix worker it started, the owner issue it opened or found (with job: the issue
 // of that failed fix job), or retry: the closed issue of a failed fix job, whose alert gets a new fix job.
 export type Handled = Record<string, { job?: string; issue?: number; retry?: number }>;
-// The fields read from GitHub's alert objects; every other field is ignored.
-export type RawAlert = {
-  number?: unknown;
-  dependency?: { package?: { ecosystem?: unknown; name?: unknown }; manifest_path?: unknown };
-  security_vulnerability?: { first_patched_version?: { identifier?: unknown } | null };
-  security_advisory?: { severity?: unknown };
-  rule?: { security_severity_level?: unknown };
-};
 
 // A fix field that fails its pattern sends the alert to the owner instead of a worker.
 const ECOSYSTEM = /^[a-z0-9_-]{1,32}$/;
@@ -45,13 +34,14 @@ const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern
 // reported to the owner gets a worker once GitHub names a patched version. fix: a Dependabot alert with a patched version. A code
 // scanning alert without a security severity is a code quality finding, not a security alert, and is left out. A secret scanning
 // alert has no severity and never a fix: only the secret's owner can rotate it.
-export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>, links: RepositoryLinks): Alert[] {
-  return (Object.entries(read) as [Kind, RawAlert[]][]).flatMap(([kind, list]) => list.flatMap((a): Alert[] => {
+// Each value is checked here, as the provider passes on the alert's text unchecked.
+export function triage(repo: string, read: Partial<Record<AlertKind, SecurityAlert[]>>, links: RepositoryLinks): Alert[] {
+  return (Object.entries(read) as [AlertKind, SecurityAlert[]][]).flatMap(([kind, list]) => list.flatMap((a): Alert[] => {
     if (typeof a.number !== 'number' || !Number.isInteger(a.number)) return [];
-    const level = kind === 'dependabot' ? a.security_advisory?.severity : a.rule?.security_severity_level;
+    const level: unknown = a.severity;
     if (kind === 'code-scanning' && typeof level !== 'string') return [];
-    const ecosystem = field(a.dependency?.package?.ecosystem, ECOSYSTEM), name = field(a.dependency?.package?.name, PACKAGE);
-    const manifest = field(a.dependency?.manifest_path, MANIFEST), version = field(a.security_vulnerability?.first_patched_version?.identifier, VERSION);
+    const ecosystem = field(a.ecosystem, ECOSYSTEM), name = field(a.package, PACKAGE);
+    const manifest = field(a.manifest, MANIFEST), version = field(a.patched, VERSION);
     const fix = kind === 'dependabot' && ecosystem && name && manifest && version ? { ecosystem, package: name, manifest, version } : null;
     return [{
       key: `${repo.toLowerCase()} ${kind}-${a.number}-${fix ? 'fix' : 'report'}`,
@@ -144,7 +134,7 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
 // question or the reason it gave up, if any, and pushed: its branch is on origin.
 type FailedFix = { job: string; branch: string; alerts: string[]; question?: Question | string | null; reason?: string | null; pushed?: boolean };
 
-const KEY = new RegExp(`^\\S+ (${Object.keys(KINDS).join('|')})-(\\d+)-(?:fix|report)$`);
+const KEY = new RegExp(`^\\S+ (${ALERT_KINDS.join('|')})-(\\d+)-(?:fix|report)$`);
 const link = (repo: string, key: string, links: RepositoryLinks) => {
   const [, kind, number] = KEY.exec(key) ?? [];
   if (!kind || !number) throw new Error(`no alert key: ${key}`);

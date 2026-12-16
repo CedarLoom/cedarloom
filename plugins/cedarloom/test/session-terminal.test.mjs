@@ -70,7 +70,7 @@ async function withFakeClaude(body) {
     await body({ root, repo, state, provider, until });
   } finally {
     const jobs = join(state, 'cedarloom', 'session', 'terminal');
-    for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
+    for (const job of existsSync(jobs) ? readdirSync(jobs).filter((name) => name !== 'slots') : []) {
       const { pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'));
       // A job without a recorded worker has no process group to end: kill(-0) would end the test runner's own.
       if (pid) try { process.kill(-pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
@@ -101,6 +101,7 @@ test('terminal provider: start launches the script through the prefix, claude ge
   // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.
   const waiting = provider('status', job).out;
   assert.equal(waiting.status, 'needs-you');
+  assert.equal(waiting.session, null);
   assert.ok(!JSON.stringify(waiting).includes('permission to use Bash'), JSON.stringify(waiting));
   hook('PostToolUse', '{}');
   assert.equal(provider('status', job).out.status, 'running');
@@ -124,4 +125,12 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
   const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
   for (let i = 0; i < 50 && !gone(); i++) await sleep(100);
   assert.ok(gone(), `the fake claude ${pid} still runs`);
+});
+
+test('terminal provider: capabilities reports needsYou for claude only and refuses an unknown agent', () => {
+  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false });
+  assert.equal(cap('--agent', 'opencode').status, 2);
 });
