@@ -28,7 +28,7 @@ import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker } from './events.mts';
-import { ANSWERS, readings, step, type Incident } from './machine.mts';
+import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
 import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
@@ -745,18 +745,24 @@ export function cycle(memory: Memory) {
 }
 
 // The machine checks (machine.mts), before each poll, on the engine the user config names (containerEngine) and no other: an unused
-// Podman holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
+// engine holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
 // that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
 export async function checkMachine(machine: { incident: Incident | null }) {
   const cfg = loader([]);
-  if (cfg.containerEngine !== 'podman') {
+  const engine = cfg.containerEngine;
+  if (engine === null) {
     if (machine.incident) log('machine check: no containerEngine, the machine incident ends');
     machine.incident = null;
     return;
   }
-  // A podman on no folder of PATH fails Podman answers.
-  const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
-  const now = readings(run, process.platform === 'linux');
+  // An incident of the engine the config named before ends: the other engine never reads its check.
+  if (machine.incident && !machine.incident.reading.command.startsWith(`${engine} `)) {
+    log(`machine check: containerEngine is ${engine} now, the machine incident ends`);
+    machine.incident = null;
+  }
+  // An engine on no folder of PATH fails its answers check.
+  const run = (args: string[]) => execFileSync(program(engine), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const now = engine === 'docker' ? dockerReadings(run) : readings(run, process.platform === 'linux');
   for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`, 'warn');
   const { incident, notification } = step(machine.incident, now);
   machine.incident = incident;

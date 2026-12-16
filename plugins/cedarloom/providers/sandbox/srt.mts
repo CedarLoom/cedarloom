@@ -155,26 +155,30 @@ function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string, out: 
   return { read: [...new Set(read)], entries };
 }
 
-// The user config's real file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's
-// own folder: the working rules hook reads it inside, and stops the session's work without it. None when there is no user config.
-const configReads = (configHome: string) => {
-  const config = real(join(configHome, 'cedarloom', 'cedarloom.json'));
-  return config ? [config, ...rulesIn(config)] : [];
+// The user config's file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's own
+// folder, each as its real file and the path the worker opens it at: the working rules hook reads it inside, and stops the session's
+// work without it. None when there is no user config.
+export const configFiles = (configHome: string) => {
+  const at = join(configHome, 'cedarloom', 'cedarloom.json');
+  const config = real(at);
+  return config ? [{ real: config, at }, ...rulesIn(config)] : [];
 };
+export const configReads = (configHome: string) => configFiles(configHome).map((f) => f.real);
 function rulesIn(config: string) {
   let extra: unknown;
   try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
   const file = typeof extra === 'string' ? real(extra) : null;
-  return file && within(file, dirname(config)) ? [file] : [];
+  return file && within(file, dirname(config)) ? [{ real: file, at: extra as string }] : [];
 }
 
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
 const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
 
-// How git and gh in the sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
+// How git and gh in a sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
 // then gh's, which answers with the GitHub token. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
-// with key by the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in the private home.
-function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string) {
+// with key by keygen, the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in
+// the private home.
+export function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, keygen = '/usr/bin/ssh-keygen') {
   return {
     // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
     GIT_CONFIG_GLOBAL: '/dev/null',
@@ -186,7 +190,7 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
       [`url.https://${host}/.insteadOf`, `git@${host}:`],
       [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`],
       ['gpg.format', 'ssh'],
-      ['gpg.ssh.program', '/usr/bin/ssh-keygen'],
+      ['gpg.ssh.program', keygen],
       ['user.signingkey', key],
       ['commit.gpgsign', 'true'],
       ['tag.gpgsign', 'true'],
@@ -198,17 +202,18 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
 // provider's host and extra variables (such as GH_HOST, GITLAB_SUBFOLDER and JIRA_EMAIL), when set.
 const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
+export const hostVars = (host: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k) || (PROVIDER_HOSTS.has(k) && host[k]))) as Record<string, string>;
 
-// The Claude token in CLAUDE_CODE_OAUTH_TOKEN, and each provider's token in the variable its CLI reads it from for the host its host
+// The agent's token in its CLI's variable, and each provider's token in the variable its CLI reads it from for the host its host
 // variable names in host (GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host); a provider the registry does not list is refused.
-function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
+export function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
   const env: Record<string, string> = {};
   for (const [name, token] of Object.entries(tokens.providers)) {
     const spec = Object.hasOwn(PROVIDER_ENV, name) ? PROVIDER_ENV[name] : undefined;
-    if (!spec) throw new Error(`srt: ${name} is no repository or issue provider`);
+    if (!spec) throw new Error(`${name} is no repository or issue provider`);
     env[spec.token(host[spec.host] || undefined)] = token;
   }
-  return { ...env, CLAUDE_CODE_OAUTH_TOKEN: tokens.claude };
+  return { ...env, [tokens.agent.env]: tokens.agent.value };
 }
 
 // The whole environment of srt and, through it, the worker: the configured tokens first (tokenEnv), so no other setting here takes a
@@ -220,7 +225,7 @@ function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configH
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   return {
     ...tokens,
-    ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k) || (PROVIDER_HOSTS.has(k) && host[k]))),
+    ...hostVars(host),
     PATH: [join(dir, 'bin'), ...entries].join(':'),
     HOME: home,
     TMPDIR: srtTemp(dir),
@@ -338,7 +343,7 @@ export const srt: SandboxProvider = {
   // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them, and with an srt
   // that is no longer the real file check found.
   wrap(command, job, tokens) {
-    if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
+    if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
     // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
     const gh = must(job.git.gh);

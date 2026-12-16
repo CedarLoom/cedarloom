@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
+import { engineEnv as engineVars } from '../sandbox/container.mts';
 import { OVERRIDE, SCRIPT as DEVCONTAINER } from '../sandbox/devcontainer.mts';
 import { git, jobContainers, program, regenerateSpec, RESULT, stopContainers, workerEnv } from './plain.mts';
 
@@ -14,10 +15,7 @@ import { git, jobContainers, program, regenerateSpec, RESULT, stopContainers, wo
 const STEP = 30 * 60_000;
 // The reason's length at most: the watcher logs it as one line.
 const REASON = 300;
-// The variables the dev container CLI and the engine get: what they need to reach the engine and nothing else, so a config's
-// ${localEnv:...} reads no token, key or proxy password of this machine.
-const ENGINE_VARS = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'COMPOSE_PROJECT_NAME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY', 'CONTAINER_HOST', 'CONTAINER_CONNECTION', 'CONTAINERS_CONF', 'CONTAINERS_STORAGE_CONF', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS']);
-const engineEnv = () => Object.fromEntries(Object.entries(workerEnv()).filter(([k]) => ENGINE_VARS.has(k)));
+const engineEnv = () => engineVars(workerEnv());
 
 class Failed extends Error {}
 const fail = (reason: string): never => { throw new Failed(reason); };

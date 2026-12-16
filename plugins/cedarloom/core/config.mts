@@ -20,7 +20,8 @@ import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
-import { SANDBOXES } from '../providers/sandbox/contract.mts';
+import { NETWORK } from '../providers/sandbox/container.mts';
+import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
@@ -90,13 +91,13 @@ export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
-// workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
-// a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
+// workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
+// not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -179,7 +180,7 @@ const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: 
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
-export const SECRETS = ['signingKey', 'claudeToken'] as const;
+export const SECRETS = ['signingKey', 'claudeToken', 'codexToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
 type AppSource = { app: { client: string; key: Secret } };
@@ -297,10 +298,11 @@ type Resolved = {
   // tokens holds the set ones by provider name.
   workers: { tokens: Record<string, TokenSource> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
-  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
-  // reaches, none for its open network.
+  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none, srt, podman or docker; the only hosts an srt worker
+  // reaches, none for its open network; and the engine network a container sandbox joins, null for the engine's own.
   sandbox: string;
   sandboxDomains: string[];
+  sandboxNetwork: string | null;
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
@@ -934,6 +936,9 @@ function userErrors(doc: unknown): string[] {
   // An empty list would read as no hosts and open the network: only a missing key means open.
   if (domains !== undefined && !(Array.isArray(domains) && domains.length > 0 && domains.every((d) => typeof d === 'string' && HOST_NAME.test(d)))) found.push('sandboxDomains: must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network');
   else if (domains !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
+  const network = doc['sandboxNetwork'];
+  if (network !== undefined && !(typeof network === 'string' && NETWORK.test(network))) found.push('sandboxNetwork: must be the name of an engine network, as none, of letters, digits, ., _ and -');
+  else if (network !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
@@ -941,7 +946,7 @@ function userErrors(doc: unknown): string[] {
     const hours = doc[key];
     if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
   }
-  if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
+  if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
   if (notify !== undefined) {
     const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
@@ -1333,18 +1338,19 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
-// Inside a sandbox (CEDARLOOM_SANDBOX, which the srt provider sets) Codex and Antigravity cannot review: each starts a sandbox of its
-// own, which srt cannot nest.
+// Inside a sandbox (CEDARLOOM_SANDBOX, which each sandbox provider but none sets) Codex and Antigravity cannot review by a run line:
+// each starts a sandbox of its own, which neither srt nor a container can hold. The session's own agent reviews as its subagent, which
+// starts none.
 const NESTED: string[] = ['codex', 'antigravity'];
-export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Antigravity start a sandbox of their own';
+export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neither Codex\'s nor Antigravity\'s own sandbox';
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
 // two or more, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
-// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity: null when that leaves none. On OpenCode the row is the
+// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none. On OpenCode the row is the
 // grade's first open model a route takes now (rowOn, routes).
 export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: Agent[]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
-  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
+  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent) || c.agent === agent;
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
     const runnable = found.filter(runs);
@@ -1733,6 +1739,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
+    sandboxNetwork: (user['sandboxNetwork'] as string | undefined) ?? null,
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
@@ -2094,6 +2101,7 @@ function main() {
   console.log(`session: ${shown(result.session)}`);
   console.log(`sandbox: ${result.sandbox}`);
   console.log(`sandboxDomains: ${result.sandboxDomains.length ? list(result.sandboxDomains) : 'open network'}`);
+  console.log(`sandboxNetwork: ${result.sandboxNetwork ?? 'the engine\'s own'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
@@ -2138,6 +2146,7 @@ const EFFECTS: Record<string, Effect[]> = {
   session: ['security'],
   sandbox: ['security'],
   sandboxDomains: ['security'],
+  sandboxNetwork: ['security'],
   terminalCommand: ['security'],
   notify: ['security'],
   rules: ['security'],
@@ -2162,6 +2171,7 @@ type Schema = Record<string, unknown>;
 const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
   claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
+  codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
 };
 // A credential's source: a file or a command that prints it.
 const secretSchema = (description: string): Schema => ({ anyOf: [
@@ -2286,8 +2296,9 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude or Codex workers).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
+    sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
@@ -2302,7 +2313,7 @@ function configSchema(): Schema {
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
-    containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
   const effects: Record<string, Effect[]> = {

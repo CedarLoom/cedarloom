@@ -781,14 +781,18 @@ test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is podman, in the user config only', () => {
+test('config: containerEngine docker is taken as podman is', () => {
+  assert.deepEqual(['podman', 'docker'].map((containerEngine) => resolveConfig({ ...setup({ user: { containerEngine } }), repo: 'owner/repo' }).containerEngine), ['podman', 'docker']);
+});
+
+test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is an engine the machine checks know, in the user config only', () => {
   assert.doesNotThrow(() => resolveConfig({ ...setup({ user: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
     ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ user: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
     ...['http://hc-ping.com/uuid', 'https://hc-ping.com/', 'https://hc-ping.com/uuid?create=1', 'https://hc-ping.com/uuid?', 'https://hc-ping.com/uuid#', ' https://hc-ping.com/uuid', 'https://hc-ping.com//', 'ftp://hc-ping.com/uuid'].map((heartbeat) => [{ user: { notify: { heartbeat } } }, /notify\.heartbeat: must be the https ping URL of a heartbeat check/]),
     [{ user: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat, command/],
     [{ project: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: user-only/],
-    [{ user: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
+    [{ user: { containerEngine: 'kubectl' } }, /containerEngine: must be "podman" or "docker"/],
     [{ project: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: user-only/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
@@ -817,6 +821,21 @@ test('config: --json names each instruction layer the working rules hook adds, w
   assert.ok(broken.error.includes('ENOENT'), broken.error);
 });
 
+test('config: sandboxNetwork names the network of a container sandbox alone, user-only', () => {
+  assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxNetwork, resolveConfig(setup({ user: { sandbox: 'podman', sandboxNetwork: 'none' } })).sandboxNetwork], [null, 'none']);
+  const nameRule = /sandboxNetwork: must be the name of an engine network, as none, of letters, digits, \., _ and -/;
+  const boxRule = /sandboxNetwork: only a worker in a container sandbox \(podman, docker\) joins this network/;
+  for (const [user, message] of [
+    [{ sandbox: 'podman', sandboxNetwork: '' }, nameRule],
+    [{ sandbox: 'podman', sandboxNetwork: '--privileged' }, nameRule],
+    [{ sandbox: 'podman', sandboxNetwork: 'a,b' }, nameRule],
+    [{ sandbox: 'podman', sandboxNetwork: ['none'] }, nameRule],
+    [{ sandboxNetwork: 'none' }, boxRule],
+    [{ sandbox: 'srt', sandboxNetwork: 'none' }, boxRule],
+  ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  assert.throws(() => resolveConfig(setup({ project: { sandboxNetwork: 'none' } })), /sandboxNetwork: user-only, set it in the user config/);
+});
+
 test('config: sandbox config refusals', (t) => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   t.after(() => Object.defineProperty(process, 'platform', platform));
@@ -829,7 +848,7 @@ test('config: sandbox config refusals', (t) => {
   for (const [user, message] of [
     [{ sandbox: 'srt', session: 'orca' }, /sandbox: srt runs the plain session provider's workers only, and session is orca/],
     [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt runs the plain session provider's workers only, and session is terminal/],
-    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt$/],
+    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt, podman, docker$/],
     [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
     [{ sandboxDomains: 'example.com' }, domainRule],
@@ -846,9 +865,19 @@ test('config: sandbox config refusals', (t) => {
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 
+test('config: agent credential keys: workers.codexToken is a user-only secret named by a file or a program, and an inline value is refused without showing it', () => {
+  assert.deepEqual(resolveConfig(setup({ user: { workers: { codexToken: { command: ['/usr/bin/op', 'read', 'op://v/codex'] } } } })).workers.codexToken, { command: ['/usr/bin/op', 'read', 'op://v/codex'] });
+  assert.throws(() => resolveConfig(setup({ user: { workers: { codexToken: 'sk-test-codex-XYZ' } } })), (e) => {
+    assert.match(e.message, /workers\.codexToken/);
+    assert.equal(e.message.includes('sk-test-codex-XYZ'), false);
+    return true;
+  });
+  assert.throws(() => resolveConfig(setup({ project: { workers: { codexToken: { file: '/s/codex' } } } })), /workers: user-only, set it in the user config/);
+});
+
 test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
   const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
-  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null });
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null, codexToken: null });
   assert.throws(() => resolveConfig(setup({ user: { workers: { plugins: ['a@b'] } } })), /workers\.plugins: unknown key/);
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
     assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
@@ -879,6 +908,8 @@ test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravit
   assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'srt' }).agent, 'claude');
   const codexOnly = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: [[candidate('codex', 'gpt-6.2-sol', 'high')]] } } }));
   assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'srt' }), null);
+  // A Codex worker in a container reviews on Codex as its own subagent, which starts no sandbox.
+  assert.equal(pickReviewer(codexOnly.models.review[0], 'codex', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'podman' }).agent, 'codex');
   const was = process.env.CEDARLOOM_SANDBOX;
   t.after(() => { if (was === undefined) delete process.env.CEDARLOOM_SANDBOX; else process.env.CEDARLOOM_SANDBOX = was; });
   process.env.CEDARLOOM_SANDBOX = 'srt';

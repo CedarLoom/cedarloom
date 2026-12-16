@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { sandbox } from '../providers/sandbox/contract.mts';
+import { jobContainers, program, removeContainers, stopContainers } from '../providers/session/plain.mts';
+import { initRepo } from './git-repo.mjs';
+
+// The container sandbox against a real engine, Podman here and Docker Engine in CI's devcontainer.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
+// tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, Codex, gh and Node.js the
+// first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked, and alone:
+// the plugin test env puts stub engines on PATH.
+const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
+const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/container-engine.test.mjs';
+const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const IMAGE = 'docker.io/library/buildpack-deps:bookworm-scm';
+
+// A job as plain.mts launch leaves it, in root: an origin whose default branch holds the config, the user's clone of it, the job's
+// worktree with its brief, and the private job folder with the settings and the staged key; the sandbox and the job it wraps.
+function jobIn(root) {
+  const box = sandbox(ENGINE);
+  const worktree = join(root, 'worktree'), dir = join(root, 'job');
+  // An origin whose default branch holds the config, the user's clone of it, and the job's.
+  const seed = join(root, 'seed');
+  mkdirSync(join(seed, '.devcontainer'), { recursive: true });
+  const seedGit = initRepo(seed);
+  // The container runs as the user CEDARLOOM_ENGINE_TEST_USER names, where set (the Docker CI step: on Docker Engine, which runs as
+  // root, the container's root would leave files the runner cannot remove).
+  const user = process.env.CEDARLOOM_ENGINE_TEST_USER;
+  writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), JSON.stringify({ image: IMAGE, ...(user ? { containerUser: user, remoteUser: user, updateRemoteUserUID: false } : {}) }));
+  seedGit('add', '-A');
+  seedGit('commit', '-qm', 'dev container');
+  const clone = join(root, 'clone');
+  for (const to of [clone, worktree]) execFileSync('git', ['clone', '-q', seed, to]);
+  mkdirSync(join(worktree, '.cedarloom'));
+  writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
+  // The job folder as plain.mts launch leaves it: private, with the settings and the staged key.
+  mkdirSync(join(dir, 'signing'), { recursive: true, mode: 0o700 });
+  execFileSync('/usr/bin/ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', join(dir, 'signing', 'key')]);
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  const configHome = join(root, 'config');
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), '{}\n');
+
+  const checked = box.check([root]);
+  assert.ok('program' in checked, JSON.stringify(checked));
+  const job = { dir, worktree, repo: clone, plugin: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: program('gh'), name: 'Owner', email: 'owner@example.com' } };
+  return { box, job, program: checked.program };
+}
+
+// The engine's own exec of script in the started container of job, as its user.
+const inside = (program, dir, script) => {
+  const started = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+  return spawnSync(program, ['exec', '--user', started.user, started.id, 'sh', '-c', script], { encoding: 'utf8' });
+};
+
+test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js run in the job\'s container from the read-only tools volume, the brief is read-only, a second run reuses the container, and stop and cleanup reach it', { skip, timeout: 900_000 }, () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'container-')));
+  const worktree = join(root, 'worktree'), dir = join(root, 'job');
+  let found;
+  try {
+    const { box, job, program: engine } = jobIn(root);
+    const tokens = { agent: { env: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'test-claude-token' }, providers: { github: 'test-gh-token' } };
+    const ran = () => {
+      const c = box.wrap({ file: '/usr/local/bin/claude', args: ['--version'], env: process.env }, job, tokens);
+      return spawnSync(c.file, c.args, { env: c.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    };
+    const first = ran();
+    assert.equal(first.status, 0, first.stderr.slice(-4000));
+    assert.equal(first.stdout.trim(), '2.1.345 (Claude Code)');
+    const second = ran();
+    assert.equal(second.status, 0, second.stderr.slice(-4000));
+    assert.doesNotMatch(second.stderr, /devcontainer/);
+
+    // gh and Node.js at their pins, from the tools volume, which the worker cannot write, nor its brief.
+    const started = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+    const arch = started.arch;
+    const versions = inside(engine, dir, `/cedarloom-tools/gh-2.107.0-${arch}/bin/gh --version | head -1; /cedarloom-tools/node-24.24.0-${arch}/bin/node --version`);
+    assert.match(versions.stdout, /^gh version 2\.107\.0 .*\nv24\.24\.0\n$/, versions.stderr);
+    for (const path of ['/cedarloom-tools/planted', join(worktree, '.cedarloom', 'brief.md')]) assert.notEqual(inside(engine, dir, `echo x >> '${path}'`).status, 0, path);
+
+    found = jobContainers([worktree], [ENGINE]);
+    assert.deepEqual(found.containers.map((c) => [c.id, c.running]), [[started.id, true]]);
+    assert.deepEqual(stopContainers(found).kept, []);
+    assert.deepEqual(jobContainers([worktree], [ENGINE]).containers.map((c) => c.running), [false]);
+  } finally {
+    const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
+    rmSync(root, { recursive: true, force: true });
+    assert.deepEqual(left.kept, []);
+  }
+});
+
+test('container sandbox on a real engine: the pinned Codex runs in the job\'s container from the tools volume, with CedarLoom and its config read-only in its own CODEX_HOME', { skip, timeout: 900_000 }, () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'container-')));
+  const worktree = join(root, 'worktree'), dir = join(root, 'job');
+  try {
+    const { box, job, program: engine } = jobIn(root);
+    const tokens = { agent: { env: 'CODEX_API_KEY', value: 'test-codex-key' }, providers: { github: 'test-gh-token' } };
+    const c = box.wrap({ file: '/usr/local/bin/codex', args: ['--version'], env: process.env }, job, tokens);
+    const ran = spawnSync(c.file, c.args, { env: c.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    assert.equal(ran.status, 0, ran.stderr.slice(-4000));
+    assert.equal(ran.stdout.trim(), 'codex-cli 0.178.0');
+    const home = join(dir, 'home', '.codex');
+    const files = inside(engine, dir, `test -f '${home}/plugins/cache/cedarloom/cedarloom/local/.codex-plugin/plugin.json' && grep -qx 'enabled = true' '${home}/config.toml' && echo ok`);
+    assert.equal(files.stdout, 'ok\n', files.stderr);
+    for (const path of [`${home}/config.toml`, `${home}/plugins/cache/cedarloom/cedarloom/local/planted`]) assert.notEqual(inside(engine, dir, `echo x >> '${path}'`).status, 0, path);
+    // Codex itself finds every CedarLoom hook on and enabled there: the worker's --dangerously-bypass-hook-trust then runs them untrusted.
+    const { arch } = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+    const codex = `/cedarloom-tools/codex-0.178.0-${arch}/vendor/${arch === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl/bin/codex`;
+    const rpc = ['{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"test","version":"1"}}}', '{"jsonrpc":"2.0","method":"initialized"}', `{"jsonrpc":"2.0","id":2,"method":"hooks/list","params":{"cwds":["${worktree}"]}}`];
+    const listed = inside(engine, dir, `(printf '%s\\n' ${rpc.map((l) => `'${l}'`).join(' ')}; sleep 10) | CODEX_HOME='${home}' HOME='${join(dir, 'home')}' ${codex} app-server`);
+    const hooks = listed.stdout.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === 2)?.result?.data?.[0]?.hooks ?? [];
+    const ours = hooks.filter((h) => h.pluginId === 'cedarloom@cedarloom');
+    assert.ok(ours.some((h) => h.eventName === 'preToolUse') && ours.every((h) => h.enabled), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
+  } finally {
+    const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
+    rmSync(root, { recursive: true, force: true });
+    assert.deepEqual(left.kept, []);
+  }
+});

@@ -2,7 +2,8 @@
 // jobs, review requests, count comments and merges, its security alerts, plans and reverts, and the tasks its closed pull requests end.
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
+import { type RegenerateSpec } from '../providers/session/plain.mts';
+import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
 import { type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
