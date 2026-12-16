@@ -843,6 +843,7 @@ test('config: workers.tokens.github takes a GitHub App by its client ID and its 
       return true;
     });
   }
+  assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { linear: { app } } } } })), /workers\.tokens\.linear:/);
 });
 
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {

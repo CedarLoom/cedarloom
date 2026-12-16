@@ -520,8 +520,11 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual([enterprise.GH_HOST, enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GIT_CONFIG_KEY_1, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['git.example.com', undefined, undefined, 'credential.https://git.example.com.helper', '"git.example.com":\n    oauth_token: "test-gh-token-XYZ"\n']);
   const cloud = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([cloud.GH_HOST, cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['acme.ghe.com', undefined, undefined, '"acme.ghe.com":\n    oauth_token: "test-gh-token-XYZ"\n']);
-  // A token of any provider but github, as a stray name, starts nothing.
-  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD has no token srt can hand over/);
+  // A non-GitHub issue provider receives its own token variable while GitHub stays out of the environment.
+  const linear = srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { github: TOKENS.github, linear: 'test-linear-token' } }).env;
+  assert.deepEqual([linear.LINEAR_API_KEY, linear.GH_TOKEN, linear.GITHUB_TOKEN], ['test-linear-token', undefined, undefined]);
+  // A token of a provider the registry does not list, as a stray variable name, starts nothing.
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
   // The job's removal takes srt's temp folder, and a link in its place goes nowhere: the folder it points at stays.
   srt.remove(dir);
   assert.equal(existsSync(srtTemp), false);

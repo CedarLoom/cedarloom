@@ -165,7 +165,7 @@ Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom
 
 ## Inside the sandbox
 
-- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token. No other token is in the environment: `GH_TOKEN` or `GITHUB_TOKEN` would outrank `hosts.yml`. Each provider's host variable passes when set, as `GH_HOST`. Your own tokens never enter.
+- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token, and each non-GitHub provider gets its own token variable. No GitHub token is in the environment: `GH_TOKEN` or `GITHUB_TOKEN` would outrank `hosts.yml`. Each provider's host variable passes when set, as `GH_HOST`. Your own tokens never enter.
 - The GitHub token reaches `gh` through `hosts.yml` in `gh/` in the job folder, under the `GH_HOST` host or `github.com`. Beside it, `config.yml` holds `version: "1"` alone. The host writes both with mode `600` before each run and at each renewal. The worker reads them and cannot write, remove or replace them or their folder. `gh` reads the file at each command, so a renewed token reaches the next one.
 - `GIT_CONFIG_GLOBAL` is `/dev/null`: your global git config lies in a folder the sandbox denies.
 - `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` set git up. These settings outrank every config file, and nothing is written into the job's git config:

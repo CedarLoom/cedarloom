@@ -785,7 +785,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
       if (tokens !== undefined) {
         const badTokens = unknownKeys(tokens, 'workers.tokens', TOKEN_PROVIDERS);
         if (badTokens.length || !isObject(tokens)) found.push(...badTokens);
-        else for (const [name, source] of entries(tokens)) if (!isSecret(source) && !isApp(source)) found.push(`workers.tokens.${name}: ${APP_RULE}`);
+        else for (const [name, source] of entries(tokens)) if (!isSecret(source) && !(name === 'github' && isApp(source))) found.push(`workers.tokens.${name}: ${name === 'github' ? APP_RULE : SECRET_RULE}`);
       }
     }
   }
@@ -1905,7 +1905,9 @@ function configSchema(): Schema {
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({
       plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' },
-      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, { anyOf: [secretSchema('A file or a command that prints the token.'), appSchema()], description: `A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories, or a GitHub App the host mints each job's token from.` }])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
+      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, name === 'github'
+        ? { anyOf: [secretSchema('A file or a command that prints the token.'), appSchema()], description: 'A sandboxed worker\'s token for the github provider, narrowed to the watched repositories, or a GitHub App the host mints each job\'s token from.' }
+        : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },

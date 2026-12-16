@@ -222,13 +222,23 @@ function writeFresh(folder: string, name: string, text: string) {
   }
 }
 
+// The token environment variables a sandboxed worker receives: CLAUDE_CODE_OAUTH_TOKEN, plus each non-GitHub provider's variable from
+// PROVIDER_ENV. The GitHub token never enters the environment (handTokens writes <job>/gh/hosts.yml); an unknown provider throws.
+function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens): Record<string, string> {
+  const env: Record<string, string> = { CLAUDE_CODE_OAUTH_TOKEN: tokens.claude };
+  for (const [name, token] of Object.entries(tokens.providers)) {
+    if (name === 'github') continue;
+    const spec = Object.hasOwn(PROVIDER_ENV, name) ? PROVIDER_ENV[name] : undefined;
+    if (!spec?.token) throw new Error(`srt: ${name} is no repository or issue provider`);
+    env[spec.token(host[spec.host] || undefined)] = token;
+  }
+  return env;
+}
+
 // The GitHub token as gh reads it for the host env names: hosts.yml in <job>/gh, gh's config folder (gitEnv), which the worker reads
 // and cannot write, beside a config.yml of version 1 alone, so an older gh migrates nothing. Each run and each renewal writes it
-// again. gh reads both once per process, so the next gh and git command takes a new token. Tokens of any provider but github are
-// refused: srt hands a token to gh alone.
+// again. gh reads both once per process, so the next gh and git command takes a new token.
 function handTokens(job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
-  const other = Object.keys(tokens.providers).find((name) => name !== 'github');
-  if (other !== undefined) throw new Error(`srt: ${other} has no token srt can hand over, as it hands the GitHub token to gh alone`);
   const token = tokens.providers['github'];
   if (!token) throw new Error('srt: a worker needs its GitHub token');
   const gh = join(must(job.dir), 'gh');
@@ -238,16 +248,16 @@ function handTokens(job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
   writeFresh(gh, 'hosts.yml', `${JSON.stringify(ghHost(env))}:\n    oauth_token: ${JSON.stringify(token)}\n`);
 }
 
-// The whole environment of srt and, through it, the worker: the Claude token first, so no other setting here takes its name, then
-// KEPT of host, the job's bin folder before the PATH entries kept, the private home with Claude Code's config folder in it, and the
-// user's config home. srt's own temp folder (srtTemp), for its proxy sockets: on macOS the worker cannot reach it, on Linux it reads
-// it and opens no socket there. srt hands the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache there too,
-// and Node.js fetch goes through srt's proxy only with NODE_USE_ENV_PROXY. No other token is in it: gh and git read the GitHub token
-// from <job>/gh (handTokens).
-function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, claude: string): NodeJS.ProcessEnv {
+// The whole environment of srt and, through it, the worker: the token variables first (tokenEnv), so no other setting here takes a
+// token's name, then KEPT of host, the job's bin folder before the PATH entries kept, the private home with Claude Code's config
+// folder in it, and the user's config home. srt's own temp folder (srtTemp), for its proxy sockets: on macOS the worker cannot reach
+// it, on Linux it reads it and opens no socket there. srt hands the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps
+// its cache there too, and Node.js fetch goes through srt's proxy only with NODE_USE_ENV_PROXY. No GitHub token is in it: gh and git
+// read the GitHub token from <job>/gh (handTokens).
+function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, tokens: Record<string, string>): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   return {
-    CLAUDE_CODE_OAUTH_TOKEN: claude,
+    ...tokens,
     ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k) || (PROVIDER_HOSTS.has(k) && host[k]))),
     PATH: [join(dir, 'bin'), ...entries].join(':'),
     HOME: home,
@@ -364,6 +374,7 @@ export const srt: SandboxProvider = {
     let file = false;
     try { file = lstatSync(key).isFile(); } catch { /* none: refused below */ }
     if (!file) throw new Error(`srt: the signing key ${key} is no file`);
+    const tokenVars = tokenEnv(command.env, tokens);
     prepare(dir);
     handTokens(job, tokens, command.env);
     const hostHome = must(homedir());
@@ -373,7 +384,7 @@ export const srt: SandboxProvider = {
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(gh, host, key, job.git, dir);
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
-    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokens.claude) };
+    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokenVars) };
   },
   tokens: handTokens,
   proxied: (job) => job.domains.length === 0,
