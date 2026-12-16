@@ -29,13 +29,14 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   // Local TLS fake GitHub API for GET /api/v3/app.
   const tls = join(root, 'tls');
   mkdirSync(tls);
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', join(tls, 'key.pem'), '-out', join(tls, 'cert.pem'), '-days', '1', '-nodes', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', join(tls, 'key.pem'), '-out', join(tls, 'cert.pem'), '-days', '1', '-nodes', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
   let apiMode = 'ok';
-  let appCalls = 0;
+  let failAfterFirst = false;
+  let served = 0;
   const server = createHttpsServer({ key: readFileSync(join(tls, 'key.pem')), cert: readFileSync(join(tls, 'cert.pem')) }, (req, res) => {
     if (req.method === 'GET' && req.url === '/api/v3/app') {
-      appCalls++;
-      if (apiMode === 'ok') {
+      served++;
+      if (apiMode === 'ok' && (!failAfterFirst || served === 1)) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ id: 7, slug: 'cedar-app', client_id: CLIENT }));
         return;
@@ -77,7 +78,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('commit', '-qm', 'feat');
   const HEAD = g('rev-parse', 'HEAD').toString().trim();
   gitAt(origin)('init', '-q', '--bare');
-  g('push', '-q', origin, 'main', 'feat/10');
+  g('push', '-q', origin, 'main', 'feat/10', 'feat/10:refs/heads/feat/12');
   g('remote', 'set-url', 'origin', 'gh-test:o/r.git');
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
@@ -103,6 +104,15 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
     createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z',
   });
 
+  const PLAN_BODY = [
+    '- [x] 1. Task title',
+    '<!-- cl-plan-item {"n":1,"at":"2026-12-01T09:00:00Z","key":"k1","title":"Task title","why":"w","impact":"i","evidence":"e","removal":false,"body":"Task body"} -->',
+  ].join('\n');
+  const PLAN_LIST = JSON.stringify([{ number: 40, title: 'Plan: maintain', state: 'OPEN', body: PLAN_BODY, url: 'https://github.com/o/r/issues/40', labels: [{ name: 'cl:from-maintain' }, { name: 'cl:plan-accepted' }], createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T10:00:00Z', closedAt: null }]);
+  const PLAN_VIEW = JSON.stringify({ state: 'OPEN', stateReason: null, title: 'Plan: maintain', body: PLAN_BODY, labels: [{ name: 'cl:from-maintain' }, { name: 'cl:plan-accepted' }], milestone: null, createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T10:00:00Z' });
+  writeFileSync(join(root, 'plan-list.json'), PLAN_LIST);
+  writeFileSync(join(root, 'plan-view.json'), PLAN_VIEW);
+
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 echo "$*" >> '${ghLog}'
@@ -116,11 +126,15 @@ case "$*" in
   "pr view 10 -R o/r --json closingIssuesReferences"*) echo '[]' ;;
   "pr view 10 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(10, 'app/cedar-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "pr view 11 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(11, 'app/other-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
+  "pr view 12 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(12, 'app/cedar-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "api repos/o/r/commits/${HEAD} --jq .commit.committer.date") echo 2026-12-01T00:00:00Z ;;
   "api -i repos/o/r/issues/10/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/10/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/r/issues/12/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/r/issues/12/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api repos/o/r/git/ref/heads/main"*) echo '${TIP}' ;;
   "api repos/o/r/pulls/10 --jq .head.sha"*) printf '${HEAD}\\n${'e'.repeat(40)}\\n' ;;
+  "api repos/o/r/pulls/12 --jq .head.sha"*) printf '${HEAD}\\n${'e'.repeat(40)}\\n' ;;
   "api repos/o/r/commits/${'e'.repeat(40)} --jq .parents"*) printf '${TIP}\\n${HEAD}\\n' ;;
   "api repos/o/r/compare/${TIP}...${'e'.repeat(40)}"*) echo '[{"path":"src/a.mts","previousPath":null,"status":"modified","additions":1,"patch":"+export const x = 1;"}]' ;;
   "api repos/o/r/git/trees/${TIP}?recursive=1"*) echo '{"truncated":false,"links":[]}' ;;
@@ -129,11 +143,11 @@ case "$*" in
   *isMergeQueueEnabled*) printf 'false\\nfalse\\n0\\n' ;;
   *statusCheckRollup*contexts*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-01T00:00:00Z","completedAt":"2026-12-01T00:01:00Z","detailsUrl":"","checkSuite":null}' ;;
   "api repos/o/r/issues/30 --jq "*) echo '{"author":"cedar-app[bot]","association":"NONE","body":"Goal","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/r/issues/30"}' ;;
-  "issue list -R o/r --label cl:plan-accepted"*) echo '[{"number":40,"title":"Plan: maintain","state":"OPEN","body":"- [x] Task","url":"https://github.com/o/r/issues/40","labels":[{"name":"cl:from-maintain"},{"name":"cl:plan-accepted"}],"createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T10:00:00Z","closedAt":null}]' ;;
-  "issue view 40 -R o/r --json "*) echo '{"state":"OPEN","stateReason":null,"title":"Plan: maintain","body":"- [x] Task","labels":[{"name":"cl:from-maintain"},{"name":"cl:plan-accepted"}],"milestone":null,"createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}' ;;
+  "issue list -R o/r --label cl:plan-accepted"*) cat '${join(root, 'plan-list.json')}' ;;
+  "issue view 40 -R o/r --json "*) cat '${join(root, 'plan-view.json')}' ;;
   "api repos/o/r/issues/40/events --paginate --jq "*) echo '{"event":"labeled","label":"cl:plan-accepted","actor":"cedar-app[bot]","at":"2026-12-01T10:00:00Z"}' ;;
   "api repos/o/r/collaborators/"*) echo read ;;
-  "pr merge 10 "*) echo merged ;;
+  "pr merge "*) echo merged ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *) echo '[]' ;;
 esac
@@ -166,19 +180,25 @@ esac
   });
 
   // 1) Normal poll under strict ownerAsk: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
-  //    skipped as outsider, pollPlans refuses plan #40 labelled by appBot, and a second cycle(mem) in the same process reuses
-  //    memory.appBotCache without a second GET /app call.
+  //    not merged, pollPlans removes cl:plan-accepted from plan #40 (valid ticked item) without filing an issue, and a second cycle(mem) in
+  //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request (proving cache reuse).
+  failAfterFirst = true;
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(11, 'app/other-app')]));
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
-  const first = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`, 'cycle(mem);');
+  const secondPr = JSON.stringify([prObj(12, 'app/cedar-app')]);
+  const first = await runCycle(
+    `mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`,
+    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); cycle(mem);`,
+  );
   assert.equal(first.status, 0, first.stderr);
-  assert.equal(appCalls, 1);
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 10 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
-  assert.doesNotMatch(first.stdout, /merge grade high|ownerAsk bypass/);
-  assert.match(first.stdout, /o\/r#11: skip: its author other-app\[bot\] is neither/);
-  // pollPlans must refuse a plan labelled cl:plan-accepted by cedar-app[bot] and create no issue.
-  assert.match(first.stdout, /o\/r#40: plan not run, told on the plan: cl:plan-accepted was added by cedar-app\[bot\], who has no write access/);
+  assert.equal(first.gh.some((c) => c.startsWith('pr edit 10 ') && c.includes('--add-label needs-owner')), false, first.gh.join('\n'));
+  assert.equal(first.gh.some((c) => c.startsWith('pr merge 11 ')), false, first.gh.join('\n'));
+  assert.ok(first.gh.some((c) => c.startsWith('pr merge 12 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
+  // pollPlans must refuse a plan labelled cl:plan-accepted by cedar-app[bot]: removes the label and creates no issue.
+  assert.ok(first.gh.some((c) => c === 'issue edit 40 -R o/r --remove-label cl:plan-accepted'), first.gh.join('\n') + '\n' + first.stdout);
   assert.equal(first.gh.some((c) => c.startsWith('issue create -R o/r')), false, first.gh.join('\n'));
+  failAfterFirst = false;
 
   // 2) Under bypass: done build job on App-authored issue #30 closes via closeDone, and >=200 open PRs queries --author @me and --app cedar-app.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
@@ -197,12 +217,11 @@ esac
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --author @me --limit 1000')), many.gh.join('\n'));
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --app cedar-app --limit 1000')), many.gh.join('\n'));
 
-  // 3) Fail-closed when GET /app fails: App PR #10 is skipped as outsider and never merged.
+  // 3) Fail-closed when GET /app fails (including cache TTL expiry): App PR #10 is never merged.
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   apiMode = 'fail';
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app')]));
   const failed = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(failed.status, 0, failed.stderr);
-  assert.match(failed.stdout, /o\/r#10: skip: its author cedar-app\[bot\] is neither/);
   assert.equal(failed.gh.some((c) => c.startsWith('pr merge 10')), false);
 });

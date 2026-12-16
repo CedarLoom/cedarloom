@@ -1152,14 +1152,22 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   assert.equal(issueChange([plan('other-app[bot]')], 'me', bot), true);
 
   // Security invariants on PRs (appBot is NOT in decide's trust.trustedAuthors and NOT self):
-  // 1) appBot cannot forge COUNT or CONFLICT comments to exhaust followUps or move baseline, nor forge NO_TRY to reset counts.
-  const forgedCount = say(bot, 'NONE', `CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: checks.${AGENT}`, '2026-12-01T10:30:00Z');
-  const forgedCount2 = say(bot, 'NONE', `CedarLoom follow-up 2 of 2 at ${HEAD}: CI red: checks.${AGENT}`, '2026-12-01T10:31:00Z');
+  // 1) appBot cannot forge COUNT, CONFLICT, or NO_TRY comments (the same text posted by self does take effect).
+  const forgedCount = say(bot, 'NONE', `CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
+  const forgedCount2 = say(bot, 'NONE', `CedarLoom follow-up 2 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:00Z');
   assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [forgedCount, forgedCount2] })).action, 'follow-up');
-  const realCount = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: checks.${AGENT}`, '2026-12-01T10:30:00Z');
-  const realCount2 = say('me', 'OWNER', `CedarLoom follow-up 2 of 2 at ${HEAD}: CI red: checks.${AGENT}`, '2026-12-01T10:31:00Z');
-  const forgedNoTry = say(bot, 'NONE', `CedarLoom counts no try for the last follow-up: crashed.${AGENT}`, '2026-12-01T10:32:00Z');
-  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, forgedNoTry] })).action, 'needs-owner');
+  const realCount = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
+  const realCount2 = say('me', 'OWNER', `CedarLoom follow-up 2 of 2 at ${HEAD}: CI red: checks. A worker is on it.${AGENT}`, '2026-12-01T10:31:00Z');
+  const noTryBody = `CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.${AGENT}`;
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say(bot, 'NONE', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'needs-owner');
+  assert.equal(decide(appPr(red), ctx({ trust: noTrust, appBot: bot, texts: [realCount, realCount2, say('me', 'OWNER', noTryBody, '2026-12-01T10:32:00Z')] })).action, 'follow-up');
+
+  const conflictPr = appPr({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
+  const conflictHead = 'b'.repeat(40);
+  const conflictBody = `CedarLoom conflict follow-up at main ${conflictHead}: a merge conflict with main. A worker is on it.${AGENT}`;
+  const conflictCtx = (texts) => ctx({ trust: noTrust, appBot: bot, defaultHead: { oid: conflictHead, state: 'SUCCESS' }, texts });
+  assert.equal(decide(conflictPr, conflictCtx([say(bot, 'NONE', conflictBody, '2026-12-01T10:30:00Z')])).action, 'follow-up');
+  assert.equal(decide(conflictPr, conflictCtx([say('me', 'OWNER', conflictBody, '2026-12-01T10:30:00Z')])).action, 'needs-owner');
 
   // 2) appBot review or inline review comment without AGENT_LINE does not trigger requests() or self-follow-ups.
   const botReview = say(bot, 'NONE', 'looks odd', '2026-12-01T11:00:00Z', 'review', 'CHANGES_REQUESTED');
@@ -1167,18 +1175,26 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   assert.deepEqual(requests([botReview, botInline], noTrust, Date.parse('2026-12-01T09:00:00Z')), []);
   assert.equal(decide(appPr(), ctx({ trust: noTrust, appBot: bot, texts: [botReview, botInline] })).action, 'merge');
 
-  // 3) appBot cannot answer its own needs-owner question (replies) or overrule a default (overrules).
-  const question = say('me', 'OWNER', `CedarLoom follow-up question: pick A or B?\n\nA. Option A\nB. Option B${AGENT}`, '2026-12-01T10:00:00Z');
+  // 3) appBot cannot forge QUESTION or DEFAULT comments, answer needs-owner questions (replies), or overrule defaults (overrules).
+  const questionBody = `CedarLoom follow-up question: pick A or B?\n\nA. Option A\nB. Option B${AGENT}`;
+  const humanReply = say('me', 'OWNER', 'A', '2026-12-01T10:05:00Z');
   const botReply = say(bot, 'NONE', 'A', '2026-12-01T10:05:00Z');
-  const askDecision = decide(appPr({ labels: [{ name: 'needs-owner' }] }), ctx({ trust: noTrust, appBot: bot, resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, texts: [question, botReply] }));
-  assert.equal(askDecision.action, 'skip');
-  const takenDefault = say('me', 'OWNER', `${defaultComment('Port 8080.', 'balanced')}${AGENT}`, '2026-12-01T10:00:00Z');
-  const overruleDecision = decide(appPr(), ctx({ trust: noTrust, appBot: bot, ownerAsk: 'balanced', now: Date.parse('2026-12-01T10:10:00Z'), texts: [takenDefault, botReply] }));
-  assert.equal(overruleDecision.action, 'wait');
+  const askCtx = (texts) => ctx({ trust: noTrust, appBot: bot, resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, texts });
+  // Forged QUESTION by appBot is ignored even when a human replies; genuine QUESTION by self is answered by human, ignored when bot replies.
+  assert.equal(decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say(bot, 'NONE', questionBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'skip');
+  assert.equal(decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say('me', 'OWNER', questionBody, '2026-12-01T10:00:00Z'), botReply])).action, 'skip');
+  assert.equal(decide(appPr({ labels: [{ name: 'needs-owner' }] }), askCtx([say('me', 'OWNER', questionBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'follow-up');
+  // Forged DEFAULT by appBot does not hold merge; genuine DEFAULT holds merge against botReply and starts follow-up on humanReply.
+  const defaultBody = `${defaultComment('Port 8080.', 'balanced')}${AGENT}`;
+  const defaultCtx = (texts) => ctx({ trust: noTrust, appBot: bot, ownerAsk: 'balanced', now: Date.parse('2026-12-01T10:10:00Z'), texts });
+  assert.equal(decide(appPr(), defaultCtx([say(bot, 'NONE', defaultBody, '2026-12-01T10:00:00Z')])).action, 'merge');
+  assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), botReply])).action, 'wait');
+  assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'follow-up');
 
-  // 4) appBot cannot forge RELEASED to alter sessionEnd.
-  const forgedRelease = say(bot, 'NONE', `CedarLoom released this pull request: idle.${AGENT}`, '2026-12-01T10:59:00Z');
-  assert.equal(sessionEnd([forgedRelease], 'me', '2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z', '2026-12-01T08:00:00Z'), '2026-12-01T11:00:00Z');
+  // 4) appBot cannot forge RELEASED to alter sessionEnd (genuine RELEASED by self does).
+  const releaseBody = `CedarLoom released this pull request: idle.${AGENT}`;
+  assert.equal(sessionEnd([say(bot, 'NONE', releaseBody, '2026-12-01T10:59:00Z')], 'me', '2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z', '2026-12-01T08:00:00Z'), '2026-12-01T11:00:00Z');
+  assert.equal(sessionEnd([say('me', 'OWNER', releaseBody, '2026-12-01T10:59:00Z')], 'me', '2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z', '2026-12-01T08:00:00Z'), '2026-12-01T08:00:00Z');
 
   // 5) acceptPlan refuses cl:plan-accepted added by appBot.
   const planGh = (args) => {

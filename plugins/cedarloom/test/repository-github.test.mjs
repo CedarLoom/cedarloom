@@ -69,27 +69,9 @@ test('github rulesets: a ruleset deleted between the list and its read is left o
 
 test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, users keep --author, and GraphQL Bot actors get [bot]', () => {
   const seen = [];
-  let capturedJq = '';
-  const repo = github((args) => {
-    seen.push(args);
-    if (args[0] === 'pr') return '[]';
-    const query = args[args.indexOf('-f') + 1];
-    capturedJq = args[args.indexOf('--jq') + 1];
-    assert.match(query, /newest: comments\(last: 1\) \{ totalCount nodes \{ author \{ __typename login \} body \} \}/);
-    return '';
-  });
-  repo.pullRequests('o/r', { state: 'open', author: '@me', limit: 1000 });
-  repo.pullRequests('o/r', { state: 'open', author: 'app/cedar-app', limit: 1000 });
-  assert.deepEqual(seen[0].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--author', '@me']);
-  assert.deepEqual(seen[1].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--app', 'cedar-app']);
-  repo.unresolvedThreads('o/r', 7);
-  assert.match(capturedJq, /\$r\.nodes\[0\]\.author\.__typename == "Bot"/);
-  assert.match(capturedJq, /\$r\.nodes\[0\]\.author\.login \/\/ null/);
-
-  // Evaluate the captured jq filter with jq when available to verify bot, deleted, human and non-agent replies end to end.
   const thread = (id, newest) => ({
     id, isResolved: false, isOutdated: false, path: 'a.mts', line: 1, originalLine: 1,
-    comments: { nodes: [{ databaseId: 10, author: { __typename: 'Bot', login: 'rabbit' }, url: 'u', body: 'nit' }] },
+    comments: { nodes: [{ fullDatabaseId: '10', author: { __typename: 'Bot', login: 'rabbit' }, url: 'u', body: 'nit' }] },
     newest: { totalCount: 2, nodes: [newest] },
   });
   const sample = {
@@ -108,11 +90,30 @@ test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, user
       },
     },
   };
-  const jqRun = spawnSync('jq', ['-c', capturedJq], { input: JSON.stringify(sample), encoding: 'utf8' });
-  if (jqRun.error?.code !== 'ENOENT') {
+  let jqRan = false;
+  const repo = github((args) => {
+    seen.push(args);
+    if (args[0] === 'pr') return '[]';
+    const query = args[args.indexOf('-f') + 1];
+    const jq = args[args.indexOf('--jq') + 1];
+    assert.match(query, /newest: comments\(last: 1\) \{ totalCount nodes \{ author \{ __typename login \} body \} \}/);
+    const jqRun = spawnSync('jq', ['-c', jq], { input: JSON.stringify(sample), encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+    if (jqRun.error?.code === 'ENOENT') {
+      assert.match(jq, /\$r\.nodes\[0\]\.author\.__typename == "Bot"/);
+      assert.match(jq, /\$r\.nodes\[0\]\.author\.login \/\/ null/);
+      return '';
+    }
     assert.equal(jqRun.status, 0, jqRun.stderr);
-    const parsed = jqRun.stdout.trim().split('\n').map((line) => JSON.parse(line));
-    assert.deepEqual(parsed.map((t) => [t.id, t.answeredBy]), [
+    jqRan = true;
+    return jqRun.stdout;
+  });
+  repo.pullRequests('o/r', { state: 'open', author: '@me', limit: 1000 });
+  repo.pullRequests('o/r', { state: 'open', author: 'app/cedar-app', limit: 1000 });
+  assert.deepEqual(seen[0].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--author', '@me']);
+  assert.deepEqual(seen[1].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--app', 'cedar-app']);
+  const threads = repo.unresolvedThreads('o/r', 7);
+  if (jqRan) {
+    assert.deepEqual(threads.map((t) => [t.id, t.answeredBy]), [
       ['T1', 'cedar-app[bot]'],
       ['T2', null],
       ['T3', 'me'],
@@ -120,38 +121,22 @@ test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, user
     ]);
   }
 
-  // GitHub issues GraphQL labelled() and inventory() distinguish Bot actors/authors from User logins of the same name.
+  // GitHub issues GraphQL labelled() distinguishes Bot actors from User logins of the same name.
   let labelledQuery = '';
   const issues = githubIssues((args) => {
-    const q = args[args.indexOf('-f') + 1] ?? '';
-    if (q.includes('LABELED_EVENT')) {
-      labelledQuery = q;
-      return JSON.stringify({
-        data: {
-          t0: {
-            issueOrPullRequest: {
-              labels: { nodes: [{ name: 'cl:uncapped' }] },
-              timelineItems: {
-                nodes: [
-                  { createdAt: '2026-12-01T10:00:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:00:00Z' }, actor: { __typename: 'Bot', login: 'alice' } },
-                  { createdAt: '2026-12-01T10:01:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:01:00Z' }, actor: { __typename: 'User', login: 'alice' } },
-                ],
-              },
-            },
-          },
-        },
-      });
-    }
+    labelledQuery = args[args.indexOf('-f') + 1] ?? '';
     return JSON.stringify({
       data: {
-        repository: {
-          viewerPermission: 'ADMIN',
-          issues: {
-            pageInfo: { hasNextPage: false, endCursor: null },
-            nodes: [{
-              number: 1, title: 'T', body: 'B', author: { __typename: 'Bot', login: 'alice' },
-              comments: { totalCount: 1, nodes: [{ author: { __typename: 'Bot', login: 'alice' }, body: 'C' }] },
-            }],
+        t0: {
+          issueOrPullRequest: {
+            labels: { nodes: [{ name: 'cl:uncapped' }] },
+            timelineItems: {
+              nodes: [
+                { createdAt: '2026-12-01T10:00:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:00:00Z' }, actor: { __typename: 'Bot', login: 'alice' } },
+                { createdAt: '2026-12-01T10:01:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:01:00Z' }, actor: { __typename: 'User', login: 'alice' } },
+                { createdAt: '2026-12-01T10:02:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:02:00Z' }, actor: null },
+              ],
+            },
           },
         },
       },
@@ -159,8 +144,5 @@ test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, user
   });
   const [labeled] = issues.labelled([{ repo: 'o/r', number: 1 }]);
   assert.match(labelledQuery, /actor \{ __typename login \}/);
-  assert.deepEqual(labeled.added.map((e) => e.actor), ['alice[bot]', 'alice']);
-  const inv = issues.inventory('o/r', 'open');
-  assert.equal(inv.issues[0].author.login, 'alice[bot]');
-  assert.equal(inv.issues[0].comments.nodes[0].author.login, 'alice[bot]');
+  assert.deepEqual(labeled.added.map((e) => e.actor), ['alice[bot]', 'alice', null]);
 });

@@ -493,10 +493,10 @@ test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, ch
   assert.equal(refusedFile.status, 1);
   assert.match(refusedFile.stderr, /sandboxed worker can read or write/);
 
-  // configuredApp ignores a project cedarloom.json (even one holding a forbidden workers key).
+  // configuredApp ignores a project cedarloom.json (invalid JSON there would throw if skipProject were dropped).
   const hostileProject = join(f.root, 'hostile-project');
   mkdirSync(hostileProject, { recursive: true });
-  writeFileSync(join(hostileProject, 'cedarloom.json'), JSON.stringify({ workers: { tokens: { github: { app: { client: 'Iv23liEVIL0001', key: { command: ['/bin/echo', 'evil'] } } } } } }));
+  writeFileSync(join(hostileProject, 'cedarloom.json'), '{not valid json');
   const ignoredProject = await runEval(`
     const { configuredApp } = await import(${JSON.stringify(PLAIN)});
     console.log(JSON.stringify(configuredApp(process.env)));
