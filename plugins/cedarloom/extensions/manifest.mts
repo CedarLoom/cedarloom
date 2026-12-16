@@ -6,6 +6,18 @@ import { escaped } from '../watcher/policy.mjs';
 export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 export const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+// A provider declared by an approved extension: <extension id>/<provider name>, matching ID and NAME.
+export const EXTENSION_PROVIDER = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+
+export function parseExtensionProvider(value: string): { id: string; provider: string } | null {
+  const slash = value.indexOf('/');
+  if (slash <= 0 || value.indexOf('/', slash + 1) !== -1) return null;
+  const id = value.slice(0, slash);
+  const provider = value.slice(slash + 1);
+  return ID.test(id) && NAME.test(provider) ? { id, provider } : null;
+}
+
+export const isExtensionProvider = (value: unknown): value is string => typeof value === 'string' && parseExtensionProvider(value) !== null;
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;

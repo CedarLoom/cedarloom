@@ -735,11 +735,39 @@ test('ext run refuses unapproved', async (t) => {
   git(extDir, 'config', 'core.worktree', decoy);
   const worktreeRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
   assert.equal(worktreeRes.status, 1);
-  assert.match(worktreeRes.stderr, /differs from approved commit/);
+  assert.match(worktreeRes.stderr, /git directory or worktree does not match/);
   assert.equal(existsSync(marker), false);
   git(extDir, 'config', '--unset', 'core.worktree');
   writeFileSync(scriptPath, origScript);
   chmodSync(scriptPath, 0o755);
+
+  // 7b. .git/objects/info/alternates, .git/commondir, and symlinked store fail closed without running.
+  const altFile = join(extDir, '.git', 'objects', 'info', 'alternates');
+  mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });
+  writeFileSync(altFile, '/tmp/other\n');
+  const altRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(altRes.status, 1);
+  assert.match(altRes.stderr, /alternates file is not allowed/);
+  assert.equal(existsSync(marker), false);
+  rmSync(altFile);
+
+  const otherGit = join(root, 'other-git-run');
+  initRepo(otherGit);
+  const commonFile = join(extDir, '.git', 'commondir');
+  writeFileSync(commonFile, `${join(otherGit, '.git')}\n`);
+  const commonRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(commonRes.status, 1);
+  assert.match(commonRes.stderr, /git directory or worktree does not match/);
+  assert.equal(existsSync(marker), false);
+  rmSync(commonFile);
+
+  const { env: linkStoreEnv, store: linkStore } = makeEnv(join(root, 'state-run-link-store'));
+  mkdirSync(join(linkStore, '..'), { recursive: true });
+  symlinkSync(store, linkStore);
+  const linkStoreRes = await invokeExt(['run', 'sample-ext', 'status'], { env: linkStoreEnv });
+  assert.equal(linkStoreRes.status, 1);
+  assert.match(linkStoreRes.stderr, /must be a directory, not a symbolic link/);
+  assert.equal(existsSync(marker), false);
 
   // 8. Untracked file in store folder fails closed without running.
   writeFileSync(join(extDir, 'extra.txt'), 'untracked\n');

@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edit, parse } from '../src/command.mts';
 import { inProgress, mergeRun } from '../src/cedarloom.mts';
 
@@ -1278,11 +1278,25 @@ test('cli: update restarts the watcher on the new version, and its running worke
   const folder = join(home, 'new-version');
   cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
   const { bin, calls } = updatingClaude(home, folder);
-  // A session provider whose one worker runs throughout.
-  const provider = join(home, 'provider.mjs');
-  writeFileSync(provider, `const [cmd, id] = process.argv.slice(2);
+  // An approved extension session provider whose one worker runs throughout.
+  const extStore = join(home, 'state', 'cedarloom', 'extensions');
+  const extDir = join(extStore, 'cli-upd');
+  mkdirSync(join(extDir, 'bin'), { recursive: true });
+  writeFileSync(join(extDir, 'bin', 'provider.mjs'), `const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', branch: 'feat/1-x', result: null } : { job: id, stopped: true }));
 `);
+  const runSh = join(extDir, 'bin', 'run.sh');
+  writeFileSync(runSh, `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' bin/provider.mjs "$@"\n`);
+  chmodSync(runSh, 0o755);
+  const extManifest = { id: 'cli-upd', version: '1.0.0', description: 'CLI update test session provider.', providers: [{ name: 'p', capability: 'session', argv: ['bin/run.sh'], output: { type: 'object' } }] };
+  writeFileSync(join(extDir, 'cedarloom-extension.json'), `${JSON.stringify(extManifest, null, 2)}\n`);
+  const gitExt = (...args) => spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: extDir, env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' }).stdout.trim();
+  gitExt('init', '-q', '-b', 'main');
+  gitExt('add', '.');
+  gitExt('commit', '-q', '-m', 'init');
+  const extCommit = gitExt('rev-parse', 'HEAD');
+  writeFileSync(join(extStore, 'extensions.json'), `${JSON.stringify({ 'cli-upd': { source: pathToFileURL(extDir).href, commit: extCommit, approved: true, approvedCommit: extCommit, approvedAt: new Date().toISOString(), added: new Date().toISOString(), manifest: extManifest } }, null, 2)}\n`, { mode: 0o600 });
+  const provider = 'cli-upd/p';
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', sessionProvider: provider, repo: 'o/r', pr: 1, branch: 'feat/1-x', started: new Date().toISOString() }]));
