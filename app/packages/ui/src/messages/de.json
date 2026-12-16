@@ -938,6 +938,34 @@
       ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
     ],
     "ui.findings": ["Befunde"],
+    "ui.fix.cli": [
+      [
+        "label",
+        "select",
+        {
+          "update": ["CedarLoom aktualisieren"],
+          "start": ["Watcher starten"],
+          "poll": ["Jetzt abfragen"],
+          "apply": ["Korrektur anwenden"],
+          "resume": ["Repository fortsetzen"],
+          "cap": ["Limit verdoppeln"],
+          "other": [["label"]]
+        }
+      ]
+    ],
+    "ui.fix.guide": ["Behebung anzeigen"],
+    "ui.fix.owner": [
+      [
+        "label",
+        "select",
+        {
+          "merge": ["Zum Mergen öffnen"],
+          "rulesets": ["Regelsätze öffnen"],
+          "open": ["Auf GitHub öffnen"],
+          "other": [["label"]]
+        }
+      ]
+    ],
     "ui.flow.cause": [
       [
         "cause",

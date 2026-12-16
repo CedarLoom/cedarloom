@@ -45,6 +45,8 @@ const answers = {
   'logs -n 20': () => 'polled acme/site\n',
   list: () => 'no workers\n',
   poll: () => 'watcher: woken\n',
+  start: () => 'watcher: started\n',
+  update: () => 'cedarloom: updated\n',
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,
@@ -80,7 +82,10 @@ const configSet = () => {
   process.stderr.write('not written: the loader refuses the result:\nwatch.logDays: must be at least 1\n');
   process.exit(1);
 };
-const isConfigSet = args[0] === 'config' && args[1] === 'set' && args[2] === '--scope' && args.length === 6;
+const isConfigSet =
+  args[0] === 'config' &&
+  args[1] === 'set' &&
+  ((args[2] === '--scope' && args.length === 6) || args.length === 4);
 const answer =
   answers[args.join(' ')] ??
   (isConfigSet ? configSet : undefined) ??

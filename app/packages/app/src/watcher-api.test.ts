@@ -1214,3 +1214,18 @@ describe('agents edit routes', () => {
     ]);
   });
 });
+
+describe('POST /api/fix', () => {
+  it('runs an allowlisted cedarloom fix command and returns its output', async () => {
+    const { send, ran } = await served({ 'cedarloom update': 'updated to 0.42.0\n' });
+    expect(await send('POST', '/api/fix', { kind: 'update' })).toEqual([200, { output: 'updated to 0.42.0\n' }]);
+    expect(ran).toEqual(['cedarloom update']);
+  });
+
+  it('rejects unknown fix kinds or flag-like config values with 400 and runs nothing', async () => {
+    const { send, ran } = await served({});
+    expect((await send('POST', '/api/fix', { kind: 'merge' }))[0]).toBe(400);
+    expect((await send('POST', '/api/fix', { kind: 'config-set', key: '--bad', value: 'true' }))[0]).toBe(400);
+    expect(ran).toEqual([]);
+  });
+});

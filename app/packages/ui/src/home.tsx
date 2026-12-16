@@ -22,6 +22,8 @@ import { Sparkline } from './spark-line.tsx';
 import { ShowAll } from './show-all.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { RowAction } from './row-action.tsx';
+import { pullFix } from './row-actions.ts';
 import { itemOf, jobStatusText, START_COLUMNS, startCells, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { useUsage } from './usage-lines.tsx';
@@ -232,10 +234,10 @@ const pullCells = (pull: { repo: string; number: number; url: string; title: str
   pull.title,
 ];
 
-const PullRequests = ({ pulls }: { pulls: Watched['pullRequests'] }): ReactNode => (
+const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']; client: Api }): ReactNode => (
   <Section id="overview-pulls" title={text('ui.overview.section', { section: 'pulls' })}>
     <Listing
-      columns={['what', 'title', 'checks', 'merge', 'note']}
+      columns={['what', 'title', 'checks', 'merge', 'note', 'action']}
       empty={text('ui.empty')}
       rows={pulls.map((pull) => [
         ...pullCells(pull),
@@ -246,6 +248,7 @@ const PullRequests = ({ pulls }: { pulls: Watched['pullRequests'] }): ReactNode 
           {text('ui.merge-state', { state: pull.mergeState })}
         </StatusBadge>,
         pull.needsOwner ?? pull.watcher ?? '',
+        <RowAction client={client} fix={pullFix(pull)} />,
       ])}
     />
   </Section>
@@ -312,13 +315,14 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
   return (
     <Stack>
-      <Attention answers={answers} />
+      <Attention client={client} answers={answers} />
       <LatestLogLines client={client} />
       <Shown {...overview} reads="pulls">
         {(answer) => (
           <Scoped refs={[...overviewRefs(answer), ...(ended ?? []).map(({ repo }) => repo)]}>
             {(keep) => (
               <Watcher
+                client={client}
                 overview={scopedOverview(answer, keep)}
                 keep={keep}
                 tasks={ended?.filter(({ repo }) => keep(repo)) ?? null}
@@ -388,6 +392,7 @@ const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
 
 // The next starts in scope keep their positions in the whole start order.
 const Watcher = ({
+  client,
   overview,
   keep,
   tasks,
@@ -395,6 +400,7 @@ const Watcher = ({
   checks,
   started,
 }: {
+  client: Api;
   overview: Watched;
   keep: (ref: string) => boolean;
   tasks: Task[] | null;
@@ -417,7 +423,7 @@ const Watcher = ({
       <FactoryMap overview={overview} tasks={allTasks} />
       <Health health={health} checks={checks} started={started} />
       <InProgress jobs={inProgress} />
-      <PullRequests pulls={pullRequests} />
+      <PullRequests pulls={pullRequests} client={client} />
       <Merged since={since} pulls={merged} />
       {trends !== null && <TasksPerDay trends={trends} />}
       <Held starts={held} />

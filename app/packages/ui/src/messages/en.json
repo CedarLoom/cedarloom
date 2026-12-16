@@ -898,6 +898,29 @@
       ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
     ],
     "ui.findings": ["Findings"],
+    "ui.fix.cli": [
+      [
+        "label",
+        "select",
+        {
+          "update": ["Update CedarLoom"],
+          "start": ["Start watcher"],
+          "poll": ["Poll now"],
+          "apply": ["Apply fix"],
+          "resume": ["Resume repository"],
+          "cap": ["Double cap"],
+          "other": [["label"]]
+        }
+      ]
+    ],
+    "ui.fix.guide": ["How to fix"],
+    "ui.fix.owner": [
+      [
+        "label",
+        "select",
+        { "merge": ["Open to merge"], "rulesets": ["Open rulesets"], "open": ["Open on GitHub"], "other": [["label"]] }
+      ]
+    ],
     "ui.flow.cause": [
       [
         "cause",

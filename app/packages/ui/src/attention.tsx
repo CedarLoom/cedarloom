@@ -16,10 +16,13 @@ import { Anchor, Group, List, Loader, Paper, Stack, Text, Title } from '@mantine
 import { Link } from '@tanstack/react-router';
 import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import type { Api } from './api.ts';
 import { attentionLayout, type WarningGroup, type WarningRow } from './attention-groups.ts';
 import { StatusBadge } from './badge.tsx';
 import { type Answered, type Asked, dataOf, Failed, failureOf } from './load.tsx';
 import { text } from './message.ts';
+import { RowAction } from './row-action.tsx';
+import { attentionFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
 import { useNow } from './when.tsx';
 
@@ -68,25 +71,42 @@ const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
     </Text>
   ) : null;
 
-// Problems stay expanded above the warning groups: tone badge, message and any failure reason.
-const Problems = ({ items }: { items: readonly Finding[] }): ReactNode => (
+// Problems stay expanded above the warning groups: tone badge, message, any failure reason and fix action.
+const Problems = ({
+  items,
+  reads,
+  client,
+}: {
+  items: readonly Finding[];
+  reads: Pick<AttentionReads, 'overview' | 'steps'>;
+  client: Api;
+}): ReactNode => (
   <List listStyleType="none" spacing="xs">
     {items.map((item, index) => (
       <List.Item key={index}>
-        <Group gap="xs" wrap="nowrap" align="baseline">
+        <Group gap="xs" wrap="wrap" align="baseline">
           <StatusBadge kind="attention" status={item.severity}>
             {text('ui.attention.severity', { severity: item.severity })}
           </StatusBadge>
           <ItemText item={item} />
           <ItemReason item={item} />
+          <RowAction client={client} fix={attentionFix(item, reads)} />
         </Group>
       </List.Item>
     ))}
   </List>
 );
 
-// One warning row: its state pill, its title or finding text, and optional muted reference and detail.
-const WarningItem = ({ row }: { row: WarningRow }): ReactNode => (
+// One warning row: its state pill, its title or finding text, optional muted reference and detail, and fix action.
+const WarningItem = ({
+  row,
+  reads,
+  client,
+}: {
+  row: WarningRow;
+  reads: Pick<AttentionReads, 'overview' | 'steps'>;
+  client: Api;
+}): ReactNode => (
   <Group gap="xs" wrap="wrap" align="baseline">
     <StatusBadge kind="attention" status={row.pill}>
       {text('ui.attention.pill', { pill: row.pill.replaceAll('-', '_') })}
@@ -102,11 +122,20 @@ const WarningItem = ({ row }: { row: WarningRow }): ReactNode => (
         {row.detail}
       </Text>
     )}
+    <RowAction client={client} fix={attentionFix(row.item, reads)} />
   </Group>
 );
 
 // One collapsible warning group: summary with kind and count, then its rows; user toggle wins over default collapse.
-const WarningGroupPanel = ({ group }: { group: WarningGroup }): ReactNode => {
+const WarningGroupPanel = ({
+  group,
+  reads,
+  client,
+}: {
+  group: WarningGroup;
+  reads: Pick<AttentionReads, 'overview' | 'steps'>;
+  client: Api;
+}): ReactNode => {
   const [toggled, setToggled] = useState<boolean | null>(null);
   const open = toggled ?? !group.collapsed;
   return (
@@ -131,7 +160,7 @@ const WarningGroupPanel = ({ group }: { group: WarningGroup }): ReactNode => {
         {group.rows.map((row, index) => (
           // Rows carry no unique id across refreshes when two owner steps read the same.
           <List.Item key={index}>
-            <WarningItem row={row} />
+            <WarningItem row={row} reads={reads} client={client} />
           </List.Item>
         ))}
       </List>
@@ -175,7 +204,7 @@ const failuresOf = (answers: AttentionAnswers): Map<string, (() => void)[]> => {
  * reads that answered so far; then why a read other than the overview failed, which the overview's own part shows, each
  * cause once, with Try again for the reads it failed.
  */
-export const Attention = ({ answers }: { answers: AttentionAnswers }): ReactNode => {
+export const Attention = ({ client, answers }: { client: Api; answers: AttentionAnswers }): ReactNode => {
   const now = useNow();
   const reads = readsOf(answers);
   const items = attentionItems(reads, now);
@@ -196,11 +225,11 @@ export const Attention = ({ answers }: { answers: AttentionAnswers }): ReactNode
             {text(verdict.code, verdict.params)}
           </Title>
         )}
-        {problems.length > 0 && <Problems items={problems} />}
+        {problems.length > 0 && <Problems items={problems} reads={reads} client={client} />}
         {groups.length > 0 && (
           <Stack gap="xs">
             {groups.map((group) => (
-              <WarningGroupPanel key={group.kind} group={group} />
+              <WarningGroupPanel key={group.kind} group={group} reads={reads} client={client} />
             ))}
           </Stack>
         )}

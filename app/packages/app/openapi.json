@@ -4441,6 +4441,59 @@
         "required": ["task", "value"],
         "additionalProperties": false
       },
+      "CliFixInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "update" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-start" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-poll" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "config-set" },
+              "key": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$" },
+              "value": { "type": "string", "pattern": "^[A-Za-z0-9._/:@]{1,128}$" }
+            },
+            "required": ["kind", "key", "value"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "repo-resume" },
+              "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
+            },
+            "required": ["kind", "repo"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "cap-double" },
+              "task": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+              }
+            },
+            "required": ["kind", "task"],
+            "additionalProperties": false
+          }
+        ]
+      },
       "LogReadInput": {
         "type": "object",
         "properties": {
@@ -9613,6 +9666,59 @@
         "required": ["task", "value"],
         "additionalProperties": false
       },
+      "CliFix": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "update" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-start" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": { "kind": { "type": "string", "const": "watcher-poll" } },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "config-set" },
+              "key": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,63}$" },
+              "value": { "type": "string", "pattern": "^[A-Za-z0-9._/:@]{1,128}$" }
+            },
+            "required": ["kind", "key", "value"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "repo-resume" },
+              "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
+            },
+            "required": ["kind", "repo"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "cap-double" },
+              "task": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+              }
+            },
+            "required": ["kind", "task"],
+            "additionalProperties": false
+          }
+        ]
+      },
       "LogRead": {
         "type": "object",
         "properties": {
@@ -10831,6 +10937,28 @@
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CapChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/fix": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CliFixInput" } } }
         },
         "responses": {
           "200": {

@@ -964,6 +964,22 @@ export const Improvements = z.object({
 });
 export type Improvements = z.infer<typeof Improvements>;
 
+/** A config key `cedarloom config set` accepts from a suggested fix; never starts with "-". */
+const FixConfigKey = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,63}$/);
+/** A scalar value `cedarloom config set` accepts from a suggested fix; single-line and never starts with "-". */
+const FixConfigValue = z.string().regex(/^[A-Za-z0-9._/:@]{1,128}$/);
+
+/** A validated `cedarloom` CLI fix action that the app can run on behalf of the owner. */
+export const CliFix = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('update') }),
+  z.strictObject({ kind: z.literal('watcher-start') }),
+  z.strictObject({ kind: z.literal('watcher-poll') }),
+  z.strictObject({ kind: z.literal('config-set'), key: FixConfigKey, value: FixConfigValue }),
+  z.strictObject({ kind: z.literal('repo-resume'), repo: RepoName }),
+  z.strictObject({ kind: z.literal('cap-double'), task: IssueRef }),
+]);
+export type CliFix = z.infer<typeof CliFix>;
+
 /**
  * `cedarloom mishaps --json`: the mishap log by cause, most Seen lines first, each with its kind, its status and the date
  * the owner set it, and the date and repository of each Seen line (null where it names none).

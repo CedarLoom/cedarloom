@@ -209,6 +209,9 @@ export const MESSAGE_IDS = [
   'ui.filter.shown',
   'ui.filter.unknown',
   'ui.findings',
+  'ui.fix.cli',
+  'ui.fix.guide',
+  'ui.fix.owner',
   'ui.flow.cause',
   'ui.flow.from',
   'ui.flow.section',
@@ -625,6 +628,9 @@ export interface MessagePlaceholders {
   'ui.filter.shown': 'kept' | 'names' | 'total';
   'ui.filter.unknown': 'count';
   'ui.findings': never;
+  'ui.fix.cli': 'label';
+  'ui.fix.guide': never;
+  'ui.fix.owner': 'label';
   'ui.flow.cause': 'cause';
   'ui.flow.from': 'day';
   'ui.flow.section': 'section';

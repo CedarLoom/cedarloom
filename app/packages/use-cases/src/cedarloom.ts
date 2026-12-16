@@ -12,6 +12,7 @@ import {
   type CommandOutput,
   type OwnerAskBypass,
   type CapChange,
+  type CliFix,
   ConfigCompare,
   ConfigFeatures,
   ConfigFiles,
@@ -902,6 +903,19 @@ export const watcherCommand = (
   exec: Exec,
   command: readonly ['poll'] | readonly ['pause' | 'resume', string],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+
+const cliFixArgs = (fix: CliFix): readonly string[] => {
+  if (fix.kind === 'update') return ['update'];
+  if (fix.kind === 'watcher-start') return ['start'];
+  if (fix.kind === 'watcher-poll') return ['poll'];
+  if (fix.kind === 'config-set') return ['config', 'set', fix.key, fix.value];
+  if (fix.kind === 'repo-resume') return ['resume', fix.repo];
+  return ['cap', fix.task, 'x2'];
+};
+
+/** Runs an allowlisted `cedarloom` CLI fix action and returns what the command printed. */
+export const runCliFix = (exec: Exec, fix: CliFix): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', cliFixArgs(fix));
 
 // The bench add arguments of a task, a suite and a scope.
 const benchAddArgs = ({ issue, suite, scope }: BenchAdd): string[] => [

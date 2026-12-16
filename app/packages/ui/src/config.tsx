@@ -20,6 +20,8 @@ import { WithFindings } from './findings.tsx';
 import { Empty } from './listing.tsx';
 import { Failed, focused, Load } from './load.tsx';
 import { text } from './message.ts';
+import { RowAction } from './row-action.tsx';
+import { configRowFix } from './row-actions.ts';
 import { draftOf, draftValue } from './setting-draft.ts';
 
 type RowStep =
@@ -193,7 +195,7 @@ const RowConfirm = ({
 );
 
 // Metadata on the left of a Config row: key, state/security badges, suggested/actual summary, and read-only fix if any.
-const RowDetails = ({ id, model }: { id: string; model: ConfigRowModel }): ReactNode => {
+const RowDetails = ({ client, id, model }: { client: Api; id: string; model: ConfigRowModel }): ReactNode => {
   const { row, target, security } = model;
   return (
     <div className="config-row-info">
@@ -222,6 +224,7 @@ const RowDetails = ({ id, model }: { id: string; model: ConfigRowModel }): React
               ? text('ui.config.actual', { value: shown(row.actual) })
               : text('ui.config.compare', { actual: shown(row.actual), suggested: shown(row.suggested) })}
           </Text>
+          <RowAction client={client} fix={configRowFix(row)} />
           {row.fix !== undefined &&
             (isCommand(row.fix) ? (
               <CopyLine line={row.fix} />
@@ -327,11 +330,13 @@ const RowFeedback = ({
 
 // One row inside an agent's Config panel.
 const ConfigRow = ({
+  client,
   agent,
   model,
   disabled,
   applyOne,
 }: {
+  client: Api;
   agent: string;
   model: ConfigRowModel;
   disabled: boolean;
@@ -346,7 +351,7 @@ const ConfigRow = ({
   return (
     <div className="config-row" role="group" aria-labelledby={id}>
       <div className="config-row-main">
-        <RowDetails id={id} model={model} />
+        <RowDetails client={client} id={id} model={model} />
         {input !== null && (
           <div className="config-row-controls">
             <ConfigInputControl
@@ -479,10 +484,12 @@ const useBatchWrite = (recommended: RecommendedChange[], applyAll: ConfigWriter[
 
 // Panel for one agent sub-tab: summary, Set all recommended toolbar + confirmation, and compact setting rows.
 const AgentPanel = ({
+  client,
   tab,
   writer,
   schemaPending,
 }: {
+  client: Api;
   tab: AgentConfigTab;
   writer: ConfigWriter;
   schemaPending: boolean;
@@ -513,6 +520,7 @@ const AgentPanel = ({
         {tab.rows.map((model) => (
           <ConfigRow
             key={model.row.key}
+            client={client}
             agent={tab.agent}
             model={model}
             disabled={busy || (schemaPending && model.target?.kind === 'setting')}
@@ -554,7 +562,13 @@ const Compared = ({ client, rows }: { client: Api; rows: ConfigCompare['rows'] }
           </Tabs.List>
           {activeTab !== undefined && (
             <Tabs.Panel value={activeTab.agent}>
-              <AgentPanel key={activeTab.agent} tab={activeTab} writer={writer} schemaPending={schemaPending} />
+              <AgentPanel
+                key={activeTab.agent}
+                client={client}
+                tab={activeTab}
+                writer={writer}
+                schemaPending={schemaPending}
+              />
             </Tabs.Panel>
           )}
         </Tabs>

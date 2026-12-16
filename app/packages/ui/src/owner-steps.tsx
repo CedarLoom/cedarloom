@@ -1,5 +1,5 @@
 import { shellLine } from '@cedarloom/core';
-import { Anchor, Text } from '@mantine/core';
+import { Anchor, Group, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
@@ -8,6 +8,8 @@ import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { Scoped } from './repo-scope.tsx';
+import { RowAction } from './row-action.tsx';
+import { ownerStepFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
@@ -27,11 +29,14 @@ export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
                   `${step.kind} ${step.target}`,
                   step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
                   step.reason,
-                  'page' in step ? (
-                    <Anchor href={step.page}>{step.page}</Anchor>
-                  ) : (
-                    <CopyLine line={shellLine(step.command)} />
-                  ),
+                  <Group gap="xs" wrap="wrap" align="flex-start">
+                    <RowAction client={client} fix={ownerStepFix(step)} />
+                    {'page' in step ? (
+                      <Anchor href={step.page}>{step.page}</Anchor>
+                    ) : (
+                      <CopyLine line={shellLine(step.command)} />
+                    )}
+                  </Group>,
                 ])}
               empty={text('ui.steps.empty')}
             />

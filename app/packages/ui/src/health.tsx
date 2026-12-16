@@ -11,6 +11,8 @@ import { Empty, Listing } from './listing.tsx';
 import { type Answered, dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { RowAction } from './row-action.tsx';
+import { checkFix } from './row-actions.ts';
 import { Section } from './section.tsx';
 import { Tiles } from './tiles.tsx';
 import { Uptime } from './uptime.tsx';
@@ -47,7 +49,7 @@ const checksOf = (app: Schemas['DoctorResult'] | null, cli: Schemas['SetupChecks
     ? null
     : checkList([...(app === null ? [] : appChecks(app)), ...(cli === null ? [] : cliChecks(cli))]);
 
-const checkRows = (checks: readonly Check[]): [string, ...ReactNode[]][] =>
+const checkRows = (checks: readonly Check[], client: Api): [string, ...ReactNode[]][] =>
   checks.map(({ key, name, status, detail }) => [
     key,
     name,
@@ -55,6 +57,7 @@ const checkRows = (checks: readonly Check[]): [string, ...ReactNode[]][] =>
       {text('ui.doctor.status', { status })}
     </StatusBadge>,
     detail,
+    <RowAction client={client} fix={checkFix({ id: key, status, detail })} />,
   ]);
 
 // A tile without its value: a loader while its read is pending, a dash once it failed, which its section explains.
@@ -148,13 +151,17 @@ const Held = ({ byReason }: { byReason: Schemas['Flow']['heldByReason'] }): Reac
 );
 
 // Every check, the failed and warning ones first, with the passed ones and the advice folded.
-const AllChecks = ({ checks: { shown, folded } }: { checks: CheckList<Check> }): ReactNode => (
+const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Check>; client: Api }): ReactNode => (
   <Section title={text('ui.health.section', { section: 'checks' })}>
-    <Listing columns={['check', 'status', 'detail']} empty={text('ui.empty')} rows={checkRows(shown)} />
+    <Listing
+      columns={['check', 'status', 'detail', 'action']}
+      empty={text('ui.empty')}
+      rows={checkRows(shown, client)}
+    />
     {folded.length > 0 && (
       <details>
         <summary>{text('ui.health.folded', { count: folded.length })}</summary>
-        <Listing columns={['check', 'status', 'detail']} rows={checkRows(folded)} />
+        <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(folded, client)} />
       </details>
     )}
   </Section>
@@ -191,7 +198,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
           {() => null}
         </Shown>
         {checks !== null && checks.problems.length > 0 ? (
-          <Listing columns={['check', 'status', 'detail']} rows={checkRows(checks.problems)} />
+          <Listing columns={['check', 'status', 'detail', 'action']} rows={checkRows(checks.problems, client)} />
         ) : (
           app !== null && cli !== null && <Empty>{text('ui.health.none')}</Empty>
         )}
@@ -210,7 +217,7 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
       <Section title={text('ui.health.section', { section: 'held' })}>
         <Shown {...flow}>{({ heldByReason }) => <Held byReason={heldByReason} />}</Shown>
       </Section>
-      {checks !== null && <AllChecks checks={checks} />}
+      {checks !== null && <AllChecks checks={checks} client={client} />}
       <Text>
         {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
       </Text>

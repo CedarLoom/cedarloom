@@ -545,6 +545,8 @@ const expectHomeTiles = async (panel: Locator): Promise<void> => {
   await expect(panel).toContainText('1 of 2 pass');
 };
 
+const WATCHER_STOPPED_TEXT = 'ProblemThe watcher is not running. Start it with cedarloom start.Start watcher';
+
 test('the home view states what needs you, shows the watcher and keeps it while it asks again a minute later', async ({
   page,
 }) => {
@@ -569,13 +571,13 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
   const attention = panel.getByRole('list').first().getByRole('listitem');
   await expect(attention).toHaveText([
-    "ProblemThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.",
+    "ProblemThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll now",
     'ProblemThe check disk failed: free disk 12 GiB, at or below the floor of 20 GiB',
   ]);
   const groups = panel.locator('details.attention-group');
   await expect(groups.locator('summary')).toHaveText(['Ready to merge1', 'Pull requests needing you1']);
-  await expect(groups.nth(0).getByRole('listitem')).toHaveText(['Merge readyacme/site#12']);
-  await expect(groups.nth(1).getByRole('listitem')).toHaveText(['Needs owneracme/docs#7review threads']);
+  await expect(groups.nth(0).getByRole('listitem')).toHaveText(['Merge readyacme/site#12Open to merge']);
+  await expect(groups.nth(1).getByRole('listitem')).toHaveText(['Needs owneracme/docs#7review threadsOpen on GitHub']);
   await expect(panel).toContainText('4242');
   await expect(panel).toContainText('Running since4 days ago');
   await expectHomeTiles(panel);
@@ -596,7 +598,7 @@ test('the home view states what needs you, shows the watcher and keeps it while 
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
   await expect(panel).not.toContainText('4242');
-  await expect(attention.first()).toHaveText('ProblemThe watcher is not running. Start it with cedarloom start.');
+  await expect(attention.first()).toHaveText(WATCHER_STOPPED_TEXT);
 });
 
 test('the home view keeps problems expanded above collapsed warning groups and shows titles with pills', async ({
@@ -630,9 +632,60 @@ test('the home view keeps problems expanded above collapsed warning groups and s
   await expect(group.locator('summary')).toHaveText('Issues needing you6');
   await group.locator('summary').click();
   await expect(group).toHaveAttribute('open', '');
-  await expect(group.getByRole('listitem').first()).toHaveText('PlanPlan: split the catalogacme/app#1');
-  await expect(group.getByRole('listitem').nth(1)).toHaveText('Needs ownerIssue 2acme/app#2');
+  await expect(group.getByRole('listitem').first()).toHaveText('PlanPlan: split the catalogacme/app#1Open on GitHub');
+  await expect(group.getByRole('listitem').nth(1)).toHaveText('Needs ownerIssue 2acme/app#2Open on GitHub');
   await accessibleInBoth(page);
+});
+
+test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  const checksWithFixes = {
+    checks: [
+      { id: 'plugin', status: 'warn', text: 'cedarloom 0.40.0; 0.41.0 available' },
+      {
+        id: 'hooks:codex',
+        status: 'fail',
+        text: 'codex hooks: hooks false: trust the CedarLoom hooks in Codex: /hooks',
+      },
+      { id: 'ruleset:acme/docs', status: 'fail', text: 'acme/docs: no ruleset' },
+      { id: 'disk', status: 'fail', text: 'free disk 12 GiB' },
+    ],
+  };
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': () => [200, checksWithFixes],
+      'POST /api/fix': () => [200, { output: 'updated cedarloom\n' }],
+    },
+    '/health',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/fix')) sent.push(request.postDataJSON());
+  });
+  const panel = page.getByRole('main');
+  const problems = panel.getByRole('table').first();
+  await problems
+    .getByRole('row', { name: /^plugin/ })
+    .getByRole('button', { name: 'Update CedarLoom' })
+    .click();
+  await expect(problems.getByText('updated cedarloom')).toBeVisible();
+  expect(sent).toEqual([{ kind: 'update' }]);
+  const rulesetRow = problems.getByRole('row', { name: /^ruleset:acme\/docs/ });
+  await expect(rulesetRow.getByRole('link', { name: 'Open rulesets' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/docs/settings/rules',
+  );
+  const hooksRow = problems.getByRole('row', { name: /^hooks:codex/ });
+  await hooksRow.getByRole('button', { name: 'How to fix' }).click();
+  await expect(hooksRow.locator('pre')).toContainText('/hooks');
+  const diskRow = problems.getByRole('row', { name: /^disk/ });
+  await expect(diskRow.getByRole('button')).toHaveCount(0);
+  await expect(diskRow.getByRole('link')).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+  await accessible(page);
 });
 
 test('the home factory map filters tasks, fades other repositories and opens task details from a square', async ({

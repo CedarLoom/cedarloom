@@ -50,6 +50,7 @@ export {
   BenchSuiteName,
   BenchSuites,
   CapChange,
+  CliFix,
   CommandOutput,
   ConfigCompare,
   ConfigFeatures,

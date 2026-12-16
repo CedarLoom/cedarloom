@@ -31,6 +31,7 @@ import {
   report,
   resourcesPast,
   rubricScores,
+  runCliFix,
   scoreEstimate,
   scoreTask,
   setupChecks,
@@ -1355,5 +1356,23 @@ describe('the choices made for the owner', () => {
     const show = recorded('config-show.json');
     expect(await bypassOf(show.replace(/^\{/, '{"ownerAsk":"bypass",'))).toEqual({ ok: true, value: { bypass: true } });
     expect(await bypassOf(show)).toEqual({ ok: true, value: { bypass: false } });
+  });
+});
+
+describe('allowlisted CLI fix commands', () => {
+  it.each([
+    [{ kind: 'update' as const }, 'cedarloom update'],
+    [{ kind: 'watcher-start' as const }, 'cedarloom start'],
+    [{ kind: 'watcher-poll' as const }, 'cedarloom poll'],
+    [
+      { kind: 'config-set' as const, key: 'features.monitor', value: 'false' },
+      'cedarloom config set features.monitor false',
+    ],
+    [{ kind: 'repo-resume' as const, repo: 'acme/site' }, 'cedarloom resume acme/site'],
+    [{ kind: 'cap-double' as const, task: 'acme/site#12' }, 'cedarloom cap acme/site#12 x2'],
+  ])('runs %j through cedarloom and returns its output', async (fix, command) => {
+    const { exec, ran } = fake({ [command]: printed('done\n') });
+    expect(await runCliFix(exec, fix)).toEqual({ ok: true, value: 'done\n' });
+    expect(ran).toEqual([command]);
   });
 });

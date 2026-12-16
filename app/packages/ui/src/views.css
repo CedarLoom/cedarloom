@@ -206,6 +206,7 @@ main:focus {
 @media (max-width: 48em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
   .side {

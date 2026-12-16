@@ -1604,6 +1604,18 @@ msgid "ui.details.tool.none"
 msgstr "Keine Aufrufe für diesen Eintrag im gewählten Zeitraum aufgezeichnet."
 
 #. js-lingui-explicit-id
+msgid "ui.fix.cli"
+msgstr "{label, select, update {CedarLoom aktualisieren} start {Watcher starten} poll {Jetzt abfragen} apply {Korrektur anwenden} resume {Repository fortsetzen} cap {Limit verdoppeln} other {{label}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.fix.owner"
+msgstr "{label, select, merge {Zum Mergen öffnen} rulesets {Regelsätze öffnen} open {Auf GitHub öffnen} other {{label}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.fix.guide"
+msgstr "Behebung anzeigen"
+
+#. js-lingui-explicit-id
 msgid "ui.board.matrix.table"
 msgstr "Aufgaben nach Repository und Status"
 

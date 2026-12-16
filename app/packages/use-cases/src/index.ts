@@ -27,6 +27,7 @@ export {
   resources,
   resourcesPast,
   rubricScores,
+  runCliFix,
   scoreEstimate,
   scoreTask,
   settingSet,

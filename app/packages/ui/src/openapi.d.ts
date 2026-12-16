@@ -1568,6 +1568,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/fix': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CliFixInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/cost': {
     parameters: {
       query?: never;
@@ -5206,6 +5263,35 @@ export interface components {
       task: string;
       value: number | ('x2' | 'unlimited');
     };
+    CliFixInput:
+      | {
+          /** @constant */
+          kind: 'update';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-start';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-poll';
+        }
+      | {
+          /** @constant */
+          kind: 'config-set';
+          key: string;
+          value: string;
+        }
+      | {
+          /** @constant */
+          kind: 'repo-resume';
+          repo: string;
+        }
+      | {
+          /** @constant */
+          kind: 'cap-double';
+          task: string;
+        };
     LogReadInput: {
       lines: {
         /** Format: date-time */
@@ -7893,6 +7979,35 @@ export interface components {
       task: string;
       value: number | ('x2' | 'unlimited');
     };
+    CliFix:
+      | {
+          /** @constant */
+          kind: 'update';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-start';
+        }
+      | {
+          /** @constant */
+          kind: 'watcher-poll';
+        }
+      | {
+          /** @constant */
+          kind: 'config-set';
+          key: string;
+          value: string;
+        }
+      | {
+          /** @constant */
+          kind: 'repo-resume';
+          repo: string;
+        }
+      | {
+          /** @constant */
+          kind: 'cap-double';
+          task: string;
+        };
     LogRead: {
       lines: {
         /** Format: date-time */

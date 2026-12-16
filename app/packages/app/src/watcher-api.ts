@@ -8,6 +8,7 @@ import {
   BenchRuns,
   BenchSuites,
   CapChange,
+  CliFix,
   CommandOutput,
   ConfigCompare,
   CostReport,
@@ -83,6 +84,7 @@ import {
   resources,
   resourcesPast,
   rubricScores,
+  runCliFix,
   scoreEstimate,
   scoreTask,
   setupChecks,
@@ -153,6 +155,7 @@ const BODIES = {
   switch: FeatureSwitch.meta({ id: 'FeatureSwitch' }),
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
+  fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
   runs: WatcherRuns.meta({ id: 'WatcherRuns' }),
@@ -401,6 +404,9 @@ const shortcutRoutes = (
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
+  // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
+  const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/fix', fix, async ({ body }, reply) => output(reply, await runCliFix(exec, body)));
 };
 
 /**
