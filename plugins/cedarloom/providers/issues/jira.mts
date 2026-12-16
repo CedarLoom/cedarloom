@@ -715,6 +715,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/browse/${key}?focusedCommentId=${data.id}`;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on Jira: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: () => {
       throw new Error('Jira has no pull requests to comment on');
     },

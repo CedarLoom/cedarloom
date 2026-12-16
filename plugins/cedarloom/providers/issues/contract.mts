@@ -4,11 +4,12 @@
 // org/project/repo). GitHub, GitLab, Gitea/Forgejo and Azure DevOps also support commentPullRequest; Linear and Jira throw on it. With
 // cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
+import type { AnswerInput } from '../../core/question.mts';
 import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
 import { FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
-export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', config: ['JIRA_EMAIL'], repo: [] };
+export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
 export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
@@ -72,6 +73,9 @@ export type SolvedPullRequest = {
 // An issue with the pull requests that close it, for bench tasks.
 export type SolvedIssue = { title: string; body: string; closedBy: SolvedPullRequest[] };
 
+// An issue or pull request with its question posts: the answer input (core/question.mts) without the owner's choice, and its repository.
+export type QuestionRead = Omit<AnswerInput, 'letter' | 'text' | 'question'> & { repo: string };
+
 export type IssueProvider = {
   // The issues of repo in state, newest first; label and search (GitHub's search syntax) filter them, limit caps them.
   list(repo: string, filter: { state: 'open' | 'closed' | 'all'; label?: string; search?: string; limit: number }): ListedIssue[];
@@ -120,6 +124,10 @@ export type IssueProvider = {
   comments(repo: string, n: number, cached: boolean): Post[];
   comment(repo: string, n: number, body: string): string;
   commentPullRequest(repo: string, n: number, body: string): string;
+  // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
+  // repository that holds it now, label's last addition and removal as needsOwner, its newest 100 comments and label events, older
+  // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.
+  questionRead(repo: string, n: number, label: string): QuestionRead;
   // The events and the timeline events of an issue or pull request, oldest first.
   events(repo: string, n: number, cached: boolean): IssueEvent[];
   timeline(repo: string, n: number): IssueEvent[];

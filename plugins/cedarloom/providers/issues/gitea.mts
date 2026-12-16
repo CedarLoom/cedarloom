@@ -541,6 +541,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on Gitea and Forgejo: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: (repo, n, body) => {
       const { api, headers } = config();
       return json<GiteaComment>(run, 'POST', `${api}/repos/${repoPath(repo)}/issues/${n}/comments`, { headers, body: { body } }).data.html_url;

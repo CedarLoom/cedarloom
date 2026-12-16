@@ -483,6 +483,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/${repo}/-/issues/${n}#note_${data.id}`;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: (repo, n, body) => {
       const { base, api, headers } = config();
       const { data } = json<GitLabNote>(run, 'POST', `${api}${project(repo)}/merge_requests/${n}/notes`, { headers, body: { body } });

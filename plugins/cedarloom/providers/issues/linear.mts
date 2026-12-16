@@ -569,6 +569,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       return res.commentCreate.comment.url;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on Linear: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: () => {
       throw new Error('Linear has no pull requests to comment on');
     },

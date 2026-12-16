@@ -737,6 +737,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       return data.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}`;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: (repo, n, body) => {
       const { base, project, gitRepo } = targetOf(repo);
       const { data } = json<{ id: number }>(
