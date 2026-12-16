@@ -515,7 +515,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each action carries optional `input` when declared, and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -532,10 +532,17 @@ Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, whi
 
 - When already at that commit with the same manifest and store folder present, reports already up to date and leaves `extensions.json` unchanged.
 
-### `cedarloom ext run <id> <command> [--json]`
+### `cedarloom ext set <id> <key> <value>`
 
-Runs a command declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the command's `output` schema, and prints the validated JSON.
+Validates the JSON text `<value>` against the JSON Schema of `<key>` in the installed extension's `settings` list and stores it under `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
 
+- Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
+
+### `cedarloom ext run <id> <command> [--input <json>] [--json]`
+
+Runs a command or action declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the entry's `output` schema, and prints the validated JSON.
+
+- When an action declares an `input` JSON Schema, `--input <json>` is required and validated against `input` before any code runs; valid input is passed as one JSON text argument after the action's `argv`. Passing `--input` to a command or an action without `input` is refused before any code runs.
 - Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
 - Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.
@@ -592,4 +599,4 @@ Dismisses an open local proposal and appends a `proposal.dismissed` event to `pr
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
-`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list`, `ext run` and `watch list` write nothing. `ext run` reads `$XDG_STATE_HOME/cedarloom/extensions/extensions.json`, optional `settings.json`, and the approved extension folder. `ext add`, `ext approve`, `ext update` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each CI run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.
+`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list`, `ext run` and `watch list` write nothing. `ext run` reads `$XDG_STATE_HOME/cedarloom/extensions/extensions.json`, optional `settings.json`, and the approved extension folder. `ext add`, `ext approve`, `ext update`, `ext set` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `settings.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each CI run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.

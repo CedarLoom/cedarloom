@@ -18,19 +18,22 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { EXTENSION_PROVIDER } from '../extensions/manifest.mts';
+import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
-import { SANDBOXES } from '../providers/sandbox/contract.mts';
+import { NETWORK } from '../providers/sandbox/container.mts';
+import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
-import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
+import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
+import { onlyInLowerLevel } from '../watcher/model-pick.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
 import { readAccounts } from '../providers/accounts/run.mts';
 import { openRoutes } from '../providers/model/run.mts';
-import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
+import { AGENTS, agent, LOW, VENDOR_MODEL, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
+import { OPENCODE_MODEL } from '../providers/agent/opencode.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
@@ -43,11 +46,10 @@ export const GRADES = ['fast', 'standard', 'frontier'] as const;
 // The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
 // weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
-const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
-// The roles of one grade or candidate list; review holds a list of reviewers instead.
+const ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES, 'fableFallback'] as const;
+// The roles of one grade or candidate list; review holds a list of reviewers, verify is optional (derives from review when unset),
+// and fableFallback is "wait" or one candidate.
 const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
-// An OpenCode model is provider/model; its variant goes in effort.
-const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 // An open model in OpenCode's grade rows: its Hugging Face repo id, owner/name.
 const OPEN_MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 // A command line: one line with a non-space character and no control or format character.
@@ -89,13 +91,13 @@ export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
-// workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
-// a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
+// workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
+// not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -141,7 +143,7 @@ const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
 // they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
 // files only is regenerated and gated by, only there too: they run only in the repository's dev container.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -165,7 +167,7 @@ const SESSION_HOURS = 2;
 // The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
 const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity'];
 // The used percent of an account's 5-hour and weekly windows at which the watcher starts no more workers on it, by default, for each
-// agent with a usage reader (WORKERS of providers/agent/contract.mts).
+// agent with a usage reader (AGENTS of providers/agent/contract.mts).
 const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 // The most workers maxWorkers may allow: HARD_MAX of watcher/capacity.mts.
 const MAX_WORKERS = 64;
@@ -178,7 +180,7 @@ const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: 
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
-export const SECRETS = ['signingKey', 'claudeToken'] as const;
+export const SECRETS = ['signingKey', 'claudeToken', 'codexToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
 type AppSource = { app: { client: string; key: Secret } };
@@ -228,21 +230,23 @@ type Candidate = { agent: Agent; model: string; effort?: string; run?: string[] 
 type Size = (typeof SIZES)[number];
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };
-type Grade = (typeof GRADES)[number];
+export type Grade = (typeof GRADES)[number];
 type Row = { model: string; effort?: string };
 // Per agent, each grade's model and effort. OpenCode's grade lists open models instead, each by its Hugging Face repo id, which a pick
 // runs on the route it finds (rowOn).
-type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row> };
+export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row> };
 // The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
 type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. sized: build's candidates for one
 // issue size each, kept out of candidates (buildFor).
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[] };
+// byRisk: true when this role came from a per-risk-level map (models.build.<risk>, models.review.<risk>, models.verify.<risk>).
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
 export type Reviewer = Role | { command: string; run: string; layer: Layer };
+type ModelLevels = { build: Record<Risk, Role>; review: Record<Risk, Reviewer[]>; verify: Record<Risk, Role> };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
 // project config's keys this version does not know (projectErrors).
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
@@ -260,7 +264,7 @@ type Resolved = {
   errors: string[];
   agents: Agent[];
   grades: Grades;
-  models: Record<ListRole, Role> & { review: Reviewer[] };
+  models: Record<ListRole, Role> & { review: Reviewer[]; verify?: Role; levels: ModelLevels; fableFallback: 'wait' | Candidate };
   verifier: Candidate;
   features: Features;
   monitor: Monitor;
@@ -280,8 +284,8 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   pluginAgent: string;
-  accounts: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
-  usage: { lines: Record<WorkerAgent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
+  accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
+  usage: { lines: Record<Agent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
   // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
@@ -294,10 +298,11 @@ type Resolved = {
   // tokens holds the set ones by provider name.
   workers: { tokens: Record<string, TokenSource> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
-  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
-  // reaches, none for its open network.
+  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none, srt, podman or docker; the only hosts an srt worker
+  // reaches, none for its open network; and the engine network a container sandbox joins, null for the engine's own.
   sandbox: string;
   sandboxDomains: string[];
+  sandboxNetwork: string | null;
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
@@ -313,6 +318,8 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
+  // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
+  extensions: string[];
   // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
   regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
@@ -455,13 +462,42 @@ function candidateErrors(value: unknown, path: string, inProject: boolean, ignor
   return found;
 }
 
+// The errors of a single candidate object at path (fableFallback).
+function singleCandidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
+  if (!isObject(value)) return [`${path}: must be "wait" or a candidate { agent, model, effort }`];
+  if (Object.hasOwn(value, 'host')) return [`${path}.host: unknown key, set agent instead`];
+  const agent = value['agent'];
+  const unknown = refusal('agent', agent);
+  if (unknown) return [`${path}.${unknown}`];
+  if (inProject && agent !== 'claude') return [`${path}.agent: a project config names Claude candidates only, set it in the user or local config`];
+  return modelOnAgent(agent as Agent, value, path, false, ignored);
+}
+
+// The errors of a per-risk-level map or flat value at path: when value is an object, each key must be a risk class (routine,
+// elevated, critical), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
+// through to checkEntry so the error names the expected grade or list form.
+function riskRoleErrors(value: unknown, path: string, ignored: string[] | undefined, checkEntry: (entry: unknown, at: string) => string[]): string[] {
+  if (!isObject(value)) return checkEntry(value, path);
+  const present = entries(value).filter(([k]) => (RISKS as readonly string[]).includes(k));
+  if (!present.length && ('agent' in value || 'model' in value)) return checkEntry(value, path);
+  const bad = unknownKeys(value, path, [...RISKS], ignored);
+  if (!bad.length && !present.length) return [`${path}: must set at least one risk level (${RISKS.join(', ')})`];
+  return [...bad, ...present.flatMap(([risk, entry]) => checkEntry(entry, `${path}.${risk}`))];
+}
+
 // The errors of one models section at path, each "<path>...: <rule>"; inProject applies the project config's agent rule, ignored
 // takes its unknown keys (unknownKeys).
 function modelErrors(models: unknown, path: string, inProject = false, ignored?: string[]): string[] {
   const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
-  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, inProject, ignored));
-  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, role === 'build'));
+  if (models['review'] !== undefined) found.push(...riskRoleErrors(models['review'], `${path}.review`, ignored, (e, at) => reviewErrors(e, at, inProject, ignored)));
+  if (models['build'] !== undefined) found.push(...riskRoleErrors(models['build'], `${path}.build`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, true))));
+  if (models['verify'] !== undefined) found.push(...riskRoleErrors(models['verify'], `${path}.verify`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, false))));
+  for (const role of LIST_ROLES.filter((r) => r !== 'build')) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, false));
+  if (models['fableFallback'] !== undefined) {
+    if (inProject) found.push(`${path}.fableFallback: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
+    else if (models['fableFallback'] !== 'wait') found.push(...singleCandidateErrors(models['fableFallback'], `${path}.fableFallback`, false, ignored));
+  }
   if (inProject) for (const role of MONITOR_ROLES) if (models[role] !== undefined) found.push(`${path}.${role}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
   return found;
 }
@@ -526,20 +562,36 @@ export function rowOn(table: Grades, agent: Agent, grade: Grade, routes: Routes)
 
 // Each candidate of a checked models section at path, with its key path; a grade names none.
 function candidatesOf(models: unknown, path: string): [string, Candidate][] {
-  const section = models as Partial<Record<ListRole, unknown>> & { review?: unknown };
-  const lists: [string, Candidate[]][] = LIST_ROLES.flatMap((role) => (Array.isArray(section[role]) ? [[`${path}.${role}`, section[role]] as [string, Candidate[]]] : []));
-  for (const [i, entry] of (Array.isArray(section.review) ? section.review : []).entries()) if (Array.isArray(entry)) lists.push([`${path}.review[${i}]`, entry]);
-  return lists.flatMap(([at, list]) => list.map((c, i) => [`${at}[${i}]`, c] as [string, Candidate]));
+  const section = models as Record<string, unknown>;
+  const out: [string, Candidate][] = [];
+  const pushList = (at: string, list: unknown) => {
+    if (Array.isArray(list)) for (const [i, c] of list.entries()) out.push([`${at}[${i}]`, c as Candidate]);
+  };
+  const pushReview = (at: string, value: unknown) => {
+    if (Array.isArray(value)) for (const [i, entry] of value.entries()) if (Array.isArray(entry)) pushList(`${at}[${i}]`, entry);
+  };
+  for (const role of ['build', 'verify'] as const) {
+    const v = section[role];
+    if (isObject(v)) for (const [risk, entry] of entries(v)) pushList(`${path}.${role}.${risk}`, entry);
+    else pushList(`${path}.${role}`, v);
+  }
+  const rev = section['review'];
+  if (isObject(rev)) for (const [risk, entry] of entries(rev)) pushReview(`${path}.review.${risk}`, entry);
+  else pushReview(`${path}.review`, rev);
+  for (const role of LIST_ROLES.filter((r) => r !== 'build')) pushList(`${path}.${role}`, section[role]);
+  if (isObject(section['fableFallback'])) out.push([`${path}.fableFallback`, section['fableFallback'] as Candidate]);
+  return out;
 }
 
 // The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
 // Claude Code and OpenCode have no list.
-export function listedModels(name: Agent, env: Env): string[] | undefined {
+export function listedModels(name: Agent, env: Env, timeoutMs = 15_000): string[] | undefined {
   const provider = agent(name);
   const file = provider.models && program(provider.program, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    const parsed: unknown = JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true }));
+    return Array.isArray(parsed) && parsed.length > 0 && parsed.every((m) => typeof m === 'string' && m.length > 0) ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -815,10 +867,10 @@ function userErrors(doc: unknown): string[] {
   if (doc['pluginAgent'] !== undefined && !PLUGIN_AGENTS.includes(doc['pluginAgent'] as string)) found.push(`pluginAgent: must be one of ${PLUGIN_AGENTS.join(', ')}`);
   const accounts = doc['accounts'];
   if (accounts !== undefined) {
-    const badAgents = unknownKeys(accounts, 'accounts', [...WORKERS]);
+    const badAgents = unknownKeys(accounts, 'accounts', [...AGENTS]);
     found.push(...badAgents);
     for (const [agent, provider] of badAgents.length ? [] : entries(accounts as Record<string, unknown>)) {
-      const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as WorkerAgent];
+      const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as Agent];
       if (typeof provider !== 'string' || !allowed.includes(provider as AccountProviderName)) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}`);
     }
   }
@@ -828,7 +880,7 @@ function userErrors(doc: unknown): string[] {
     const lines = isObject(usage) ? usage['lines'] : undefined;
     if (bad.length || lines === undefined) found.push(...bad);
     else {
-      const badAgents = unknownKeys(lines, 'usage.lines', [...WORKERS]);
+      const badAgents = unknownKeys(lines, 'usage.lines', [...AGENTS]);
       found.push(...badAgents);
       for (const [agent, entry] of badAgents.length ? [] : entries(lines as Record<string, unknown>)) {
         const badLines = unknownKeys(entry, `usage.lines.${agent}`, ['fiveHour', 'weekly']);
@@ -884,6 +936,9 @@ function userErrors(doc: unknown): string[] {
   // An empty list would read as no hosts and open the network: only a missing key means open.
   if (domains !== undefined && !(Array.isArray(domains) && domains.length > 0 && domains.every((d) => typeof d === 'string' && HOST_NAME.test(d)))) found.push('sandboxDomains: must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network');
   else if (domains !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
+  const network = doc['sandboxNetwork'];
+  if (network !== undefined && !(typeof network === 'string' && NETWORK.test(network))) found.push('sandboxNetwork: must be the name of an engine network, as none, of letters, digits, ., _ and -');
+  else if (network !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
@@ -891,7 +946,7 @@ function userErrors(doc: unknown): string[] {
     const hours = doc[key];
     if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
   }
-  if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
+  if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
   if (notify !== undefined) {
     const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
@@ -1069,7 +1124,37 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
+function extensionsErrors(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return ['extensions: must be a list of extension catalog ids or git URLs'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((entry, i) => {
+    const at = `extensions[${i}]`;
+    if (typeof entry !== 'string' || !entry.length || entry.length > 1000) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    if (!ID.test(entry) && parseUrl(entry) === null) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    const norm = (() => {
+      const s = entry.trim().replace(/\/+$/, '').replace(/\.git$/, '');
+      const scheme = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)([^/]*)(.*)$/.exec(s);
+      if (scheme) return `${scheme[1]!.toLowerCase()}${scheme[2]!.toLowerCase()}${scheme[3]!}`;
+      const scp = /^([^/:@]+@[^/:]+):(.*)$/.exec(s);
+      if (scp) return `${scp[1]!.toLowerCase()}:${scp[2]!}`;
+      return s;
+    })();
+    if (seen.has(norm)) errors.push(`${at}: duplicate extension request ${shown(entry)}`);
+    else seen.add(norm);
+  });
+  return errors;
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -1226,7 +1311,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const [key, c] of candidatesOf(models, at)) {
       if (c.agent === 'claude') continue;
       if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, env ?? {}));
-      if (lists.get(c.agent)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
+      const known = lists.get(c.agent);
+      if (known && known.length > 0 && !known.includes(c.model)) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
     }
   }
   // The grade rows of the user config's other agents.
@@ -1238,7 +1324,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const grade of GRADES) {
       const model = table[agent]?.[grade]?.model ?? '';
       if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
-      if (lists.get(agent)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
+      const known = lists.get(agent);
+      if (known && known.length > 0 && !known.includes(model)) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
     }
   }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
@@ -1251,30 +1338,48 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
-// Inside a sandbox (CEDARLOOM_SANDBOX, which the srt provider sets) Codex and Antigravity cannot review: each starts a sandbox of its
-// own, which srt cannot nest.
+// Inside a sandbox (CEDARLOOM_SANDBOX, which each sandbox provider but none sets) Codex and Antigravity cannot review by a run line:
+// each starts a sandbox of its own, which neither srt nor a container can hold. The session's own agent reviews as its subagent, which
+// starts none.
 const NESTED: string[] = ['codex', 'antigravity'];
-export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Antigravity start a sandbox of their own';
+export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neither Codex\'s nor Antigravity\'s own sandbox';
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
-// two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
-// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity: null when that leaves none. On OpenCode the row is the
+// two or more, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
+// builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity but on the session's agent: null when that leaves none. On OpenCode the row is the
 // grade's first open model a route takes now (rowOn, routes).
-export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
-  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: Agent[]) => AgentUsage[] = readAccounts, env: Env = process.env, routes: Routes = (models) => openRoutes(models, env)): Candidate | null | undefined {
+  const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent) || c.agent === agent;
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
-    return found.find(runs) ?? (found.length ? null : undefined);
+    const runnable = found.filter(runs);
+    if (!runnable.length) return found.length ? null : undefined;
+    if (!r.byRisk || runnable.length < 2) return runnable[0];
+    const now = Date.now();
+    const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
+    const room = (c: Candidate) => roomOf(usage, c);
+    const available = runnable.filter((c) => room(c) !== 0);
+    if (!available.length) return runnable[0];
+    const pace = (c: Candidate) => urgencyOf(usage, c, now);
+    const knownPace = available.filter((c) => pace(c) !== null);
+    if (knownPace.length) {
+      const most = Math.max(...knownPace.map((c) => pace(c) as number));
+      return knownPace.find((c) => pace(c) === most) ?? available[0];
+    }
+    const known = available.filter((c) => room(c) !== null);
+    if (!known.length) return available[0];
+    const most = Math.max(...known.map((c) => room(c) as number));
+    return known.find((c) => room(c) === most) ?? available[0];
   }
   const row = rowOn(grades, agent, r.grade, routes);
   const all = [...(row ? [candidate(row)] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   const [first, ...others] = all.filter(runs);
   if (!first) return all.length ? null : undefined;
-  if (!others.length || !(WORKERS as string[]).includes(first.agent)) return first;
-  const runnable = [first, ...others] as UsageCandidate[];
+  if (!others.length) return first;
+  const runnable = [first, ...others];
   const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
-  const room = (c: Candidate) => roomOf(usage, c as UsageCandidate);
+  const room = (c: Candidate) => roomOf(usage, c);
   const base = room(first);
   if (base === null) return first;
   const most = Math.max(base, ...others.flatMap((c) => room(c) ?? []));
@@ -1340,24 +1445,75 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another agent only keeps the floor before it.
-  const floors: Partial<Record<ListRole, { c: Candidate; name: string; layer: Layer }>> = {};
-  const review: Reviewer[] = [];
+  type Floor = { c: Candidate; name: string; layer: Layer };
+  const floors: Partial<Record<ListRole, Floor>> = {};
+  const buildLevels = {} as Record<Risk, Role>;
+  const buildFloors: Partial<Record<Risk, Floor>> = {};
+  const verifyLevels: Partial<Record<Risk, Role>> = {};
+  const verifyFloors: Partial<Record<Risk, Floor>> = {};
+  const reviewLevels: Record<Risk, Reviewer[]> = { routine: [], elevated: [], critical: [] };
+  const reviewDefaults: Record<Risk, Candidate[]> = { routine: [], elevated: [], critical: [] };
+  let fableFallback: 'wait' | Candidate = 'wait';
+  let fableFallbackAt: { path: string; at: string; layer: Layer } | null = null;
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.agent === 'claude').map((c) => ({ c, layer: r.layer })) : []));
-  let defaults: Candidate[] = [];
   const low: string[] = [];
   const lowLayers: Layer[] = [];
+  const applyListRole = (
+    target: Partial<Record<Risk, Role>>,
+    targetFloors: Partial<Record<Risk, Floor>>,
+    roleName: 'build' | 'verify',
+    raw: unknown,
+    layer: Layer,
+    at: string,
+    lowered: string[],
+  ) => {
+    if (raw === undefined) return;
+    const byRisk = isObject(raw);
+    const items: [Risk, Grade | (Candidate & Partial<Sized>)[], string][] = byRisk
+      ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}.${k}`])
+      : RISKS.map((r) => [r, raw as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}`]);
+    const repoLayer = layer === 'local' || layer === 'project';
+    for (const [risk, value, keyPath] of items) {
+      const next = resolved(value, layer, false, roleName === 'build');
+      const floor = targetFloors[risk];
+      const below = !floor || !repoLayer ? [] : isGrade(value)
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+        : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${keyPath}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
+      if (below.length) {
+        if (byRisk || risk === 'critical') lowered.push(...below);
+        continue;
+      }
+      const kept = layer === 'project' ? (target[risk]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.agent === c.agent)) : [];
+      target[risk] = { ...next, candidates: [...next.candidates, ...kept], ...(byRisk ? { byRisk: true as const } : {}) };
+      const first = firstClaude(next.candidates);
+      if (first) targetFloors[risk] = { c: first, name: label(first, next.grade), layer };
+    }
+  };
   for (const { layer, path, at, models: section } of found) {
-    const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
+    const sec = section as Record<string, unknown>;
+    const listed = sec['review'];
     if (listed !== undefined) {
-      if (layer === 'default' || layer === 'user') review.length = 0;
-      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r, agents, grades))) review.push(r);
-      if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
+      const byRisk = isObject(listed);
+      const revItems: [Risk, Grade | (Grade | Candidate[] | { command: string })[]][] = byRisk
+        ? entries(listed).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Grade | Candidate[] | { command: string })[]])
+        : RISKS.map((r) => [r, listed as Grade | (Grade | Candidate[] | { command: string })[]]);
+      for (const [risk, value] of revItems) {
+        const list = reviewLevels[risk];
+        if (layer === 'default' || layer === 'user') list.length = 0;
+        for (const r of (isGrade(value) ? [value] : value).map((e) => {
+          const item = reviewer(e, layer);
+          return byRisk && 'candidates' in item ? { ...item, byRisk: true as const } : item;
+        })) if (!list.some((s) => sameReviewer(s, r, agents, grades))) list.push(r);
+        if (layer === 'default') reviewDefaults[risk] = claudeOf(list).map(({ c }) => c);
+      }
     }
     const lowered: string[] = [];
-    for (const role of LIST_ROLES) {
+    applyListRole(buildLevels, buildFloors, 'build', sec['build'], layer, at, lowered);
+    applyListRole(verifyLevels, verifyFloors, 'verify', sec['verify'], layer, at, lowered);
+    for (const role of LIST_ROLES.filter((r) => r !== 'build')) {
       const value = (section as Partial<Record<ListRole, Grade | Candidate[]>>)[role];
       if (!value) continue;
-      const next = resolved(value, layer, false, role === 'build');
+      const next = resolved(value, layer, false, false);
       const floor = floors[role];
       const repoLayer = layer === 'local' || layer === 'project';
       const below = !floor || !repoLayer ? [] : isGrade(value)
@@ -1370,6 +1526,11 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       const first = firstClaude(next.candidates);
       if (first) floors[role] = { c: first, name: label(first, next.grade), layer };
     }
+    if (sec['fableFallback'] !== undefined) {
+      const fb = sec['fableFallback'];
+      fableFallback = fb === 'wait' ? 'wait' : candidate(fb as Candidate);
+      fableFallbackAt = { path, at: `${at}.fableFallback`, layer };
+    }
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
       lowLayers.push(layer);
@@ -1377,9 +1538,30 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
-  const claude = claudeOf(review);
-  const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
-  const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  models.build = buildLevels.critical;
+  const review = reviewLevels.critical;
+  const verifierOf = (risk: Risk): Candidate => {
+    const claude = claudeOf(reviewLevels[risk]);
+    const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...reviewDefaults[risk], ...claude.map(({ c }) => c)];
+    return pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  };
+  const resolvedVerify = Object.fromEntries(RISKS.map((risk) => [risk, verifyLevels[risk] ?? { candidates: [verifierOf(risk)], layer: 'default' }])) as Record<Risk, Role>;
+  if (verifyLevels.critical) models.verify = verifyLevels.critical;
+  const verifier = firstClaude(verifyLevels.critical?.candidates ?? []) ?? verifierOf('critical');
+  // Validate fableFallback against per-risk levels: it must never name a model listed only in a lower level than a level listing fable.
+  if (fableFallback !== 'wait' && fableFallbackAt) {
+    const buildMap = Object.fromEntries(RISKS.map((r) => [r, buildLevels[r].candidates])) as Record<Risk, Candidate[]>;
+    const verifyMap = Object.fromEntries(RISKS.map((r) => [r, resolvedVerify[r].candidates])) as Record<Risk, Candidate[]>;
+    for (const [roleName, map] of [['build', buildMap], ['verify', verifyMap]] as const) {
+      for (const risk of RISKS) {
+        if (map[risk].some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable') && onlyInLowerLevel(map, risk, fableFallback)) {
+          throw new Refused(`${fableFallbackAt.path}: ${fableFallbackAt.at}: ${described(fableFallback)} is listed only in a lower risk level than ${roleName}.${risk}; a level never uses a model only a lower level lists`, 'user');
+        }
+      }
+    }
+  }
+  models.levels = { build: buildLevels, review: reviewLevels, verify: resolvedVerify };
+  models.fableFallback = fableFallback;
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
@@ -1538,12 +1720,12 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     alerts,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
-    accounts: Object.fromEntries(WORKERS.map((agent) => {
+    accounts: Object.fromEntries(AGENTS.map((agent) => {
       const set = (user['accounts'] as AccountsConfig | undefined)?.[agent];
       const configured = set === undefined ? undefined : ({ [agent]: set } as AccountsConfig);
       return [agent, { provider: pickAccountsProvider(agent, configured, env['PATH'] ?? ''), layer: set === undefined ? 'default' : 'user' }];
     })) as Resolved['accounts'],
-    usage: { lines: Object.fromEntries(WORKERS.map((agent) => {
+    usage: { lines: Object.fromEntries(AGENTS.map((agent) => {
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[agent];
       return [agent, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
@@ -1557,6 +1739,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
+    sandboxNetwork: (user['sandboxNetwork'] as string | undefined) ?? null,
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
@@ -1568,6 +1751,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
+    extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
     regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
@@ -1585,12 +1769,12 @@ export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features'
 
 // Extracts the per-agent accounts provider map from a resolved config's accounts section.
 export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | undefined =>
-  accounts ? Object.fromEntries(WORKERS.map((a) => [a, accounts[a].provider])) as AccountsConfig : undefined;
+  accounts ? Object.fromEntries(AGENTS.map((a) => [a, accounts[a].provider])) as AccountsConfig : undefined;
 
 // The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: Agent[]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
   const fallback = defaultModel(agent);
   // The routes of every open model of the grade table, found in one search for all roles at their first use.
   let found: Record<string, string | null> | undefined;
@@ -1602,7 +1786,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   };
   const readings = new Map<string, AgentUsage>();
   let unread = false;
-  const once = (agents: UsageCandidate['agent'][]) => {
+  const once = (agents: Agent[]) => {
     const got = read(agents.filter((h) => !readings.has(h)));
     if (!got) {
       unread = true;
@@ -1691,7 +1875,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.
 export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
-  const read = (agents: UsageCandidate['agent'][]) => {
+  const read = (agents: Agent[]) => {
     const got = agents.map((h) => (usage.state === 'on' ? usage.agents.find((u) => u.agent === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
   };
@@ -1917,6 +2101,7 @@ function main() {
   console.log(`session: ${shown(result.session)}`);
   console.log(`sandbox: ${result.sandbox}`);
   console.log(`sandboxDomains: ${result.sandboxDomains.length ? list(result.sandboxDomains) : 'open network'}`);
+  console.log(`sandboxNetwork: ${result.sandboxNetwork ?? 'the engine\'s own'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
@@ -1961,6 +2146,7 @@ const EFFECTS: Record<string, Effect[]> = {
   session: ['security'],
   sandbox: ['security'],
   sandboxDomains: ['security'],
+  sandboxNetwork: ['security'],
   terminalCommand: ['security'],
   notify: ['security'],
   rules: ['security'],
@@ -1970,6 +2156,7 @@ const EFFECTS: Record<string, Effect[]> = {
   labels: ['security'],
   preGate: ['security'],
   regenerate: ['security'],
+  extensions: ['security'],
   trustedAuthors: ['security', 'merging'],
   reviewBots: ['merging'],
   flow: ['merging'],
@@ -1984,6 +2171,7 @@ type Schema = Record<string, unknown>;
 const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
   claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
+  codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
 };
 // A credential's source: a file or a command that prints it.
 const secretSchema = (description: string): Schema => ({ anyOf: [
@@ -2019,12 +2207,17 @@ function configSchema(): Schema {
   const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' };
   const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
+  const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
+  const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] };
+  const reviewEntry: Schema = { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] };
   const forms: Record<string, Schema> = {
     models: fields({
-      build: { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] },
-      review: { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] },
+      build: { anyOf: [buildEntry, riskMap(buildEntry)] },
+      review: { anyOf: [reviewEntry, riskMap(reviewEntry)] },
+      verify: { anyOf: [role, riskMap(role)] },
+      fableFallback: { anyOf: [{ const: 'wait' }, candidate()], default: 'wait', description: 'What runs when every account\'s Fable bucket is full: "wait" (default) or a candidate of the same risk level.' },
       ...Object.fromEntries(['light', ...MONITOR_ROLES].map((r) => [r, role])),
-    }, 'The model of each role: a grade, or candidates { agent, model, effort }; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
+    }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
     monitor: fields({
       folder: pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.'),
       ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
@@ -2084,8 +2277,8 @@ function configSchema(): Schema {
       ? fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'array', minItems: 1, items: { type: 'object', required: ['model'], additionalProperties: false, properties: { model: { type: 'string', pattern: OPEN_MODEL.source } } } }])), 'The open models of each grade, each by its Hugging Face repo id, first one first; each runs on the first model provider that takes it.')
       : fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults; OpenCode\'s open models.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
-    accounts: fields(Object.fromEntries(WORKERS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
-    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
+    accounts: fields(Object.fromEntries(AGENTS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
+    usage: fields({ lines: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
       waits: { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
@@ -2103,8 +2296,9 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude or Codex workers).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
+    sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
@@ -2119,7 +2313,7 @@ function configSchema(): Schema {
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
-    containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
   const effects: Record<string, Effect[]> = {

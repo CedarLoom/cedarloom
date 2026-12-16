@@ -1,9 +1,9 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | run <id> <command> [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--input <json>] [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
-// (clearing approval when changed), runs an approved extension command with a scrubbed environment, timeout, output cap and schema
-// check, or removes one. Only ext run executes extension code.
+// (clearing approval when changed), stores schema-checked settings, runs an approved extension command or action with a scrubbed
+// environment, timeout, output cap and schema check, or removes one. Only ext run executes extension code.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
@@ -18,8 +18,10 @@ import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
+import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
+import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | run <id> <command> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--input <json>] [--json] | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
@@ -90,6 +92,7 @@ function fail(message: string): never { throw new CliError(message, 1); }
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
 const recordsPath = (store: string) => join(store, 'extensions.json');
+const settingsPath = (store: string) => join(store, 'settings.json');
 const lockPath = (store: string) => join(store, 'extensions.lock');
 
 function gitStderr(error: unknown): string {
@@ -117,6 +120,45 @@ function writeRecords(store: string, records: Record<string, ExtensionRecord>): 
   const tmp = `${file}.${randomUUID()}.tmp`;
   try {
     writeFileSync(tmp, `${JSON.stringify(records, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+    renameSync(tmp, file);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+function readAllSettings(realStore: string): Record<string, Record<string, unknown>> {
+  let raw: unknown;
+  try {
+    raw = readRegularJsonFile(settingsPath(realStore), 'settings.json');
+  } catch (e) {
+    fail(e instanceof Error ? e.message : escaped(String(e)));
+  }
+  if (raw === undefined) return {};
+  if (!isObject(raw)) fail('settings.json: must be a JSON object');
+  const out = Object.create(null) as Record<string, Record<string, unknown>>;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!isObject(v)) fail(`settings.json: settings for ${escaped(k)} must be a JSON object`);
+    out[k] = { ...v };
+  }
+  return out;
+}
+
+function hasNonFiniteNumber(value: unknown): boolean {
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (Array.isArray(value)) return value.some(hasNonFiniteNumber);
+  if (isObject(value)) return Object.values(value).some(hasNonFiniteNumber);
+  return false;
+}
+
+function writeAllSettings(realStore: string, allSettings: Record<string, Record<string, unknown>>): void {
+  const payload = `${JSON.stringify(allSettings, null, 2)}\n`;
+  if (Buffer.byteLength(payload, 'utf8') > MAX_JSON_FILE_BYTES) {
+    fail(`settings.json: larger than ${MAX_JSON_FILE_BYTES} bytes`);
+  }
+  const file = settingsPath(realStore);
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(tmp, payload, { flag: 'wx', mode: 0o600 });
     renameSync(tmp, file);
   } finally {
     rmSync(tmp, { force: true });
@@ -633,7 +675,15 @@ function listExtensions(args: string[], rt: Runtime): void {
     return;
   }
 
-  const records = readRecords(storeDir(rt.env));
+  const store = storeDir(rt.env);
+  let realStore: string | null = null;
+  try {
+    realStore = verifyStoreDir(store);
+  } catch (e) {
+    fail(e instanceof Error ? e.message : escaped(String(e)));
+  }
+  const records = realStore ? readRecords(realStore) : {};
+  const allSettings = realStore ? readAllSettings(realStore) : {};
   const rows = Object.keys(records)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((id) => {
@@ -648,6 +698,40 @@ function listExtensions(args: string[], rt: Runtime): void {
       const source = typeof sourceVal === 'string' ? sourceVal : '';
       const commit = typeof commitVal === 'string' ? commitVal : '';
       const approved = approvedVal === true && typeof approvedCommitVal === 'string' && FULL_SHA.test(approvedCommitVal) && approvedCommitVal === commit;
+      const extSettings = Object.hasOwn(allSettings, id) ? allSettings[id]! : {};
+      const rawViews = own(manifest, 'views');
+      const views = Array.isArray(rawViews)
+        ? rawViews.filter(isObject).map((v) => ({
+            name: typeof own(v, 'name') === 'string' ? own(v, 'name') as string : '',
+            kind: typeof own(v, 'kind') === 'string' ? own(v, 'kind') as string : '',
+            command: typeof own(v, 'command') === 'string' ? own(v, 'command') as string : '',
+          }))
+        : [];
+      const rawActions = own(manifest, 'actions');
+      const actions = Array.isArray(rawActions)
+        ? rawActions.filter(isObject).map((a) => {
+            const input = own(a, 'input');
+            return {
+              name: typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '',
+              description: typeof own(a, 'description') === 'string' ? own(a, 'description') as string : '',
+              view: typeof own(a, 'view') === 'string' ? own(a, 'view') as string : '',
+              ...(isObject(input) ? { input } : {}),
+            };
+          })
+        : [];
+      const rawSettings = own(manifest, 'settings');
+      const settings = Array.isArray(rawSettings)
+        ? rawSettings.filter(isObject).map((s) => {
+            const name = typeof own(s, 'name') === 'string' ? own(s, 'name') as string : '';
+            const schema = own(s, 'schema');
+            return {
+              name,
+              description: typeof own(s, 'description') === 'string' ? own(s, 'description') as string : '',
+              schema: isObject(schema) ? schema : {},
+              ...(name && Object.hasOwn(extSettings, name) ? { value: extSettings[name] } : {}),
+            };
+          })
+        : [];
       return {
         id,
         version: typeof versionVal === 'string' ? versionVal : '',
@@ -656,10 +740,13 @@ function listExtensions(args: string[], rt: Runtime): void {
         approved,
         catalog: catalogStatus(catalog, id, source, commit),
         contributions: contributions(manifest),
+        views,
+        actions,
+        settings,
       };
     });
   if (json) {
-    rt.stdout(`${JSON.stringify(rows, null, 2)}\n`);
+    rt.stdout(`${safeJson(rows, 2)}\n`);
     return;
   }
   if (!rows.length) {
@@ -678,49 +765,138 @@ function removeExtension(args: string[], rt: Runtime): void {
   const id = args[0]!;
   if (!ID.test(id)) usage(`ext remove: invalid extension id: ${escaped(id)}`);
   const store = storeDir(rt.env);
+  let realStore: string | null;
   try {
-    readdirSync(store);
+    realStore = verifyStoreDir(store);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') fail(`${id} is not in the store`);
-    throw e;
+    fail(e instanceof Error ? e.message : escaped(String(e)));
   }
-  withLock(lockPath(store), () => {
-    const records = readRecords(store);
+  if (!realStore) fail(`${id} is not in the store`);
+  withLock(lockPath(realStore), () => {
+    const records = readRecords(realStore);
     const hasRecord = Object.hasOwn(records, id);
-    const folder = readdirSync(store).find((e) => e.toLowerCase() === id);
+    const folder = readdirSync(realStore).find((e) => e.toLowerCase() === id);
     if (!hasRecord && !folder) fail(`${id} is not in the store`);
+    // Validate settings.json BEFORE mutating extensions.json so a corrupt or symlinked settings file leaves state intact.
+    const allSettings = readAllSettings(realStore);
+    const hasSettings = Object.hasOwn(allSettings, id);
     if (hasRecord) {
       delete records[id];
-      writeRecords(store, records);
+      writeRecords(realStore, records);
     }
-    if (folder) rmSync(join(store, folder), { recursive: true, force: true });
+    if (hasSettings) {
+      delete allSettings[id];
+      writeAllSettings(realStore, allSettings);
+    }
+    if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
   }, LOCK_WAIT_MS);
   rt.stdout(`Removed ${id}.\n`);
 }
 
-function parseRunArgs(args: string[]): { id: string; command: string } {
+function setExtensionSetting(args: string[], rt: Runtime): void {
+  if (args.length !== 3) usage('ext set <id> <key> <value>');
+  const [id, key, rawValue] = args as [string, string, string];
+  if (!ID.test(id)) usage(`ext set: invalid extension id: ${escaped(id)}`);
+  if (!NAME.test(key)) usage(`ext set: invalid setting key: ${escaped(key)}`);
+  let parsedValue: unknown;
+  try {
+    parsedValue = JSON.parse(rawValue);
+  } catch (e) {
+    fail(`ext set: value must be valid JSON: ${escaped((e as Error).message)}`);
+  }
+  if (hasNonFiniteNumber(parsedValue)) {
+    fail('ext set: value must not contain non-finite numbers');
+  }
+
+  const store = storeDir(rt.env);
+  let realStore: string | null;
+  try {
+    realStore = verifyStoreDir(store);
+  } catch (e) {
+    fail(e instanceof Error ? e.message : escaped(String(e)));
+  }
+  if (!realStore) fail(`${id} is not in the store`);
+
+  withLock(lockPath(realStore), () => {
+    let parsedRecords: unknown;
+    try {
+      parsedRecords = readRegularJsonFile(recordsPath(realStore), 'extensions.json');
+    } catch (e) {
+      fail(e instanceof Error ? e.message : escaped(String(e)));
+    }
+    if (parsedRecords === undefined || !isObject(parsedRecords) || !Object.hasOwn(parsedRecords, id)) {
+      fail(`${id} is not in the store`);
+    }
+    const rec = parsedRecords[id];
+    const manifest = isObject(rec) ? own(rec, 'manifest') : undefined;
+    if (!isObject(manifest)) fail(`extensions.json: invalid manifest for ${id}`);
+
+    const rawSettings = own(manifest, 'settings');
+    const entry = Array.isArray(rawSettings)
+      ? rawSettings.find((s) => isObject(s) && own(s, 'name') === key)
+      : undefined;
+    if (!isObject(entry)) fail(`${id} has no setting ${escaped(key)}`);
+    const schema = own(entry, 'schema');
+    if (!isObject(schema)) fail(`${id} setting ${key} has an invalid schema`);
+    if (hasSecretSchema(schema)) fail(`${id} setting ${key} is marked secret: tokens stay out of extensions`);
+    const sErrors = schemaErrors(schema);
+    if (sErrors.length) fail(`${id} setting ${key} schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
+    const vErrors = validateSchema(schema, parsedValue);
+    if (vErrors.length) fail(`${id} setting ${key} failed schema:\n${vErrors.map((e) => `  ${e}`).join('\n')}`);
+
+    const allSettings = readAllSettings(realStore);
+    const current = Object.hasOwn(allSettings, id) ? { ...allSettings[id] } : {};
+    current[key] = parsedValue;
+    allSettings[id] = current;
+    writeAllSettings(realStore, allSettings);
+  }, LOCK_WAIT_MS);
+  rt.stdout(`Set ${id}.${key}.\n`);
+}
+
+function parseRunArgs(args: string[]): { id: string; command: string; hasInput: boolean; input?: unknown } {
   let id: string | undefined;
   let command: string | undefined;
   let json = false;
-  for (const arg of args) {
+  let hasInput = false;
+  let rawInput: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
     if (arg === '--json' && !json) json = true;
-    else if (arg.startsWith('-')) usage('ext run <id> <command> [--json]');
+    else if (arg === '--input' && !hasInput) {
+      const value = args[i + 1];
+      if (value === undefined) usage('ext run <id> <command> [--input <json>] [--json]');
+      hasInput = true;
+      rawInput = value;
+      i++;
+    } else if (arg.startsWith('-')) usage('ext run <id> <command> [--input <json>] [--json]');
     else if (id === undefined) id = arg;
     else if (command === undefined) command = arg;
-    else usage('ext run <id> <command> [--json]');
+    else usage('ext run <id> <command> [--input <json>] [--json]');
   }
-  if (id === undefined || command === undefined) usage('ext run <id> <command> [--json]');
+  if (id === undefined || command === undefined) usage('ext run <id> <command> [--input <json>] [--json]');
   if (!ID.test(id)) usage(`ext run: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(command)) usage(`ext run: invalid command name: ${escaped(command)}`);
-  return { id, command };
+  let input: unknown;
+  if (hasInput) {
+    try {
+      input = JSON.parse(rawInput!);
+    } catch (e) {
+      fail(`ext run: --input must be valid JSON: ${escaped((e as Error).message)}`);
+    }
+    if (hasNonFiniteNumber(input)) {
+      fail('ext run: --input must not contain non-finite numbers');
+    }
+  }
+  return { id, command, hasInput, ...(hasInput ? { input } : {}) };
 }
 
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, command } = parseRunArgs(args);
+  const { id, command, hasInput, input } = parseRunArgs(args);
   let result: unknown;
   try {
     result = await runExtensionCommand(storeDir(rt.env), id, command, {
       env: rt.env,
+      ...(hasInput ? { hasInput: true, input } : {}),
       ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : {}),
       ...(rt.maxOutputBytes !== undefined ? { maxOutputBytes: rt.maxOutputBytes } : {}),
     });
@@ -748,6 +924,7 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else if (sub === 'list') listExtensions(rest, rt);
     else if (sub === 'approve') await approveExtension(rest, rt);
     else if (sub === 'update') updateExtension(rest, rt);
+    else if (sub === 'set') setExtensionSetting(rest, rt);
     else if (sub === 'run') await runExtension(rest, rt);
     else if (sub === 'remove') removeExtension(rest, rt);
     else usage(USAGE);

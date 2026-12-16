@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { gate } from './process.mts';
+import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
 import { below, configIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
 
@@ -13,8 +13,9 @@ export const ownerRepositories = (owner: string) => host<Listed[]>('repository',
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number };
-type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
+type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; createdAt?: string | null; question?: OpenQuestion };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; createdAt?: (target: string) => Promise<string | null>; question?: (target: string) => Promise<OpenQuestion | null> };
 export const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 // The plugin's scripts run at most 4 at once: each is a Node process.
 const scriptGate = gate(4);
@@ -59,7 +60,7 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 // status, conclusion null while pending.
 export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
-type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number };
+type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
 // needs-human label, or no draft (as mergeable needs) from a fork or release-please.
 const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, l: Labels) =>
@@ -115,9 +116,10 @@ export function readPolledPulls(): PolledPulls | null {
     const validChanged = isObject(v) && (v['changedFiles'] === undefined || (typeof v['changedFiles'] === 'number' && v['changedFiles'] >= 0));
     const validReview = isObject(v) && (v['reviewDecision'] === undefined || v['reviewDecision'] === null || typeof v['reviewDecision'] === 'string');
     const validState = isObject(v) && (v['state'] === undefined || typeof v['state'] === 'string');
+    const validCreated = isObject(v) && (v['createdAt'] === undefined || v['createdAt'] === null || typeof v['createdAt'] === 'string');
     if (!isObject(v) || v['number'] !== n || !Number.isInteger(n) || n <= 0 || typeof v['url'] !== 'string' || typeof v['isDraft'] !== 'boolean' || typeof v['isCrossRepository'] !== 'boolean'
       || typeof v['headRefName'] !== 'string' || typeof v['baseRefName'] !== 'string' || typeof v['headRefOid'] !== 'string'
-      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validChecks || !validFiles || !validChanged || !validReview || !validState) {
+      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validChecks || !validFiles || !validChanged || !validReview || !validState || !validCreated) {
       invalid.add(lower);
       continue;
     }
@@ -137,6 +139,7 @@ export function readPolledPulls(): PolledPulls | null {
       headRefOid: v['headRefOid'],
       files,
       changedFiles: (v['changedFiles'] as number | undefined) ?? files.length,
+      createdAt: typeof v['createdAt'] === 'string' && v['createdAt'] ? v['createdAt'] : null,
     });
   }
   for (const lower of invalid) fresh.delete(lower);
@@ -446,6 +449,8 @@ const TODO_KINDS: Kind[] = [
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
     page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
+    createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
+    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? readOpenQuestion(t) : null; },
   },
   {
     id: 'needs-human', targets: openPrs,
@@ -457,6 +462,8 @@ const TODO_KINDS: Kind[] = [
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },
+    createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
+    question: readOpenQuestion,
   },
   {
     // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
@@ -475,12 +482,32 @@ const TODO_KINDS: Kind[] = [
       return issue.state === 'OPEN' && on.length && !issue.labels.includes(l.deferred.toLowerCase()) ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
     },
     page: async (t) => { const [, , issue] = await issueOf(t); return issue.url; },
+    createdAt: async (t) => { const [, , issue] = await issueOf(t); return issue.createdAt; },
+    question: readOpenQuestion,
   },
 ];
+
+// Best-effort read of the active structured CedarLoom question on target through the installed plugin's question.mts open.
+async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  const folder = pluginInstall()?.folder;
+  if (!m?.[1] || !REPO.test(m[1]) || !folder) return null;
+  try {
+    const repo = m[1], n = Number(m[2]);
+    const { needsHuman } = await labelsFor(repo);
+    const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
+    const out = await scriptGate(() => started(process.execPath, [join(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
+    if (out.status !== 0 || !out.stdout.trim()) return null;
+    const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
+    return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 // The labels of an issue that waits for the owner.
 const ownerIssueLabels = (l: Labels) => [l.needsHuman, l.decision];
-type Issue = { title: string; state: string; labels: string[]; url: string };
-type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt: string };
+type Issue = { title: string; state: string; labels: string[]; url: string; createdAt: string | null };
+type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null };
 // Issues by owner/repo#number: the listing's, read once per run.
 const issues = new Map<string, Issue>();
 let listedIssues: Promise<string[]> | undefined;
@@ -506,9 +533,9 @@ async function readOwnerIssues(notRead: (text: string) => void): Promise<string[
       return [];
     }
     const found = new Map((lists as ListedIssue[][]).flat().map((i) => [i.number, i]));
-    return [...found.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((i) => {
+    return [...found.values()].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((i) => {
       const target = `${repo}#${i.number}`;
-      issues.set(target, { title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()) });
+      issues.set(target, { title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()), createdAt: typeof i.createdAt === 'string' && i.createdAt ? i.createdAt : null });
       return target;
     });
   });
@@ -520,11 +547,12 @@ async function issueOf(target: string): Promise<[string, number, Issue]> {
   const repo = m[1], n = Number(m[2]);
   const listed = issues.get(target);
   if (listed) return [repo, n, listed];
-  const read = await host<{ title: string; state: string; url: string; labels: { name: string }[] }>('issues', 'read', repo, repo, n);
-  return [repo, n, { title: read.title, state: read.state, url: read.url, labels: read.labels.map((l) => l.name.toLowerCase()) }];
+  const read = await host<{ title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string }>('issues', 'read', repo, repo, n);
+  return [repo, n, { title: read.title, state: read.state, url: read.url, labels: read.labels.map((l) => l.name.toLowerCase()), createdAt: typeof read.createdAt === 'string' && read.createdAt ? read.createdAt : null }];
 }
+const isItemTarget = (target: string) => { const m = /^(.+)#(\d+)$/.exec(target); return Boolean(m?.[1] && REPO.test(m[1])); };
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
-export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): Promise<Step[]> {
+export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS, includeQuestions = false): Promise<Step[]> {
   const found = await Promise.all(kinds.map(async (kind): Promise<Step[]> => {
     let targets: string[];
     try { targets = await kind.targets(notRead, refresh); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); return []; }
@@ -534,12 +562,20 @@ export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KI
         if (reason === null) return [];
         const sensitive = (await kind.sensitive?.(target)) ?? [];
         const command = (await kind.command?.(target)) ?? null, page = (await kind.page?.(target)) ?? null;
-        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}) }];
+        const createdAt = kind.createdAt ? await kind.createdAt(target) : undefined;
+        const question = includeQuestions ? ((await kind.question?.(target)) ?? null) : null;
+        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}), ...(createdAt !== undefined ? { createdAt } : {}), ...(question ? { question } : {}) }];
       } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); return []; }
     }));
     return steps.flat();
   }));
-  return found.flat();
+  // Resolve createdAt for item targets of kinds without their own createdAt callback after all concurrent listings settle.
+  const cachedCreated = new Map<string, string | null>();
+  for (const [k, pr] of prs) cachedCreated.set(k.toLowerCase(), typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null);
+  for (const [k, issue] of issues) if (!cachedCreated.has(k.toLowerCase())) cachedCreated.set(k.toLowerCase(), issue.createdAt);
+  return found.flat().map((step) => (step.createdAt === undefined && isItemTarget(step.target)
+    ? { ...step, createdAt: cachedCreated.get(step.target.toLowerCase()) ?? null }
+    : step));
 }
 // steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
 // it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. The reads
@@ -621,7 +657,7 @@ export async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await byUnblocked(await openSteps(warn, c.refresh), warn);
+  const steps = await byUnblocked(await openSteps(warn, c.refresh, TODO_KINDS, Boolean(c.json)), warn);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
