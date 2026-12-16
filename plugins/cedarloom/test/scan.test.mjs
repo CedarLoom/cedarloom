@@ -353,6 +353,9 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
     { type: 'assistant', timestamp: '2026-12-01T08:03:00.000Z', message: { id: 'm3', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu4', name: 'Agent', input: { subagent_type: 'Explore' } }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
     { type: 'user', timestamp: '2026-12-01T08:03:30.000Z', toolUseResult: { agentId: 'e1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu4', content: 'done' }] } },
     { type: 'assistant', timestamp: '2026-12-01T08:04:00.000Z', message: { id: 'm4', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu5', name: 'Agent', input: { subagent_type: 'Plan' } }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
+    // Empty matched by agentId with a zero-token transcript: a compaction sidechain inside its window must not attach to it.
+    { type: 'assistant', timestamp: '2026-12-01T08:05:00.000Z', message: { id: 'm5', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu6', name: 'Agent', input: { subagent_type: 'Empty' } }], usage: { input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
+    { type: 'user', timestamp: '2026-12-01T08:05:30.000Z', toolUseResult: { agentId: 'empty1' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu6', content: 'stopped' }] } },
   ]));
   // Earlier timestamp than agent-e1 so pass order is tested too: must not steal Explore's spawn.
   writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-acompact.jsonl'), jsonl([
@@ -365,6 +368,12 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
   writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-stray.jsonl'), jsonl([
     { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:04:05.000Z', message: { id: 'ms9', model: 'claude-haiku-5', content: [], usage: { input_tokens: 50, output_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
   ]));
+  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-empty1.jsonl'), jsonl([
+    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:05:05.000Z', message: { id: 'me0', model: '<synthetic>', content: [] } },
+  ]));
+  writeFileSync(join(claudeDir, 's1', 'subagents', 'agent-acompact2.jsonl'), jsonl([
+    { type: 'assistant', isSidechain: true, timestamp: '2026-12-01T08:05:10.000Z', message: { id: 'mc2', model: 'claude-haiku-5', content: [], usage: { input_tokens: 150, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
+  ]));
   // Codex: skipped usage record (no model) resets pendingTools; failed skill output clears skill; multi-day spawns keep per-day tokens.
   const codexDir = join(root, 'codex', 'sessions', '2026', '12', '01');
   mkdirSync(codexDir, { recursive: true });
@@ -376,6 +385,8 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
     { timestamp: '2026-12-01T09:00:04Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'cx2', name: 'toolC', input: 'ls' } },
     { timestamp: '2026-12-01T09:00:05Z', type: 'token_usage_record', payload: { response_id: 'r1', model: 'gpt-6.2-sol', usage: { input_tokens: 100, output_tokens: 10 } } },
     { timestamp: '2026-12-01T09:01:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc1', name: 'spawn_agent', arguments: '{"agent_type":"reviewer"}' } },
+    { timestamp: '2026-12-01T09:02:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc3', name: 'spawn_agent', arguments: '{"agent_type":"tied"}' } },
+    { timestamp: '2026-12-01T09:02:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc4', name: 'spawn_agent', arguments: '{"agent_type":"tied"}' } },
     { timestamp: '2026-12-02T09:01:00Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc2', name: 'spawn_agent', arguments: '{"agent_type":"reviewer"}' } },
   ]));
   writeFileSync(join(codexDir, 'rollout-2.jsonl'), jsonl([
@@ -386,10 +397,19 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
     { timestamp: '2026-12-02T09:01:02Z', type: 'session_meta', payload: { id: 'c3', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
     { timestamp: '2026-12-02T09:01:03Z', type: 'token_usage_record', payload: { response_id: 'r3', model: 'gpt-6.2-sol', usage: { input_tokens: 30, output_tokens: 3 } } },
   ]));
-  // Child rollout whose session_meta is before --since 2026-12-02 must not land on 2026-12-02's spawn.
+  // Child rollout whose session_meta precedes all spawns must not attach to a later spawn.
   writeFileSync(join(codexDir, 'rollout-4.jsonl'), jsonl([
     { timestamp: '2026-11-30T09:00:00Z', type: 'session_meta', payload: { id: 'c4', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
     { timestamp: '2026-12-02T09:05:00Z', type: 'token_usage_record', payload: { response_id: 'r4', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
+  ]));
+  // Two children for two Codex spawns of the same role at the same timestamp both attribute to that role's row.
+  writeFileSync(join(codexDir, 'rollout-5.jsonl'), jsonl([
+    { timestamp: '2026-12-01T09:02:01Z', type: 'session_meta', payload: { id: 'c5', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'tied' } } } } },
+    { timestamp: '2026-12-01T09:02:02Z', type: 'token_usage_record', payload: { response_id: 'r5', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
+  ]));
+  writeFileSync(join(codexDir, 'rollout-6.jsonl'), jsonl([
+    { timestamp: '2026-12-01T09:02:01Z', type: 'session_meta', payload: { id: 'c6', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'tied' } } } } },
+    { timestamp: '2026-12-01T09:02:02Z', type: 'token_usage_record', payload: { response_id: 'r6', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
   ]));
   const ag = join(root, '.gemini', 'antigravity-cli');
   mkdirSync(join(ag, 'brain', 'ag1', '.system_generated', 'logs'), { recursive: true });
@@ -417,14 +437,16 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
   assert.equal(full.status, 0, full.stderr);
   const report = JSON.parse(full.stdout);
   const callInput = (agent, kind, n) => report.calls.find((c) => c.agent === agent && c.kind === kind && c.name === n)?.input_tokens;
-  assert.equal(callInput('claude', 'skill', 'alpha'), 141);
+  assert.equal(callInput('claude', 'skill', 'alpha'), 151);
   assert.equal(callInput('claude', 'skill', 'broken'), 0);
   assert.equal(callInput('claude', 'skill', 'tpyo'), 0);
   assert.equal(callInput('claude', 'subagent', 'Explore'), 7);
   assert.equal(callInput('claude', 'subagent', 'Plan'), 0);
+  assert.equal(callInput('claude', 'subagent', 'Empty'), 0);
   assert.equal(callInput('codex', 'tool', 'toolA'), 0);
   assert.equal(callInput('codex', 'tool', 'toolC'), 100);
   assert.equal(callInput('codex', 'skill', 'badcodex'), 0);
+  assert.equal(callInput('codex', 'subagent', 'tied'), 80);
   assert.equal(callInput('antigravity', 'skill', 'good'), 26);
   assert.equal(callInput('antigravity', 'skill', 'bad'), 0);
   const codexDays = report.usage.filter((u) => u.agent === 'codex' && u.kind === 'subagent' && u.name === 'reviewer').map((u) => [u.day, u.input_tokens]);

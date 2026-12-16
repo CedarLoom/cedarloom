@@ -282,6 +282,7 @@ async function scan(args: string[], scores: boolean) {
   const passed = new Set<string>(); // the sessions whose first working folder passed the check below
   const claudeSpawns = new Map<string, { file: string; session: string; row: Usage; from: number; to?: number }>();
   const claudeAgentRow = new Map<string, { file: string; session: string; row: Usage; from: number; to?: number }>();
+  const claudeMetaTools = new Set<string>();
   const claudeSubagents: { session: string; file: string; agentId: string | undefined; meta: { toolUseId?: unknown; agentType?: unknown } | undefined; firstTime: number | undefined; spent: Spent }[] = [];
   // The first working folder a transcript names, without counting its lines.
   const firstCwd = async (file: string) => {
@@ -472,14 +473,20 @@ async function scan(args: string[], scores: boolean) {
       }
       if (!away.has(session)) {
         for (const { used, tools } of turns.values()) if (used && tools.length) splitSpent(tools, used);
-        if (subagent && hasTokens(subSpent)) {
-          claudeSubagents.push({ session, file, agentId: subAgentId, meta: readMeta(`${file.slice(0, -'.jsonl'.length)}.meta.json`), firstTime: subFirstTime, spent: subSpent });
+        if (subagent) {
+          const meta = readMeta(`${file.slice(0, -'.jsonl'.length)}.meta.json`);
+          if (typeof meta?.toolUseId === 'string') claudeMetaTools.add(meta.toolUseId);
+          if (hasTokens(subSpent)) claudeSubagents.push({ session, file, agentId: subAgentId, meta, firstTime: subFirstTime, spent: subSpent });
         }
         read.push([folder, session]);
       }
     }
   }
-  const matchedClaude = new Set<{ file: string; session: string; row: Usage; from: number; to?: number }>();
+  const matchedClaude = new Set(claudeAgentRow.values());
+  for (const id of claudeMetaTools) {
+    const spawn = claudeSpawns.get(id);
+    if (spawn) matchedClaude.add(spawn);
+  }
   const unresolvedClaude: typeof claudeSubagents = [];
   for (const sub of claudeSubagents) {
     const byAgent = sub.agentId ? claudeAgentRow.get(`${sub.session}\0${sub.agentId}`) : undefined;
@@ -634,11 +641,9 @@ async function scan(args: string[], scores: boolean) {
     const eligible = codexSpawns.filter((s) => !matchedCodex.has(s) && s.session === sub.session && s.role === sub.role && s.from <= sub.firstTime!);
     if (!eligible.length) continue;
     const latestFrom = Math.max(...eligible.map((s) => s.from));
-    const best = eligible.filter((s) => s.from === latestFrom);
-    if (best.length === 1) {
-      addSpent(best[0]!.row, sub.spent);
-      matchedCodex.add(best[0]!);
-    }
+    const chosen = eligible.find((s) => s.from === latestFrom)!;
+    addSpent(chosen.row, sub.spent);
+    matchedCodex.add(chosen);
   }
 
   // Antigravity: brain/<conversation>/.system_generated/logs/transcript_full.jsonl, one per conversation, whose database in
