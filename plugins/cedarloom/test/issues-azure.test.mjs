@@ -184,3 +184,71 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(calls[21].body, [{ op: 'remove', path: '/relations/0' }]);
   },
 ));
+
+test('azure inventory and solved', () => withEnv(
+  { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
+  () => {
+    const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
+    const prDone = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        pullRequestId: 22,
+        title: 'fix: auth renewal',
+        status: 'completed',
+        closedDate: '2026-06-07T10:00:00Z',
+        lastMergeTargetCommit: { commitId: 'base22' },
+        lastMergeCommit: { commitId: 'merge22' },
+      }),
+    });
+    const iters = JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ id: 1 }, { id: 2 }] }) });
+    const changes = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        changeEntries: [
+          { item: { path: '/src/auth.ts' }, changeType: 'edit' },
+          { item: { path: '/src/old.ts' }, changeType: 'delete' },
+        ],
+      }),
+    });
+    const onePrWorkItem = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        id: 294,
+        fields: { 'System.Title': 'Auth updates', 'System.Description': 'Details', 'System.State': 'Closed' },
+        relations: [{ rel: 'ArtifactLink', url: 'vstfs:///Git/PullRequestId/proj-1%2Frepo-1%2F22' }],
+      }),
+    });
+    const { run } = replay(['wiql', 'batch', 'comments', onePrWorkItem, prDone, iters, changes, 'not-found']);
+    const p = azureIssues(run);
+    const inv = p.inventory(repo, 'open');
+    assert.equal(inv.complete, true);
+    assert.deepEqual(inv.failures, []);
+    assert.equal(inv.issues.length, 1);
+    assert.equal(inv.issues[0].number, 294);
+    assert.equal(inv.issues[0].comments.totalCount, 1);
+
+    const solved = p.solved(repo, [294, 999]);
+    assert.equal(solved.repo, repo);
+    assert.deepEqual(solved.issues.get(294), {
+      title: 'Auth updates',
+      body: 'Details',
+      closedBy: [{
+        title: 'fix: auth renewal',
+        merged: true,
+        mergedAt: '2026-06-07T10:00:00Z',
+        baseRefOid: 'base22',
+        mergeCommit: 'merge22',
+        baseRepository: repo,
+        changedFiles: 2,
+        files: [
+          { path: 'src/auth.ts', deleted: false },
+          { path: 'src/old.ts', deleted: true },
+        ],
+      }],
+    });
+    assert.equal(solved.issues.has(999), false);
+  },
+));

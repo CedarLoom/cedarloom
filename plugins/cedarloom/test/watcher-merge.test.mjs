@@ -12,7 +12,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, trustedAuthors: ['coderabbitai[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, reviewBots: { logins: ['coderabbitai[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -60,8 +60,9 @@ mkdirSync(join(root, 'a'));
 git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
-// gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
-// those in the file prs, and the inline comments of #10 of o/a are the lines of the file comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
+// gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; at a head
+// starting with queue its base requires a merge queue, whose entry holds that head (another one at queue-other) and leaves it open; o/a's open pull requests are
+// those in the file prs, and #10 of o/a has no inline comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -77,8 +78,14 @@ const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
 const NO_LINKS = '{"truncated":false,"links":[]}';
 writeFileSync(treeFile, NO_LINKS);
-const comments = join(root, 'comments');
-writeFileSync(comments, '');
+// #10's body as a JSON string, its closing issues as the watcher's --jq filter prints them, and the body of issue o/a#5 as a JSON string.
+const bodyFile = join(root, 'body.json');
+const closingFile = join(root, 'closing.json');
+const issueFile = join(root, 'issue.json');
+const risk = (...lines) => `## Summary\n\nThe change.\n\n## Merge risk\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`;
+const LOW = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - a test covers it.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the test fails on a regression.'];
+const merging = ({ body = risk(...LOW), closing = '[]', issue = '' } = {}) => { writeFileSync(bodyFile, JSON.stringify(body)); writeFileSync(closingFile, closing); writeFileSync(issueFile, JSON.stringify(issue)); };
+merging();
 // o/a's default branch as GitHub's GraphQL query gives it, with its cedarloom.json (f0), none by default.
 const repoFile = join(root, 'repo.json');
 const repoAnswer = (config) => writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: config ? { text: JSON.stringify(config), isTruncated: false } : null, f1: null, f2: null, f3: null } } })}\n`);
@@ -90,6 +97,11 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
+  "pr view 10 -R o/a --json closingIssuesReferences "*) read -r closing < '${closingFile}'; echo "$closing" ;;
+  *closedByPullRequestsReferences*"n=5") read -r body < '${issueFile}'; printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"x","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-08T00:00:00Z","body":'"$body"',"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo 0 ;;
+  *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
+  "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
   "pr view 7 -R o/r --json number,"*) state=OPEN; auto=null; if grep -q '^pr merge 7 -R o/r --squash' '${calls}'; then [ "$head" = unread ] && exit 1; state=MERGED; [ "$head" = armed ] && { state=OPEN; auto='{"enabledAt":"2026-12-08T00:00:00Z"}'; }; fi; echo '{"number":7,"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":'"$auto"',"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=r -f oid="*) case "$head" in bare) ;; status) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}'; echo '{"context":"deploy","state":"PENDING","createdAt":"2026-12-08T00:00:00Z","targetUrl":null}' ;; fork) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"name":"ci"}}}}' ;; nullid) echo '{"name":"checks","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1","checkSuite":{"workflowRun":{"databaseId":21,"workflow":{"name":"ci"}}}}'; echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2","checkSuite":{"workflowRun":{"databaseId":null,"workflow":{"name":"ci"}}}}' ;; *) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;; esac ;;
   "pr merge 7 -R o/r --disable-auto") [ "$head" = armed ] && exit 1; exit 0 ;;
@@ -106,13 +118,13 @@ case "$*" in
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
-  "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; echo '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":"","headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
+  "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
   "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
-  "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${comments}' ;;
+  "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -126,11 +138,11 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
 const { cycle, merge } = await import('../watcher/cedarloom.mts');
-// The result of merging #7 at head abc while GitHub reads the head as current, and the gh calls it made.
-const run = (current) => {
+// The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
+const run = (current, queue = false) => {
   writeFileSync(calls, '');
   writeFileSync(headFile, `${current}\n`);
-  const result = merge('o/r', 7, 'abc', 'main');
+  const result = merge('o/r', 7, queue ? current : 'abc', 'main', queue);
   return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 
@@ -139,6 +151,17 @@ test('watcher merge: a squash merge pinned to the judged head, never with --admi
   assert.equal(result, 'merged abc');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), ['pr merge 7 -R o/r --squash --match-head-commit abc']);
   assert.deepEqual(gh.filter((c) => /--admin|--auto/.test(c)), []);
+});
+
+test('watcher merge: merge queue enqueue: a base that requires a merge queue gets the pull request enqueued at the judged head, never merged, and counted as merging', () => {
+  const { result, gh } = run('queue', true);
+  assert.equal(result, 'queued queue');
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge') || c.includes('labels[]=needs-owner')), []);
+  assert.ok(gh.some((c) => c.includes('enqueuePullRequest') && c.includes('id=PR_7') && c.includes('head=queue')), gh.join('\n'));
+  // An entry at another head is taken out again, and the owner takes it.
+  const other = run('queue-other', true);
+  assert.match(other.result, /^not queued: /);
+  for (const call of ['dequeuePullRequest', 'labels[]=needs-owner']) assert.ok(other.gh.some((c) => c.includes(call)), other.gh.join('\n'));
 });
 
 test('watcher merge: auto-merge may be on after a read again or a turn-off that fails: it is turned off once more and the pull request takes needs-owner', () => {
@@ -269,7 +292,7 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 // m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {} } = {}) => {
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {}, grade, author = 'me' } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
@@ -277,7 +300,8 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
   writeFileSync(baseFile, base);
-  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  merging(grade);
+  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: author }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
   if (!m) {
     m = memory();
@@ -286,7 +310,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclus
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(m); } finally { console.log = log; writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(prs, '[]'); }
+  try { cycle(m); } finally { console.log = log; merging(); writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(prs, '[]'); }
   return { lines, gh: readFileSync(calls, 'utf8').split('\n') };
 };
 
@@ -325,6 +349,70 @@ test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comm
   const workflow = gate([10], { config: { ownerAsk: 'bypass' } });
   assert.ok(workflow.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), workflow.lines.join('\n'));
   assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+// #10's branch holding main's tip, as the conflict follow-up test above leaves it, so that each grade test also runs alone.
+const holdsMain = () => {
+  try { git(origin, 'merge-base', '--is-ancestor', 'refs/heads/main', 'refs/heads/feat/7-x'); } catch {
+    const copy = mkdtempSync(join(root, 'copy-'));
+    git(copy, 'clone', '--quiet', '--branch', 'feat/7-x', origin, '.');
+    git(copy, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'merge', '--quiet', '--no-edit', '--no-gpg-sign', 'origin/main');
+    git(copy, 'push', '--quiet', 'origin', 'feat/7-x');
+  }
+};
+const A_TXT = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+const ONE_WAY = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - a test covers it.', 'Door: one-way - it rewrites stored data.', 'Error detection: low - the test fails on a regression.'];
+
+test('watcher merge: merge grade high holds: a one-way door or a body without the five lines takes needs-owner and one comment with the lines; at ownerAsk bypass it merges and says so', () => {
+  holdsMain();
+  const held = gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
+  const head = tip('feat/7-x');
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines high)'), held.lines.join('\n'));
+  assert.deepEqual(held.gh.filter((c) => c.startsWith('pr merge')), []);
+  const said = held.gh.indexOf('pr comment 10 -R o/a --body-file -');
+  assert.ok(said >= 0 && said < held.gh.indexOf('api -X POST repos/o/a/issues/10/labels -f labels[]=needs-owner'), held.gh.join('\n'));
+  assert.ok(held.gh[said + 1].startsWith(`input: CedarLoom merge grade high at ${head}: merge risk lines high.`), held.gh[said + 1]);
+  assert.ok(held.gh[said + 1].includes('- Door: one-way - it rewrites stored data.'), held.gh[said + 1]);
+  const bare = gate([10], { files: A_TXT, grade: { body: '## Summary\n\nThe change.\n' } });
+  assert.ok(bare.lines.includes('o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines: no ## Merge risk section)'), bare.lines.join('\n'));
+  // Low lines count only on the watcher's own pull request: a trusted bot's body may quote them from anywhere.
+  const bot = gate([10], { files: A_TXT, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
+  assert.ok(bot.lines.includes("o/a#10: not merged, labelled needs-owner: merge grade high (merge risk lines: not counted on a pull request the watcher's login did not open)"), bot.lines.join('\n'));
+  const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass' }, grade: { body: risk(...ONE_WAY) } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
+});
+
+test('watcher merge: merge grade medium waits for hours: it merges inside mergeHours and waits outside them', () => {
+  holdsMain();
+  const at = (hours) => { const d = new Date(Date.now() + hours * 3_600_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const medium = { body: risk(LOW[0], 'Impact: medium - the merge step of every repository.', ...LOW.slice(2)) };
+  const later = `${at(2)}-${at(3)}`;
+  const waits = gate([10], { files: A_TXT, config: { mergeHours: later }, grade: medium });
+  assert.ok(waits.lines.includes(`o/a#10: wait: merge grade medium (merge risk lines medium), merges within mergeHours ${later}`), waits.lines.join('\n'));
+  assert.deepEqual(waits.gh.filter((c) => c.startsWith('pr merge') || c.startsWith('pr comment')), []);
+  const merges = gate([10], { files: A_TXT, config: { mergeHours: `${at(-1)}-${at(1)}` }, grade: medium });
+  assert.ok(merges.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; merge grade medium (merge risk lines medium)')), merges.lines.join('\n'));
+});
+
+test('watcher merge: merge grade takes the highest: low merge risk lines with a critical closing issue, or with a build agent whose merges were reverted, grade high', () => {
+  holdsMain();
+  const issue = gate([10], { files: A_TXT, grade: { closing: '[{"repo":"o/a","number":5}]', issue: '**Goal:** A change.\n\nRisk: critical (the merge path).\n' } });
+  assert.ok(issue.lines.includes('o/a#10: not merged, labelled needs-owner: merge grade high (o/a#5 Risk critical)'), issue.lines.join('\n'));
+  // #10's ended build job ran on codex, two of whose five merged changes a commit reverted.
+  const jobsFile = join(dir, 'jobs.json'), tasksFile = join(dir, 'tasks.jsonl'), before = readFileSync(jobsFile, 'utf8');
+  const day = (d) => `2026-12-0${d}T00:00:00.000Z`;
+  const events = [1, 2, 3, 4, 5].flatMap((i) => [
+    { at: day(i), repo: 'o/b', issue: i, pr: i, event: 'ended', job: `b${i}`, kind: 'build', start: day(i), exitAt: null, active: 0, waits: {}, ownerWaits: [], outcome: null, sessionProvider: 'x', agent: 'codex', model: null, effort: null },
+    { at: day(i + 1), repo: 'o/b', issue: i, pr: i, event: 'closed', state: 'merged', pushed: day(i), opened: day(i), ci: [], reviews: [], questions: 0, owner: [], mergeCommit: `m${i}` },
+    ...(i <= 2 ? [{ at: day(i + 2), repo: 'o/b', issue: i, pr: i, event: 'reverted', merge: `m${i}`, commit: `r${i}` }] : []),
+  ]);
+  let reverted;
+  try {
+    writeFileSync(jobsFile, JSON.stringify([{ job: 'build', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', agent: 'codex', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
+    writeFileSync(tasksFile, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    reverted = gate([10], { files: A_TXT });
+  } finally { writeFileSync(jobsFile, before); writeFileSync(tasksFile, ''); }
+  assert.ok(reverted.lines.includes('o/a#10: not merged, labelled needs-owner: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
 test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix, and another pull request of its branch is not', () => {
@@ -379,18 +467,6 @@ test('watcher merge: a base that moved after the poll read it holds the pull req
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
   const notices = join(root, 'state', 'cedarloom', 'watcher', 'notices.json');
   assert.ok(!existsSync(notices) || !readFileSync(notices, 'utf8').includes('step failed o/a#10'));
-});
-
-test('watcher merge: a minor bot text at merge is listed in the merge comment', () => {
-  // #10 of o/a carries one inline review bot comment tagged Minor.
-  writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '**<picture><img alt=""></picture> Minor** · **Functional Correctness**\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/10#discussion_r1' })}\n`);
-  let result;
-  try { result = gate([10], { files: '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' }); } finally { writeFileSync(comments, ''); }
-  const { lines, gh } = result;
-  assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
-  const posted = gh.findIndex((c) => c === 'pr comment 10 -R o/a --body-file -');
-  assert.ok(posted > gh.findIndex((c) => c.startsWith('pr merge 10 -R o/a --squash')), gh.join('\n'));
-  assert.ok(gh[posted + 1].includes('https://github.com/o/a/pull/10#discussion_r1'), gh[posted + 1]);
 });
 
 // The dev container CLI: read-configuration reads the workspace's config, up and build start nothing, and exec runs its command with
@@ -469,4 +545,12 @@ test('watcher merge: generated conflict red gate: a gate that fails pushes nothi
   assert.ok(next.includes(`o/a#14: conflict follow-up: regenerate job ${job.job} failed: the gate failed: exit 1`), next.join('\n'));
   assert.ok(workerTried(next, 14), next.join('\n'));
   assert.ok(!next.some((l) => l.includes('regenerate job') && l.includes('started')), next.join('\n'));
+});
+
+test('watcher: the follow-up cap comes from flow.followUps: at 0 a red pull request goes to the owner with no follow-up', () => {
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const own = (lines) => lines.filter((l) => l.startsWith('o/a#10: '));
+  const capped = gate([10], { conclusion: 'FAILURE', files, config: { flow: { followUps: 0 } } });
+  assert.deepEqual(own(capped.lines), ['o/a#10: needs-owner: 0 follow-ups ran and still CI red: checks']);
+  assert.ok(capped.gh.includes('api -X POST repos/o/a/issues/10/labels -f labels[]=needs-owner'), capped.gh.join('\n'));
 });

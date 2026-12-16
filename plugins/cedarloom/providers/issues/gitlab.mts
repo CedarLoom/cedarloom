@@ -1,8 +1,8 @@
 // The GitLab issue provider (contract.mts), over GitLab's REST API v4 (https://docs.gitlab.com/api/issues/).
 // A repository is a project path (for example group/project or group/sub/project), URL-encoded on the API path.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueProvider, LabelHistory, ListedIssue, Post } from './contract.mts';
-import { conditionalGet, httpError, httpRunner, isNotFound, json, nextLink } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink } from './http.mts';
 
 type GitLabUser = { id?: number; username?: string; name?: string } | null;
 type GitLabIssue = {
@@ -18,17 +18,24 @@ type GitLabIssue = {
   labels?: string[];
   milestone?: { id: number; title: string } | null;
   author?: GitLabUser;
+  assignees?: GitLabUser[];
   web_url: string;
 };
 type GitLabMr = {
   iid: number;
+  title?: string;
   state: string;
+  merged_at?: string | null;
+  merge_commit_sha?: string | null;
+  web_url?: string;
+  changes_count?: string | number | null;
   source_branch?: string;
   sha?: string;
-  diff_refs?: { head_sha?: string } | null;
+  diff_refs?: { base_sha?: string; head_sha?: string } | null;
   source_project_id?: number;
   target_project_id?: number;
 };
+type GitLabDiff = { old_path: string; new_path: string; deleted_file?: boolean };
 type GitLabNote = { id: number; body: string; author?: GitLabUser; created_at: string; system?: boolean };
 type GitLabLabelEvent = { created_at: string; user?: GitLabUser; action: string; label?: { name: string } | null };
 type GitLabStateEvent = { created_at: string; user?: GitLabUser; state: string };
@@ -139,6 +146,113 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
         updatedAt: i.updated_at,
         closedAt: i.closed_at ?? null,
       }));
+    },
+
+    inventory: (repo, state): IssueInventory => {
+      const { base, api, headers } = config();
+      const q = new URLSearchParams({
+        state: state === 'open' ? 'opened' : state,
+        order_by: 'created_at',
+        sort: 'asc',
+        per_page: '100',
+      });
+      let url: string | null = `${api}${project(repo)}/issues?${q.toString()}`;
+      const issues: Record<string, unknown>[] = [];
+      const failures: { at: string; error: string }[] = [];
+      let pageNum = 0;
+      let complete = false;
+      while (url) {
+        pageNum++;
+        const currentUrl = url;
+        let res: { status: number; headers: Record<string, string>; data: GitLabIssue[] };
+        try {
+          res = json<GitLabIssue[]>(run, 'GET', currentUrl, { headers });
+        } catch (e) {
+          failures.push({ at: `page ${pageNum}`, error: firstErrorLine(e) });
+          break;
+        }
+        for (const i of res.data) {
+          let commentNodes: { author: { login: string | null }; body: string; createdAt: string; url: string }[] = [];
+          let totalComments = 0;
+          try {
+            const notes = getPages<GitLabNote>(`${project(repo)}/issues/${i.iid}/notes?sort=asc&order_by=created_at&per_page=100`).filter((n) => !n.system);
+            totalComments = notes.length;
+            if (notes.length > 100) failures.push({ at: `issue ${i.iid}`, error: `100 of ${notes.length} comments fetched` });
+            commentNodes = notes.slice(0, 100).map((note) => ({
+              author: { login: note.author?.username ?? null },
+              body: note.body,
+              createdAt: note.created_at,
+              url: `${base}/${repo}/-/issues/${i.iid}#note_${note.id}`,
+            }));
+          } catch (e) {
+            failures.push({ at: `issue ${i.iid}`, error: firstErrorLine(e) });
+          }
+          let closedBy: { number: number; url?: string; state: string; mergedAt: string | null }[] = [];
+          try {
+            closedBy = getPages<GitLabMr>(`${project(repo)}/issues/${i.iid}/closed_by?per_page=100`).map((mr) => ({
+              number: mr.iid,
+              ...(mr.web_url ? { url: mr.web_url } : {}),
+              state: mrStateOf(mr.state),
+              mergedAt: mr.merged_at ?? null,
+            }));
+          } catch (e) {
+            failures.push({ at: `issue ${i.iid}`, error: firstErrorLine(e) });
+          }
+          issues.push({
+            number: i.iid,
+            title: i.title,
+            body: i.description ?? '',
+            state: stateOf(i.state),
+            stateReason: i.state === 'closed' ? 'COMPLETED' : null,
+            url: i.web_url,
+            createdAt: i.created_at,
+            updatedAt: i.updated_at,
+            closedAt: i.closed_at ?? null,
+            author: { login: i.author?.username ?? null },
+            labels: { nodes: (i.labels ?? []).map((name) => ({ name })) },
+            milestone: i.milestone ? { title: i.milestone.title } : null,
+            assignees: { nodes: (i.assignees ?? []).filter((a): a is NonNullable<GitLabUser> => Boolean(a?.username)).map((a) => ({ login: a.username! })) },
+            comments: { totalCount: totalComments, nodes: commentNodes },
+            closedByPullRequestsReferences: { nodes: closedBy },
+          });
+        }
+        try {
+          url = nextLink(res.headers['link'], currentUrl, api);
+        } catch (e) {
+          failures.push({ at: `page ${pageNum}`, error: firstErrorLine(e) });
+          break;
+        }
+        if (!url) complete = true;
+      }
+      return { viewerPermission: null, complete, issues, failures };
+    },
+
+    solved: (repo, numbers) => {
+      const issues = new Map<number, SolvedIssue>();
+      for (const n of numbers) {
+        let i: GitLabIssue;
+        try { i = getJson<GitLabIssue>(`${project(repo)}/issues/${n}`); } catch (e) {
+          if (isNotFound(e)) continue;
+          throw e;
+        }
+        const mrs = getPages<GitLabMr>(`${project(repo)}/issues/${n}/closed_by?per_page=100`);
+        const closedBy: SolvedPullRequest[] = mrs.map((mr) => {
+          const diffs = getPages<GitLabDiff>(`${project(repo)}/merge_requests/${mr.iid}/diffs?per_page=100`, 100);
+          const count = Number.parseInt(String(mr.changes_count ?? ''), 10);
+          return {
+            title: mr.title ?? '',
+            merged: mr.state === 'merged',
+            mergedAt: mr.merged_at ?? null,
+            baseRefOid: mr.diff_refs?.base_sha ?? '',
+            mergeCommit: mr.merge_commit_sha ?? null,
+            baseRepository: mr.target_project_id === undefined || mr.target_project_id === i.project_id ? repo : null,
+            changedFiles: Number.isFinite(count) && count > 0 ? count : diffs.length,
+            files: diffs.slice(0, 100).map((d) => ({ path: d.deleted_file ? (d.old_path || d.new_path) : d.new_path, deleted: Boolean(d.deleted_file) })),
+          };
+        });
+        issues.set(n, { title: i.title, body: i.description ?? '', closedBy });
+      }
+      return { repo, issues };
     },
 
     updatedSince: (repo, since, limit) => {

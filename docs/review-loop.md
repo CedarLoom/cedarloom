@@ -1,6 +1,6 @@
 # The review loop
 
-Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in the fix rounds its risk class allows (`FLOW.gates` in the plugin's `core/flow.mts`, which `review.mts run` enforces). This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
+Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in the fix rounds its risk class allows: `flow.gates` of the config, on the `CedarLoom gates:` line at session start and in a worker's brief. `review.mts run` enforces them for the reviewers it runs; a reviewer subagent follows the workflow skill. A branch's own `cedarloom.json` counts in its session, never below your user and local config, and the watcher leaves a change to that file to you. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
 The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
 
@@ -11,6 +11,8 @@ The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/w
 | default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding |
 | critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
 | routine with no behavior (docs text, comments, copy, a rename) | skipped | skipped | skipped |
+
+The table shows the defaults: `flow.gates` sets the review, fix rounds and recheck of each risk class ([Keys](watcher/config.md#keys)).
 
 The flows themselves: [Risk classes and flows](workflow.md).
 
@@ -112,12 +114,12 @@ Example: in the recheck of a critical change's round 2, the reviewer finds the f
 
 ## Trusted text
 
-The session acts only on review text by trusted authors: the user, the repository's collaborators with write access, and the `trustedAuthors` logins.
+The session acts only on review text by trusted authors: the user, the repository's collaborators with write access, the `trustedAuthors` logins and, on its pull request, the `reviewBots.logins` logins.
 
-- `trustedAuthors` is empty by default; review bots go there. The list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher/config.md#keys)).
+- `trustedAuthors` and `reviewBots.logins` are empty by default; review bots go in `reviewBots.logins`. Each list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher/config.md#keys)).
 - The session neither answers nor follows text by anyone else.
 
-Fails when: a reviewer's login is missing from `trustedAuthors` and has no write access. Its comments then get no answer. Add the login in the user or local config, or in `cedarloom.json` on the default branch.
+Fails when: a reviewer's login is missing from `trustedAuthors` and `reviewBots.logins` and has no write access. Its comments then get no answer. Add the login in the user or local config, or in `cedarloom.json` on the default branch.
 
 ## Threads
 

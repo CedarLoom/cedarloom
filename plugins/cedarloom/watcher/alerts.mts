@@ -6,6 +6,7 @@ import { AGENT_LINE } from './thread.mjs';
 import { formatQuestion, QUESTION_SHAPE, quote, type Question } from '../core/question.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { ALERT_KINDS, type AlertKind, type RepositoryLinks, type SecurityAlert } from '../providers/repository/contract.mts';
+import { MERGE_RISK, MERGE_RISK_FORM } from './grade.mts';
 
 export type Fix = { ecosystem: string; package: string; manifest: string; version: string };
 export type Alert = { key: string; kind: AlertKind; number: number; url: string; severity: string; fix?: Fix };
@@ -26,7 +27,7 @@ const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
 // How a worker starts its dev container (docs/providers/session.md#shared-dev-container-image), and what it checks locally: CI runs the
 // rest on its pull request, and the merge waits for CI.
-export const CONTAINER = `Start a dev container with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
+export const CONTAINER = `Start a dev container only where the repository has one and its Commands run through \`devcontainer exec\`, with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
 export const CHECKS = 'Locally, run only the changed-files check the project\'s Commands name and the tests of what you changed. Full suites, browser and end-to-end tests run in CI on your pull request, whose checks gate the merge: never run them locally.';
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
@@ -123,7 +124,7 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     `- Run the project's changed-files check, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     `- ${CHECKS}`,
     `- ${CONTAINER}`,
-    `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
+    `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links, then holds a \`## ${MERGE_RISK}\` section that the watcher grades its merge by: the ${MERGE_RISK_FORM}.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}\`. A question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,

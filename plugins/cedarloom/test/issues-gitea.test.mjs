@@ -195,3 +195,65 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     assert.throws(() => giteaIssues(replay([]).run).view('bad/repo?x=1/extra', 1), /Invalid Gitea\/Forgejo repository/);
   },
 ));
+
+test('gitea inventory and solved', () => withEnv(
+  { GITEA_HOST: 'https://code.example.org', GITEA_TOKEN: 'gt-tok' },
+  () => {
+    const mergedPr = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        number: 45,
+        title: 'fix: memory leak',
+        state: 'closed',
+        merged: true,
+        merged_at: '2026-06-06T15:00:00Z',
+        merge_commit_sha: 'merge45',
+        changed_files: 2,
+        base: { sha: 'base45', repo: { full_name: 'octocat/Hello-World' } },
+      }),
+    });
+    const prFiles = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify([
+        { filename: 'src/worker.ts', status: 'modified' },
+        { filename: 'src/dead.ts', status: 'deleted' },
+      ]),
+    });
+    const singleCloseTimeline = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify([{ id: 1, type: 'close_pull', created_at: '2026-06-06T15:00:00Z', ref_issue: { number: 45 } }]),
+    });
+    const { run } = replay(['list', 'comments', 'timeline', 'pull-open', 'pull-closed', 'issue', singleCloseTimeline, mergedPr, prFiles, 'not-found']);
+    const p = giteaIssues(run);
+    const inv = p.inventory('octocat/Hello-World', 'open');
+    assert.equal(inv.complete, true);
+    assert.deepEqual(inv.failures, []);
+    assert.equal(inv.issues.length, 1);
+    assert.equal(inv.issues[0].number, 42);
+    assert.equal(inv.issues[0].comments.totalCount, 1);
+
+    const solved = p.solved('octocat/Hello-World', [42, 999]);
+    assert.equal(solved.repo, 'octocat/Hello-World');
+    assert.deepEqual(solved.issues.get(42), {
+      title: 'Fix memory leak in background worker',
+      body: 'The background worker process leaks memory when handling malformed payloads.',
+      closedBy: [{
+        title: 'fix: memory leak',
+        merged: true,
+        mergedAt: '2026-06-06T15:00:00Z',
+        baseRefOid: 'base45',
+        mergeCommit: 'merge45',
+        baseRepository: 'octocat/Hello-World',
+        changedFiles: 2,
+        files: [
+          { path: 'src/worker.ts', deleted: false },
+          { path: 'src/dead.ts', deleted: true },
+        ],
+      }],
+    });
+    assert.equal(solved.issues.has(999), false);
+  },
+));

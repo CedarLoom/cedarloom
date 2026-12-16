@@ -13,7 +13,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes.
 const userConfig = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-const config = { maxWorkers: 1, trustedAuthors: ['review-bot[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } };
+const config = { maxWorkers: 1, reviewBots: { logins: ['review-bot[bot]'] }, watch: { repos: { 'o/a': { path: join(root, 'a') } } } };
 writeFileSync(userConfig, JSON.stringify(config));
 
 const HEAD = 'c'.repeat(40);

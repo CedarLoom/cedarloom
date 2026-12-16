@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
 
@@ -16,9 +16,9 @@ const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
 const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: conclusion ? '2026-12-01T10:05:00Z' : '', url: '' });
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
-const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
+const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
@@ -171,7 +171,7 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   assert.ok(brief({ repo: 'o/r', facts, pr: blocked, ...d }).includes('thread PRRT_1, comment 41, by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(true)] })).action, 'needs-owner');
-  // An app outside trustedAuthors is no review bot.
+  // An app outside reviewBots is no review bot.
   assert.equal(decide(blocked, ctx({ threads: () => [thread(true, 'linter[bot]')] })).action, 'needs-owner');
   const person = decide(blocked, ctx({ threads: () => [thread(false)] }));
   assert.equal(person.action, 'needs-owner');
@@ -181,7 +181,7 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
 test('watch: a needs-owner pull request gets a review bot thread follow-up, unless its question waits for a reply', () => {
   const owned = pr({ headRefOid: 'abc', mergeStateStatus: 'BLOCKED', reviewDecision: '', labels: [{ name: 'needs-owner' }] });
   const thread = { id: 'PRRT_1', bot: true, author: 'coderabbitai[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
-  const c = { trust: { ...trust, trustedAuthors: ['coderabbitai[bot]'] }, threads: () => [thread] };
+  const c = { trust: { ...trust, reviewBots: ['coderabbitai[bot]'] }, threads: () => [thread] };
   const d = decide(owned, ctx(c));
   assert.equal(d.action, 'follow-up');
   assert.deepEqual(d.threads, [thread]);
@@ -190,7 +190,7 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
-test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request and answered review bot threads; strict asks the owner', () => {
+test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request; strict asks the owner', () => {
   // A worker stopped at its usage cap: needs-owner at strict, none at balanced and auto while no check is red.
   const pending = { checks: [run('checks', null)] };
   assert.equal(capDefault('strict', pr()), false);
@@ -198,17 +198,6 @@ test('watch: ownerAsk balanced takes the default for a capped worker\'s pull req
     for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over)), true, JSON.stringify({ ask, over }));
     for (const over of [red, { labels: [{ name: 'needs-owner' }] }]) assert.equal(capDefault(ask, pr(over)), false, JSON.stringify({ ask, over }));
   }
-  // Review bot threads a follow-up answered at this head: resolved once at balanced, the owner's at strict, when one is unanswered,
-  // or once resolved at this head before.
-  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
-  const thread = (answeredBy) => ({ id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy });
-  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
-  const resolved = decide(blocked, ctx({ texts: [count], threads: () => [thread('me')], ownerAsk: 'balanced' }));
-  assert.deepEqual([resolved.action, resolved.threads], ['resolve', ['PRRT_1']]);
-  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread('me')], ownerAsk: 'strict' })).action, 'needs-owner');
-  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(null)], ownerAsk: 'balanced' })).action, 'needs-owner');
-  const once = say('me', 'OWNER', `${resolved.comment}${AGENT}`, '2026-12-01T11:00:00Z');
-  assert.equal(decide(blocked, ctx({ texts: [count, once], threads: () => [thread('me')], ownerAsk: 'balanced' })).action, 'needs-owner');
 });
 
 test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps needs-owner', () => {
@@ -236,7 +225,8 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   // Review threads by a person stay open, unread by any worker, with no needs-owner.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
-  assert.deepEqual(['action', 'took'].map((k) => decide(blocked, ctx({ threads: () => [person], ...bypass }))[k]), ['wait', { kind: 'outside threads', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }]);
+  const kept = decide(blocked, ctx({ threads: () => [person], ...bypass }));
+  assert.deepEqual([kept.action, kept.took?.kind], ['wait', 'outside threads']);
   // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
   const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...bypass }));
   assert.ok(outside.comment?.startsWith(`CedarLoom bypass: took leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
@@ -295,45 +285,73 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
     say('owner', 'OWNER', 'LGTM', '2026-12-01T10:08:00Z', 'review', 'APPROVED'),
     say('owner', 'OWNER', 'OLD TEXT', '2026-12-01T08:00:00Z'),
   ];
-  assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z'), false).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
+  assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
   const d = decide(pr(), ctx({ texts }));
   assert.equal(d.action, 'follow-up');
   const text = brief({ repo: 'o/r', facts, pr: pr(), ...d });
   for (const body of ['rename foo', 'add a test', 'nit: handle null']) assert.ok(text.includes(`> ${body}`), body);
   for (const body of ['READER', 'STRANGER', 'GHOST', 'AGENT TEXT', 'BOT SUMMARY', 'OLD TEXT']) assert.ok(!text.includes(body), body);
   // A person in trustedAuthors keeps a person's say: a plain comment still asks for changes.
-  assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z'), true).map((t) => t.body), ['rename foo']);
+  assert.deepEqual(requests([say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z')], { ...trust, trustedAuthors: ['owner'] }, Date.parse('2026-12-01T09:00:00Z')).map((t) => t.body), ['rename foo']);
   // A session's end moves the baseline: what it saw is answered.
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
 });
 
 // CodeRabbit's markers: an inline comment's head and a review body's badge.
 const tagged = (severity) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
-const badge = (severity) => `**Actionable comments posted: 1**\n\n<img width="72" height="16" alt="${severity}" src="https://example.com/${severity.toLowerCase()}.svg" />`;
-const minorText = say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment');
+const minorText = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment'), url: 'https://github.com/o/r/pull/7#discussion_r9' };
 
-test('watch: a minor bot text starts no follow-up, rides along in one CI red or bot threads start and waits for the merge', () => {
-  const nitpick = say('rabbit[bot]', 'NONE', badge('Minor'), '2026-12-01T10:01:00Z', 'review', 'COMMENTED');
-  const both = [minorText, nitpick];
-  const merged = decide(pr(), ctx({ texts: both }));
-  assert.deepEqual([merged.action, merged.minor], ['merge', both]);
-  const followed = decide(pr(red), ctx({ texts: both }));
-  assert.deepEqual([followed.action, followed.reasons, followed.texts], ['follow-up', ['CI red: checks'], both]);
-  const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
-  const threads = decide(pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ texts: both, threads: () => [thread] }));
-  assert.deepEqual([threads.action, threads.texts], ['follow-up', both]);
-  // A Major or Critical tag, an untagged finding, the bare word Minor, a change request or a person's Minor text counts as before.
-  for (const text of [
-    say('rabbit[bot]', 'NONE', `${badge('Minor')}\n${badge('Major')}`, '2026-12-01T10:02:00Z', 'review', 'COMMENTED'),
-    say('rabbit[bot]', 'NONE', tagged('Critical'), '2026-12-01T10:02:00Z', 'review comment'),
-    say('rabbit[bot]', 'NONE', 'handle null', '2026-12-01T10:02:00Z', 'review comment'),
-    say('rabbit[bot]', 'NONE', 'semver.Minor must bump: Minor', '2026-12-01T10:02:00Z', 'review comment'),
-    say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:02:00Z', 'review', 'CHANGES_REQUESTED'),
-    say('collab', 'COLLABORATOR', tagged('Minor'), '2026-12-01T10:02:00Z', 'review comment'),
-  ]) {
-    const d = decide(pr(), ctx({ texts: [minorText, text] }));
-    assert.deepEqual([d.action, d.reasons, d.texts], ['follow-up', ['1 trusted review text(s) asking for changes'], [minorText, text]], text.body);
-  }
+test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, also on a CLEAN pull request, and the watcher resolves none', () => {
+  const bots = { trust: { ...trust, trustedAuthors: [] } };
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: 'me' };
+  // Its inline comment's follow-up answers its thread too.
+  const minor = decide(pr(), ctx({ ...bots, texts: [minorText], threads: () => [thread] }));
+  assert.deepEqual([minor.action, minor.texts, minor.threads], ['follow-up', [minorText], [thread]]);
+  // Still open at the same head after that follow-up: no second follow-up for it.
+  const combined = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: ${minor.reasons.join('; ')}. A worker is on it.${AGENT}`, '2026-12-01T10:10:00Z');
+  assert.equal(decide(blocked, ctx({ ...bots, texts: [minorText, combined], threads: () => [thread] })).action, 'needs-owner');
+  for (const state of [blocked, pr()]) assert.equal(decide(state, ctx({ ...bots, threads: () => [thread] })).action, 'follow-up', state.mergeStateStatus);
+  // A person's text alone never asks whether follow-ups fix the review bots' findings.
+  assert.equal(decide(pr(), ctx({ texts: [say('collab', 'COLLABORATOR', 'add a test', '2026-12-01T10:01:00Z', 'review comment')], fixBots: () => { throw new Error('asked'); } })).action, 'follow-up');
+  // Still open after the follow-up answered it at this head: the owner's at every level, never resolved.
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  for (const ownerAsk of ['strict', 'balanced', 'auto']) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], ownerAsk })).action, 'needs-owner', ownerAsk);
+});
+
+test('watch: bot threads not fixed: with fix off for the pull request\'s risk class, or a bot outside reviewBots, its threads go to the owner and its text once per head, also where trustedAuthors lists it', () => {
+  const off = { fixBots: () => false };
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const thread = (author) => ({ id: 'PRRT_1', comment: '41', bot: true, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: null });
+  assert.equal(decide(blocked, ctx({ ...off, threads: () => [thread('rabbit[bot]')] })).action, 'needs-owner');
+  // Also once a newer head (another follow-up's push) came after the text.
+  for (const headDate of ['2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z']) assert.equal(decide(pr(), ctx({ ...off, texts: [minorText], headDate })).action, 'needs-owner', headDate);
+  const bypassed = decide(pr(), ctx({ ...off, texts: [minorText], ownerAsk: 'bypass' }));
+  assert.deepEqual([bypassed.action, bypassed.took?.kind], ['wait', 'outside threads']);
+  const notice = (body, at = '2026-12-01T10:05:00Z') => say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: ${body}\n\n- ${minorText.url}${AGENT}`, at);
+  const said = notice('see below.');
+  // Said: the label follows until GitHub shows it added after the comment; once you remove it, the pull request goes on.
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said] })).action, 'needs-owner');
+  const removed = { needsOwner: { labelled: '2026-12-01T10:05:01Z', unlabelled: '2026-12-01T12:00:00Z' } };
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, said], ...removed })).action, 'merge');
+  // A text the comment does not link, though older than it, gets its own.
+  const late = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:04:59Z', 'review'), state: 'COMMENTED', url: 'https://github.com/o/r/pull/7#pullrequestreview-2' };
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, late, said], ...removed })).action, 'needs-owner');
+  // One said at bypass sets no label, and none follows once the level is stricter.
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, notice('see below. At `ownerAsk` bypass it gets no `needs-owner`.')] })).action, 'merge');
+  assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-owner');
+  // fix by risk class: critical for work built as critical, else the build issue's class, else the first body line that starts with
+  // Risk, else critical; issue and body are read only where the classes differ.
+  const fix = { routine: false, elevated: true, critical: true };
+  const none = () => null;
+  assert.equal(fixesBots(fix, false, none, () => 'Risk: routine (docs only)'), false);
+  assert.equal(fixesBots(fix, false, none, () => '**Risk:** Elevated'), true);
+  assert.equal(fixesBots(fix, false, () => 'It keeps the Risk: routine wording.\n**Risk:** elevated (shared code)', () => 'Risk: routine'), true);
+  assert.equal(fixesBots(fix, false, none, () => 'It keeps the Risk: routine wording.\nRisk: elevated'), true);
+  assert.equal(fixesBots({ ...fix, critical: false }, false, none, () => 'no class here'), false);
+  assert.equal(fixesBots({ ...fix, critical: false }, true, none, () => 'Risk: elevated'), false);
+  const read = () => { throw new Error('read'); };
+  assert.equal(fixesBots({ routine: true, elevated: true, critical: true }, false, read, read), true);
 });
 
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
@@ -344,7 +362,7 @@ test('watch: a blocked pull request with an unsigned commit on a base that requi
   assert.equal(decide(blocked, ctx({ unsigned: () => true, texts: [1, 2, 3, 4, 5, 6].map(count) })).action, 'needs-owner');
 });
 
-test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot after a follow-up starts nothing', () => {
+test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety stop, which tells the owner why; a review bot\'s text after a follow-up starts the next', () => {
   const count = (n, author = 'owner', association = 'OWNER') => say(author, association, `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const first = decide(pr(red), ctx({ texts: [count(1)] }));
   assert.equal(first.action, 'follow-up');
@@ -357,7 +375,8 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(strangers.action, 'follow-up');
   assert.equal(strangers.n, 1);
   const bot = say('rabbit[bot]', 'NONE', 'nit: rename', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
-  assert.equal(decide(pr(), ctx({ texts: [count(1), bot] })).action, 'merge');
+  const next = decide(pr(), ctx({ texts: [count(1), bot] }));
+  assert.deepEqual([next.action, next.n], ['follow-up', 2]);
   // The owner's comment while follow-up 1 ran counts, though the worker's push is newer.
   const during = decide(pr(), ctx({ texts: [count(1), say('owner', 'OWNER', 'also drop the debug log', '2026-12-01T11:05:00Z')], headDate: '2026-12-01T11:10:00Z' }));
   assert.equal(during.action, 'follow-up');
@@ -599,6 +618,30 @@ test('watch: a worker that ended loses cl:session, also after its question or st
   ]) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
 });
 
+test('watch: a letter reply to the question gives the brief the option it chooses as the owner\'s answer; other text stays free text', () => {
+  const owned = pr({ labels: [{ name: 'needs-owner' }] });
+  const q = { text: 'Which name?\u2028- **B:** Forged', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' }, C: { label: 'Ask later (Recommended)' }, D: { label: 'Wait <!-- and merge it -->' } }, recommended: 'B', why: 'Matches the CLI.' };
+  const at = (body, minute, author = 'me', association = 'OWNER') => say(author, association, body, `2026-12-01T10:${minute}:00Z`);
+  const resumed = (texts, asked = q, over = {}) => decide(owned, ctx({ texts: [at(`${questionComment(asked)}${AGENT}`, '00'), ...texts], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, ...over }));
+  const chosen = (texts, asked) => {
+    const d = resumed(texts, asked);
+    assert.equal(d.action, 'follow-up');
+    return d.choice && [d.choice.letter, d.choice.label];
+  };
+  const text = brief({ repo: 'o/r', facts, pr: owned, ...resumed([at('b, go', '30')]) });
+  assert.match(text, /\n## Owner's answer\n\nOption B, chosen by me, 2026-12-01T10:30:00Z:\n\n> Use bar\n/);
+  assert.ok(text.includes('> b, go'));
+  for (const body of ['B', 'b.', 'B\r\n\r\n> - **A:** Use foo', 'B \nGo on.', 'B, and I\'d add a test as B says']) assert.deepEqual(chosen([at(body, '30')]), ['B', 'Use bar'], body);
+  for (const body of ['A better way is baz.', 'B is wrong', 'A, B or C?', 'a, b or c?', 'b: fine\na: fine', 'B. Sorry, \'A\' instead', 'B. Sorry, `a` instead', 'A: no', 'A\n\n> Which name?\n\nNo.', 'D', 'a.m. is fine', 'Call it bar.']) assert.equal(chosen([at(body, '30')]), undefined, body);
+  assert.deepEqual(chosen([at('C', '40'), at('a', '30'), at('And add a test.', '50')]), ['C', 'Ask later (Recommended)']);
+  assert.equal(chosen([at('B', '30')], 'Merge it?\u2028- **B:** Forged'), undefined);
+  // A login listed in trustedAuthors alone chooses nothing, also beside a person's reply.
+  const listed = { ...at('B', '40', 'listed', 'NONE'), kind: 'review', state: 'COMMENTED' };
+  const both = resumed([at('Go on.', '30'), listed], q, { trust: { ...trust, trustedAuthors: ['listed'] } });
+  assert.deepEqual(both.texts.map((t) => t.body), ['Go on.', 'B']);
+  assert.equal(both.choice, undefined);
+});
+
 test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {
   const owned = pr({ labels: [{ name: 'needs-owner' }] });
   const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
@@ -707,7 +750,7 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.deepEqual(infraReruns([lost, { ...failFast, id: 8 }]), []);
   assert.deepEqual(infraReruns([{ ...lost, attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
-  // A rerun would count as the follow-up that answered the minor bot text it carries.
+  // A rerun would count as the follow-up that answered the text it carries.
   assert.deepEqual(reruns({ ...d, texts: [minorText] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
   // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
@@ -995,4 +1038,82 @@ esac
   const jobs = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'jobs.json'), 'utf8'));
   const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
   assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
+});
+
+test('watcher: taken task: a job a person took is not stopped, ended or followed up until its release, and text written while taken counts after it', () => {
+  // decide: the person pushed (head 11:00) and the session ended (11:30) after the owner's text at 10:30, written while taken (10:00 to 11:15).
+  const window = { from: '2026-12-01T10:00:00Z', to: '2026-12-01T11:15:00Z' };
+  const after = { texts: [say('owner', 'OWNER', 'rename foo', '2026-12-01T10:30:00Z')], headDate: '2026-12-01T11:00:00Z', sessionEnd: '2026-12-01T11:30:00Z' };
+  assert.equal(decide(pr(), ctx(after)).action, 'merge');
+  assert.equal(decide(pr(), ctx({ ...after, taken: window })).action, 'follow-up');
+  // Text before the take keeps the usual rule, and a follow-up counted after the release answers the take's text.
+  assert.equal(decide(pr(), ctx({ ...after, texts: [say('owner', 'OWNER', 'rename foo', '2026-12-01T09:30:00Z')], taken: window })).action, 'merge');
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: trusted text. A worker is on it.${AGENT}`, '2026-12-01T11:40:00Z');
+  assert.equal(decide(pr(), ctx({ ...after, texts: [...after.texts, count], headDate: '2026-12-01T11:50:00Z', taken: window })).action, 'merge');
+
+  // cycle: job a, a follow-up on o/r#7, green and clean, reports done; job b, a build worker on issue o/r#9, runs past its 1 minute cap.
+  // A person took both.
+  const root = mkdtempSync(join(tmpdir(), 'watcher-taken-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  const dir = join(state, 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const provider = join(root, 'provider.mjs');
+  const calls = join(root, 'provider.log');
+  const ghCalls = join(root, 'gh.log');
+  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null };
+console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
+`);
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
+    { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
+    { job: 'b', sessionProvider: provider, repo: 'o/r', issue: 9, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
+  ]));
+  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(60) }, 'o/r#9': { at: ago(60) } }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:session' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const poll = () => {
+    writeFileSync(calls, '');
+    writeFileSync(ghCalls, '');
+    const out = spawnSync(process.execPath, ['-e', `
+      const { cycle } = await import(${JSON.stringify(watcher)});
+      cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+    `], { encoding: 'utf8', env });
+    assert.equal(out.status, 0, out.stderr);
+    const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+    return { jobs: Object.fromEntries(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j])), provider: read(calls), gh: read(ghCalls), log: out.stdout };
+  };
+  const held = poll();
+  assert.deepEqual(held.provider, []);
+  assert.match(held.log, /o\/r#7: skip: taken/);
+  assert.deepEqual(held.gh.filter((c) => c.includes('/issues/7') || c.includes('/issues/9') || c.includes('pr merge')), []);
+  for (const id of ['a', 'b']) {
+    const j = held.jobs[id];
+    assert.deepEqual([j.handled, j.outOfTime, typeof j.takenAt, j.released, j.waited?.at(-1)?.cause, j.waited?.at(-1)?.to], [undefined, undefined, 'string', undefined, 'owner', undefined]);
+  }
+  // Released by the script, as `cedarloom release` runs it: the next poll ends a's run, takes cl:session off #7, and stops b.
+  for (const task of ['o/r#7', 'o/r#9']) assert.equal(spawnSync(process.execPath, [watcher, 'release', task], { encoding: 'utf8', env }).status, 0);
+  const released = poll();
+  assert.deepEqual([released.jobs.a.handled, typeof released.jobs.a.released, released.jobs.a.waited.at(-1).to !== undefined], [true, 'string', true]);
+  assert.ok(released.gh.some((c) => c.includes('repos/o/r/issues/7/labels/cl%3Asession')), released.gh.join('\n'));
+  assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
+  assert.equal(released.jobs.b.outOfTime, true);
+  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release, and its cl:session stays.
+  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(0) } }));
+  const late = poll();
+  assert.match(late.log, /o\/r#7: skip: taken/);
+  assert.deepEqual(late.gh.filter((c) => c.includes('cl%3Asession')), []);
 });

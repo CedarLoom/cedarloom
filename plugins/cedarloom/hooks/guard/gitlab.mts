@@ -162,7 +162,8 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
     const files = find('secure_files');
     const schedules = find('pipeline_schedules');
     const variables = parts.some((p, k) => k >= from && p === 'variables' && (k === 2 || parts[k - 2] === 'pipelines' || parts[k - 1] === 'ci'));
-    const list = ['projects', 'forks', 'starred_projects', 'contributed_projects'].includes(parts.at(-1) ?? '') || (parts.at(-1) === 'shared' && parts.at(-2) === 'projects');
+    // The project lists: projects, a project's forks, a group's projects and shared projects, a user's own, starred and contributed ones.
+    const list = (parts.length === 1 && parts[0] === 'projects') || (parts.length === 3 && ((parts[0] === 'projects' && parts[2] === 'forks') || (parts[0] === 'groups' && parts[2] === 'projects') || (parts[0] === 'users' && ['projects', 'starred_projects', 'contributed_projects'].includes(parts[2] ?? '')))) || (parts.length === 4 && parts[0] === 'groups' && parts[2] === 'projects' && parts[3] === 'shared');
     // Rack keeps the last value of a repeated key.
     const simple = /^(true|t|1|yes|y|on)$/i.test(values.filter((f) => f.key === 'simple').at(-1)?.value ?? '');
     return variables || (owner && parts[2] === 'triggers') || (schedules >= 0 && parts.length > schedules + 1) || (files >= 0 && parts.at(-1) === 'download') || itself || (list && !simple) ? GL_TOKEN : null;

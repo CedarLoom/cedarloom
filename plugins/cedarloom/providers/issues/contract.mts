@@ -55,9 +55,34 @@ export type ClosingPullRequest = { number: number; state: string; headRefName: s
 // deleted account).
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
+// Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null
+// where unknown), complete (false when a page failed or hit a rate limit), the issues read before that, and any per-page or
+// per-issue failures (such as a truncated comment list).
+export type IssueInventory = {
+  viewerPermission: string | null;
+  complete: boolean;
+  issues: Record<string, unknown>[];
+  failures: { at: string; error: string }[];
+};
+
+// A pull request that closes an issue, with the commits and files a bench task needs: mergeCommit (its sha) and baseRepository
+// (owner/repo) null where the provider gives none; files: the first 100 files changed, each with whether it was deleted.
+export type SolvedPullRequest = {
+  title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: string | null; baseRepository: string | null;
+  changedFiles: number; files: { path: string; deleted: boolean }[];
+};
+
+// An issue with the pull requests that close it, for bench tasks.
+export type SolvedIssue = { title: string; body: string; closedBy: SolvedPullRequest[] };
+
 export type IssueProvider = {
   // The issues of repo in state, newest first; label and search (GitHub's search syntax) filter them, limit caps them.
   list(repo: string, filter: { state: 'open' | 'closed' | 'all'; label?: string; search?: string; limit: number }): ListedIssue[];
+  // Every issue of repo in state, paged, with its comments and closing pull requests, and the caller's permission on repo.
+  inventory(repo: string, state: 'open' | 'closed' | 'all'): IssueInventory;
+  // The issues of repo by number that exist (deleted, transferred or non-issue numbers left out), and repo's canonical name as the
+  // provider writes it, each with the pull requests that close it and their commits and files.
+  solved(repo: string, numbers: number[]): { repo: string; issues: Map<number, SolvedIssue> };
   // The issues and pull requests of repo updated after since (an ISO time), at most limit of them: each one's title, author and label names.
   updatedSince(repo: string, since: string, limit: number): { title: string; user: { login: string | null }; labels: string[] }[];
   // One issue, and one issue or pull request with its body as a post.

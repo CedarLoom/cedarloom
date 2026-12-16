@@ -20,7 +20,7 @@ const replay = (steps) => {
     calls.push({ method: args[0], url: args[1], headers: parsed.headers ?? {}, body: parsed.body ? JSON.parse(parsed.body) : undefined });
     const next = steps[i++];
     assert.ok(next, `unexpected call #${i}: ${args.join(' ')}`);
-    return typeof next === 'string' ? load(next) : next;
+    return typeof next === 'string' && !next.startsWith('{') ? load(next) : next;
   };
   return { run, calls };
 };
@@ -208,4 +208,59 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     p.removeBlocker('ENG', 42, '9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d');
     assert.deepEqual(calls[3].body.variables, { id: 'rel-1' });
   }
+});
+
+test('linear inventory and solved', () => {
+  const { run } = replay([
+    JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        data: {
+          issues: {
+            nodes: [{
+              id: 'lin-1',
+              number: 42,
+              title: 'Fix OAuth',
+              description: 'Details',
+              url: 'https://linear.app/acme/issue/ENG-42/fix-oauth',
+              createdAt: '2026-12-10T10:00:00.000Z',
+              updatedAt: '2026-12-11T12:00:00.000Z',
+              completedAt: null,
+              canceledAt: null,
+              state: { id: 's1', name: 'In Progress', type: 'started' },
+              creator: { displayName: 'jdoe' },
+              assignee: { displayName: 'alice' },
+              projectMilestone: { id: 'm1', name: 'v1.2' },
+              labels: { nodes: [{ id: 'l1', name: 'bug' }] },
+              comments: { nodes: [{ body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1', user: { displayName: 'bob' } }], pageInfo: { hasNextPage: false } },
+              attachments: { nodes: [{ url: 'https://github.com/acme/repo/pull/101', metadata: { number: 101, status: 'merged' } }] },
+            }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      }),
+    }),
+    'view',
+    'not-found',
+  ]);
+  const p = linearIssues(run);
+  const inv = p.inventory('ENG', 'open');
+  assert.equal(inv.complete, true);
+  assert.equal(inv.viewerPermission, null);
+  assert.deepEqual(inv.failures, []);
+  assert.equal(inv.issues.length, 1);
+  assert.equal(inv.issues[0].number, 42);
+  assert.deepEqual(inv.issues[0].author, { login: 'jdoe' });
+  assert.deepEqual(inv.issues[0].comments.nodes, [{ author: { login: 'bob' }, body: 'Looks good', createdAt: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/c/1' }]);
+  assert.deepEqual(inv.issues[0].closedByPullRequestsReferences.nodes, [{ number: 101, state: 'MERGED', mergedAt: null }]);
+
+  const solved = p.solved('ENG', [42, 999]);
+  assert.equal(solved.repo, 'ENG');
+  assert.deepEqual(solved.issues.get(42), {
+    title: 'Fix OAuth token expiration bug',
+    body: 'Users are logged out randomly after token expiration.',
+    closedBy: [],
+  });
+  assert.equal(solved.issues.has(999), false);
 });

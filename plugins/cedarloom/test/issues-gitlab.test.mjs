@@ -168,3 +168,61 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     assert.throws(() => gitlabIssues(badLink.run).list('example/project', { state: 'open', limit: 20 }), /origin mismatch/);
   },
 ));
+
+test('gitlab inventory and solved', () => withEnv(
+  { GITLAB_HOST: 'https://gitlab.example.com', GITLAB_TOKEN: 'glpat-test' },
+  () => {
+    const mrMerged = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify([{
+        iid: 7,
+        title: 'fix: login button',
+        state: 'merged',
+        merged_at: '2026-01-05T15:31:46Z',
+        merge_commit_sha: 'abc999',
+        changes_count: '2',
+        diff_refs: { base_sha: 'base111', head_sha: 'head222' },
+        target_project_id: 4,
+      }]),
+    });
+    const diffs = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify([
+        { old_path: 'src/login.ts', new_path: 'src/login.ts', deleted_file: false },
+        { old_path: 'src/old.ts', new_path: 'src/old.ts', deleted_file: true },
+      ]),
+    });
+    const { run } = replay(['list', 'notes', 'closed-by', 'issue', mrMerged, diffs, 'not-found']);
+    const p = gitlabIssues(run);
+    const inv = p.inventory('example/project', 'all');
+    assert.equal(inv.complete, true);
+    assert.deepEqual(inv.failures, []);
+    assert.equal(inv.issues.length, 1);
+    assert.equal(inv.issues[0].number, 1);
+    assert.equal(inv.issues[0].comments.totalCount, 1);
+    assert.equal(inv.issues[0].closedByPullRequestsReferences.nodes.length, 2);
+
+    const solved = p.solved('example/project', [1, 999]);
+    assert.equal(solved.repo, 'example/project');
+    assert.deepEqual(solved.issues.get(1), {
+      title: 'Bug fix in login page',
+      body: 'The login button disappears on smaller viewport sizes.',
+      closedBy: [{
+        title: 'fix: login button',
+        merged: true,
+        mergedAt: '2026-01-05T15:31:46Z',
+        baseRefOid: 'base111',
+        mergeCommit: 'abc999',
+        baseRepository: 'example/project',
+        changedFiles: 2,
+        files: [
+          { path: 'src/login.ts', deleted: false },
+          { path: 'src/old.ts', deleted: true },
+        ],
+      }],
+    });
+    assert.equal(solved.issues.has(999), false);
+  },
+));

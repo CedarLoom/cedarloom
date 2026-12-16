@@ -1,8 +1,8 @@
 // The Linear issue provider (contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueProvider, LabelHistory, ListedIssue, Post } from './contract.mts';
-import { httpError, httpRunner, json } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from './contract.mts';
+import { firstErrorLine, httpError, httpRunner, json } from './http.mts';
 
 type LinearUser = { displayName?: string | null; name?: string | null; email?: string | null; admin?: boolean | null } | null;
 type LinearState = { id: string; name: string; type: string };
@@ -20,9 +20,11 @@ type LinearIssue = {
   canceledAt?: string | null;
   state: LinearState;
   creator?: LinearUser;
+  assignee?: LinearUser;
   team?: { id: string; key: string } | null;
   projectMilestone?: { id: string; name: string } | null;
   labels?: { nodes: LinearLabel[] };
+  comments?: { nodes: LinearComment[]; pageInfo?: { hasNextPage: boolean } };
   attachments?: { nodes: LinearAttachment[] };
 };
 type LinearHistory = {
@@ -94,6 +96,7 @@ function historyEvents(nodes: LinearHistory[]): IssueEvent[] {
 }
 
 const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } labels(first: 50) { nodes { id name } } } pageInfo { hasNextPage endCursor } } }';
+const INVENTORY_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } creator { displayName name email } assignee { displayName name email } projectMilestone { id name } labels(first: 100) { nodes { id name } } comments(first: 100) { nodes { body createdAt url user { displayName name email } } pageInfo { hasNextPage } } attachments(first: 50) { nodes { sourceType url metadata } } } pageInfo { hasNextPage endCursor } } }';
 const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const VIEW_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } projectMilestone { id name } labels(first: 50) { nodes { id name } } } }';
 const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } } }';
@@ -216,6 +219,74 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         after = page.endCursor;
       }
       return out.slice(0, limit);
+    },
+
+    inventory: (repo, state): IssueInventory => {
+      const filter: Record<string, unknown> = { team: { key: { eq: repo } } };
+      if (state === 'open') filter['state'] = { type: { nin: ['completed', 'canceled'] } };
+      else if (state === 'closed') filter['state'] = { type: { in: ['completed', 'canceled'] } };
+      const issues: Record<string, unknown>[] = [];
+      const failures: { at: string; error: string }[] = [];
+      let after: string | undefined;
+      let complete = false;
+      for (;;) {
+        const at = `page after ${after ?? 'start'}`;
+        let data: { issues: { nodes: LinearIssue[]; pageInfo?: { hasNextPage: boolean; endCursor?: string | null } } } | null;
+        try {
+          data = gql<{ issues: { nodes: LinearIssue[]; pageInfo?: { hasNextPage: boolean; endCursor?: string | null } } }>(
+            INVENTORY_QUERY,
+            after ? { filter, first: 50, after } : { filter, first: 50 },
+          );
+        } catch (e) {
+          failures.push({ at, error: firstErrorLine(e) });
+          break;
+        }
+        const nodes = data?.issues.nodes ?? [];
+        for (const i of nodes) {
+          const commentNodes = i.comments?.nodes ?? [];
+          if (i.comments?.pageInfo?.hasNextPage) {
+            failures.push({ at: `issue ${i.number}`, error: `first ${commentNodes.length} comments fetched (more exist)` });
+          }
+          const closedBy = (i.attachments?.nodes ?? []).map(closingPr).filter((pr): pr is ClosingPullRequest => pr !== null);
+          const assigneeLogin = userLogin(i.assignee);
+          issues.push({
+            number: i.number,
+            title: i.title,
+            body: i.description ?? '',
+            state: stateOf(i.state.type),
+            stateReason: reasonOf(i.state),
+            url: i.url,
+            createdAt: i.createdAt,
+            updatedAt: i.updatedAt,
+            closedAt: i.completedAt ?? i.canceledAt ?? null,
+            author: { login: userLogin(i.creator) },
+            labels: { nodes: (i.labels?.nodes ?? []).map((l) => ({ name: l.name })) },
+            milestone: i.projectMilestone ? { title: i.projectMilestone.name } : null,
+            assignees: { nodes: assigneeLogin ? [{ login: assigneeLogin }] : [] },
+            comments: {
+              totalCount: commentNodes.length,
+              nodes: commentNodes.map((c) => ({ author: { login: userLogin(c.user) }, body: c.body, createdAt: c.createdAt, url: c.url })),
+            },
+            closedByPullRequestsReferences: {
+              nodes: closedBy.map((pr) => ({ number: pr.number, state: pr.state, mergedAt: null })),
+            },
+          });
+        }
+        const page = data?.issues.pageInfo;
+        if (!page?.hasNextPage) { complete = true; break; }
+        if (!page.endCursor || page.endCursor === after) { failures.push({ at, error: 'a next page without a new cursor' }); break; }
+        after = page.endCursor;
+      }
+      return { viewerPermission: null, complete, issues, failures };
+    },
+
+    solved: (repo, numbers) => {
+      const issues = new Map<number, SolvedIssue>();
+      for (const n of numbers) {
+        const data = gql<{ issue: LinearIssue | null }>(VIEW_QUERY, { id: issueKey(repo, n) }, { allowMissing: true });
+        if (data?.issue) issues.set(n, { title: data.issue.title, body: data.issue.description ?? '', closedBy: [] });
+      }
+      return { repo, issues };
     },
 
     updatedSince: (repo, since, limit) => {

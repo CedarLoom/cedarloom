@@ -23,6 +23,11 @@ export function isNotFound(error: unknown): boolean {
   return e.status === 404 || /\bHTTP 404\b/.test(String(e.stderr ?? e.message ?? ''));
 }
 
+export function firstErrorLine(error: unknown): string {
+  const e = error as { stderr?: unknown; message?: unknown };
+  return String(e.stderr || e.message || error).trim().split('\n')[0] ?? '';
+}
+
 // The default Run that executes one HTTP request in a Node.js child using built-in fetch.
 export const httpRunner = (): Run => (args, input) => {
   const [method = 'GET', url = ''] = args;

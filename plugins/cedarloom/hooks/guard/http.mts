@@ -83,7 +83,9 @@ function curl(args: string[]): Request[] {
     for (const url of urls) {
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
-      for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
+      // --request-target is sent as written, without the --url-query parameters.
+      for (const each of [url, ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
+      if (target) out.push({ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...read });
     }
     set = NEW_SET();
   };
@@ -226,14 +228,16 @@ function httpie(args: string[]): Request[] {
   let query: string | null = null;
   let data = raw.length > 0;
   let input = false;
+  let unreadQuery = false;
   for (const item of items) {
     const at = Math.min(...[':', '=', '@', ';'].map((c) => item.indexOf(c)).filter((n) => n >= 0));
     const separator = SEPARATORS.find((s) => item.startsWith(s, at));
     if (!Number.isFinite(at) || !separator || [':', ';'].includes(separator)) continue;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
-    // name==value adds to the query string.
+    // name==value adds to the query string; one the shell fills in leaves the request unread.
     if (separator === '==') {
+      if (value.includes(FILLED)) unreadQuery = true;
       params.append(key, value);
       continue;
     }
@@ -257,7 +261,7 @@ function httpie(args: string[]): Request[] {
   const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
   const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: sentItems };
   const added = params.toString();
-  return [{ method, url: withQuery(url, added ? [added] : []), ...sent }];
+  return [{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }];
 }
 
 // The request of an az rest call (its words after rest): --method (GET by default, POST with a body), --url or --uri, --body (@file
@@ -307,7 +311,7 @@ function judged(requests: Request[], command: string, allow: boolean) {
       if (endpoint === null) continue;
       // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
-      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, command, allow);
+      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
       if (found) return found;
       if (api.alone) break;
     }

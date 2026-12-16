@@ -1,8 +1,8 @@
 // The Gitea and Forgejo issue provider (contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueProvider, LabelHistory, ListedIssue, Post } from './contract.mts';
-import { conditionalGet, httpError, httpRunner, isNotFound, json, nextLink } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink } from './http.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };
@@ -17,6 +17,7 @@ type GiteaIssue = {
   updated_at: string;
   closed_at?: string | null;
   user?: GiteaUser;
+  assignees?: GiteaUser[];
   labels?: GiteaLabel[];
   milestone?: { id: number; title: string } | null;
   pull_request?: unknown;
@@ -35,11 +36,17 @@ type GiteaTimelineEvent = {
 };
 type GiteaPr = {
   number: number;
+  title?: string;
   state: string;
   merged?: boolean;
+  merged_at?: string | null;
+  merge_commit_sha?: string | null;
+  html_url?: string;
+  changed_files?: number;
   head?: { ref?: string; sha?: string; repo?: { full_name?: string } | null } | null;
-  base?: { repo?: { full_name?: string } | null } | null;
+  base?: { sha?: string; repo?: { full_name?: string } | null } | null;
 };
+type GiteaPrFile = { filename: string; status: string };
 
 const stateOf = (state: string) => (state.toLowerCase() === 'closed' ? 'CLOSED' : 'OPEN');
 // Do not trust user.is_admin (instance-wide administrator on shared hosts like codeberg.org or gitea.com) as repository OWNER.
@@ -151,7 +158,7 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     return ids;
   };
 
-  const closingPrs = (repo: string, n: number): ClosingPullRequest[] => {
+  const closingPrNumbers = (repo: string, n: number): number[] => {
     const rp = repoPath(repo);
     const timeline = getPages<GiteaTimelineEvent>(`/repos/${rp}/issues/${n}/timeline?limit=50`);
     const numbers = new Set<number>();
@@ -160,8 +167,13 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
       const isClosing = e.type === 'close_pull' || (e.ref_issue?.pull_request != null && /^(close|closes)$/i.test(e.ref_action ?? ''));
       if (isClosing && typeof refNum === 'number') numbers.add(refNum);
     }
+    return [...numbers];
+  };
+
+  const closingPrs = (repo: string, n: number): ClosingPullRequest[] => {
+    const rp = repoPath(repo);
     const out: ClosingPullRequest[] = [];
-    for (const prNum of numbers) {
+    for (const prNum of closingPrNumbers(repo, n)) {
       const pr = getJson<GiteaPr>(`/repos/${rp}/pulls/${prNum}`);
       const state = pr.merged ? 'MERGED' : stateOf(pr.state);
       const headRepo = pr.head?.repo?.full_name;
@@ -193,6 +205,117 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
         updatedAt: i.updated_at,
         closedAt: i.closed_at ?? null,
       }));
+    },
+
+    inventory: (repo, state): IssueInventory => {
+      const { api, headers } = config();
+      const rp = repoPath(repo);
+      const q = new URLSearchParams({ type: 'issues', state, limit: '50' });
+      let url: string | null = `${api}/repos/${rp}/issues?${q.toString()}`;
+      const issues: Record<string, unknown>[] = [];
+      const failures: { at: string; error: string }[] = [];
+      let pageNum = 0;
+      let complete = false;
+      while (url) {
+        pageNum++;
+        const currentUrl = url;
+        let res: { status: number; headers: Record<string, string>; data: GiteaIssue[] };
+        try {
+          res = json<GiteaIssue[]>(run, 'GET', currentUrl, { headers });
+        } catch (e) {
+          failures.push({ at: `page ${pageNum}`, error: firstErrorLine(e) });
+          break;
+        }
+        for (const i of res.data) {
+          const closed = stateOf(i.state) === 'CLOSED';
+          const dup = (i.labels ?? []).some((l) => l.name.toLowerCase() === 'duplicate');
+          let commentNodes: { author: { login: string | null }; body: string; createdAt: string; url: string }[] = [];
+          let totalComments = 0;
+          try {
+            const comments = getPages<GiteaComment>(`/repos/${rp}/issues/${i.number}/comments`).sort((a, b) => a.created_at.localeCompare(b.created_at));
+            totalComments = comments.length;
+            if (comments.length > 100) failures.push({ at: `issue ${i.number}`, error: `100 of ${comments.length} comments fetched` });
+            commentNodes = comments.slice(0, 100).map((c) => ({
+              author: { login: c.user?.login ?? null },
+              body: c.body,
+              createdAt: c.created_at,
+              url: c.html_url,
+            }));
+          } catch (e) {
+            failures.push({ at: `issue ${i.number}`, error: firstErrorLine(e) });
+          }
+          let closedBy: { number: number; url?: string; state: string; mergedAt: string | null }[] = [];
+          try {
+            closedBy = closingPrNumbers(repo, i.number).map((prNum) => {
+              const pr = getJson<GiteaPr>(`/repos/${rp}/pulls/${prNum}`);
+              return {
+                number: pr.number,
+                ...(pr.html_url ? { url: pr.html_url } : {}),
+                state: pr.merged ? 'MERGED' : stateOf(pr.state),
+                mergedAt: pr.merged_at ?? null,
+              };
+            });
+          } catch (e) {
+            failures.push({ at: `issue ${i.number}`, error: firstErrorLine(e) });
+          }
+          issues.push({
+            number: i.number,
+            title: i.title,
+            body: i.body ?? '',
+            state: stateOf(i.state),
+            stateReason: closed ? (dup ? 'DUPLICATE' : 'COMPLETED') : null,
+            url: i.html_url,
+            createdAt: i.created_at,
+            updatedAt: i.updated_at,
+            closedAt: i.closed_at ?? null,
+            author: { login: i.user?.login ?? null },
+            labels: { nodes: (i.labels ?? []).map((l) => ({ name: l.name })) },
+            milestone: i.milestone ? { title: i.milestone.title } : null,
+            assignees: { nodes: (i.assignees ?? []).filter((a): a is NonNullable<GiteaUser> => Boolean(a?.login)).map((a) => ({ login: a.login! })) },
+            comments: { totalCount: totalComments, nodes: commentNodes },
+            closedByPullRequestsReferences: { nodes: closedBy },
+          });
+        }
+        try {
+          url = nextLink(res.headers['link'], currentUrl, api);
+        } catch (e) {
+          failures.push({ at: `page ${pageNum}`, error: firstErrorLine(e) });
+          break;
+        }
+        if (!url) complete = true;
+      }
+      return { viewerPermission: null, complete, issues, failures };
+    },
+
+    solved: (repo, numbers) => {
+      const rp = repoPath(repo);
+      const issues = new Map<number, SolvedIssue>();
+      let canonical = repo;
+      for (const n of numbers) {
+        let i: GiteaIssue;
+        try { i = getJson<GiteaIssue>(`/repos/${rp}/issues/${n}`); } catch (e) {
+          if (isNotFound(e)) continue;
+          throw e;
+        }
+        if (i.pull_request != null) continue;
+        if (i.repository?.full_name) canonical = i.repository.full_name;
+        const closedBy: SolvedPullRequest[] = closingPrNumbers(repo, n).map((prNum) => {
+          const pr = getJson<GiteaPr>(`/repos/${rp}/pulls/${prNum}`);
+          const files = getPages<GiteaPrFile>(`/repos/${rp}/pulls/${prNum}/files?limit=100`, 100);
+          return {
+            title: pr.title ?? '',
+            merged: Boolean(pr.merged),
+            mergedAt: pr.merged_at ?? null,
+            baseRefOid: pr.base?.sha ?? '',
+            mergeCommit: pr.merge_commit_sha ?? null,
+            baseRepository: pr.base?.repo?.full_name ?? canonical,
+            changedFiles: pr.changed_files ?? files.length,
+            files: files.slice(0, 100).map((f) => ({ path: f.filename, deleted: f.status === 'deleted' })),
+          };
+        });
+        issues.set(n, { title: i.title, body: i.body ?? '', closedBy });
+      }
+      return { repo: canonical, issues };
     },
 
     updatedSince: (repo, since, limit) => {

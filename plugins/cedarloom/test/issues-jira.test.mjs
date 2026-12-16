@@ -189,3 +189,27 @@ test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => with
     assert.equal(calls[1].body.fields.description, 'Plain markdown body');
   },
 ));
+
+test('jira inventory and solved', () => withEnv(
+  { JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' },
+  () => {
+    const { run } = replay(['search', 'remotelinks', 'issue', 'not-found']);
+    const p = jiraIssues(run);
+    const inv = p.inventory('PROJ', 'all');
+    assert.equal(inv.complete, true);
+    assert.equal(inv.viewerPermission, null);
+    assert.deepEqual(inv.failures, []);
+    assert.equal(inv.issues.length, 1);
+    assert.equal(inv.issues[0].number, 1);
+    assert.deepEqual(inv.issues[0].author, { login: 'admin@example.com' });
+
+    const solved = p.solved('PROJ', [123, 999]);
+    assert.equal(solved.repo, 'PROJ');
+    assert.deepEqual(solved.issues.get(123), {
+      title: 'Login fails on expired session',
+      body: '## Summary\n\nSee `auth.ts`',
+      closedBy: [],
+    });
+    assert.equal(solved.issues.has(999), false);
+  },
+));

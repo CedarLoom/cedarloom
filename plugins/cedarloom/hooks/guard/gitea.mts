@@ -40,15 +40,16 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   });
   const named = (key: string) => values.filter((f) => f.key === key).map((f) => f.value);
   // A runner registration token, which any method prints, and the token of the request (Gitea's /token).
-  if (parts.includes('registration-token') || parts[0] === 'token') return GT_TOKEN;
+  if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+|user|admin)\/(actions\/)?runners\/registration-token$/.test(parts.join('/')) || parts[0] === 'token') return GT_TOKEN;
   // sudo runs the request as another user, which an admin token allows.
   if (named('sudo').length) return GT_ADMIN;
   if (method === 'GET' || method === 'HEAD') return null;
   if ((parts[0] === 'users' && parts[2] === 'tokens') || (parts[0] === 'admin' && parts.includes('tokens'))) return GT_TOKEN;
   // Project workflows add labels by id.
-  if (parts.includes('projects') && parts.includes('workflows')) return LABEL;
+  const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;
+  if (project > 0 && parts[project] === 'projects' && parts[project + 2] === 'workflows') return LABEL;
   if (parts[0] === 'orgs') {
-    if (parts[2] === 'labels' && method === 'PATCH' && labelsRefused(named('name'), allow)) return LABEL;
+    if (parts[2] === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name'), allow))) return LABEL;
     return parts.length === 2 || ORG_ADMIN.has(parts[2] ?? '') || (parts[2] === 'repos' && method === 'DELETE') ? GT_ADMIN : null;
   }
   if (ACCOUNT.has(parts[0] ?? '')) return GT_ADMIN;
@@ -65,7 +66,7 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
     if ((parts.length === 4 || itself || (number && third === 'labels')) && ((input && parts.length > 4) || labelsRefused(named('labels'), allow))) return LABEL;
   }
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
-  if (first === 'labels' && method === 'PATCH' && labelsRefused(named('name'), allow)) return LABEL;
+  if (first === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name'), allow))) return LABEL;
   return REPO_ADMIN.has(first) || (first === 'actions' && ['secrets', 'variables', 'runners'].includes(second ?? '')) ? GT_ADMIN : null;
 }
 

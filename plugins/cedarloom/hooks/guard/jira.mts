@@ -19,12 +19,16 @@ const ADMIN = new Set(['project', 'projectcategory', 'permissionscheme', 'notifi
 
 // The category of a request to Jira's REST API, or null. endpoint: the path from rest/api/<version> on; own: the body's raw text,
 // read for labels, descriptions and link types.
-export function jiraApiCategory({ method, endpoint, input, own }: ApiRequest, _command: string, allow: boolean) {
+export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiRequest, _command: string, allow: boolean) {
   if (method === 'GET' || method === 'HEAD') return null;
   // Split before decoding, so an encoded name stays one part.
   const parts = (endpoint.replaceAll(FILLED, '').split(/[?#]/)[0] ?? '').split('/').filter(Boolean).map((p) => decode(p).toLowerCase()).slice(3);
   const [resource = '', key = '', sub = ''] = parts;
-  const text = own.toLowerCase();
+  // JSON read once and written again, so an escape (\u0069) spells nothing else; a body that is no JSON stays as written.
+  let body: unknown;
+  try { body = JSON.parse(own); } catch { body = undefined; }
+  // With the body's members as the client decoded them (HTTPie's typed items).
+  const text = `${body === undefined ? own : JSON.stringify(body)} ${fields.join(' ')}`.toLowerCase();
   if (resource === 'issue') {
     const itself = key !== '' && !['bulk', 'archive', 'unarchive'].includes(key) && parts.length === 2;
     // A work item write (create, bulk create, edit) sets labels from its body.
@@ -34,7 +38,23 @@ export function jiraApiCategory({ method, endpoint, input, own }: ApiRequest, _c
     if (itself && /"description"\s*:/.test(text)) return JR_BODY;
     return null;
   }
-  if (resource === 'issuelink' && !allow && (input || /duplicate/.test(text))) return JR_REMOVAL;
+  // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
+  // as a removal.
+  if (resource === 'bulk' && key === 'issues') {
+    if (['fields', 'move'].includes(sub) && (input || labelsRefused(text.match(/cl:[\w-]+/g) ?? [], allow))) return LABEL;
+    if (allow || ['watch', 'unwatch'].includes(sub)) return null;
+    // A bulk edit names the description as a field id.
+    return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;
+  }
+  // A link type by its name; one by id, from input or in a body that is no JSON may be Duplicate.
+  if (resource === 'issuelink' && !allow) {
+    // One type member alone: HTTPie sends the last of repeated items.
+    const types = fields.filter((f) => f.startsWith('type='));
+    const typed = types.length === 1 ? types[0]!.slice('type='.length) : undefined;
+    let type: unknown;
+    try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
+    if (input || typeof type !== 'string' || closing([type])) return JR_REMOVAL;
+  }
   return ADMIN.has(resource) ? JR_ADMIN : null;
 }
 
@@ -59,7 +79,9 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
   if (product === 'admin' && group === 'user') return JR_ADMIN;
   if (product !== 'jira') return null;
   if (group === 'workitem') {
-    if (sub === 'create' && labelsRefused(values('l', 'label'), allow)) return LABEL;
+    // A work item definition from a file may carry labels; --generate-json only writes a template.
+    if (sub === 'create' && (labelsRefused(values('l', 'label'), allow) || values('', 'from-json').length)) return LABEL;
+    if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return LABEL;
     if (sub === 'edit' && (labelsRefused(values('l', 'labels'), allow) || values('', 'from-json').length)) return LABEL;
     if (allow) return null;
     if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return JR_REMOVAL;

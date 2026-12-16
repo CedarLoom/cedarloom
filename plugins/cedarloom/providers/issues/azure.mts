@@ -1,8 +1,8 @@
 // The Azure DevOps Boards issue provider (contract.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueProvider, LabelHistory, ListedIssue, Post } from './contract.mts';
-import { conditionalGet, httpError, httpRunner, isNotFound, json } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json } from './http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
 type AzureRelation = { rel: string; url: string; attributes?: Record<string, unknown> };
@@ -22,6 +22,7 @@ type AzureWorkItem = {
     'System.ChangedDate'?: string;
     'Microsoft.VSTS.Common.ClosedDate'?: string;
     'System.CreatedBy'?: AzureIdentity;
+    'System.AssignedTo'?: AzureIdentity;
   };
   relations?: AzureRelation[];
 };
@@ -37,11 +38,17 @@ type AzureUpdate = {
 type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; url?: string };
 type AzurePr = {
   pullRequestId: number;
+  title?: string;
   status: string;
+  closedDate?: string;
+  url?: string;
   sourceRefName?: string;
   lastMergeSourceCommit?: { commitId?: string };
+  lastMergeTargetCommit?: { commitId?: string };
+  lastMergeCommit?: { commitId?: string };
   forkSource?: unknown;
 };
+type AzurePrChange = { item?: { path?: string }; changeType?: string };
 
 const API_VERSION = '7.1';
 const COMMENTS_API_VERSION = '7.1-preview.4';
@@ -217,6 +224,158 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         updatedAt: wi.fields['System.ChangedDate'] ?? '',
         closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
       }));
+    },
+
+    inventory: (repo, state): IssueInventory => {
+      const { base, project } = targetOf(repo);
+      const clauses = [`[System.TeamProject] = '${escapeWiql(project)}'`];
+      if (state === 'open') clauses.push("[System.State] NOT IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
+      else if (state === 'closed') clauses.push("[System.State] IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
+      const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] ASC`;
+      const issues: Record<string, unknown>[] = [];
+      const failures: { at: string; error: string }[] = [];
+      let ids: number[];
+      try {
+        const { data } = json<{ workItems?: { id: number }[] }>(
+          run,
+          'POST',
+          `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=${API_VERSION}&timePrecision=true`,
+          { headers: authHeaders(), body: { query } },
+        );
+        ids = (data.workItems ?? []).map((w) => w.id);
+      } catch (e) {
+        failures.push({ at: 'wiql', error: firstErrorLine(e) });
+        return { viewerPermission: null, complete: false, issues, failures };
+      }
+      let complete = true;
+      for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200);
+        let batch: AzureWorkItem[];
+        try {
+          const { data } = json<{ value: AzureWorkItem[] }>(
+            run,
+            'POST',
+            `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`,
+            { headers: authHeaders(), body: { ids: chunk, $expand: 'relations' } },
+          );
+          const byId = new Map(data.value.map((wi) => [wi.id, wi]));
+          batch = chunk.flatMap((id) => { const found = byId.get(id); return found ? [found] : []; });
+        } catch (e) {
+          failures.push({ at: `batch ${i}`, error: firstErrorLine(e) });
+          complete = false;
+          break;
+        }
+        for (const wi of batch) {
+          const closed = stateOf(wi.fields['System.State']) === 'CLOSED';
+          const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
+          const reason = wi.fields['System.Reason'] ?? '';
+          const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
+          let commentNodes: { author: { login: string | null }; body: string; createdAt: string; url: string }[] = [];
+          let totalComments = 0;
+          try {
+            const all: AzureComment[] = [];
+            let token: string | undefined;
+            for (;;) {
+              const q = `api-version=${COMMENTS_API_VERSION}${token ? `&continuationToken=${encodeURIComponent(token)}` : ''}`;
+              const page = getJson<{ comments?: AzureComment[]; continuationToken?: string }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${wi.id}/comments?${q}`);
+              all.push(...(page.comments ?? []));
+              if (!page.continuationToken) break;
+              token = page.continuationToken;
+            }
+            all.sort((a, b) => a.createdDate.localeCompare(b.createdDate));
+            totalComments = all.length;
+            if (all.length > 100) failures.push({ at: `issue ${wi.id}`, error: `100 of ${all.length} comments fetched` });
+            commentNodes = all.slice(0, 100).map((c) => ({
+              author: { login: identityLogin(c.createdBy) },
+              body: c.text,
+              createdAt: c.createdDate,
+              url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${wi.id}`,
+            }));
+          } catch (e) {
+            failures.push({ at: `issue ${wi.id}`, error: firstErrorLine(e) });
+          }
+          let closedBy: { number: number; url?: string; state: string; mergedAt: string | null }[] = [];
+          try {
+            closedBy = [];
+            for (const rel of wi.relations ?? []) {
+              if (rel.rel !== 'ArtifactLink') continue;
+              const parts = prArtifactParts(rel.url);
+              if (!parts) continue;
+              const pr = getJson<AzurePr>(`${base}/${encodeURIComponent(parts.projectId)}/_apis/git/repositories/${encodeURIComponent(parts.repoId)}/pullrequests/${parts.prId}?api-version=${API_VERSION}`);
+              const status = pr.status.toLowerCase();
+              closedBy.push({
+                number: pr.pullRequestId,
+                ...(pr.url ? { url: pr.url } : {}),
+                state: status === 'completed' ? 'MERGED' : status === 'abandoned' ? 'CLOSED' : 'OPEN',
+                mergedAt: status === 'completed' ? (pr.closedDate ?? null) : null,
+              });
+            }
+          } catch (e) {
+            failures.push({ at: `issue ${wi.id}`, error: firstErrorLine(e) });
+          }
+          const assigneeLogin = identityLogin(wi.fields['System.AssignedTo']);
+          issues.push({
+            number: wi.id,
+            title: wi.fields['System.Title'] ?? '',
+            body: wi.fields['System.Description'] ?? '',
+            state: closed ? 'CLOSED' : 'OPEN',
+            stateReason,
+            url: htmlUrl(base, project, wi),
+            createdAt: wi.fields['System.CreatedDate'] ?? '',
+            updatedAt: wi.fields['System.ChangedDate'] ?? '',
+            closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
+            author: { login: identityLogin(wi.fields['System.CreatedBy']) },
+            labels: { nodes: parseTags(wi.fields['System.Tags']).map((name) => ({ name })) },
+            milestone: wi.fields['System.IterationPath'] ? { title: wi.fields['System.IterationPath'] } : null,
+            assignees: { nodes: assigneeLogin ? [{ login: assigneeLogin }] : [] },
+            comments: { totalCount: totalComments, nodes: commentNodes },
+            closedByPullRequestsReferences: { nodes: closedBy },
+          });
+        }
+      }
+      return { viewerPermission: null, complete, issues, failures };
+    },
+
+    solved: (repo, numbers) => {
+      const { base, project } = targetOf(repo);
+      const issues = new Map<number, SolvedIssue>();
+      for (const n of numbers) {
+        let wi: AzureWorkItem;
+        try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`); } catch (e) {
+          if (isNotFound(e)) continue;
+          throw e;
+        }
+        const closedBy: SolvedPullRequest[] = [];
+        for (const rel of wi.relations ?? []) {
+          if (rel.rel !== 'ArtifactLink') continue;
+          const parts = prArtifactParts(rel.url);
+          if (!parts) continue;
+          const prBase = `${base}/${encodeURIComponent(parts.projectId)}/_apis/git/repositories/${encodeURIComponent(parts.repoId)}/pullrequests/${parts.prId}`;
+          const pr = getJson<AzurePr>(`${prBase}?api-version=${API_VERSION}`);
+          const iters = getJson<{ value?: { id: number }[] }>(`${prBase}/iterations?api-version=${API_VERSION}`);
+          const latestIter = iters.value?.at(-1)?.id;
+          const changePage = latestIter !== undefined
+            ? getJson<{ changeEntries?: AzurePrChange[]; nextTop?: number }>(`${prBase}/iterations/${latestIter}/changes?$top=100&api-version=${API_VERSION}`)
+            : { changeEntries: [] };
+          const changes = changePage.changeEntries ?? [];
+          const merged = pr.status.toLowerCase() === 'completed';
+          closedBy.push({
+            title: pr.title ?? '',
+            merged,
+            mergedAt: merged ? (pr.closedDate ?? null) : null,
+            baseRefOid: pr.lastMergeTargetCommit?.commitId ?? '',
+            mergeCommit: pr.lastMergeCommit?.commitId ?? null,
+            baseRepository: repo,
+            changedFiles: changePage.nextTop ? changes.length + 1 : changes.length,
+            files: changes.slice(0, 100).map((c) => ({
+              path: (c.item?.path ?? '').replace(/^\/+/, ''),
+              deleted: String(c.changeType ?? '').toLowerCase() === 'delete',
+            })),
+          });
+        }
+        issues.set(n, { title: wi.fields['System.Title'] ?? '', body: wi.fields['System.Description'] ?? '', closedBy });
+      }
+      return { repo, issues };
     },
 
     updatedSince: (repo, since, limit) => {

@@ -1,8 +1,8 @@
 // The Jira issue provider (contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueProvider, LabelHistory, ListedIssue, Post } from './contract.mts';
-import { conditionalGet, httpError, httpRunner, isNotFound, json } from './http.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue } from './contract.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json } from './http.mts';
 
 type AdfMark = { type: string; attrs?: Record<string, unknown> };
 export type AdfNode = { type: string; version?: number; text?: string; attrs?: Record<string, unknown>; marks?: AdfMark[]; content?: AdfNode[] };
@@ -34,6 +34,8 @@ type JiraIssue = {
     fixVersions?: { name: string }[];
     creator?: JiraUser;
     reporter?: JiraUser;
+    assignee?: JiraUser;
+    comment?: { comments?: JiraComment[]; total?: number };
     issuelinks?: JiraLink[];
   };
   changelog?: { histories: JiraHistory[] };
@@ -321,6 +323,118 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
           closedAt: i.fields.resolutiondate ?? null,
         };
       });
+    },
+
+    inventory: (repo, state): IssueInventory => {
+      const { base, cloud, api, headers } = config();
+      const parts = [`project = "${escapeJql(repo)}"`];
+      if (state === 'open') parts.push('statusCategory != Done');
+      else if (state === 'closed') parts.push('statusCategory = Done');
+      const jql = `${parts.join(' AND ')} ORDER BY created ASC`;
+      const fields = ['summary', 'description', 'status', 'resolution', 'resolutiondate', 'labels', 'created', 'updated', 'fixVersions', 'reporter', 'creator', 'assignee', 'comment'];
+      const issues: Record<string, unknown>[] = [];
+      const failures: { at: string; error: string }[] = [];
+      let complete = false;
+      const append = (batch: JiraIssue[]) => {
+        for (const i of batch) {
+          const parsed = parseKey(i.key);
+          const num = parsed?.number ?? Number(i.id);
+          const commentList = i.fields.comment?.comments ?? [];
+          const totalComments = i.fields.comment?.total ?? commentList.length;
+          const capped = commentList.slice(0, 100);
+          if (totalComments > capped.length) {
+            failures.push({ at: `issue ${num}`, error: `${capped.length} of ${totalComments} comments fetched` });
+          }
+          let closedBy: ClosingPullRequest[] = [];
+          try {
+            closedBy = closingFromLinks(i.key, getJson<JiraRemoteLink[]>(`/issue/${encodeURIComponent(i.key)}/remotelink`));
+          } catch (e) {
+            failures.push({ at: `issue ${num}`, error: firstErrorLine(e) });
+          }
+          const assigneeLogin = userLogin(i.fields.assignee);
+          issues.push({
+            number: num,
+            title: i.fields.summary ?? '',
+            body: adfToMarkdown(i.fields.description),
+            state: stateOf(i.fields.status),
+            stateReason: reasonOf(i.fields.status, i.fields.resolution),
+            url: `${base}/browse/${i.key}`,
+            createdAt: i.fields.created ?? '',
+            updatedAt: i.fields.updated ?? '',
+            closedAt: i.fields.resolutiondate ?? null,
+            author: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
+            labels: { nodes: (i.fields.labels ?? []).map((name) => ({ name })) },
+            milestone: i.fields.fixVersions?.[0] ? { title: i.fields.fixVersions[0].name } : null,
+            assignees: { nodes: assigneeLogin ? [{ login: assigneeLogin }] : [] },
+            comments: {
+              totalCount: totalComments,
+              nodes: capped.map((c) => ({
+                author: { login: userLogin(c.author) },
+                body: adfToMarkdown(c.body),
+                createdAt: c.created,
+                url: `${base}/browse/${i.key}?focusedCommentId=${c.id}`,
+              })),
+            },
+            closedByPullRequestsReferences: {
+              nodes: closedBy.map((pr) => ({ number: pr.number, state: pr.state, mergedAt: null })),
+            },
+          });
+        }
+      };
+      if (cloud) {
+        let nextPageToken: string | undefined;
+        for (;;) {
+          const at = `page after ${nextPageToken ?? 'start'}`;
+          let data: { issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean };
+          try {
+            data = json<{ issues?: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(run, 'POST', `${api}/search/jql`, {
+              headers,
+              body: { jql, maxResults: 50, fields, ...(nextPageToken ? { nextPageToken } : {}) },
+            }).data;
+          } catch (e) {
+            failures.push({ at, error: firstErrorLine(e) });
+            break;
+          }
+          const batch = data.issues ?? [];
+          append(batch);
+          if (data.isLast || !data.nextPageToken || !batch.length) { complete = true; break; }
+          if (data.nextPageToken === nextPageToken) { failures.push({ at, error: 'a next page without a new cursor' }); break; }
+          nextPageToken = data.nextPageToken;
+        }
+      } else {
+        let startAt = 0;
+        for (;;) {
+          const at = `page at ${startAt}`;
+          let data: { issues?: JiraIssue[]; total?: number };
+          try {
+            data = json<{ issues?: JiraIssue[]; total?: number }>(run, 'POST', `${api}/search`, {
+              headers,
+              body: { jql, startAt, maxResults: 50, fields },
+            }).data;
+          } catch (e) {
+            failures.push({ at, error: firstErrorLine(e) });
+            break;
+          }
+          const batch = data.issues ?? [];
+          append(batch);
+          startAt += batch.length;
+          if (!batch.length || (data.total !== undefined && startAt >= data.total)) { complete = true; break; }
+        }
+      }
+      return { viewerPermission: null, complete, issues, failures };
+    },
+
+    solved: (repo, numbers) => {
+      const issues = new Map<number, SolvedIssue>();
+      for (const n of numbers) {
+        try {
+          const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=summary,description`);
+          issues.set(n, { title: i.fields.summary ?? '', body: adfToMarkdown(i.fields.description), closedBy: [] });
+        } catch (e) {
+          if (!isNotFound(e)) throw e;
+        }
+      }
+      return { repo, issues };
     },
 
     updatedSince: (repo, since, limit) => {

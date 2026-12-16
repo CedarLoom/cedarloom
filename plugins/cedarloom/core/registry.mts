@@ -9,8 +9,8 @@ import { githubIssues } from '../providers/issues/github.mts';
 import { gitlabIssues } from '../providers/issues/gitlab.mts';
 import { jiraIssues } from '../providers/issues/jira.mts';
 import { linearIssues } from '../providers/issues/linear.mts';
-import { REPOSITORY_PROVIDERS, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
-import { budget, github } from '../providers/repository/github.mts';
+import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
+import { budget, ghProgram, github, githubLinks } from '../providers/repository/github.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
 
@@ -63,11 +63,25 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
   repository: { github: (run = budget) => github(run) },
   issues: { github: (run = budget) => githubIssues(run), linear: (run) => linearIssues(run), jira: (run) => jiraIssues(run), gitlab: (run) => gitlabIssues(run), gitea: (run) => giteaIssues(run), forgejo: (run) => forgejoIssues(run), azure: (run) => azureIssues(run) },
 };
+const LINKS: Record<string, RepositoryLinks> = { github: githubLinks };
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram };
 const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const make = Object.hasOwn(makers, name) ? makers[name] : undefined;
   if (!make) throw new Error(`${capability}: ${name} has no provider`);
   return make(run);
+};
+// The links of a repository provider by its name (no API call). Throws on a name the capability does not know.
+export const links = (name: string): RepositoryLinks => {
+  status('repository', name);
+  const found = Object.hasOwn(LINKS, name) ? LINKS[name] : undefined;
+  if (!found) throw new Error(`repository: ${name} has no links`);
+  return found;
+};
+// The CLI program of a repository or issue provider by its name, undefined where it is in no absolute folder of PATH.
+export const hostProgram = (capability: Hosted, name: string): string | undefined => {
+  status(capability, name);
+  return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
 // runner (the watcher's API budget for GitHub), a script's own runner or a test's otherwise. A single Run function is shared only
@@ -83,5 +97,6 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
 };
 // The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
-// limit lines go; REPO_NAME, the repository name they take (owner/repo); standalone, the runner of a script run on its own.
-export { budget, calls, onRateLimit, REPO_NAME, standalone } from '../providers/repository/github.mts';
+// limit lines go; REPO_NAME, the repository name they take (owner/repo); runner, a custom runner of the provider's CLI; standalone,
+// the runner of a script run on its own.
+export { budget, calls, onRateLimit, REPO_NAME, runner, standalone } from '../providers/repository/github.mts';

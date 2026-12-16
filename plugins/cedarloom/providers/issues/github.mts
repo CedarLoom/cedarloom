@@ -1,8 +1,9 @@
 // The GitHub issue provider (contract.mts), through gh. It owns no runner and no budget: it runs on a runner of
 // providers/repository/github.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
+import { escaped, RATE_LIMIT } from '../../watcher/policy.mjs';
 import { conditional, parsed } from '../repository/github.mts';
 import type { Run } from '../repository/contract.mts';
-import type { ClosingPullRequest, Issue, IssueProvider, ListedIssue } from './contract.mts';
+import type { ClosingPullRequest, Issue, IssueInventory, IssueProvider, ListedIssue, SolvedIssue, SolvedPullRequest } from './contract.mts';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;
@@ -26,6 +27,29 @@ const NO_ISSUE = /Could not resolve to an issue/i;
 const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { login } } } }';
 type Labeled = { labels: { nodes: { name: string }[] } | null; timelineItems: { nodes: ({ createdAt: string; label: { name: string; updatedAt: string } | null; actor: { login: string } | null } | null)[] | null } | null } | null;
 type LabeledAnswer = { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null };
+// A backlog inventory page: 50 issues per GraphQL call, ordered oldest first, with their first 100 comments and 20 closing PRs.
+const INVENTORY_PAGE = 50;
+const INVENTORY_FIELDS = `number title body state stateReason url createdAt updatedAt closedAt author { login }
+  labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
+  comments(first: 100) { totalCount nodes { author { login } body createdAt url } }
+  closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number url state mergedAt } }`;
+const INVENTORY_QUERY = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [IssueState!]) {
+  repository(owner: $owner, name: $name) { viewerPermission issues(first: $first, after: $after, states: $states, orderBy: { field: CREATED_AT, direction: ASC }) {
+    pageInfo { hasNextPage endCursor } nodes { ${INVENTORY_FIELDS} } } } }`;
+// Bench task issues: 50 to a GraphQL call, each with its closing pull requests' commits and first 100 changed files.
+const SOLVED_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } changedFiles files(first: 100) { nodes { path changeType } } } }';
+type RawSolvedPr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
+type RawSolvedIssue = { title: string; body: string; closedByPullRequestsReferences: { nodes: RawSolvedPr[] } };
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const firstLine = (e: unknown) => {
+  const x = e as { stderr?: unknown; message?: unknown };
+  return String(x.stderr || x.message || e).trim().split('\n')[0] ?? '';
+};
+const solvedPr = (p: RawSolvedPr): SolvedPullRequest => ({
+  title: p.title, merged: p.merged, mergedAt: p.mergedAt, baseRefOid: p.baseRefOid,
+  mergeCommit: p.mergeCommit?.oid ?? null, baseRepository: p.baseRepository?.nameWithOwner ?? null,
+  changedFiles: p.changedFiles, files: (p.files?.nodes ?? []).map((f) => ({ path: f.path, deleted: f.changeType === 'DELETED' })),
+});
 
 // The provider over run, a runner or the budget.
 export const githubIssues = (run: Run): IssueProvider => {
@@ -43,6 +67,81 @@ export const githubIssues = (run: Run): IssueProvider => {
   return {
     list: (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as ListedIssue[])
       .map((i) => ({ ...i, closedAt: time(i.closedAt) })),
+    inventory: (repo, state): IssueInventory => {
+      const [owner = '', name = ''] = repo.split('/');
+      const issues: Record<string, unknown>[] = [];
+      const failures: { at: string; error: string }[] = [];
+      let after: string | null = null;
+      let complete = false;
+      let viewerPermission: string | null = null;
+      for (;;) {
+        const args = ['api', 'graphql', '-f', `query=${INVENTORY_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `first=${INVENTORY_PAGE}`,
+          ...(after ? ['-f', `after=${after}`] : []), ...(state !== 'all' ? ['-f', `states[]=${state.toUpperCase()}`] : [])];
+        const at = `page after ${after ?? 'start'}`;
+        let text: string;
+        try {
+          text = run(args);
+        } catch (e) {
+          // gh exits 1 on a GraphQL error and still prints the response, which may hold the page.
+          const out = String((e as { stdout?: unknown }).stdout ?? '');
+          const err = firstLine(e);
+          if (RATE_LIMIT.test(err) || !out.includes('"data"')) { failures.push({ at, error: err }); break; }
+          text = out;
+        }
+        let page: unknown;
+        try { page = JSON.parse(text); } catch { failures.push({ at, error: 'gh printed no JSON' }); break; }
+        const doc = isObject(page) ? page : {};
+        for (const err of Array.isArray(doc['errors']) ? doc['errors'] : []) failures.push({ at, error: isObject(err) ? String(err['message']) : String(err) });
+        const repository = isObject(doc['data']) && isObject(doc['data']['repository']) ? doc['data']['repository'] : null;
+        if (typeof repository?.['viewerPermission'] === 'string') viewerPermission = repository['viewerPermission'];
+        const data = repository ? repository['issues'] : null;
+        if (!isObject(data) || !Array.isArray(data['nodes']) || !isObject(data['pageInfo'])) { failures.push({ at, error: 'no issues in the response' }); break; }
+        for (const node of data['nodes']) {
+          if (!isObject(node)) continue;
+          issues.push(node);
+          const comments = node['comments'];
+          // shortcut: the first 100 comments of an issue, the rest reported missing; page through them once an issue that long needs judging.
+          if (isObject(comments) && Array.isArray(comments['nodes']) && Number(comments['totalCount']) > comments['nodes'].length) failures.push({ at: `issue ${String(node['number'])}`, error: `${comments['nodes'].length} of ${String(comments['totalCount'])} comments fetched` });
+        }
+        const info = data['pageInfo'];
+        if (info['hasNextPage'] !== true) { complete = true; break; }
+        if (typeof info['endCursor'] !== 'string' || info['endCursor'] === after) { failures.push({ at, error: 'a next page without a new cursor' }); break; }
+        after = info['endCursor'];
+      }
+      return { viewerPermission, complete, issues, failures };
+    },
+    solved: (repo, numbers) => {
+      const [owner = '', name = ''] = repo.split('/');
+      const issues = new Map<number, SolvedIssue>();
+      let full = repo;
+      for (let i = 0; i < numbers.length; i += 50) {
+        const part = numbers.slice(i, i + 50);
+        const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${SOLVED_FIELDS} }`).join(' ')} } }`;
+        // gh exits 1 when an alias fails and still prints the rest: that issue is left out.
+        let out = '', failed = 'exit status 0';
+        try { out = gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`); } catch (e) {
+          const error = e as Error & { stdout?: string; stderr?: string; status?: number | null };
+          out = error.stdout ?? '';
+          failed = error.stderr?.trim().split('\n')[0] || (typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '');
+        }
+        let doc: Record<string, unknown> = {};
+        try { const parsed = JSON.parse(out); if (isObject(parsed)) doc = parsed; } catch { /* no JSON: the error below */ }
+        const repository = isObject(doc['data']) ? doc['data']['repository'] : null;
+        if (!isObject(repository)) {
+          const msg = Array.isArray(doc['errors']) && isObject(doc['errors'][0]) ? String(doc['errors'][0]['message']) : '';
+          throw new Error(`gh api graphql: ${repo}: ${escaped(msg || failed)}`);
+        }
+        full = String(repository['nameWithOwner']);
+        for (const n of part) {
+          const raw = repository[`i${n}`];
+          if (isObject(raw)) {
+            const item = raw as unknown as RawSolvedIssue;
+            issues.set(n, { title: item.title, body: item.body, closedBy: item.closedByPullRequestsReferences.nodes.map(solvedPr) });
+          }
+        }
+      }
+      return { repo: full, issues };
+    },
     updatedSince: (repo, since, limit) => JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${since}&per_page=${limit}`, '--jq', '[.[] | {title, user: {login: .user.login}, labels: [.labels[].name]}]')),
     view: (repo, n) => {
       const issue = JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', VIEWED)) as Omit<Issue, 'milestone'> & { milestone: { title: string } | null };

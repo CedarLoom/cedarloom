@@ -25,7 +25,7 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`; `opencode` for interactive sessions only | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | session | `plain`, `terminal`, `orca` or a command of your own | `session` ([Session providers](session.md)) |
-| sandbox | `none`, `seatbelt` | `sandbox` ([Sandbox](sandbox.md)) |
+| sandbox | `none`, `srt` | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
 
 ## Pick the Git host and the tracker

@@ -9,7 +9,7 @@ export const stateFolder = (env: NodeJS.ProcessEnv = process.env) => {
 };
 
 // Claude Code's projects folders of session transcripts: first the config folder's, then each plain job's private home's, where a
-// seatbelt worker's CLAUDE_CONFIG_DIR puts its sessions (providers/sandbox/seatbelt.mts). The worker writes its home, so a job's
+// sandboxed worker's CLAUDE_CONFIG_DIR puts its sessions (providers/sandbox/srt.mts). The worker writes its home, so a job's
 // folder counts only where each part from the job folder down is a real folder, never a link, and not the config folder's real path.
 // shortcut: a worker that swaps a part for a link between this check and a read is followed; open each part with O_NOFOLLOW if Node.js gets openat.
 export const claudeProjects = (env: NodeJS.ProcessEnv = process.env): [config: string, ...jobs: string[]] => {
