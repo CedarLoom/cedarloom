@@ -22,13 +22,14 @@ export type Place = {
   left: number;
   plot: number;
   band: number;
+  base: number;
   xOf: (x: number) => number;
   yOf: (y: number) => number;
 };
 
 const HEIGHT = 200;
 const TOP = 8;
-const BASE = HEIGHT - 24;
+const BOTTOM = 24;
 const RIGHT = 12;
 // The room of a character at the caption size, and the least room of an x label, so labels skip bands rather than overlap.
 const CHAR = 7;
@@ -43,20 +44,21 @@ const STEPS: Record<string, (at: number | null, last: number) => number | null> 
   Escape: () => null,
 };
 
-// The plot of a chart `width` wide: the y labels' room on its left, then the bands or the linear x axis.
-const placeOf = (width: number, x: XAxis, y: Ticks): Place => {
+// The plot of a chart `width` wide and `height` tall: the y labels' room on its left, then the bands or the linear x axis.
+const placeOf = (width: number, x: XAxis, y: Ticks, height: number): Place => {
   const left = Math.max(...y.ticks.map((tick) => y.text(tick).length)) * CHAR + 12;
   const plot = Math.max(0, width - left - RIGHT);
+  const base = height - BOTTOM;
   const yTop = y.ticks.at(-1) ?? 1;
-  const yOf = (value: number): number => BASE - (value / yTop) * (BASE - TOP);
+  const yOf = (value: number): number => base - (value / yTop) * (base - TOP);
   if ('bands' in x) {
     const band = plot / Math.max(x.bands.length, 1);
-    return { left, plot, band, yOf, xOf: (index) => left + band * (index + 0.5) };
+    return { left, plot, band, base, yOf, xOf: (index) => left + band * (index + 0.5) };
   }
   const xTop = x.ticks.at(-1) ?? 1;
   // The label of the last tick sits centered under the right end, so the plot leaves it half its room.
   const room = Math.max(0, plot - (x.text(xTop).length * CHAR) / 2);
-  return { left, plot: room, band: 0, yOf, xOf: (value) => left + (value / xTop) * room };
+  return { left, plot: room, band: 0, base, yOf, xOf: (value) => left + (value / xTop) * room };
 };
 
 // Where a tip's mark sits along x.
@@ -133,7 +135,7 @@ const XLabels = ({ place, x }: { place: Place; x: XAxis }): ReactNode => {
       ? x.bands.flatMap((name, at) => ((x.bands.length - 1 - at) % every === 0 ? [{ at, name }] : []))
       : x.ticks.map((at) => ({ at, name: x.text(at) }));
   return labels.map(({ at, name }) => (
-    <text key={at} x={place.xOf(at)} y={BASE + 16} textAnchor="middle">
+    <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
       {name}
     </text>
   ));
@@ -206,7 +208,7 @@ const Plot = ({
         x={place.xOf(tip.x) - place.band / 2}
         y={TOP}
         width={place.band}
-        height={BASE - TOP}
+        height={place.base - TOP}
         fill="var(--cl-raised)"
       />
     )}
@@ -232,6 +234,7 @@ export const ChartFrame = ({
   y,
   tips,
   marks,
+  height = HEIGHT,
 }: {
   label: string;
   legend: readonly Key[];
@@ -240,10 +243,11 @@ export const ChartFrame = ({
   y: Ticks;
   tips: readonly Tip[];
   marks: (place: Place) => ReactNode;
+  height?: number;
 }): ReactNode => {
   const [width, measured] = useWidth();
   const id = useId();
-  const place = placeOf(width, x, y);
+  const place = placeOf(width, x, y, height);
   const { tip, handlers } = useTip(tips, place, 'bands' in x);
   return (
     <ChartCard>
@@ -251,7 +255,7 @@ export const ChartFrame = ({
       <div ref={measured} className="chart">
         <svg
           width={width}
-          height={HEIGHT}
+          height={height}
           role="img"
           aria-label={label}
           aria-describedby={tip && id}

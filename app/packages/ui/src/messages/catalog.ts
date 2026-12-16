@@ -284,21 +284,22 @@ export const MESSAGE_IDS = [
   'ui.queue.state',
   'ui.queue.unreached',
   'ui.reading',
-  'ui.resources.bar',
   'ui.resources.component',
   'ui.resources.compressed',
   'ui.resources.cores',
+  'ui.resources.disk-free',
   'ui.resources.gate',
   'ui.resources.gib',
   'ui.resources.hold',
   'ui.resources.idle',
   'ui.resources.jobs',
+  'ui.resources.load',
   'ui.resources.memory',
   'ui.resources.no-past',
   'ui.resources.of',
-  'ui.resources.on',
   'ui.resources.part',
   'ui.resources.pressure',
+  'ui.resources.ring',
   'ui.resources.section',
   'ui.resources.shared',
   'ui.resources.started',
@@ -706,21 +707,22 @@ export interface MessagePlaceholders {
   'ui.queue.state': 'state';
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
-  'ui.resources.bar': 'parts' | 'total';
   'ui.resources.component': 'id';
   'ui.resources.compressed': 'amount';
   'ui.resources.cores': 'cores' | 'used';
+  'ui.resources.disk-free': 'amount';
   'ui.resources.gate': 'part';
   'ui.resources.gib': 'amount';
   'ui.resources.hold': 'amount' | 'part';
   'ui.resources.idle': never;
   'ui.resources.jobs': 'count';
+  'ui.resources.load': 'load';
   'ui.resources.memory': 'ram' | 'used';
   'ui.resources.no-past': never;
   'ui.resources.of': 'total' | 'used';
-  'ui.resources.on': 'cores';
   'ui.resources.part': 'part';
   'ui.resources.pressure': 'pressure';
+  'ui.resources.ring': 'cedarloom' | 'cedarloomPercent' | 'free' | 'parts' | 'total' | 'used' | 'usedPercent';
   'ui.resources.section': 'section';
   'ui.resources.shared': never;
   'ui.resources.started': 'at';

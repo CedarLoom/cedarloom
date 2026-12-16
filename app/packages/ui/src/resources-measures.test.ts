@@ -1,37 +1,92 @@
 import { expect, it } from 'vitest';
-import { byComponent, gateDay, historyGaps, memoryBar, memoryDay } from './resources-measures.ts';
+import {
+  byComponent,
+  gateDay,
+  historyGaps,
+  memoryDay,
+  memoryRing,
+  overviewSizing,
+  resourceTiles,
+} from './resources-measures.ts';
 
-const use = (rssBytes: number) => ({ rssBytes, cpuPercent: 0, processes: 1 });
+const use = (rssBytes: number, cpuPercent = 0, processes = 1) => ({ rssBytes, cpuPercent, processes });
 // 100 bytes of RAM, 60 used: CedarLoom 40, of it the sandbox 30, the workers 9.5 and the watcher 0.5.
 const resources = {
   at: '2026-12-15T19:42:00.300Z',
-  machine: { totalBytes: 100, usedBytes: 60, compressedBytes: null, pressure: null, load: 1, cores: 4 },
-  total: use(40),
+  machine: { totalBytes: 100, usedBytes: 60, compressedBytes: null, pressure: null, load: 2.5, cores: 4 },
+  total: use(40, 120, 9),
   components: [
-    { id: 'watcher' as const, ...use(0.5), children: [] },
-    { id: 'workers' as const, ...use(9.5), children: [] },
-    { id: 'app' as const, ...use(0) },
-    { id: 'sandbox' as const, ...use(30), vmBytes: null, shared: null },
+    { id: 'watcher' as const, ...use(0.5, 4, 2), children: [] },
+    { id: 'workers' as const, ...use(9.5, 60, 4), children: [] },
+    { id: 'app' as const, ...use(0, 0, 0) },
+    { id: 'other' as const, ...use(0, 5, 1) },
+    { id: 'sandbox' as const, ...use(30, 51, 2), vmBytes: null, shared: null },
   ],
 };
 
-it('the memory bar gives each part its share, a tiny part 1 percent from the widest, and adds up to 100', () => {
-  expect(memoryBar(resources)).toEqual([
-    { part: 'sandbox', bytes: 30, width: 30 },
-    { part: 'workers', bytes: 9.5, width: 9.5 },
-    { part: 'cedarloom', bytes: 0.5, width: 1 },
-    { part: 'others', bytes: 20, width: 20 },
-    { part: 'free', bytes: 40, width: 39.5 },
-  ]);
+it('resources memory ring gives used, free and CedarLoom shares with clockwise segments summing to 100', () => {
+  expect(memoryRing(resources)).toEqual({
+    totalBytes: 100,
+    usedBytes: 60,
+    freeBytes: 40,
+    cedarloomBytes: 40,
+    usedShare: 0.6,
+    freeShare: 0.4,
+    cedarloomShare: 0.4,
+    cedarloomOfUsed: 40 / 60,
+    segments: [
+      { part: 'sandbox', bytes: 30, percent: 30, offset: 0 },
+      { part: 'workers', bytes: 9.5, percent: 9.5, offset: 30 },
+      { part: 'cedarloom', bytes: 0.5, percent: 1, offset: 39.5 },
+      { part: 'others', bytes: 20, percent: 20, offset: 40.5 },
+      { part: 'free', bytes: 40, percent: 39.5, offset: 60.5 },
+    ],
+  });
 });
 
-it('the components list in the table order with their share of CedarLoom, a missing one left out', () => {
+it('resources tiles builds one row of CedarLoom total, CPU with load, and parsed disk check', () => {
+  expect(
+    resourceTiles(resources, {
+      checks: [
+        { id: 'gh', status: 'pass', text: 'gh: logged in' },
+        { id: 'disk', status: 'fail', text: 'free disk 12 GiB, at or below the floor of 20 GiB' },
+      ],
+    }),
+  ).toEqual([
+    { id: 'cedarloom', rssBytes: 40, ramShare: 0.4, usedShare: 40 / 60, processes: 9 },
+    { id: 'cpu', usedCores: 1.2, cores: 4, load: 2.5 },
+    { id: 'disk', disk: { status: 'fail', free: '12 GiB', detail: 'at or below the floor of 20 GiB' } },
+  ]);
+
+  expect(
+    resourceTiles(resources, { checks: [{ id: 'disk', status: 'pass', text: 'free disk 168.5 GiB in /home' }] })[2],
+  ).toEqual({
+    id: 'disk',
+    disk: { status: 'pass', free: '168.5 GiB', detail: 'in /home' },
+  });
+
+  expect(resourceTiles(resources, null)[2]).toEqual({ id: 'disk', disk: null });
+});
+
+it('resources breakdown sorts components by memory then CPU use with their share of CedarLoom', () => {
   expect(byComponent(resources).map(({ component: { id }, share }) => [id, share])).toEqual([
     ['sandbox', 0.75],
     ['workers', 0.2375],
-    ['app', 0],
     ['watcher', 0.0125],
+    ['other', 0],
+    ['app', 0],
   ]);
+});
+
+it('resources fold keeps the overview above the 720 px desktop fold and tightens charts for more rows', () => {
+  const typical = overviewSizing(5);
+  expect(typical.estimatedHeight).toBeLessThanOrEqual(720);
+  expect(typical.chartHeight).toBe(128);
+  expect(typical.ringSize).toBe(124);
+
+  const crowded = overviewSizing(10);
+  expect(crowded.chartHeight).toBeLessThan(typical.chartHeight);
+  expect(crowded.chartHeight).toBe(104);
 });
 
 // Readings of 2026-12-15 to 12:00 UTC: one older than a day, two 20 minutes apart, then one after a 40-minute gap. The

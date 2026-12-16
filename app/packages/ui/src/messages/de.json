@@ -1438,7 +1438,6 @@
         }
       ]
     ],
-    "ui.resources.bar": ["Speicher des Rechners von ", ["total"], ": ", ["parts"]],
     "ui.resources.component": [
       [
         "id",
@@ -1458,6 +1457,7 @@
       " von ",
       ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]
     ],
+    "ui.resources.disk-free": [["amount"], " frei"],
     "ui.resources.gate": [["part", "select", { "compressed": ["Kompressor"], "other": ["Freier Speicher"] }]],
     "ui.resources.gib": [["amount"], " GiB"],
     "ui.resources.hold": [
@@ -1469,10 +1469,10 @@
     ],
     "ui.resources.idle": ["Der Watcher führt gerade keine Worker aus."],
     "ui.resources.jobs": [["count", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }]],
+    "ui.resources.load": ["Last ", ["load"]],
     "ui.resources.memory": [["ram"], " des RAM, ", ["used"], " des belegten Speichers"],
     "ui.resources.no-past": ["Der Watcher hat in den letzten 24 Stunden keine Messwerte gespeichert."],
-    "ui.resources.of": [["used"], " von ", ["total"]],
-    "ui.resources.on": ["auf ", ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]],
+    "ui.resources.of": [["used"], " / ", ["total"]],
     "ui.resources.part": [
       [
         "part",
@@ -1480,7 +1480,7 @@
         {
           "sandbox": ["Sandbox-Laufzeit"],
           "workers": ["Worker"],
-          "cedarloom": ["App, Watcher und übriges CedarLoom"],
+          "cedarloom": ["App, Watcher und Übriges"],
           "others": ["Andere Apps"],
           "other": ["Frei"]
         }
@@ -1493,12 +1493,28 @@
         { "normal": ["normaler Druck"], "warn": ["erhöhter Druck"], "other": ["kritischer Druck"] }
       ]
     ],
+    "ui.resources.ring": [
+      "Speicher des Rechners von ",
+      ["total"],
+      ": ",
+      ["used"],
+      " belegt (",
+      ["usedPercent"],
+      "), ",
+      ["free"],
+      " frei, CedarLoom ",
+      ["cedarloom"],
+      " (",
+      ["cedarloomPercent"],
+      " des RAM): ",
+      ["parts"]
+    ],
     "ui.resources.section": [
       [
         "section",
         "select",
         {
-          "bar": ["Wohin der Speicher des Rechners geht"],
+          "memory": ["Speicher des Rechners"],
           "components": ["Nach Komponente"],
           "day": ["Speicher, letzte 24 Stunden"],
           "gate": ["Kompressor und freier Speicher, letzte 24 Stunden"],
@@ -1513,16 +1529,7 @@
       "; schattierte Bereiche markieren Stunden ohne Messwerte."
     ],
     "ui.resources.tile": [
-      [
-        "tile",
-        "select",
-        {
-          "cedarloom_memory": ["CedarLoom-Speicher"],
-          "cedarloom_cpu": ["CedarLoom-CPU"],
-          "machine_memory": ["Speicher des Rechners"],
-          "other": ["Last des Rechners"]
-        }
-      ]
+      ["tile", "select", { "cedarloom": ["CedarLoom gesamt"], "cpu": ["CPU"], "other": ["Datenträger"] }]
     ],
     "ui.resources.total": ["Summe"],
     "ui.resources.used": ["Belegter Speicher des Rechners"],

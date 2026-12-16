@@ -1361,7 +1361,6 @@
         }
       ]
     ],
-    "ui.resources.bar": ["Machine memory of ", ["total"], ": ", ["parts"]],
     "ui.resources.component": [
       [
         "id",
@@ -1377,6 +1376,7 @@
     ],
     "ui.resources.compressed": [["amount"], " compressed"],
     "ui.resources.cores": [["used"], " of ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
+    "ui.resources.disk-free": [["amount"], " free"],
     "ui.resources.gate": [["part", "select", { "compressed": ["Compressor"], "other": ["Free memory"] }]],
     "ui.resources.gib": [["amount"], " GiB"],
     "ui.resources.hold": [
@@ -1384,10 +1384,10 @@
     ],
     "ui.resources.idle": ["The watcher runs no workers now."],
     "ui.resources.jobs": [["count", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }]],
+    "ui.resources.load": ["Load ", ["load"]],
     "ui.resources.memory": [["ram"], " of RAM, ", ["used"], " of used memory"],
     "ui.resources.no-past": ["The watcher kept no readings in the last 24 hours."],
-    "ui.resources.of": [["used"], " of ", ["total"]],
-    "ui.resources.on": ["on ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
+    "ui.resources.of": [["used"], " / ", ["total"]],
     "ui.resources.part": [
       [
         "part",
@@ -1395,7 +1395,7 @@
         {
           "sandbox": ["Sandbox runtime"],
           "workers": ["Workers"],
-          "cedarloom": ["App, watcher and other CedarLoom"],
+          "cedarloom": ["App, watcher and other"],
           "others": ["Other apps"],
           "other": ["Free"]
         }
@@ -1408,12 +1408,28 @@
         { "normal": ["normal pressure"], "warn": ["raised pressure"], "other": ["critical pressure"] }
       ]
     ],
+    "ui.resources.ring": [
+      "Machine memory of ",
+      ["total"],
+      ": ",
+      ["used"],
+      " used (",
+      ["usedPercent"],
+      "), ",
+      ["free"],
+      " free, CedarLoom ",
+      ["cedarloom"],
+      " (",
+      ["cedarloomPercent"],
+      " of RAM): ",
+      ["parts"]
+    ],
     "ui.resources.section": [
       [
         "section",
         "select",
         {
-          "bar": ["Where the machine's memory goes"],
+          "memory": ["Machine memory"],
           "components": ["By component"],
           "day": ["Memory, last 24 hours"],
           "gate": ["Compressor and free memory, last 24 hours"],
@@ -1423,18 +1439,7 @@
     ],
     "ui.resources.shared": ["shared with other containers"],
     "ui.resources.started": ["Recording started ", ["at"], "; shaded spans mark hours without samples."],
-    "ui.resources.tile": [
-      [
-        "tile",
-        "select",
-        {
-          "cedarloom_memory": ["CedarLoom memory"],
-          "cedarloom_cpu": ["CedarLoom CPU"],
-          "machine_memory": ["Machine memory"],
-          "other": ["Machine load"]
-        }
-      ]
-    ],
+    "ui.resources.tile": [["tile", "select", { "cedarloom": ["CedarLoom total"], "cpu": ["CPU"], "other": ["Disk"] }]],
     "ui.resources.total": ["Total"],
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],

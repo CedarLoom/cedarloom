@@ -1,8 +1,9 @@
 import './resources.css';
 import './segment-bar.css';
-import { Anchor, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Group, Paper, Stack, Text, VisuallyHidden } from '@mantine/core';
 import { type ReactNode, useId } from 'react';
 import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
 import { ChartFrame, type Place } from './chart-frame.tsx';
 import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
@@ -13,18 +14,23 @@ import type { components } from './openapi.d.ts';
 import {
   byComponent,
   type DayPoint,
+  type DiskReading,
   type GapSpan,
   gateDay,
   type GatePoint,
   historyGaps,
-  memoryBar,
   memoryDay,
+  memoryRing,
+  overviewSizing,
   type Part,
+  type ResourceTileData,
+  resourceTiles,
+  type RingSegment,
 } from './resources-measures.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText, percentText, timeText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
-import { Tiles } from './tiles.tsx';
+import { type Tile, Tiles } from './tiles.tsx';
 import { GAP_HOURS } from './usage-lines.tsx';
 import { useNow } from './when.tsx';
 
@@ -32,15 +38,17 @@ type Resources = components['schemas']['Resources'];
 type Component = Resources['components'][number];
 type Workers = Extract<Component, { id: 'workers' }>;
 type ResourcesPast = components['schemas']['ResourcesPast'];
+type SetupChecks = components['schemas']['SetupChecks'];
 
 // cedarloom resources reads the process table afresh on each request.
 const REFRESH_MS = 60_000;
+const GIB = 2 ** 30;
+const RING_STROKE = 11;
 
-const gib = (bytes: number): string => text('ui.resources.gib', { amount: numberText(bytes / 2 ** 30) });
+const gib = (bytes: number): string => text('ui.resources.gib', { amount: numberText(bytes / GIB) });
 const cpu = (cpuPercent: number): string => percentText(cpuPercent / 100);
 
-// Each component's and bar part's fill, the same in the bar and the tables: the rest of CedarLoom shares the app's color,
-// the other apps are grey and the free memory hatched.
+// Each component's and ring part's fill, shared across the ring, 24 h chart and tables; all meet WCAG 1.4.11 contrast.
 const FILL: Record<Component['id'] | Part, string> = {
   sandbox: chartColor(2),
   workers: chartColor(1),
@@ -56,45 +64,170 @@ const Key = ({ part }: { part: Component['id'] | Part }): ReactNode => (
   <span className="segment-key" style={{ background: FILL[part] }} aria-hidden />
 );
 
-const ResourceTiles = ({ resources: { machine, total } }: { resources: Resources }): ReactNode => (
-  <Tiles
-    tiles={[
-      {
-        name: text('ui.resources.tile', { tile: 'cedarloom_memory' }),
-        value: gib(total.rssBytes),
-        detail: text('ui.resources.memory', {
-          ram: percentText(total.rssBytes / machine.totalBytes),
-          used: percentText(machine.usedBytes === 0 ? null : total.rssBytes / machine.usedBytes),
-        }),
-      },
-      {
-        name: text('ui.resources.tile', { tile: 'cedarloom_cpu' }),
-        value: text('ui.resources.cores', { used: numberText(total.cpuPercent / 100), cores: machine.cores }),
-      },
-      {
-        name: text('ui.resources.tile', { tile: 'machine_memory' }),
-        value: text('ui.resources.of', { used: gib(machine.usedBytes), total: gib(machine.totalBytes) }),
-        detail: [
-          machine.pressure === null ? null : text('ui.resources.pressure', { pressure: machine.pressure }),
-          machine.compressedBytes === null
-            ? null
-            : text('ui.resources.compressed', { amount: gib(machine.compressedBytes) }),
-        ]
-          .filter((part) => part !== null)
-          .join(', '),
-      },
-      {
-        name: text('ui.resources.tile', { tile: 'machine_load' }),
-        value: numberText(machine.load),
-        detail: text('ui.resources.on', { cores: machine.cores }),
-      },
-    ]}
-  />
+const DiskValue = ({ disk }: { disk: DiskReading | null }): ReactNode => {
+  if (disk === null) {
+    return (
+      <Text span c="dimmed">
+        <span aria-hidden>–</span>
+        <VisuallyHidden>{text('ui.tasks.none')}</VisuallyHidden>
+      </Text>
+    );
+  }
+  const badge =
+    disk.status === 'warn' || disk.status === 'fail' ? (
+      <StatusBadge kind="doctor" status={disk.status}>
+        {text('ui.doctor.status', { status: disk.status })}
+      </StatusBadge>
+    ) : null;
+  if (disk.free === null) return badge ?? text('ui.doctor.status', { status: disk.status });
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <span>{text('ui.resources.disk-free', { amount: disk.free })}</span>
+      {badge}
+    </Group>
+  );
+};
+
+const toTile = (item: ResourceTileData): Tile => {
+  if (item.id === 'cedarloom') {
+    return {
+      name: text('ui.resources.tile', { tile: 'cedarloom' }),
+      value: gib(item.rssBytes),
+      detail: text('ui.resources.memory', {
+        ram: percentText(item.ramShare),
+        used: percentText(item.usedShare),
+      }),
+    };
+  }
+  if (item.id === 'cpu') {
+    return {
+      name: text('ui.resources.tile', { tile: 'cpu' }),
+      value: text('ui.resources.cores', { used: numberText(item.usedCores), cores: item.cores }),
+      detail: text('ui.resources.load', { load: numberText(item.load) }),
+    };
+  }
+  return {
+    name: text('ui.resources.tile', { tile: 'disk' }),
+    value: <DiskValue disk={item.disk} />,
+    ...(item.disk?.detail ? { detail: item.disk.detail } : {}),
+  };
+};
+
+const ResourceTiles = ({ resources, setup }: { resources: Resources; setup: SetupChecks | null }): ReactNode => (
+  <div className="resources-tiles">
+    <Tiles tiles={resourceTiles(resources, setup).map(toTile)} />
+  </div>
 );
+
+// Hatched ring track with crisp inner and outer borders so free memory keeps WCAG 1.4.11 contrast in both schemes.
+const RingTrack = ({ half, radius, hatchId }: { half: number; radius: number; hatchId: string }): ReactNode => (
+  <>
+    <defs>
+      <pattern id={hatchId} width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+        <line x1={0} y1={0} x2={0} y2={6} stroke="var(--cl-control-line)" strokeWidth={1.5} />
+      </pattern>
+    </defs>
+    <circle cx={half} cy={half} r={radius} fill="none" stroke={`url(#${hatchId})`} strokeWidth={RING_STROKE} />
+    {[radius + RING_STROKE / 2, radius - RING_STROKE / 2].map((edge) => (
+      <circle key={edge} cx={half} cy={half} r={edge} fill="none" stroke="var(--cl-control-line)" strokeWidth={0.75} />
+    ))}
+  </>
+);
+
+// Clockwise SVG arcs for the used segments over the hatched free track, separated by a 1.5 px gap when multiple show.
+const RingSvg = ({
+  size,
+  label,
+  segments,
+}: {
+  size: number;
+  label: string;
+  segments: readonly RingSegment[];
+}): ReactNode => {
+  const hatchId = useId();
+  const half = size / 2;
+  const radius = half - RING_STROKE / 2 - 2;
+  const circumference = 2 * Math.PI * radius;
+  const used = segments.filter(({ part, percent }) => part !== 'free' && percent > 0);
+  const gap = used.length > 1 ? 1.5 : 0;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${String(size)} ${String(size)}`} role="img" aria-label={label}>
+      <RingTrack half={half} radius={radius} hatchId={hatchId} />
+      <g transform={`rotate(-90 ${String(half)} ${String(half)})`}>
+        {used.map(({ part, percent, offset }) => {
+          const arc = Math.max(2, (percent / 100) * circumference - gap);
+          return (
+            <circle
+              key={part}
+              cx={half}
+              cy={half}
+              r={radius}
+              fill="none"
+              stroke={FILL[part]}
+              strokeWidth={RING_STROKE}
+              strokeDasharray={`${String(arc)} ${String(circumference - arc)}`}
+              strokeDashoffset={-((offset / 100) * circumference)}
+            />
+          );
+        })}
+      </g>
+    </svg>
+  );
+};
+
+// Machine memory as a ring gauge with center text value, screen-reader summary and compact segment breakdown beside it.
+const MemoryRing = ({ resources, size }: { resources: Resources; size: number }): ReactNode => {
+  const ring = memoryRing(resources);
+  const { machine } = resources;
+  const parts = ring.segments.map(({ part, bytes }) => `${text('ui.resources.part', { part })} ${gib(bytes)}`);
+  const label = text('ui.resources.ring', {
+    total: gib(ring.totalBytes),
+    used: gib(ring.usedBytes),
+    usedPercent: percentText(ring.usedShare),
+    free: gib(ring.freeBytes),
+    cedarloom: gib(ring.cedarloomBytes),
+    cedarloomPercent: percentText(ring.cedarloomShare),
+    parts: parts.join(', '),
+  });
+  const note = [
+    machine.pressure === null ? null : text('ui.resources.pressure', { pressure: machine.pressure }),
+    machine.compressedBytes === null ? null : text('ui.resources.compressed', { amount: gib(machine.compressedBytes) }),
+  ]
+    .filter((item) => item !== null)
+    .join(', ');
+  return (
+    <Paper withBorder radius="md" className="resources-ring-card">
+      <div className="resources-ring-body">
+        <div className="resources-ring-wrap">
+          <RingSvg size={size} label={label} segments={ring.segments} />
+          <div className="resources-ring-center">
+            <span className="resources-ring-pct">{percentText(ring.usedShare)}</span>
+            <span className="resources-ring-sub">
+              {text('ui.resources.of', { used: numberText(ring.usedBytes / GIB), total: gib(ring.totalBytes) })}
+            </span>
+          </div>
+        </div>
+        <ul className="resources-ring-legend">
+          {ring.segments.map(({ part, bytes }) => (
+            <li key={part}>
+              <Key part={part} />
+              <span className="resources-ring-name">{text('ui.resources.part', { part })}</span>
+              <span className="resources-ring-value">{gib(bytes)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {note !== '' && (
+        <Text size="xs" c="dimmed">
+          {note}
+        </Text>
+      )}
+    </Paper>
+  );
+};
 
 // The chart's stacked parts, bottom first, and the GiB of a point up to the top of its part at `index`.
 const STACK = ['sandbox', 'workers', 'cedarloom'] as const;
-const GIB = 2 ** 30;
 const below = (point: DayPoint, index: number): number =>
   STACK.slice(0, index).reduce((sum, part) => sum + point[part], 0) / GIB;
 
@@ -205,10 +338,10 @@ const UsedSwatch = (): ReactNode => (
 );
 
 /**
- * CedarLoom's memory of the last 24 hours, stacked by part with the bar's colors, under the machine's used memory, on a
- * GiB axis up to the machine's memory; the chart's name holds the reading now, as the bar shows it.
+ * CedarLoom's memory of the last 24 hours, stacked by part with the ring's colors, under the machine's used memory, on a
+ * GiB axis up to the machine's memory; the chart's name holds the reading now, as the ring shows it.
  */
-const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
+const MemoryDay = ({ day, height }: { day: ResourcesPast; height: number }): ReactNode => {
   const { at, machine, past } = day;
   const runs = memoryDay(past, Date.parse(at), GAP_HOURS);
   if (runs.length === 0) return <Empty>{text('ui.resources.no-past')}</Empty>;
@@ -216,7 +349,7 @@ const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
   const ram = machine.totalBytes / GIB;
   const name = (part: (typeof STACK)[number] | 'used'): string =>
     part === 'used' ? text('ui.resources.used') : text('ui.resources.part', { part });
-  const parts = memoryBar(day).filter(({ part }) => part !== 'others' && part !== 'free');
+  const parts = memoryRing(day).segments.filter(({ part }) => part !== 'others' && part !== 'free');
   const now = [
     ...parts.map(({ part, bytes }) => `${text('ui.resources.part', { part })} ${gib(bytes)}`),
     `${name('used')} ${gib(machine.usedBytes)}`,
@@ -224,6 +357,7 @@ const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
   return (
     <Stack gap={4}>
       <ChartFrame
+        height={height}
         label={[text('ui.resources.section', { section: 'day' }), ...now].join('; ')}
         legend={[
           ...STACK.map((part) => ({ name: name(part), color: FILL[part] })),
@@ -372,7 +506,7 @@ const gateChart = ({ machine, holds }: ResourcesPast, runs: GatePoint[][]) => {
  * The VM compressor and free memory of the last 24 hours in GiB, each with its gate hold threshold as a dashed rule;
  * omitted when the readings carry neither figure.
  */
-const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
+const GateSection = ({ day, height }: { day: ResourcesPast; height: number }): ReactNode => {
   const runs = gateDay(day.past, Date.parse(day.at), GAP_HOURS);
   if (runs.length === 0) return null;
   const { startedAt, gaps } = historyGaps(runs, GAP_HOURS);
@@ -382,6 +516,7 @@ const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
   return (
     <Section title={text('ui.resources.section', { section: 'gate' })}>
       <ChartFrame
+        height={height}
         label={[text('ui.resources.section', { section: 'gate' }), ...now].join('; ')}
         legend={[
           ...series.map(({ key }) => ({ name: gateName(key), color: GATE_COLOR[key] })),
@@ -411,47 +546,6 @@ const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
       />
       <RecordingNote startedAt={startedAt} gaps={gaps} />
     </Section>
-  );
-};
-
-// The 24-hour memory chart and, when its readings carry compressor or free memory, the gate chart under it.
-const PastCharts = ({ client }: { client: Api }): ReactNode => {
-  const past = useAnswer(['resources', 'past'], () => client.GET('/api/resources/past'), REFRESH_MS);
-  const day = dataOf(past.answered);
-  return (
-    <>
-      <Section title={text('ui.resources.section', { section: 'day' })}>
-        <Shown {...past}>{(loaded) => <MemoryDay day={loaded} />}</Shown>
-      </Section>
-      {day !== null && <GateSection day={day} />}
-    </>
-  );
-};
-
-// The machine's memory as one bar, named in words for screen readers, with its legend below.
-const MemoryBar = ({ resources }: { resources: Resources }): ReactNode => {
-  const parts = memoryBar(resources);
-  const named = parts.map(({ part, bytes }) => `${text('ui.resources.part', { part })} ${gib(bytes)}`);
-  return (
-    <Stack gap={4}>
-      <div
-        className="segment-bar"
-        role="img"
-        aria-label={text('ui.resources.bar', { total: gib(resources.machine.totalBytes), parts: named.join(', ') })}
-      >
-        {parts.map(({ part, width }) => (
-          <span key={part} style={{ width: `${String(width)}%`, background: FILL[part] }} />
-        ))}
-      </div>
-      <Group gap="md" component="ul" m={0} p={0} style={{ listStyle: 'none' }} aria-hidden>
-        {parts.map(({ part }, index) => (
-          <Group key={part} gap={6} component="li" wrap="nowrap">
-            <Key part={part} />
-            <Text size="sm">{named[index]}</Text>
-          </Group>
-        ))}
-      </Group>
-    </Stack>
   );
 };
 
@@ -489,93 +583,121 @@ const ComponentName = ({ id }: { id: Component['id'] }): ReactNode => {
 const Components = ({ resources }: { resources: Resources }): ReactNode => {
   const { total } = resources;
   return (
-    <Listing
-      columns={['component', 'processes', 'memory', 'cedarloom_share', 'cpu', 'note']}
-      numbers={['processes', 'memory', 'cpu']}
-      rows={[
-        ...byComponent(resources).map(({ component, share }): [string, ...ReactNode[]] => [
-          component.id,
-          <ComponentName id={component.id} />,
-          String(component.processes),
-          gib(component.rssBytes),
-          <Group gap="xs" wrap="nowrap">
-            <div className="resources-share" style={{ width: `${String(share * 6)}rem` }} aria-hidden />
-            <Text size="sm">{percentText(share)}</Text>
-          </Group>,
-          cpu(component.cpuPercent),
-          noteOf(component),
-        ]),
-        [
-          'total',
-          text('ui.resources.total'),
-          String(total.processes),
-          gib(total.rssBytes),
-          '',
-          cpu(total.cpuPercent),
-          '',
-        ],
-      ]}
-    />
+    <div className="resources-table">
+      <Listing
+        columns={['component', 'processes', 'memory', 'cedarloom_share', 'cpu', 'note']}
+        numbers={['processes', 'memory', 'cpu']}
+        rows={[
+          ...byComponent(resources).map(({ component, share }): [string, ...ReactNode[]] => [
+            component.id,
+            <ComponentName id={component.id} />,
+            String(component.processes),
+            gib(component.rssBytes),
+            <Group gap="xs" wrap="nowrap">
+              <div
+                className="resources-share"
+                style={{ width: `${String(share * 5)}rem`, background: FILL[component.id] }}
+                aria-hidden
+              />
+              <Text size="xs">{percentText(share)}</Text>
+            </Group>,
+            cpu(component.cpuPercent),
+            noteOf(component),
+          ]),
+          [
+            'total',
+            text('ui.resources.total'),
+            String(total.processes),
+            gib(total.rssBytes),
+            '',
+            cpu(total.cpuPercent),
+            '',
+          ],
+        ]}
+      />
+    </div>
   );
 };
 
 const WorkerJobs = ({ workers }: { workers: Workers }): ReactNode => {
   const now = useNow();
+  const sorted = workers.children.toSorted((a, b) => b.rssBytes - a.rssBytes || b.cpuPercent - a.cpuPercent);
   return (
-    <Listing
-      columns={['task', 'agent', 'running', 'memory', 'cpu']}
-      numbers={['running', 'memory', 'cpu']}
-      empty={text('ui.resources.idle')}
-      rows={
-        workers.children.length === 0
-          ? []
-          : [
-              ...workers.children.map(
-                ({ job, repo, number, agent, model, started, rssBytes, cpuPercent }): [string, ...ReactNode[]] => [
-                  job,
-                  <TaskLink repo={repo} issue={number} pr={null} />,
-                  [agent, model].filter((part) => part !== null).join(' · '),
-                  durationText(Math.max(0, now - Date.parse(started))),
-                  gib(rssBytes),
-                  cpu(cpuPercent),
-                ],
-              ),
-              ['total', text('ui.resources.total'), '', '', gib(workers.rssBytes), cpu(workers.cpuPercent)],
-            ]
-      }
-    />
+    <div className="resources-table">
+      <Listing
+        columns={['task', 'agent', 'running', 'memory', 'cpu']}
+        numbers={['running', 'memory', 'cpu']}
+        empty={text('ui.resources.idle')}
+        rows={
+          sorted.length === 0
+            ? []
+            : [
+                ...sorted.map(
+                  ({ job, repo, number, agent, model, started, rssBytes, cpuPercent }): [string, ...ReactNode[]] => [
+                    job,
+                    <TaskLink repo={repo} issue={number} pr={null} />,
+                    [agent, model].filter((part) => part !== null).join(' · '),
+                    durationText(Math.max(0, now - Date.parse(started))),
+                    gib(rssBytes),
+                    cpu(cpuPercent),
+                  ],
+                ),
+                ['total', text('ui.resources.total'), '', '', gib(workers.rssBytes), cpu(workers.cpuPercent)],
+              ]
+        }
+      />
+    </div>
+  );
+};
+
+const ResourcesOverview = ({
+  resources,
+  setup,
+  past,
+}: {
+  resources: Resources;
+  setup: SetupChecks | null;
+  past: ReturnType<typeof useAnswer<ResourcesPast>>;
+}): ReactNode => {
+  const workers = resources.components.find((component): component is Workers => component.id === 'workers');
+  const day = dataOf(past.answered);
+  const { chartHeight, ringSize } = overviewSizing(resources.components.length);
+  return (
+    <Stack gap="xs" className="resources-stack">
+      <ResourceTiles resources={resources} setup={setup} />
+      <div className="resources-overview">
+        <Section title={text('ui.resources.section', { section: 'memory' })}>
+          <MemoryRing resources={resources} size={ringSize} />
+        </Section>
+        <Section title={text('ui.resources.section', { section: 'day' })}>
+          <Shown {...past}>{(loaded) => <MemoryDay day={loaded} height={chartHeight} />}</Shown>
+        </Section>
+      </div>
+      <Section title={text('ui.resources.section', { section: 'components' })}>
+        <Components resources={resources} />
+      </Section>
+      {day !== null && <GateSection day={day} height={chartHeight} />}
+      {workers !== undefined && (
+        <Section title={text('ui.resources.section', { section: 'workers' })} id="resources-workers">
+          <WorkerJobs workers={workers} />
+        </Section>
+      )}
+    </Stack>
   );
 };
 
 /**
- * What CedarLoom uses on the machine, from `cedarloom resources`: tiles of its memory and CPU beside the machine's memory
- * and load, a bar of where the machine's memory goes, each component with its share of CedarLoom's memory, then each
- * worker the watcher started with its job.
+ * Dense Health Resources overview from `cedarloom resources` and the disk check of `cedarloom doctor`: one compact row
+ * of CedarLoom total, CPU and disk tiles above a memory ring gauge beside the 24-hour memory chart, then the component
+ * breakdown sorted by memory use, followed by the compressor/free chart and active watcher workers.
  */
 export const ResourcesView = ({ client }: { client: Api }): ReactNode => {
   const read = useAnswer(['resources'], () => client.GET('/api/resources'), REFRESH_MS);
+  const past = useAnswer(['resources', 'past'], () => client.GET('/api/resources/past'), REFRESH_MS);
+  const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
   return (
     <Shown {...read}>
-      {(resources) => {
-        const workers = resources.components.find((component): component is Workers => component.id === 'workers');
-        return (
-          <Stack gap="xl">
-            <ResourceTiles resources={resources} />
-            <Section title={text('ui.resources.section', { section: 'bar' })}>
-              <MemoryBar resources={resources} />
-            </Section>
-            <PastCharts client={client} />
-            <Section title={text('ui.resources.section', { section: 'components' })}>
-              <Components resources={resources} />
-            </Section>
-            {workers !== undefined && (
-              <Section title={text('ui.resources.section', { section: 'workers' })} id="resources-workers">
-                <WorkerJobs workers={workers} />
-              </Section>
-            )}
-          </Stack>
-        );
-      }}
+      {(resources) => <ResourcesOverview resources={resources} setup={dataOf(setup.answered)} past={past} />}
     </Shown>
   );
 };

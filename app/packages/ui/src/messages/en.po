@@ -1321,7 +1321,7 @@ msgstr "Cancel"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.tile"
-msgstr "{tile, select, cedarloom_memory {CedarLoom memory} cedarloom_cpu {CedarLoom CPU} machine_memory {Machine memory} other {Machine load}}"
+msgstr "{tile, select, cedarloom {CedarLoom total} cpu {CPU} other {Disk}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.gib"
@@ -1336,8 +1336,16 @@ msgid "ui.resources.cores"
 msgstr "{used} of {cores, plural, one {# core} other {# cores}}"
 
 #. js-lingui-explicit-id
+msgid "ui.resources.load"
+msgstr "Load {load}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.disk-free"
+msgstr "{amount} free"
+
+#. js-lingui-explicit-id
 msgid "ui.resources.of"
-msgstr "{used} of {total}"
+msgstr "{used} / {total}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.pressure"
@@ -1348,20 +1356,16 @@ msgid "ui.resources.compressed"
 msgstr "{amount} compressed"
 
 #. js-lingui-explicit-id
-msgid "ui.resources.on"
-msgstr "on {cores, plural, one {# core} other {# cores}}"
-
-#. js-lingui-explicit-id
 msgid "ui.resources.section"
-msgstr "{section, select, bar {Where the machine's memory goes} components {By component} day {Memory, last 24 hours} gate {Compressor and free memory, last 24 hours} other {Workers started by the watcher}}"
+msgstr "{section, select, memory {Machine memory} components {By component} day {Memory, last 24 hours} gate {Compressor and free memory, last 24 hours} other {Workers started by the watcher}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.part"
-msgstr "{part, select, sandbox {Sandbox runtime} workers {Workers} cedarloom {App, watcher and other CedarLoom} others {Other apps} other {Free}}"
+msgstr "{part, select, sandbox {Sandbox runtime} workers {Workers} cedarloom {App, watcher and other} others {Other apps} other {Free}}"
 
 #. js-lingui-explicit-id
-msgid "ui.resources.bar"
-msgstr "Machine memory of {total}: {parts}"
+msgid "ui.resources.ring"
+msgstr "Machine memory of {total}: {used} used ({usedPercent}), {free} free, CedarLoom {cedarloom} ({cedarloomPercent} of RAM): {parts}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.component"

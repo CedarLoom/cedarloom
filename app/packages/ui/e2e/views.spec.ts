@@ -1277,21 +1277,52 @@ const checkResourceTables = async (panel: ReturnType<Page['getByRole']>) => {
   await expect(table(0).locator('tbody tr')).toHaveText([
     /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
     /^Workers281\.6 GiB14%21%3 jobs$/,
+    /^Watcher60\.5 GiB5%4%supervisor 0 GiB, run 0\.1 GiB, its children 0\.4 GiB$/,
     /^App server00 GiB0%0%/,
     /^Other CedarLoom00 GiB0%0%/,
-    /^Watcher60\.5 GiB5%4%supervisor 0 GiB, run 0\.1 GiB, its children 0\.4 GiB$/,
     /^Total3711\.4 GiB.*48%/,
   ]);
   await expect(table(1).locator('tbody tr')).toHaveText([
-    /^acme\/app#14claude · opus36 .*0\.3 GiB1%$/,
-    /^acme\/site#7codex · gpt-6\.2-sol13 .*0\.5 GiB1%$/,
     /^acme\/app#20claude · opus6 .*0\.8 GiB19%$/,
+    /^acme\/site#7codex · gpt-6\.2-sol13 .*0\.5 GiB1%$/,
+    /^acme\/app#14claude · opus36 .*0\.3 GiB1%$/,
     /^Total–none–none1\.6 GiB21%$/,
   ]);
   await expect(table(1).getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/issues/14',
   );
+};
+
+const boxOf = async (locator: Locator) => {
+  const box = await locator.boundingBox();
+  if (box === null) throw new Error('expected visible box');
+  return box;
+};
+
+const checkResourceOverview = async (panel: ReturnType<Page['getByRole']>) => {
+  const tiles = panel.getByRole('list', { name: 'Key numbers' }).getByRole('listitem');
+  await expect(tiles).toHaveText([
+    'CedarLoom total11.4 GiB32% of RAM, 50% of used memory',
+    'CPU0.5 of 18 coresLoad 9.7',
+    'Disk12 GiB freeFailedat or below the floor of 20 GiB',
+  ]);
+  const [firstTile, ...restTiles] = await Promise.all([0, 1, 2].map((index) => boxOf(tiles.nth(index))));
+  for (const box of restTiles) expect(Math.abs(box.y - (firstTile?.y ?? 0))).toBeLessThanOrEqual(2);
+  const ring = panel.getByRole('img', { name: /^Machine memory of 36 GiB: / });
+  await expect(ring).toHaveAttribute(
+    'aria-label',
+    'Machine memory of 36 GiB: 22.8 GiB used (63%), 13.2 GiB free, CedarLoom 11.4 GiB (32% of RAM): Sandbox runtime 9.3 GiB, Workers 1.6 GiB, App, watcher and other 0.5 GiB, Other apps 11.4 GiB, Free 13.2 GiB',
+  );
+  await expect(panel).toContainText('63%');
+  await expect(panel).toContainText('22.8 / 36 GiB');
+  await expect(panel).toContainText('normal pressure, 6.2 GiB compressed');
+  const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
+  const ringBox = await boxOf(ring);
+  const chartBox = await boxOf(memoryChart);
+  const breakdownBox = await boxOf(panel.getByRole('table').first());
+  expect(ringBox.x + ringBox.width).toBeLessThan(chartBox.x);
+  expect(breakdownBox.y + breakdownBox.height).toBeLessThanOrEqual(720);
 };
 
 test('the resources tab gives the CedarLoom total, where the machine memory goes and its last 24 hours, each component and each worker', async ({
@@ -1310,18 +1341,11 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
   await page.getByRole('tab', { name: 'Resources' }).click();
   await expect(page).toHaveURL(new URL('/health?tab=resources', url).href);
   const panel = page.getByRole('main');
-  await expect(panel).toContainText('CedarLoom memory11.4 GiB32% of RAM, 50% of used memory');
-  await expect(panel).toContainText('CedarLoom CPU0.5 of 18 cores');
-  await expect(panel).toContainText('Machine memory22.8 GiB of 36 GiBnormal pressure, 6.2 GiB compressed');
-  await expect(panel).toContainText('Machine load9.7on 18 cores');
-  await expect(panel.getByRole('img', { name: /^Machine memory of 36 GiB: / })).toHaveAttribute(
-    'aria-label',
-    'Machine memory of 36 GiB: Sandbox runtime 9.3 GiB, Workers 1.6 GiB, App, watcher and other CedarLoom 0.5 GiB, Other apps 11.4 GiB, Free 13.2 GiB',
-  );
+  await checkResourceOverview(panel);
   const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
   await expect(memoryChart).toHaveAttribute(
     'aria-label',
-    'Memory, last 24 hours; Sandbox runtime 9.3 GiB; Workers 1.6 GiB; App, watcher and other CedarLoom 0.5 GiB; Used machine memory 22.8 GiB',
+    'Memory, last 24 hours; Sandbox runtime 9.3 GiB; Workers 1.6 GiB; App, watcher and other 0.5 GiB; Used machine memory 22.8 GiB',
   );
   // The gap from 05:30 to 08:10 breaks the used memory's line in two and shades the unrecorded span.
   await expect(memoryChart.locator('path[fill="none"]')).toHaveCount(2);
