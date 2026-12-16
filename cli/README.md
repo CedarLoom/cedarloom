@@ -513,6 +513,46 @@ Deletes an extension's record from `extensions.json` and its folder from `$XDG_S
 
 - Exits 1 when the id has neither a record nor a folder in the store; removes an orphan folder left without a record.
 
+### `cedarloom backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]`
+
+Fetches every issue of the repository in scope through its configured issue provider (`watcher/backlog.mts`) into `.cedarloom/backlog/inventory.json` (or `inventory.partial.json` when a fetch stops early).
+
+- `--state` filters by `open` (default), `closed` or `all`.
+- `--trusted-only` keeps titles, bodies and comments only from authors with write access.
+- Stops without a retry on a rate limit and exits 1 when the fetch is incomplete.
+
+### `cedarloom backlog apply --plan <file> [--apply]`
+
+Previews the approved actions of a backlog plan without writing, or applies them through the repository's configured issue provider when `--apply` is given and `.cedarloom/backlog/ledger.json` sets `settings.execution` to `plan-and-apply`.
+
+- Records each applied action in `.cedarloom/backlog/applied.json`, skips actions whose issue changed since the plan, and exits 1 on a refused ledger or any skipped, failed or remaining action.
+
+### `cedarloom backlog propose <file> [--dry-run]`
+
+Validates a backlog proposals file and records `proposal.created` events (`origin: "backlog"`, deterministic fingerprint) directly in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl`, creating zero tracker issues.
+
+- Skips proposals whose fingerprint is already open, filed or dismissed.
+- `--dry-run` prints what would be added or skipped without writing `proposals.jsonl`.
+
+### `cedarloom proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]`
+
+Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
+
+- Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- `--json` prints `{"proposals": [...]}`.
+
+### `cedarloom proposals file <id> [--json]`
+
+Files an open local proposal as an issue through its repository's configured issue provider and appends a `proposal.filed` event to `proposals.jsonl`.
+
+- Refuses unknown, dismissed or already filed proposals and exits 1.
+
+### `cedarloom proposals dismiss <id> [--reason <text>] [--json]`
+
+Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
+
+- Refuses unknown, filed or already dismissed proposals and exits 1.
+
 ## Files the commands write and read
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
