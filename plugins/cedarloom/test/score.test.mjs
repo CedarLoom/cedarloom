@@ -120,6 +120,18 @@ test('a scorer file is read by its format, and lint names what breaks it', () =>
   ]);
 });
 
+const LABELS = 'labels:\n  - value: tidy\n    score: 1\n  - value: messy\n    score: 0\npassingScore: 0.5\n';
+
+test('a scorer description in block or flow form is refused, not read as empty', () => {
+  for (const description of ['description: |\n  Tidy runs.\n', 'description: [tidy]\n'])
+    assert.deepEqual(scorerOf('tidy', `---\nname: tidy\n${description}scopeMode: task\n${LABELS}---\nGrade the mess.\n`).findings.map((f) => `${f.line} ${f.message}`), ['3 description must be a plain or quoted value']);
+});
+
+test('a label\'s x- value is checked as its other keys are', () => {
+  const text = '---\nname: tidy\nscopeMode: task\nlabels:\n  - value: tidy\n    score: 1\n    x-note: [open\n  - value: messy\n    score: 0\npassingScore: 0.5\n---\nGrade the mess.\n';
+  assert.deepEqual(scorerOf('tidy', text).findings.map((f) => `${f.line} ${f.message}`), ['4 label tidy: a value is not a plain or complete quoted one']);
+});
+
 test('the runner condenses each job\'s transcript for the judge and writes its graded rows once', () => {
   assert.equal(condense(readFileSync(join(FIXTURES, 'projects', '-work-alpha', 's-meta.jsonl'), 'utf8')), [
     'user: Fix both typos.',

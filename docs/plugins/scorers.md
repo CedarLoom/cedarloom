@@ -33,7 +33,7 @@ Each line is `key: value`. A value is plain or quoted whole, in double quotes (J
 | Key | Required | Value |
 | --- | --- | --- |
 | `name` | yes | The scorer's name, a text that is not empty. A scorer replaces one of the same name in a folder read before it. Rows of `scores.jsonl` and `scoring.scorers` name it. |
-| `description` | no | One line the judge reads beside the name. |
+| `description` | no | One line the judge reads beside the name, plain or quoted. |
 | `scopeMode` | one of three | `task`: the scorer grades a whole finished job. |
 | `workers`, `stages` | one of three | Taken in place of `scopeMode`, with any value of the form above. CedarLoom does not read it: the scorer grades each job, as with `scopeMode: task`. |
 | `labels` | yes | The grades the judge picks from: a list of at least two maps (below). |
