@@ -47,7 +47,7 @@ const host = () => baseUrl().url.host;
 // A text GitLab runs no quick action from: it runs a line that starts with a command (/merge, /approve, /label) from a description or
 // note with the rights of whoever posts it, so a worker's text must not carry one through the watcher's token. The backslash does not
 // show in the rendered text.
-export const inert = (text: string) => text.replace(/^(\s*)\/(?=[a-z])/gim, '$1\\/');
+const inert = (text: string) => text.replace(/^(\s*)\/(?=[a-z])/gim, '$1\\/');
 
 // A page's path below its repository.
 const path = (page: Page) => {
@@ -69,9 +69,10 @@ export const gitlabLinks: RepositoryLinks = {
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // A URL with a scheme or the scp form [user@]host:path on GitLab's host, whose path below the base URL's is group/project.
   parseRepository: (url) => {
+    let own: URL;
+    try { own = baseUrl().url; } catch { return undefined; }
     const scheme = /^(https?|ssh|git|git\+ssh|git\+https):\/\/(?:[^@/?#\\\s]*@)?([^@/:?#\\\s]+)(?::(\d+))?\/([^?#\s]*)$/i.exec(url);
     const scp = scheme ? null : /^(?:[^@/:\s]+@)?([^@/:\s]+):(?!\/\/)([^?#\s]*)$/.exec(url);
-    const { url: own } = baseUrl();
     const matchedHost = (scheme?.[2] ?? scp?.[1])?.toLowerCase();
     if (!matchedHost || matchedHost !== own.hostname.toLowerCase()) return undefined;
     const proto = scheme?.[1]?.toLowerCase() ?? '';
@@ -84,13 +85,13 @@ export const gitlabLinks: RepositoryLinks = {
     const root = own.pathname.replace(/^\/+|\/+$/g, '');
     const below = (scheme?.[4] ?? scp?.[2] ?? '').replace(/^\/+|\/+$/g, '');
     if (isHttp && root && !below.startsWith(`${root}/`)) return undefined;
-    const name = (root && below.startsWith(`${root}/`) ? below.slice(root.length + 1) : below).replace(/\.git$/, '');
+    const name = (isHttp && root ? below.slice(root.length + 1) : below).replace(/\.git$/, '');
     return PROJECT_NAME.test(name) ? name : undefined;
   },
   parseWebUrl: (url) => {
     let parsed: URL;
-    try { parsed = new URL(url); } catch { return undefined; }
-    const { url: own } = baseUrl();
+    let own: URL;
+    try { parsed = new URL(url); own = baseUrl().url; } catch { return undefined; }
     if (parsed.origin.toLowerCase() !== own.origin.toLowerCase()) return undefined;
     const prefix = `${own.pathname.replace(/\/+$/, '')}/`;
     if (!parsed.pathname.startsWith(prefix)) return undefined;

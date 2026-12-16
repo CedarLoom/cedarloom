@@ -203,7 +203,7 @@ const POST = (at: string) => `{author: .user.login, association: .author_associa
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 
 // A GitHub repository's name: owner/repo, with no . or .. as the repository.
-export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A host as gh names it: in lower case, and a subdomain of github.com (www., ssh.) as github.com.
 const normal = (name: string) => { const lower = name.toLowerCase(); return lower.endsWith('.github.com') ? 'github.com' : lower; };
 // The host gh asks: GH_HOST, else github.com.

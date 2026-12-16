@@ -28,6 +28,9 @@ test('registry: gitlab is experimental and guarded, routes hosted calls through 
     process.env.GITLAB_HOST = 'gitlab.example.com';
     assert.equal(originRepository('git@gitlab.example.com:marcel.amirault/test_project.git'), 'marcel.amirault/test_project');
     assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+    // Malformed GITLAB_HOST must not break GitHub origin detection.
+    process.env.GITLAB_HOST = 'bad host';
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
   } finally {
     if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
   }

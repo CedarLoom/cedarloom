@@ -862,7 +862,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   if (here.status !== 0) throw new Error(`nothing planned: the config here is refused, fix it first:\n${here.stderr}`);
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
   const repo = cfg.repo;
-  if (!repo) throw new Error(`${c.path}: no origin names a GitHub repository`);
+  if (!repo) throw new Error(`${c.path}: no origin names a supported repository`);
   const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
   if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
   const script = (name: string) => join(pluginFolder(), 'skills', 'setup', 'scripts', name);

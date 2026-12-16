@@ -309,8 +309,8 @@ export function greenWait(green: Green | undefined, head: string, now: number): 
 export function codeOwners(text: string): { logins: string[]; teams: [string, string][] } {
   const owners = text.split(/\r?\n/).flatMap((line) => line.replace(/(^|\s)#.*$/, '').trim().split(/\s+/).slice(1));
   return {
-    logins: [...new Set(owners.filter((o) => /^@[A-Za-z0-9-]+$/.test(o)).map((o) => o.slice(1).toLowerCase()))],
-    teams: [...new Set(owners.filter((o) => /^@[A-Za-z0-9-]+\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(o)))].map((o) => o.slice(1).split('/') as [string, string]),
+    logins: [...new Set(owners.filter((o) => /^@(?!-)(?!\.)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(o)).map((o) => o.slice(1).toLowerCase()))],
+    teams: [...new Set(owners.filter((o) => /^@(?!-)(?!\.)(?!.*\.\.)[A-Za-z0-9._-]+\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(o)))].map((o) => o.slice(1).split('/') as [string, string]),
   };
 }
 

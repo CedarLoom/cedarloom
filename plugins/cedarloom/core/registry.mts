@@ -18,7 +18,7 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // the watcher's service carries and a sandboxed worker keeps; config, the ones that point the CLI at its login, which the service
 // carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
 // watcher's children never get. None holds a secret.
-export type ProviderEnv = { token: (host: string | undefined) => string; host: string; config: string[]; repo: string[] };
+export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
 // A repository or issue provider as its capability's folder lists it.
 export type HostedProvider = ProviderStatus & { env: ProviderEnv };
 const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
@@ -77,12 +77,14 @@ export const hostProgram = (capability: Hosted, name: string): string | undefine
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
-// The repository an origin URL names on any registered repository provider's host. Non-GitHub providers run first because GitHub's
-// dotless SSH alias rule would otherwise claim another host's remote.
-export const originRepository = (url: string): string | undefined => {
-  for (const name of names('repository')) if (name !== 'github') { const found = links(name).parseRepository(url); if (found) return found; }
-  return githubLinks.parseRepository(url);
+// The repository and provider links an origin URL names on any registered repository provider's host. Non-GitHub providers run first
+// because GitHub's dotless SSH alias rule would otherwise claim another host's remote.
+export const originMatch = (url: string): { repo: string; links: RepositoryLinks } | undefined => {
+  for (const name of names('repository')) if (name !== 'github') { const l = links(name); const repo = l.parseRepository(url); if (repo) return { repo, links: l }; }
+  const repo = githubLinks.parseRepository(url);
+  return repo ? { repo, links: githubLinks } : undefined;
 };
+export const originRepository = (url: string): string | undefined => originMatch(url)?.repo;
 // A repository name as owner/repo across hosted providers: letters, digits, _, - and . in either part, neither . nor .. nor starting with - or ..
 export const REPO_NAME = /^(?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // The repository and issue providers names picks, as a repository's config gives them, over run, gh's runner, or the one it gives for another tool: by default the watcher's one API

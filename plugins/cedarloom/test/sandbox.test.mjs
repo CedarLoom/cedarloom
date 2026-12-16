@@ -329,7 +329,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const hostHome = realpathSync(homedir());
   const [mode, settings] = settingsFile(join(dir, 'srt.json'));
   assert.equal(mode, 0o600);
-  const secrets = ['.ssh', '.config/gh', '.config/glab-cli', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
+  const secrets = ['.ssh', '.config/gh', '.config/glab-cli', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(MAC ? ['Library/Keychains', 'Library/Application Support/glab-cli', '.orbstack'] : ['.local/share/keyrings', '.password-store'])];
   const own = [join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json')];
   const beside = [PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))];
   assert.deepEqual(settings, {

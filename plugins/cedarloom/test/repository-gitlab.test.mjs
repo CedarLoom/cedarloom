@@ -47,6 +47,10 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
     ['https://git.example.com/gitlab/', undefined, 'https://git.example.com/gitlab/group/project.git', 'group/project'],
     ['https://git.example.com/gitlab/', undefined, 'https://git.example.com/other/project.git', undefined],
     ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:group/project.git', 'group/project'],
+    ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:gitlab/my-app.git', 'gitlab/my-app'],
+    ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:gitlab/team/app.git', undefined],
+    ['bad host', undefined, 'https://github.com/group/project.git', undefined],
+    ['https://', undefined, 'https://gitlab.com/group/project.git', undefined],
     ['git.example.com', 'gitlab', 'https://git.example.com/gitlab/group/project.git', 'group/project'],
     ['git.example.com', 'gitlab', 'https://git.example.com/other/project.git', undefined],
     ['https://git.example.com:8443', undefined, 'https://git.example.com:8443/group/project.git', 'group/project'],
@@ -69,6 +73,7 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
     ['gitlab.com', undefined, 'https://gitlab.com/g/s/p/-/issues/3', undefined],
     ['gitlab.com', undefined, 'https://gitlab.com/g/p/-/', undefined],
     ['gitlab.com', undefined, 'https://gitlab.com.evil.example/g/p/-/issues/3', undefined],
+    ['bad host', undefined, 'https://gitlab.com/g/p/-/issues/3', undefined],
   ]) {
     process.env.GITLAB_HOST = host;
     if (sub === undefined) delete process.env.GITLAB_SUBFOLDER; else process.env.GITLAB_SUBFOLDER = sub;

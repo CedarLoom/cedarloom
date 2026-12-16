@@ -20,8 +20,8 @@ export const GH_ENV: ProviderEnv = {
   repo: ['GH_REPO'],
 };
 
-// glab's variables, which GitLab's repository and issue providers share: one token for any host (https://docs.gitlab.com/cli/).
-export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
+// glab's variables: one token for any host, plus GITLAB_SUBFOLDER for subpath instances (https://docs.gitlab.com/cli/).
+const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the
 // variables of its CLI.

@@ -63,7 +63,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   assert.equal(decide(pr({ ...red, author: { login: 'Me' } }), ctx()).action, 'follow-up');
   assert.equal(decide(pr({ ...red, author: { login: 'app/rabbit' } }), ctx({ self: 'other' })).action, 'follow-up');
   assert.equal(decide(pr({ ...red, author: { login: 'lead' } }), ctx({ self: 'other', codeOwners: ['Lead'] })).action, 'follow-up');
-  assert.deepEqual(codeOwners('# owners\n*  @Lead  @acme/core  dev@example.com\n/docs/ @writer # docs\n'), { logins: ['lead', 'writer'], teams: [['acme', 'core']] });
+  assert.deepEqual(codeOwners('# owners\n*  @Lead  @acme/core  dev@example.com\n/docs/ @writer @marcel.amirault @john_smith # docs\n'), { logins: ['lead', 'writer', 'marcel.amirault', 'john_smith'], teams: [['acme', 'core']] });
   assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], [], []), []);
   assert.deepEqual(
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
