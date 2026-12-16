@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { LABELS } from '../core/config.mts';
 import { planBody } from '../watcher/plan.mts';
 
 const SCRIPT = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
@@ -246,7 +247,7 @@ function fakeGh(bin, listed) {
   return () => readFileSync(join(bin, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 }
 
-test('improve files one plan, no pull request: its proposals as items, labelled cl:from-improve and needs-owner, none with a private name', () => {
+test('improve files one plan, no pull request: its proposals as items, labelled cl:from-improve and cl:needs-human, none with a private name', () => {
   const home = mkdtempSync(join(tmpdir(), 'improve-'));
   const title = (name) => `improve: ${name.replace(' ', '-')} in skills/workflow/SKILL.md`;
   const calls = fakeGh(join(home, 'bin'), []);
@@ -263,7 +264,7 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
   const made = calls();
   assert.deepEqual(made.map((a) => a.slice(0, 2)), [['issue', 'list'], ['issue', 'create']]);
   assert.match(made[1][5], /^Plan: kaizen \d{4}-\d\d-\d\d$/);
-  assert.deepEqual([...made[1].slice(2, 5), ...made[1].slice(6, 10)], ['-R', 'CedarLoom/cedarloom', '--title', '--label', 'cl:from-improve', '--label', 'needs-owner']);
+  assert.deepEqual([...made[1].slice(2, 5), ...made[1].slice(6, 10)], ['-R', 'CedarLoom/cedarloom', '--title', '--label', 'cl:from-improve', '--label', 'cl:needs-human']);
   // A ranked file rank would not give files nothing.
   for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: 'skills/kaizen/./SKILL.md', title: 'improve: a in skills/kaizen/./SKILL.md' }]]) {
     const refused = run(entries);
@@ -315,7 +316,7 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
   ].map((r) => `\n${JSON.stringify(r)}`).join(''));
   const bin = join(home, 'bin');
   // Plans, newest first, by the titles of their items.
-  const plan = (number, state, ...titles) => ({ number, url: `https://github.com/CedarLoom/cedarloom/issues/${number}`, state, title: 'Plan: kaizen 2026-11-09', body: planBody(titles.map((t, i) => ({ key: t, title: t, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b', n: i + 1 }))) });
+  const plan = (number, state, ...titles) => ({ number, url: `https://github.com/CedarLoom/cedarloom/issues/${number}`, state, title: 'Plan: kaizen 2026-11-09', body: planBody(titles.map((t, i) => ({ key: t, title: t, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b', n: i + 1 })), LABELS) });
   fakeGh(bin, [
     plan(43, 'CLOSED', 'improve: stale-docs in skills/workflow/SKILL.md'),
     plan(41, 'CLOSED', 'improve: retries in skills/workflow/SKILL.md'),
