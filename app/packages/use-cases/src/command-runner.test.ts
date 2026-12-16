@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onPath, timeoutFor } from './command-runner.ts';
+import { envFor, onPath, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -20,6 +20,17 @@ describe('timeoutFor', () => {
     expect(timeoutFor('cedarloom', ['score', 'acme/site#7'])).toBe(600_000);
     expect(timeoutFor('cedarloom', ['score', 'acme/site#7', '--dry-run', '--json'])).toBe(120_000);
     expect(timeoutFor('cedarloom', ['report', '--json', '--since', '7d'])).toBe(300_000);
+    expect(timeoutFor('cedarloom', ['update'])).toBe(300_000);
     expect(timeoutFor('cedarloom', ['scores', '--json', '--since', '7d'])).toBe(120_000);
+  });
+});
+
+describe('envFor', () => {
+  it('drops ORCA_PROVIDER_TREE only for cedarloom update when it is set', () => {
+    const base = { PATH: '/usr/bin', ORCA_PROVIDER_TREE: 'tree-123' };
+    expect(envFor('cedarloom', ['update'], base)).toEqual({ PATH: '/usr/bin' });
+    expect(envFor('cedarloom', ['update'], { PATH: '/usr/bin' })).toBeUndefined();
+    expect(envFor('cedarloom', ['status'], base)).toBeUndefined();
+    expect(envFor('gh', ['update'], base)).toBeUndefined();
   });
 });

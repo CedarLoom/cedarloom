@@ -49,11 +49,25 @@ export const stoppedEarly = (error: unknown): boolean =>
   (('signal' in error && typeof error.signal === 'string') ||
     ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
 
-/** How long `execIn` waits before stopping a command: score runs and report need longer than other reads. */
+/** How long `execIn` waits before stopping a command: score runs, report and update need longer than other reads. */
 export const timeoutFor = (command: Parameters<Exec>[0], args: readonly string[]): number => {
   if (command === 'cedarloom' && args[0] === 'score' && !args.includes('--dry-run')) return 600_000;
-  if (command === 'cedarloom' && args[0] === 'report') return 300_000;
+  if (command === 'cedarloom' && (args[0] === 'report' || args[0] === 'update')) return 300_000;
   return 120_000;
+};
+
+/**
+ * The environment a command runs with, or undefined to inherit `base`: `cedarloom update` drops ORCA_PROVIDER_TREE so
+ * a restarted watcher from an older CLI outlives the Orca session that started the app.
+ */
+export const envFor = (
+  command: Parameters<Exec>[0],
+  args: readonly string[],
+  base: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv | undefined => {
+  if (command !== 'cedarloom' || args[0] !== 'update' || !('ORCA_PROVIDER_TREE' in base)) return undefined;
+  const { ORCA_PROVIDER_TREE: _dropped, ...rest } = base;
+  return rest;
 };
 
 /**
@@ -71,10 +85,16 @@ export const execIn =
         return;
       }
       const timeout = timeoutFor(command, args);
-      execFile(file, args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-        if (error === null) resolve({ exitCode: 0, stdout, stderr });
-        else if (error.code === 'ENOENT') resolve(null);
-        else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
-        else reject(error);
-      });
+      const env = envFor(command, args, process.env);
+      execFile(
+        file,
+        args,
+        { cwd, timeout, maxBuffer: 16 * 1024 * 1024, ...(env === undefined ? {} : { env }) },
+        (error, stdout, stderr) => {
+          if (error === null) resolve({ exitCode: 0, stdout, stderr });
+          else if (error.code === 'ENOENT') resolve(null);
+          else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
+          else reject(error);
+        },
+      );
     });

@@ -1568,6 +1568,112 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/cli/compat': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CliCompat'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/cli/update': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/fix': {
     parameters: {
       query?: never;
@@ -2891,6 +2997,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -2920,6 +3027,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -3144,6 +3252,7 @@ export interface components {
             | 'api.bad-request'
             | 'api.internal'
             | 'api.not-found'
+            | 'app.too-old'
             | 'apply.backup-failed'
             | 'apply.no-hard-links'
             | 'apply.recovered'
@@ -3173,6 +3282,7 @@ export interface components {
             | 'cli.internal'
             | 'cli.missing-argument'
             | 'cli.surplus-argument'
+            | 'cli.too-old'
             | 'cli.unknown-flag'
             | 'command.failed'
             | 'command.missing'
@@ -3236,6 +3346,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -3265,6 +3376,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -3325,6 +3437,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -3354,6 +3467,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -3445,6 +3559,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -3474,6 +3589,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -3538,6 +3654,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -3567,6 +3684,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -3630,6 +3748,7 @@ export interface components {
         | 'api.bad-request'
         | 'api.internal'
         | 'api.not-found'
+        | 'app.too-old'
         | 'apply.backup-failed'
         | 'apply.no-hard-links'
         | 'apply.recovered'
@@ -3659,6 +3778,7 @@ export interface components {
         | 'cli.internal'
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
+        | 'cli.too-old'
         | 'cli.unknown-flag'
         | 'command.failed'
         | 'command.missing'
@@ -3719,6 +3839,7 @@ export interface components {
         | 'api.bad-request'
         | 'api.internal'
         | 'api.not-found'
+        | 'app.too-old'
         | 'apply.backup-failed'
         | 'apply.no-hard-links'
         | 'apply.recovered'
@@ -3748,6 +3869,7 @@ export interface components {
         | 'cli.internal'
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
+        | 'cli.too-old'
         | 'cli.unknown-flag'
         | 'command.failed'
         | 'command.missing'
@@ -3901,6 +4023,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -3930,6 +4053,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -4008,6 +4132,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -4037,6 +4162,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -4243,6 +4369,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -4272,6 +4399,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -4346,6 +4474,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -4375,6 +4504,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -4909,6 +5039,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -4938,6 +5069,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -5013,6 +5145,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -5042,6 +5175,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -5174,6 +5308,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -5203,6 +5338,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -5262,6 +5398,15 @@ export interface components {
     CapChangeInput: {
       task: string;
       value: number | ('x2' | 'unlimited');
+    };
+    CliCompatInput: {
+      /** @enum {string} */
+      status: 'ok' | 'cli-too-old' | 'app-too-old' | 'missing' | 'unknown';
+      installed: string | null;
+      required: string;
+      minCli: string;
+      app: string;
+      neededApp: string | null;
     };
     CliFixInput:
       | {
@@ -5601,6 +5746,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -5630,6 +5776,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -5854,6 +6001,7 @@ export interface components {
             | 'api.bad-request'
             | 'api.internal'
             | 'api.not-found'
+            | 'app.too-old'
             | 'apply.backup-failed'
             | 'apply.no-hard-links'
             | 'apply.recovered'
@@ -5883,6 +6031,7 @@ export interface components {
             | 'cli.internal'
             | 'cli.missing-argument'
             | 'cli.surplus-argument'
+            | 'cli.too-old'
             | 'cli.unknown-flag'
             | 'command.failed'
             | 'command.missing'
@@ -5946,6 +6095,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -5975,6 +6125,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -6035,6 +6186,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -6064,6 +6216,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -6155,6 +6308,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -6184,6 +6338,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -6248,6 +6403,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -6277,6 +6433,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -6340,6 +6497,7 @@ export interface components {
         | 'api.bad-request'
         | 'api.internal'
         | 'api.not-found'
+        | 'app.too-old'
         | 'apply.backup-failed'
         | 'apply.no-hard-links'
         | 'apply.recovered'
@@ -6369,6 +6527,7 @@ export interface components {
         | 'cli.internal'
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
+        | 'cli.too-old'
         | 'cli.unknown-flag'
         | 'command.failed'
         | 'command.missing'
@@ -6429,6 +6588,7 @@ export interface components {
         | 'api.bad-request'
         | 'api.internal'
         | 'api.not-found'
+        | 'app.too-old'
         | 'apply.backup-failed'
         | 'apply.no-hard-links'
         | 'apply.recovered'
@@ -6458,6 +6618,7 @@ export interface components {
         | 'cli.internal'
         | 'cli.missing-argument'
         | 'cli.surplus-argument'
+        | 'cli.too-old'
         | 'cli.unknown-flag'
         | 'command.failed'
         | 'command.missing'
@@ -6611,6 +6772,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -6640,6 +6802,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -6718,6 +6881,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -6747,6 +6911,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -6953,6 +7118,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -6982,6 +7148,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -7056,6 +7223,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -7085,6 +7253,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -7619,6 +7788,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -7648,6 +7818,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -7723,6 +7894,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -7752,6 +7924,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -7890,6 +8063,7 @@ export interface components {
           | 'api.bad-request'
           | 'api.internal'
           | 'api.not-found'
+          | 'app.too-old'
           | 'apply.backup-failed'
           | 'apply.no-hard-links'
           | 'apply.recovered'
@@ -7919,6 +8093,7 @@ export interface components {
           | 'cli.internal'
           | 'cli.missing-argument'
           | 'cli.surplus-argument'
+          | 'cli.too-old'
           | 'cli.unknown-flag'
           | 'command.failed'
           | 'command.missing'
@@ -7978,6 +8153,15 @@ export interface components {
     CapChange: {
       task: string;
       value: number | ('x2' | 'unlimited');
+    };
+    CliCompat: {
+      /** @enum {string} */
+      status: 'ok' | 'cli-too-old' | 'app-too-old' | 'missing' | 'unknown';
+      installed: string | null;
+      required: string;
+      minCli: string;
+      app: string;
+      neededApp: string | null;
     };
     CliFix:
       | {

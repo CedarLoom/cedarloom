@@ -9,7 +9,10 @@ import {
   BenchScope,
   BenchSuiteName,
   type BenchSuites,
+  type CliCompat,
+  cliCompat,
   type CommandOutput,
+  extractCliVersion,
   type OwnerAskBypass,
   type CapChange,
   type CliFix,
@@ -138,7 +141,7 @@ const document = async <T>(
   // JSON of another shape: the first field the schema refuses, and the command's version, so the owner can tell which side is older.
   const field = ['$', ...(parsed.error.issues[0]?.path ?? [])].join('.');
   const asked = await exec(command, ['--version']);
-  const version = asked?.stdout.match(/\d+\.\d+\.\d+[^\s)]*/)?.[0] ?? '';
+  const version = asked !== null && asked.exitCode === 0 ? extractCliVersion(asked.stdout) : null;
   return { ok: false, refusal: { code: 'command.shape', params: { command: line, program: command, field, version } } };
 };
 
@@ -903,6 +906,24 @@ export const watcherCommand = (
   exec: Exec,
   command: readonly ['poll'] | readonly ['pause' | 'resume', string],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+
+/** Compares the installed `cedarloom` CLI version against the range this app reads. */
+export const cliCompatibility = async (exec: Exec, app: string): Promise<CliCompat> => {
+  let asked;
+  try {
+    asked = await exec('cedarloom', ['--version']);
+  } catch (error) {
+    // A read the runner stopped, as of a hung CLI, tells no version, like a failed one, so the app still starts.
+    if (!stoppedEarly(error)) throw error;
+    return cliCompat('', app);
+  }
+  if (asked === null) return cliCompat(null, app);
+  const version = asked.exitCode === 0 ? (extractCliVersion(asked.stdout) ?? '') : '';
+  return cliCompat(version, app);
+};
+
+/** Runs `cedarloom update`, updating the plugin and CLI and restarting a running watcher. */
+export const cliUpdate = (exec: Exec): Promise<Opened<string>> => printed(exec, 'cedarloom', ['update']);
 
 const cliFixArgs = (fix: CliFix): readonly string[] => {
   if (fix.kind === 'update') return ['update'];

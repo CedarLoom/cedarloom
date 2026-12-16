@@ -106,6 +106,9 @@ export const MESSAGE_IDS = [
   'ui.choices.none',
   'ui.choices.risk',
   'ui.choices.since',
+  'ui.cli.releases',
+  'ui.cli.report',
+  'ui.cli.update',
   'ui.column',
   'ui.config.actual',
   'ui.config.agents',
@@ -525,6 +528,9 @@ export interface MessagePlaceholders {
   'ui.choices.none': never;
   'ui.choices.risk': 'risk';
   'ui.choices.since': 'since';
+  'ui.cli.releases': never;
+  'ui.cli.report': never;
+  'ui.cli.update': never;
   'ui.column': 'column';
   'ui.config.actual': 'value';
   'ui.config.agents': never;

@@ -10,6 +10,8 @@ export {
   benchSuites,
   capTask,
   choicesMade,
+  cliCompatibility,
+  cliUpdate,
   configCompare,
   type ConfigRead,
   costReport,

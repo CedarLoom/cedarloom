@@ -451,3 +451,36 @@ describe('bin/cedarloom-app.js, broken by a preload', () => {
     });
   });
 });
+
+describe('start CLI compatibility check', () => {
+  it('cli compat cli too old: warns in findings and keeps serving when the installed CLI is below range', async () => {
+    const { io, out } = appIo(['--no-open', '--json']);
+    const result = await start({
+      ...io,
+      version: '0.12.0',
+      exec: () => async () => ({ exitCode: 0, stdout: '0.40.0\n', stderr: '' }),
+    });
+    if ('close' in result) servers.push(result.close);
+    expect('close' in result).toBe(true);
+    expect(JSON.parse(out.join('')).findings).toEqual([
+      {
+        code: 'cli.too-old',
+        severity: 'warning',
+        params: { installed: '0.40.0', required: '0.41.0', range: '>=0.41.0 <0.42.0', app: '0.12.0' },
+      },
+    ]);
+  });
+
+  it('cli compat app too old: warns on stderr in text mode when the installed CLI is newer than range', async () => {
+    const { io, errors } = appIo(['--no-open']);
+    const result = await start({
+      ...io,
+      version: '0.12.0',
+      exec: () => async () => ({ exitCode: 0, stdout: '0.42.0\n', stderr: '' }),
+    });
+    if ('close' in result) servers.push(result.close);
+    expect('close' in result).toBe(true);
+    expect(errors.join('')).toContain('0.13.0');
+    expect(errors.join('')).toContain('https://github.com/CedarLoom/app/releases');
+  });
+});

@@ -1412,6 +1412,18 @@ msgid "ui.resources.idle"
 msgstr "Der Watcher führt gerade keine Worker aus."
 
 #. js-lingui-explicit-id
+msgid "ui.cli.update"
+msgstr "CedarLoom aktualisieren"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.releases"
+msgstr "CedarLoom-App-Releases"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.report"
+msgstr "Problem melden"
+
+#. js-lingui-explicit-id
 msgid "ui.factory.title"
 msgstr "Fabrik"
 

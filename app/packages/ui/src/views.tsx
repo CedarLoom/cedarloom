@@ -36,6 +36,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { type Api, api } from './api.ts';
+import { CliCompatBanner } from './cli-compat.tsx';
+import { ClientContext, useClient } from './client-context.ts';
 import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
@@ -114,13 +116,6 @@ const useNarrow = (): boolean => useSyncExternalStore(narrowChanges, () => windo
 
 type Session = () => Promise<Answer<{ csrf: string }>>;
 
-const ClientContext = createContext<Api | null>(null);
-const useClient = (): Api => {
-  const client = use(ClientContext);
-  if (client === null) throw new Error('A view renders only in an open session.');
-  return client;
-};
-
 const WatchedContext = createContext<WatchedRepos | null>(null);
 const useWatched = (): WatchedRepos => {
   const watched = use(WatchedContext);
@@ -144,6 +139,7 @@ const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): Reac
     {() => (
       <ClientContext value={client}>
         <WatchedContext value={watched}>
+          {client !== null && <CliCompatBanner client={client} />}
           <Outlet />
         </WatchedContext>
       </ClientContext>

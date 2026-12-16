@@ -2,6 +2,7 @@ import { Refusal } from '@cedarloom/core';
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import { type QueryKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useState } from 'react';
+import { RefusalAction } from './cli-update.tsx';
 import { text } from './message.ts';
 import { relativeText, useNow } from './when.tsx';
 
@@ -12,14 +13,19 @@ interface Kept {
   at: number;
   arrived: number;
   failure: string | null;
+  refusal: Refusal | null;
 }
 
 // The refusal the server sent as URI-encoded JSON; one that does not decode is none.
-const failureText = (header: string): string => {
+const keptFailure = (header: string): { failure: string; refusal: Refusal | null } => {
   try {
-    return refusalText(JSON.parse(decodeURIComponent(header)));
+    const parsed = Refusal.safeParse(JSON.parse(decodeURIComponent(header)));
+    return parsed.success
+      ? { failure: text(parsed.data.code, parsed.data.params), refusal: parsed.data }
+      : { failure: text('ui.unreachable'), refusal: null };
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof URIError) return refusalText(undefined);
+    if (error instanceof SyntaxError || error instanceof URIError)
+      return { failure: text('ui.unreachable'), refusal: null };
     throw error;
   }
 };
@@ -28,8 +34,9 @@ const failureText = (header: string): string => {
 const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
   const age = headers.get('age');
   if (age === null || !/^\d+$/.test(age)) return null;
-  const failure = headers.get('cedarloom-failure');
-  return { at: arrived - Number(age) * 1000, arrived, failure: failure === null ? null : failureText(failure) };
+  const header = headers.get('cedarloom-failure');
+  const { failure, refusal } = header === null ? { failure: null, refusal: null } : keptFailure(header);
+  return { at: arrived - Number(age) * 1000, arrived, failure, refusal };
 };
 
 /** An answer as it arrived, with its age when it came from the server's memory. */
@@ -156,8 +163,11 @@ export const Shown = <T,>({
   if (answered === 'unreachable')
     return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} again={again} />));
   const { answer: shown, kept } = answered;
-  if (!shown.response.ok || shown.data === undefined)
-    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} again={again} />));
+  if (!shown.response.ok || shown.data === undefined) {
+    const parsed = Refusal.safeParse(shown.error);
+    const action = parsed.success ? <RefusalAction refusal={parsed.data} /> : undefined;
+    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} again={again} action={action} />));
+  }
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>
@@ -186,7 +196,7 @@ export const Load = <T,>({
 );
 
 // How old an answer from memory is; amber when the read after it failed.
-const Age = ({ kept: { at, arrived, failure } }: { kept: Kept }): ReactNode => {
+const Age = ({ kept: { at, arrived, failure, refusal } }: { kept: Kept }): ReactNode => {
   // The Clock reads up to a minute late; the answer arrived after `at` by its age.
   const ago = relativeText(at, Math.max(useNow(), arrived));
   if (failure === null) {
@@ -198,7 +208,10 @@ const Age = ({ kept: { at, arrived, failure } }: { kept: Kept }): ReactNode => {
   }
   return (
     <Alert color="yellow" role="status" mb="md">
-      {text('ui.kept.failed', { ago, reason: failure })}
+      <Stack gap="xs" align="flex-start">
+        {text('ui.kept.failed', { ago, reason: failure })}
+        {refusal !== null && <RefusalAction refusal={refusal} />}
+      </Stack>
     </Alert>
   );
 };
@@ -220,29 +233,34 @@ export const Failed = ({
   message,
   focus,
   again,
+  action,
 }: {
   message: string;
   focus: boolean;
   again?: () => void;
+  action?: ReactNode;
 }): ReactNode => (
   <Alert color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
-    {again === undefined ? (
+    {again === undefined && action === undefined ? (
       message
     ) : (
       <Stack gap="xs" align="flex-start">
         {message}
-        <Button
-          size="xs"
-          variant="light"
-          color="red"
-          onClick={(event) => {
-            // The button goes with the alert, so the focus waits in the main content, where the next Tab starts.
-            event.currentTarget.closest('main')?.focus();
-            again();
-          }}
-        >
-          {text('ui.again')}
-        </Button>
+        {action}
+        {again !== undefined && (
+          <Button
+            size="xs"
+            variant="light"
+            color="red"
+            onClick={(event) => {
+              // The button goes with the alert, so the focus waits in the main content, where the next Tab starts.
+              event.currentTarget.closest('main')?.focus();
+              again();
+            }}
+          >
+            {text('ui.again')}
+          </Button>
+        )}
       </Stack>
     )}
   </Alert>

@@ -143,6 +143,17 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes'): Pro
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
     'GET /api/bypass': () => [200, { bypass: false }],
+    'GET /api/cli/compat': () => [
+      200,
+      {
+        status: 'ok',
+        installed: '0.41.0',
+        required: '>=0.41.0 <0.42.0',
+        minCli: '0.41.0',
+        app: '0.12.0',
+        neededApp: null,
+      },
+    ],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {
@@ -3284,4 +3295,135 @@ test('bypass banner: every view shows a compact ownerAsk badge in the header lin
   await page.reload();
   await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   await expect(badge).toHaveCount(0);
+});
+
+const compatAnswer = (status: 'ok' | 'cli-too-old' | 'app-too-old', installed: string, neededApp: string | null) => ({
+  status,
+  installed,
+  required: '>=0.41.0 <0.42.0',
+  minCli: '0.41.0',
+  app: '0.12.0',
+  neededApp,
+});
+
+test('cli compat banner: old CLI offers Update CedarLoom and reloads after updating', async ({ page }) => {
+  let updated = false;
+  await changesWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [
+        200,
+        updated ? compatAnswer('ok', '0.41.0', null) : compatAnswer('cli-too-old', '0.40.0', null),
+      ],
+      'POST /api/cli/update': () => {
+        updated = true;
+        return [200, { output: 'updated to 0.41.0\n' }];
+      },
+      'GET /api/tasks': () =>
+        updated
+          ? [200, { tasks: [] }]
+          : [
+              502,
+              {
+                code: 'cli.too-old',
+                params: { installed: '0.40.0', required: '0.41.0', range: '>=0.41.0 <0.42.0', app: '0.12.0' },
+              },
+            ],
+    },
+    '/tasks',
+  );
+  const alerts = page.getByRole('alert');
+  await expect(alerts.first()).toContainText('0.40.0');
+  await expect(alerts.first()).toContainText('0.41.0');
+  await expect(alerts.first()).not.toContainText('$.0.');
+  await accessibleInBoth(page);
+  await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect(alerts).toHaveCount(0);
+  await expect(page.getByRole('main')).toContainText('0 merged, 0 failed');
+});
+
+test('cli compat banner: old app names the needed app version and links releases without an update button', async ({
+  page,
+}) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [200, compatAnswer('app-too-old', '0.42.0', '0.13.0')],
+      'GET /api/tasks': () => [
+        502,
+        {
+          code: 'app.too-old',
+          params: { installed: '0.42.0', range: '>=0.41.0 <0.42.0', app: '0.12.0', neededApp: '0.13.0' },
+        },
+      ],
+    },
+    '/tasks',
+  );
+  const alerts = page.getByRole('alert');
+  await expect(alerts.first()).toContainText('0.13.0');
+  await expect(alerts.first().getByRole('link', { name: 'CedarLoom app releases' })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app/releases',
+  );
+  await expect(alerts.first().getByRole('button', { name: 'Update CedarLoom' })).toHaveCount(0);
+  await accessibleInBoth(page);
+});
+
+test('cli compat parse mismatch: in-range failure keeps the report link', async ({ page }) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/tasks': () => [
+        502,
+        {
+          code: 'command.shape',
+          params: {
+            command: 'cedarloom tasks --json',
+            program: 'cedarloom',
+            field: '$.0.score',
+            version: '0.41.0',
+            app: '0.12.0',
+          },
+        },
+      ],
+    },
+    '/tasks',
+  );
+  const alerts = page.getByRole('alert');
+  await expect(alerts).toHaveCount(1);
+  await expect(alerts.first().getByRole('link', { name: 'Report an issue' })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app/issues',
+  );
+  await accessibleInBoth(page);
+});
+
+test('cli compat kept failure: retained answer with a shape failure header shows the report link', async ({ page }) => {
+  const failure = encodeURIComponent(
+    JSON.stringify({
+      code: 'command.shape',
+      params: {
+        command: 'cedarloom config compare',
+        program: 'cedarloom',
+        field: '$.rows',
+        version: '0.41.0',
+        app: '0.12.0',
+      },
+    }),
+  );
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/config': () => [200, compared, { age: '30', 'cedarloom-failure': failure }],
+    },
+    '/settings?tab=config',
+  );
+  const status = page.getByRole('status');
+  await expect(status.getByRole('link', { name: 'Report an issue' })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app/issues',
+  );
+  await expect(page.getByRole('main')).toContainText('features.monitor');
+  await accessibleInBoth(page);
 });

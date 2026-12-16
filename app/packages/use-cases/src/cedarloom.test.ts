@@ -18,6 +18,8 @@ import {
   benchSuites,
   capTask,
   choicesMade,
+  cliCompatibility,
+  cliUpdate,
   configCompare,
   costReport,
   flow,
@@ -1356,6 +1358,50 @@ describe('the choices made for the owner', () => {
     const show = recorded('config-show.json');
     expect(await bypassOf(show.replace(/^\{/, '{"ownerAsk":"bypass",'))).toEqual({ ok: true, value: { bypass: true } });
     expect(await bypassOf(show)).toEqual({ ok: true, value: { bypass: false } });
+  });
+});
+
+// A command the runner stopped at its timeout.
+const stoppedRun: Exec = async () => {
+  throw Object.assign(new Error('killed'), { signal: 'SIGTERM' });
+};
+
+describe('cli compatibility use cases', () => {
+  it('cli compat cli too old: reads --version and runs cedarloom update', async () => {
+    const { exec, ran } = fake({
+      'cedarloom --version': printed('0.40.0\n'),
+      'cedarloom update': printed('updated to 0.41.0\n'),
+    });
+    expect(await cliCompatibility(exec, '0.12.0')).toEqual({
+      status: 'cli-too-old',
+      installed: '0.40.0',
+      required: '>=0.41.0 <0.42.0',
+      minCli: '0.41.0',
+      app: '0.12.0',
+      neededApp: null,
+    });
+    expect(await cliUpdate(exec)).toEqual({ ok: true, value: 'updated to 0.41.0\n' });
+    expect(ran).toEqual(['cedarloom --version', 'cedarloom update']);
+  });
+
+  it('cli compat app too old: reports missing, unknown and newer installed CLI versions', async () => {
+    expect(await cliCompatibility(fake({ 'cedarloom --version': null }).exec, '0.12.0')).toMatchObject({
+      status: 'missing',
+      installed: null,
+    });
+    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('', 1) }).exec, '0.12.0')).toMatchObject({
+      status: 'unknown',
+      installed: null,
+    });
+    expect(await cliCompatibility(stoppedRun, '0.12.0')).toMatchObject({ status: 'unknown', installed: null });
+    expect(await cliCompatibility(fake({ 'cedarloom --version': printed('0.42.0\n') }).exec, '0.12.0')).toEqual({
+      status: 'app-too-old',
+      installed: '0.42.0',
+      required: '>=0.41.0 <0.42.0',
+      minCli: '0.41.0',
+      app: '0.12.0',
+      neededApp: '0.13.0',
+    });
   });
 });
 

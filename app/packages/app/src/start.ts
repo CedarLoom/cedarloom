@@ -1,7 +1,9 @@
 import { parseArgs } from 'node:util';
 import {
   type Code,
+  compatRefusal,
   type CompiledMessage,
+  type Finding,
   type Language,
   localeLanguage,
   messageText,
@@ -13,7 +15,14 @@ import {
 } from '@cedarloom/core';
 import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
-import { type ConfigRead, type Exec, projectRoot, resolvedStoreDir, type StoreClock } from '@cedarloom/use-cases';
+import {
+  cliCompatibility,
+  type ConfigRead,
+  type Exec,
+  projectRoot,
+  resolvedStoreDir,
+  type StoreClock,
+} from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
@@ -73,8 +82,8 @@ const text = (env: AppIo['env'], id: Code | keyof MessagePlaceholders, params: P
   `${messageText(catalogs[localeLanguage(env)], id, params)}\n`;
 const refused = (code: Code, params: Params): { refusal: Refusal } => ({ refusal: { code, params } });
 // stringify leaves DEL, C1, format and separator characters raw, only inside strings, where \u escapes parse equal.
-const documentLine = (result: unknown, refusals: Refusal[]): string =>
-  `${printableJson(JSON.stringify({ result, findings: [], refusals }))}\n`;
+const documentLine = (result: unknown, refusals: Refusal[], findings: Finding[] = []): string =>
+  `${printableJson(JSON.stringify({ result, findings, refusals }))}\n`;
 
 interface Flag {
   name: string;
@@ -238,6 +247,24 @@ const located = (io: AppIo, cwd: string): { tree: Project['tree']; home: string 
   return typeof storeDir === 'string' ? { tree: { root, storeDir }, home: root } : storeDir;
 };
 
+// Prints the started server's URL, plus any CLI compatibility mismatch as a --json finding or on stderr; closes `app` if the check throws.
+const announce = async (
+  io: Pick<AppIo, 'stdout' | 'stderr' | 'env' | 'version'>,
+  exec: Exec,
+  server: { port: number; url: string; json: boolean; close: () => Promise<void> },
+): Promise<void> => {
+  let mismatch: Refusal | null;
+  try {
+    mismatch = compatRefusal(await cliCompatibility(exec, io.version));
+  } catch (error) {
+    await server.close();
+    throw error;
+  }
+  const findings: Finding[] = mismatch === null ? [] : [{ ...mismatch, severity: 'warning' }];
+  io.stdout(server.json ? documentLine({ url: server.url, port: server.port }, [], findings) : `${server.url}\n`);
+  if (mismatch !== null && !server.json) io.stderr(text(io.env, mismatch.code, mismatch.params));
+};
+
 /**
  * Starts the server on 127.0.0.1, for the project in cwd when cwd is in one, and prints its URL with the one-time token
  * in the fragment.
@@ -283,7 +310,7 @@ export const start = async (io: AppIo): Promise<Started> => {
   }
   const port = portOf(app.server);
   const url = `http://127.0.0.1:${port}/#t=${session.token}`;
-  io.stdout(json ? documentLine({ url, port }, []) : `${url}\n`);
+  await announce(io, machine.exec, { port, url, json, close: () => app.close() });
   if (options.open) redirect = openPage(io, home, url, json);
   return {
     close: () => {

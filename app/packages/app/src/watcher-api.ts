@@ -8,6 +8,7 @@ import {
   BenchRuns,
   BenchSuites,
   CapChange,
+  CliCompat,
   CliFix,
   CommandOutput,
   ConfigCompare,
@@ -61,6 +62,8 @@ import {
   benchRuns,
   benchSuites,
   capTask,
+  cliCompatibility,
+  cliUpdate,
   configCompare,
   costReport,
   featureStates,
@@ -101,7 +104,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
-import { type Kept, lastAnswer, type Remembered } from './last-answer.ts';
+import { lastAnswer, type Remembered } from './last-answer.ts';
 import { replies } from './replies.ts';
 
 /** What the watcher routes act on: the cedarloom and gh commands and CedarLoom's bench runs. */
@@ -155,6 +158,7 @@ const BODIES = {
   switch: FeatureSwitch.meta({ id: 'FeatureSwitch' }),
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
+  cliCompat: CliCompat.meta({ id: 'CliCompat' }),
   fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
@@ -299,7 +303,11 @@ const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: stri
 });
 
 // GET /api/cost and /api/flow: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
-const measureRoutes = (app: FastifyInstance, { exec, now, version }: Machine): void => {
+const measureRoutes = (
+  app: FastifyInstance,
+  { exec, now, version }: Machine,
+  reset: ((log: (error: unknown) => void) => void)[],
+): void => {
   const { answer, kept } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
@@ -320,7 +328,10 @@ const measureRoutes = (app: FastifyInstance, { exec, now, version }: Machine): v
   );
   // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
   // a fixed method, so no call goes to a value a request's key looked up.
-  const reads = new Map<MeasureWindow, { read: () => Promise<Kept<Report>> }>();
+  const reads = new Map<MeasureWindow, { read: Remembered<Report> }>();
+  reset.push((log) => {
+    for (const { read: remembered } of reads.values()) remembered.reset(log);
+  });
   routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
     const remembered = reads.get(since) ?? { read: lastAnswer(() => report(exec, since), now) };
     reads.set(since, remembered);
@@ -365,11 +376,12 @@ const shortcutRoutes = (
   app: FastifyInstance,
   { exec, now, version }: Machine,
   repos: Remembered<WatchedClones>,
-  log: (error: unknown) => void,
+  controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { answer, output, kept } = replies(version);
   const status = lastAnswer(() => watcherState(exec, 'status'), now);
+  controls.reset.push(status.reset);
   routes.get('/api/watcher', read(BODIES.output), async (_req, reply) => kept(reply, await status()));
   for (const part of ['logs', 'list'] as const) {
     routes.get(`/api/watcher/${part}`, read(BODIES.output), async (_req, reply) =>
@@ -397,16 +409,40 @@ const shortcutRoutes = (
     routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) => {
       const done = await watcherCommand(exec, [command, body.repo]);
       // The repositories in memory hold the state before the change; the next GET answers with the new one.
-      if (done.ok) await repos.renew(log);
+      if (done.ok) await repos.renew(controls.log);
       return output(reply, done);
     });
   }
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
+};
+
+// GET /api/cli/compat: the installed CLI's version against the app's range. POST /api/cli/update and /api/fix: the CLI's
+// update and its allowlisted fix actions; a successful update drops every kept answer, so the next read is fresh.
+const cliRoutes = (
+  app: FastifyInstance,
+  { exec, version }: Machine,
+  controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
+): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { output } = replies(version);
+  routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
+  const forgetAnswers = (): void => {
+    for (const clear of controls.reset) clear(controls.log);
+  };
+  routes.post('/api/cli/update', read(BODIES.output), async (_req, reply) => {
+    const done = await cliUpdate(exec);
+    if (done.ok) forgetAnswers();
+    return output(reply, done);
+  });
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
-  routes.post('/api/fix', fix, async ({ body }, reply) => output(reply, await runCliFix(exec, body)));
+  routes.post('/api/fix', fix, async ({ body }, reply) => {
+    const done = await runCliFix(exec, body);
+    if (done.ok && body.kind === 'update') forgetAnswers();
+    return output(reply, done);
+  });
 };
 
 /**
@@ -448,8 +484,10 @@ export const watcherRoutes = (
   // Only a window and a level of the fixed lists reach the command line.
   const logs = { schema: { querystring: LogQuery, response: { 200: BODIES.logs, ...ERRORS } } };
   routes.get('/api/logs', logs, async ({ query }, reply) => answer(reply, await logLines(exec, query)));
-  shortcutRoutes(app, machine, repos, log);
-  measureRoutes(app, machine);
+  const reset = [config.reset, todo.reset, overview.reset, setup.reset, repos.reset];
+  shortcutRoutes(app, machine, repos, { log, reset });
+  cliRoutes(app, machine, { log, reset });
+  measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
   benchRoutes(app, machine);
   featureRoutes(app, machine);

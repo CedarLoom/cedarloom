@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import {
   AttentionThresholds,
   ChoicesMade,
+  CliCompat,
   CostReport,
   DoctorResult,
   FeatureStates,
@@ -1197,6 +1198,14 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
+  'GET /api/cli/compat': CliCompat.parse({
+    status: 'ok',
+    installed: '0.41.0',
+    required: '>=0.41.0 <0.42.0',
+    minCli: '0.41.0',
+    app: '0.12.0',
+    neededApp: null,
+  }),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns, findings: [] }),
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',

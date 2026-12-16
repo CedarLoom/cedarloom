@@ -1,4 +1,4 @@
-import type { Code, Refusal } from '@cedarloom/core';
+import { classifyShapeRefusal, type Code, type Refusal } from '@cedarloom/core';
 import type { Opened } from '@cedarloom/use-cases';
 import type { FastifyReply } from 'fastify';
 import type { Kept } from './last-answer.ts';
@@ -16,10 +16,9 @@ const STATUS: Partial<Record<Code, number>> = {
   'setting.size': 409,
 };
 
-/** The replies of the routes over the cedarloom command; a refusal of a command's output shape names this app's version beside the command's. */
+/** The replies of the routes over the cedarloom command; a shape refusal is classified against the app's CLI range. */
 export const replies = (version: string) => {
-  const named = (refusal: Refusal): Refusal =>
-    refusal.code === 'command.shape' ? { ...refusal, params: { ...refusal.params, app: version } } : refusal;
+  const named = (refusal: Refusal): Refusal => classifyShapeRefusal(refusal, version);
   const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
     reply.code(STATUS[refusal.code] ?? 502).send(named(refusal));
   // The value a read or command gave, or its refusal; a command's value is what it printed.

@@ -6,6 +6,17 @@
       "In CedarLoom ist etwas schiefgegangen. Die Details stehen im Terminal, in dem cedarloom-app läuft."
     ],
     "api.not-found": ["Nicht gefunden."],
+    "app.too-old": [
+      "Die CedarLoom-CLI ",
+      ["installed"],
+      " ist neuer, als cedarloom-app ",
+      ["app"],
+      " liest (",
+      ["range"],
+      "). Aktualisieren Sie auf cedarloom-app ",
+      ["neededApp"],
+      " oder neuer mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/app/releases nach."
+    ],
     "apply.backup-failed": [
       "Die Sicherung von ",
       ["path"],
@@ -154,6 +165,17 @@
       ["command"],
       " --help aus, um die Hilfe zu sehen."
     ],
+    "cli.too-old": [
+      "Die CedarLoom-CLI ",
+      ["installed"],
+      " ist älter, als cedarloom-app ",
+      ["app"],
+      " liest (",
+      ["range"],
+      "). Aktualisieren Sie CedarLoom auf ",
+      ["required"],
+      " oder neuer und laden Sie diese Seite dann neu."
+    ],
     "cli.unknown-flag": [["command"], " hat keine Option ", ["flag"], "."],
     "command.failed": [
       ["command"],
@@ -195,11 +217,32 @@
       ["field"],
       " in einer Form geschrieben, die cedarloom-app ",
       ["app"],
-      " nicht lesen kann; installiert ist ",
-      ["program"],
-      " ",
-      ["version"],
-      ". Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+      " nicht lesen kann",
+      ["version", "select", { "null": [], "other": ["; installiert ist ", ["program"], " ", ["version"]] }],
+      ". ",
+      [
+        "version",
+        "select",
+        {
+          "null": [
+            "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+          ],
+          "other": [
+            [
+              "program",
+              "select",
+              {
+                "cedarloom": [
+                  "Beide Versionen liegen im Bereich; melden Sie es unter https://github.com/CedarLoom/app/issues."
+                ],
+                "other": [
+                  "Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+                ]
+              }
+            ]
+          ]
+        }
+      ]
     ],
     "command.stopped": [
       ["command"],

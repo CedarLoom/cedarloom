@@ -223,20 +223,142 @@ describe('a first read that failed', () => {
 });
 
 describe('a command output of another shape', () => {
-  it('answers 502 naming the field and both versions when cedarloom prints a document of another shape', async () => {
+  it('cli compat in range: answers 502 naming the field and both versions when an in-range cedarloom prints a document of another shape', async () => {
     const { send } = await served({
       'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
-      'cedarloom --version': '0.37.0\n',
+      'cedarloom --version': '0.41.0\n',
     });
     const command = 'cedarloom config show --json';
     const params = {
       command,
       program: 'cedarloom',
       field: '$.models.build.candidates',
-      version: '0.37.0',
+      version: '0.41.0',
       app: '0.9.0',
     };
     expect(await send('GET', '/api/agents')).toEqual([502, { code: 'command.shape', params }]);
+  });
+});
+
+describe('CLI compatibility routes', () => {
+  it('cli compat cli too old: answers 502 with cli.too-old on shape mismatch, reports compat and runs cedarloom update behind CSRF', async () => {
+    const { send, post, ran } = await served({
+      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom --version': '0.40.0\n',
+      'cedarloom update': 'updated cedarloom\n',
+    });
+    expect(await send('GET', '/api/cli/compat')).toEqual([
+      200,
+      {
+        status: 'cli-too-old',
+        installed: '0.40.0',
+        required: '>=0.41.0 <0.42.0',
+        minCli: '0.41.0',
+        app: '0.9.0',
+        neededApp: null,
+      },
+    ]);
+    expect(await send('GET', '/api/agents')).toEqual([
+      502,
+      {
+        code: 'cli.too-old',
+        params: { installed: '0.40.0', required: '0.41.0', range: '>=0.41.0 <0.42.0', app: '0.9.0' },
+      },
+    ]);
+    expect(await post('/api/cli/update', {}, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
+      403,
+      { code: 'session.csrf', params: {} },
+    ]);
+    expect(ran).not.toContain('cedarloom update');
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n' }]);
+    expect(ran).toContain('cedarloom update');
+  });
+
+  it('clears remembered failed reads after a successful CLI update so the next read runs at once', async () => {
+    const answers: Record<string, string> = {
+      [DOCTOR]: '{"checks":"bad"}',
+      'cedarloom --version': '0.40.0\n',
+      'cedarloom update': 'updated\n',
+    };
+    const { send } = await served(answers);
+    expect((await send('GET', '/api/setup'))[0]).toBe(502);
+    answers[DOCTOR] = JSON.stringify(checks('pass'));
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect(await send('GET', '/api/setup')).toEqual([200, checks('pass')]);
+  });
+});
+
+describe('CLI update cache reset under in-flight reads and deferred errors', () => {
+  it.each([
+    ['/api/cli/update', undefined],
+    ['/api/fix', { kind: 'update' }],
+  ])('answers the first read after a successful CLI update by %s with a fresh read', async (path, body) => {
+    const answers: Record<string, string> = {
+      [DOCTOR]: JSON.stringify(checks('pass')),
+      'cedarloom update': 'updated\n',
+    };
+    const { send } = await served(answers);
+    expect(await send('GET', '/api/setup')).toEqual([200, checks('pass')]);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    expect((await send('POST', path, body))[0]).toBe(200);
+    expect(await send('GET', '/api/setup')).toEqual([200, checks('fail')]);
+  });
+
+  it('retires an in-flight read and logs a deferred background error on CLI update', async () => {
+    const throwing = Promise.withResolvers<string>();
+    const stale = Promise.withResolvers<string>();
+    const answers: Record<string, string | Promise<string>> = {
+      [DOCTOR]: JSON.stringify(checks('pass')),
+      'cedarloom update': 'updated\n',
+    };
+    const { send, get, later, logged } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = throwing.promise;
+    later(65_000);
+    await get('/api/setup');
+    throwing.reject(new Error('pre-update timeout'));
+    await throwing.promise.catch(() => undefined);
+    // Let the server's background catch handler record the deferred error before updating.
+    await Promise.resolve();
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect(logged.join('')).toContain('pre-update timeout');
+
+    answers[DOCTOR] = stale.promise;
+    // After the update no answer is kept, so this request waits on the read the next update retires.
+    const retired = get('/api/setup');
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    await get('/api/setup');
+    stale.resolve('');
+    await retired;
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+  });
+});
+
+describe('CLI compatibility when the app is older than the CLI', () => {
+  it('cli compat app too old: answers 502 with app.too-old on shape mismatch and reports neededApp at /api/cli/compat', async () => {
+    const { send } = await served({
+      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom --version': '0.42.0\n',
+    });
+    expect(await send('GET', '/api/cli/compat')).toEqual([
+      200,
+      {
+        status: 'app-too-old',
+        installed: '0.42.0',
+        required: '>=0.41.0 <0.42.0',
+        minCli: '0.41.0',
+        app: '0.9.0',
+        neededApp: '0.10.0',
+      },
+    ]);
+    expect(await send('GET', '/api/agents')).toEqual([
+      502,
+      {
+        code: 'app.too-old',
+        params: { installed: '0.42.0', range: '>=0.41.0 <0.42.0', app: '0.9.0', neededApp: '0.10.0' },
+      },
+    ]);
   });
 });
 
@@ -644,7 +766,7 @@ describe('the mishaps route', () => {
     };
     const { send } = await served({
       'cedarloom mishaps --json': [JSON.stringify(log), JSON.stringify({ ...log, schema_version: 2 })],
-      'cedarloom --version': '0.39.0',
+      'cedarloom --version': '0.41.0',
     });
     expect(await send('GET', '/api/mishaps')).toEqual([200, log]);
     expect(await send('GET', '/api/mishaps')).toEqual([
@@ -655,7 +777,7 @@ describe('the mishaps route', () => {
           command: 'cedarloom mishaps --json',
           program: 'cedarloom',
           field: '$.schema_version',
-          version: '0.39.0',
+          version: '0.41.0',
           app: '0.9.0',
         },
       },
