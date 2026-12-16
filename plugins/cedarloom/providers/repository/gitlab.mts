@@ -3,6 +3,7 @@
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
 import { executable } from '../../core/git.mts';
+import { validLogin } from '../../watcher/precheck.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 
@@ -198,7 +199,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
   const project = (repo: string) => get<Project>(at(repo));
   const mergeRequest = (repo: string | null, n: number | string) => get<MergeRequest>(mrAt(repo, n));
   const commit = (repo: string, ref: string) => get<Commit>(commitAt(repo, ref));
-  const userId = (login: string) => get<User[]>(`users?username=${encodeURIComponent(login)}`)[0]?.id;
+  const userId = (login: string) => (validLogin(login) ? get<User[]>(`users?username=${encodeURIComponent(login)}`)[0]?.id : undefined);
   const fileText = (repo: string, name: string, ref: string) => glab(`${at(repo)}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(ref)}`);
   const protectedBranches = (repo: string) => all<{ name: string; push_access_levels: { access_level: number | null }[]; allow_force_push: boolean }>(`${at(repo)}/protected_branches`);
   // The rules a protected branch keeps, by GitHub's names: no push, so a merge request only; no force push; no deletion.

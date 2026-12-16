@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -929,4 +929,49 @@ test('config: project flow only tightens: against the layers before it, a looser
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
     [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],
   ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
+});
+
+test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
+  const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
+  const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
+  const expectedLine = `CedarLoom: active (v${version}; skills: assistant, audit, backlog, kaizen, maintain, research, scout, setup, spec, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
+  for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
+    const envFile = join(at.project, `${agent}.env`);
+    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
+      encoding: 'utf8',
+      env: { ...process.env, ...at.env, PATH: '', CLAUDE_ENV_FILE: envFile },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const out = JSON.parse(run.stdout);
+    assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
+    if (agent === 'claude') assert.equal(readFileSync(envFile, 'utf8'), 'export CEDARLOOM_ACTIVE=1\n');
+    else assert.equal(existsSync(envFile), false);
+  }
+  // An unwritable CLAUDE_ENV_FILE warns via systemMessage instead of failing SessionStart.
+  const badEnv = join(at.project, 'no-such-dir', 'claude.env');
+  const warned = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', 'claude'], {
+    encoding: 'utf8',
+    env: { ...process.env, ...at.env, PATH: '', CLAUDE_ENV_FILE: badEnv },
+  });
+  assert.equal(warned.status, 0, warned.stderr);
+  const out = JSON.parse(warned.stdout);
+  assert.match(out.systemMessage, /CLAUDE_ENV_FILE/);
+  assert.equal(out.hookSpecificOutput.additionalContext.split('\n')[0], expectedLine);
+});
+
+test('config: --capabilities prints resolved capabilities as JSON without external agent lookups', () => {
+  const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
+  const at = setup({ user: { providers: { issues: 'gitlab' }, features: { bench: true } } });
+  const run = spawnSync(process.execPath, [script, at.project, '--capabilities'], {
+    encoding: 'utf8',
+    env: { ...process.env, ...at.env, PATH: '' },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), {
+    active: true,
+    version,
+    features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false },
+    providers: { repository: 'github', issues: 'gitlab' },
+    skills: ['assistant', 'audit', 'away', 'backlog', 'kaizen', 'maintain', 'research', 'scout', 'setup', 'spec', 'workflow'],
+  });
 });

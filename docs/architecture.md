@@ -47,6 +47,7 @@ flowchart LR
 | Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `style.md` their section Write for the reader, the plugin's output style in Claude Code where the settings select it; `worker.md` is the brief template of every worker. | Read through a hook or a brief; `style.md` also loads as Claude Code's output style and, generated, as Antigravity's `rules/writing.md`. |
 | Session providers | [providers/session](../plugins/cedarloom/providers/session) | One command per provider with `start`, `status`, `stop`, `continue` and `cleanup`. The plain provider runs headless workers in git worktrees; the terminal and Orca providers run them elsewhere. | The watcher calls them. |
 | Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts build workers for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
+| Extensions | [extensions](../plugins/cedarloom/extensions) | User-scope extension store and `cedarloom-extension.json` manifest validation for `cedarloom ext`. | When you run `cedarloom ext`. |
 | CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
 
 The Claude Code files are the source of the agent files: `agent-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Agents](plugins/index.md#agents)). Every agent runs the same hook scripts.
@@ -107,7 +108,7 @@ Each step names the part that takes it.
 
 Another entry joins this path at a later step: an interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once it is open.
 
-Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md), [0010 Flow as code](decisions/0010-flow-as-code.md), [0012 Parallel work, conflicts repaired](decisions/0012-parallel-work-conflicts-repaired.md).
+Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md), [0010 Flow as code](decisions/0010-flow-as-code.md), [0012 Parallel work, conflicts repaired](decisions/0012-parallel-work-conflicts-repaired.md), [0013 Flow templates and the run journal](decisions/0013-flow-templates-and-run-journal.md).
 
 ## Measure and improve
 
@@ -141,6 +142,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins/questions.md#terminal-questions)) | the away hook |
 | Questions | issues labeled `cl:needs-human`, and the clone's `.cedarloom/questions/` ([Questions and away](questions.md)) | sessions while you are away |
 | Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins/rules.md#mishap-log)) | sessions with `monitor.mishaps` on |
+| Extensions store | `$XDG_STATE_HOME/cedarloom/extensions/`: `extensions.json`, `extensions.lock` and one pinned checkout folder per extension id ([0011](decisions/0011-extensions.md)) | `cedarloom ext` |
 | Pull request state | GitHub: the labels `cl:session`, `needs-owner`, `cl:ready` and `cl:p<n>`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
 
 `~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute.

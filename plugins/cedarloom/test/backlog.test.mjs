@@ -326,6 +326,33 @@ test('backlog fetch: a rate limit on an author lookup of --trusted-only stops th
   assert.match(r.stderr, /secondary rate limit/);
 });
 
+test('backlog fetch: --trusted-only keeps email-shaped writers, strips unsafe logins without permission lookups, and treats non-rate-limit errors as untrusted', () => {
+  const root = mkdtempSync(join(tmpdir(), 'backlog-'));
+  execFileSync(GIT, ['-C', root, 'init', '-q']);
+  execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+  const nodes = ['alice@example.com', '.', 'broken@example.com'].map((login, i) => ({ number: i + 1, title: `T${i + 1}`, body: `B${i + 1}`, author: { login }, comments: { totalCount: 0, nodes: [] } }));
+  writeFileSync(join(bin, 'page.json'), JSON.stringify({ data: { repository: { viewerPermission: 'READ', issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } }));
+  // Any unexpected permission path (such as `.`) returns write so the assertion below fails if backlog.mts ever sends it to gh.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$*" in
+  *graphql*) cat "${join(bin, 'page.json')}" ;;
+  *collaborators/alice%40example.com/permission*) echo '{"permission":"write"}' ;;
+  *collaborators/broken%40example.com/permission*) echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;;
+  *collaborators/*/permission*) echo '{"permission":"write"}' ;;
+  *) echo "unexpected gh $*" >&2; exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const r = spawnSync(process.execPath, [SCRIPT, 'fetch', 'acme/app', '--trusted-only'], { cwd: root, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const saved = JSON.parse(readFileSync(join(root, '.cedarloom/backlog/inventory.json'), 'utf8'));
+  assert.deepEqual(saved.issues.map((i) => [i.number, i.title, i.body]), [
+    [1, 'T1', 'B1'],
+    [2, null, null],
+    [3, null, null],
+  ]);
+});
+
 test('backlog: a ledger folder git tracks in another case or as a submodule is refused before anything is written', () => {
   const planFile = join(mkdtempSync(join(tmpdir(), 'backlog-plan-')), 'plan.json');
   writeFileSync(planFile, JSON.stringify({ id: 'p1', repo: 'acme/app', actions: [] }));

@@ -3,11 +3,19 @@
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];
 
+// Safe author identifier: a plain or dotted username (GitHub, GitLab, Gitea, Jira) or an email-shaped identifier (Linear, Jira Cloud, Azure DevOps).
+// Rejects empty strings, leading `-` or `.`, trailing `.`, consecutive dots (`..`), whitespace, slashes, backslashes, `?`, `#`, `%`, brackets, and non-ASCII or control/format characters.
+const USERNAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
+const EMAIL = /^[A-Za-z0-9_][A-Za-z0-9_+-]*(?:\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/;
+const MAX_LOGIN_LENGTH = 256;
+
+export const validLogin = (login) => typeof login === 'string' && login.length <= MAX_LOGIN_LENGTH && (USERNAME.test(login) || EMAIL.test(login));
+
 // writes(login): true when the login has write access, as the REST API's legacy permission (maintain reads as write) that permission(login) gives or throws on; a failed lookup throws, so nobody counts on a guess.
 export const writers = (permission) => {
   const known = new Map();
   return (login) => {
-    if (typeof login !== 'string' || !/^[A-Za-z0-9_-]+$/.test(login)) return false;
+    if (!validLogin(login)) return false;
     if (!known.has(login)) known.set(login, ['admin', 'write'].includes(permission(login)));
     return known.get(login);
   };

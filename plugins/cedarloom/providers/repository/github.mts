@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
+import { validLogin } from '../../watcher/precheck.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
@@ -268,7 +269,15 @@ export const github = (run: Run): RepositoryProvider => {
     ...githubLinks,
     login: () => gh('api', 'user', '--jq', '.login').trim(),
     viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
-    permission: (repo, login) => (JSON.parse(gh('api', `repos/${repo}/collaborators/${login}/permission`)) as { permission: string }).permission,
+    permission: (repo, login) => {
+      if (!validLogin(login)) return 'none';
+      try {
+        return (JSON.parse(gh('api', `repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`)) as { permission: string }).permission;
+      } catch (error) {
+        if (/is not a user \(HTTP 404\)/.test(String((error as { stderr?: unknown }).stderr ?? ''))) return 'none';
+        throw error;
+      }
+    },
     admins: (repo) => listed(gh('api', '--paginate', `repos/${repo}/collaborators?permission=admin&per_page=100`, '--jq', '.[].login')),
     teamMembers: (org, team) => listed(gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login')),
     teamSlug: (orgId, team) => gh('api', `organizations/${orgId}/team/${team}`, '--jq', '.slug').trim(),

@@ -12,6 +12,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../../watcher/policy.mjs';
+import { writers as precheckWriters } from '../../../watcher/precheck.mjs';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, runner } from '../../../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
@@ -418,15 +419,10 @@ const realGh: Gh = runner({ stderr: 'echo', maxBuffer: 1 << 28 });
 // Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
 // bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess. A rate limit stops the fetch.
 const writers = (repo: string) => {
-  const known = new Map<string, boolean>();
-  return (login: string) => {
-    if (!known.has(login)) {
-      let write = false;
-      if (/^(?!-)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(login)) try { write = ['admin', 'write'].includes(hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
-      known.set(login, write);
-    }
-    return known.get(login) === true;
-  };
+  const { repository } = hostsOf(repo, realGh);
+  return precheckWriters((login) => {
+    try { return repository.permission(repo, login); } catch (e) { if (e instanceof RateLimited) throw e; return 'none'; }
+  });
 };
 // Issue text reaches the terminal: JSON escapes the C0 controls, this DEL, the C1 controls and the bidirectional marks that could reorder a line.
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);

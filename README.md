@@ -210,6 +210,16 @@ Removing the marketplace uninstalls the plugin. Files the plugin wrote into your
 - [Architecture](docs/architecture.md): how the parts fit together, from issue to merge, where state lives and the trust boundaries
 - [How to report a vulnerability](SECURITY.md)
 
+## Acknowledgements
+
+- [concurrent.cd](https://concurrent.cd/): its research on concurrent delivery, where humans and coding agents coordinate and ship software together, informs CedarLoom's workflow design.
+- [ccusage](https://github.com/ccusage/ccusage): CedarLoom tracks tokens without keeping a price table and points users to ccusage for session cost reporting.
+- [Anthropic session-report plugin](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/session-report): its local transcript report for Claude Code sessions served as prior art for CedarLoom's usage report.
+- [cskwork/skill-usage-stats](https://github.com/cskwork/skill-usage-stats): its transcript-based skill usage audit served as prior art for CedarLoom's usage report.
+- [Agent Skills specification](https://agentskills.io/specification): its open skill directory and front matter specification is the format CedarLoom's skills follow.
+
+Full list: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
+
 ## License
 
 The code and documentation are under the [MIT license](LICENSE). The CedarLoom name and logos are not: see [their terms](LICENSES/LicenseRef-Brand.txt). [`REUSE.toml`](REUSE.toml) maps every file to its license.
