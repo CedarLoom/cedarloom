@@ -268,7 +268,6 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
     [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
-    [{ user: { agents: ['claude', 'opencode'] } }, /agents: opencode has no row for fast, set grades\.opencode\.fast/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],

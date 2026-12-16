@@ -24,7 +24,8 @@ type Reviewer = Value | { command: string };
 // The monitor roles, each only where the user config sets it: an unset one runs as light.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 type Models = { build: Value; review: Reviewer[]; light: Value } & Partial<Record<(typeof MONITOR_ROLES)[number], Value>>;
-type Table = Partial<Record<string, Record<Grade, { model: string; effort?: string }>>>;
+// OpenCode's grade lists open models, each run on the route a pick finds at run time.
+type Table = Partial<Record<string, Record<Grade, { model: string; effort?: string } | { model: string }[]>>>;
 
 const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
 const plain = ({ agent, model, effort }: { agent: string; model: string; effort?: string | undefined }): Candidate => (effort === undefined ? { agent, model } : { agent, model, effort });
@@ -41,10 +42,11 @@ function gradeOf(list: Candidate[], table: Table): Grade | undefined {
 // A role in each mode: balanced its grade (a list without one, with a candidate on an agent outside agents or with a size's candidate,
 // stays), strict its list with its grade's row on each agent its candidates without a size lack.
 const balanced = (v: Value, agents: string[], table: Table): Value => (isGrade(v) || v.some((c) => !agents.includes(c.agent) || c.size !== undefined) ? v : (gradeOf(v, table) ?? v));
+// A list gains no OpenCode row: its open models get their route only when a grade runs them.
 function strict(v: Value, agents: string[], table: Table): Candidate[] {
   const list = isGrade(v) ? [] : v;
   const grade = isGrade(v) ? v : gradeOf(v, table);
-  return grade ? [...list, ...agents.filter((h) => !list.some((c) => c.agent === h && c.size === undefined)).map((h) => row(h, grade, table))] : list;
+  return grade ? [...list, ...agents.filter((h) => h !== 'opencode' && !list.some((c) => c.agent === h && c.size === undefined)).map((h) => row(h, grade, table))] : list;
 }
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
@@ -120,7 +122,7 @@ function main() {
     else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
     else proposable.push(agent);
   }
-  if (selected.includes('opencode') && program('opencode') && !(config.agents as string[]).includes('opencode')) notProposed.push('opencode (no model list read; set grades.opencode and agents in the user config)');
+  if (selected.includes('opencode') && program('opencode') && !(config.agents as string[]).includes('opencode')) notProposed.push('opencode (no model list read; add it to agents in the user config to run the open models of its grades)');
   // The current agents stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
   const agents = [...config.agents.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
@@ -135,7 +137,7 @@ function main() {
     return { mode, models, doc: { ...(withAgents ? { agents } : {}), ...(Object.keys(written).length ? { models: written } : {}) } };
   });
 
-  const shown = (v: Value) => (isGrade(v) ? [`${v}: ${agents.map((h) => described(row(h, v, grades))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
+  const shown = (v: Value) => (isGrade(v) ? [`${v}: ${agents.map((h) => (h === 'opencode' ? `opencode, the first of its ${v} open models a route takes` : described(row(h, v, grades)))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
     lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each agent; a run goes to the agent whose room resets soonest, ties in this order: ${agents.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));

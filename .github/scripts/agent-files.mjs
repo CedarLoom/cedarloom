@@ -129,10 +129,12 @@ function agents() {
 // A TOML multi-line basic string.
 const tomlText = (s) => `"""\n${s.replace(/\\/g, '\\\\').replace(/"""/g, '""\\"')}"""`;
 
-// The first candidate on agent of a role in the defaults, a grade's row on agent included; review's across its reviewers in order.
+// The first candidate on agent of a role in the defaults, a grade's row on agent included; review's across its reviewers in order. An
+// OpenCode grade names open models whose route is found at run time, so it gives no candidate here.
 function firstOn({ models, grades }, role, agent) {
   const entries = typeof models[role] === 'string' ? [models[role]] : models[role];
-  return entries.flatMap((e) => (typeof e === 'string' ? (grades[agent]?.[e] ? [{ ...grades[agent][e], agent }] : []) : [e].flat())).find((c) => c.agent === agent);
+  const row = (grade) => (agent !== 'opencode' && grades[agent]?.[grade] ? [{ ...grades[agent][grade], agent }] : []);
+  return entries.flatMap((e) => (typeof e === 'string' ? row(e) : [e].flat())).find((c) => c.agent === agent);
 }
 
 // Each agent as a Codex agent role, on its role's first Codex candidate where the defaults name one.
