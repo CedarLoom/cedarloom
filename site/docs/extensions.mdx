@@ -6,7 +6,7 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list` and `ext remove` ship now; approval, update, catalog status and `ext run` follow in CedarLoom/cedarloom#1569 and #1570.
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list` and `ext remove` ship now; approval, update, catalog status and `ext run` follow in CedarLoom/cedarloom#1569 and CedarLoom/cedarloom#1570.
 
 ## The manifest
 
@@ -45,7 +45,7 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 
 - An extension in the approved catalog installs with one confirm (CedarLoom/cedarloom#1569).
 - Any other shows a warning that it is not reviewed, and installs only once you type its `id` back, a typed confirm no script answers by accident.
-- Once the catalog lands (#1569), `cedarloom ext list` will also show whether the catalog lists each extension.
+- Once the catalog lands (CedarLoom/cedarloom#1569), `cedarloom ext list` will also show whether the catalog lists each extension.
 
 ## The limits of an extension process
 

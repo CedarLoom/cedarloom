@@ -110,6 +110,8 @@ test('ext add pins and validates', (t) => {
     ['add', '-user@example.com:repo.git'],
     ['add', 'ssh://-oProxyCommand=evil/repo.git'],
     ['add', 'ssh://%2doProxyCommand=evil@example.com/repo.git'],
+    ['add', 'ssh://example.com?user:pass@evil.com/repo'],
+    ['add', 'ssh://example.com#@-oProxyCommand=evil/repo'],
     ['add', 'https://token@example.com/repo.git'],
     ['add', 'file://'],
   ]) {
@@ -151,6 +153,8 @@ test('ext add pins and validates', (t) => {
     ['bad-id', validManifest({ id: 'Bad_ID' }), /id:/],
     ['device-id', validManifest({ id: 'nul' }), /id:/],
     ['dotdot-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['../escape'], output: {} }] }), /commands\[0\]\.argv/],
+    ['empty-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: [], output: {} }] }), /commands\[0\]\.argv/],
+    ['blank-argv0', validManifest({ commands: [{ name: 'status', description: 'ok', argv: [''], output: {} }] }), /commands\[0\]\.argv/],
     ['dot-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.'], output: {} }] }), /commands\[0\]\.argv/],
     ['drive-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['C:/bin/x'], output: {} }] }), /commands\[0\]\.argv/],
     ['missing-cmd-view', validManifest({ views: [{ name: 'overview', kind: 'table', command: 'ghost' }] }), /views\[0\]\.command/],
@@ -218,15 +222,29 @@ test('ext add pins and validates', (t) => {
   assert.equal(filterRes.status, 0, filterRes.stderr);
   assert.equal(existsSync(marker), false);
 
-  // 10. Corrupt extensions.json fails cleanly on add, list, and remove without overwriting or creating an orphan folder.
-  const { env: corruptEnv, store: corruptStore } = makeEnv(join(root, 'state-corrupt'));
-  mkdirSync(corruptStore, { recursive: true, mode: 0o700 });
-  writeFileSync(join(corruptStore, 'extensions.json'), '{not-json');
-  assert.equal(runExt(corruptEnv, 'add', repoUrl).status, 1);
-  assert.equal(existsSync(join(corruptStore, 'sample-ext')), false);
-  assert.equal(runExt(corruptEnv, 'list', '--json').status, 1);
-  assert.equal(runExt(corruptEnv, 'remove', 'sample-ext').status, 1);
-  assert.equal(readFileSync(join(corruptStore, 'extensions.json'), 'utf8'), '{not-json');
+  // 10. Corrupt and non-object extensions.json fail cleanly on add, list, and remove without overwriting or creating an orphan folder.
+  for (const [label, body] of [['corrupt', '{not-json'], ['array', '[]']]) {
+    const { env: badJsonEnv, store: badJsonStore } = makeEnv(join(root, `state-${label}`));
+    mkdirSync(badJsonStore, { recursive: true, mode: 0o700 });
+    writeFileSync(join(badJsonStore, 'extensions.json'), body);
+    assert.equal(runExt(badJsonEnv, 'add', repoUrl).status, 1, label);
+    assert.equal(existsSync(join(badJsonStore, 'sample-ext')), false, label);
+    assert.equal(runExt(badJsonEnv, 'list', '--json').status, 1, label);
+    assert.equal(runExt(badJsonEnv, 'remove', 'sample-ext').status, 1, label);
+    assert.equal(readFileSync(join(badJsonStore, 'extensions.json'), 'utf8'), body, label);
+  }
+
+  // 11. SHA-256 repositories (64-char commit ids) work both with remote HEAD and explicit --commit.
+  const sha256Repo = join(root, 'repo-sha256');
+  mkdirSync(sha256Repo, { recursive: true });
+  git(sha256Repo, 'init', '-q', '-b', 'main', '--object-format=sha256');
+  writeFileSync(join(sha256Repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ id: 'sha256-ext' })));
+  const sha256Commit = commitAll(sha256Repo, 'sha256');
+  assert.equal(sha256Commit.length, 64);
+  const { env: sha256Env, store: sha256Store } = makeEnv(join(root, 'state-sha256'));
+  const sha256Res = runExt(sha256Env, 'add', pathToFileURL(sha256Repo).href);
+  assert.equal(sha256Res.status, 0, sha256Res.stderr);
+  assert.equal(JSON.parse(readFileSync(join(sha256Store, 'extensions.json'), 'utf8'))['sha256-ext'].commit, sha256Commit);
 });
 
 test('ext list json', (t) => {

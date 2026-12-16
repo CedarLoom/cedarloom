@@ -8,10 +8,10 @@ const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
-export const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
-export const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
+const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
+const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
 
-export const POINTS = {
+const POINTS = {
   commands: ['description', 'argv', 'output'],
   views: ['kind', 'command'],
   actions: ['description', 'view', 'argv', 'output'],
@@ -20,7 +20,6 @@ export const POINTS = {
   agentPlugins: ['path'],
   checks: ['points', 'argv', 'output'],
 } as const;
-export type Point = keyof typeof POINTS;
 
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);

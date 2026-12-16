@@ -43,7 +43,7 @@ const LOCAL_GIT_ENV = {
 
 type Scheme = 'https' | 'ssh' | 'file';
 
-export type ExtensionRecord = {
+type ExtensionRecord = {
   source: string;
   commit: string;
   approved: boolean;
@@ -63,7 +63,7 @@ function usage(message: string): never { throw new CliError(message, 2); }
 function fail(message: string): never { throw new CliError(message, 1); }
 
 // Validates a git remote URL and returns its protocol scheme for GIT_ALLOW_PROTOCOL, or null.
-export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
+function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
   if (!raw || raw.includes('\\') || UNSAFE_URL.test(raw)) return null;
   if (/^(?:https|ssh|file):\/\//.test(raw)) {
     let parsed: URL;
@@ -73,6 +73,8 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
       return { url: raw, scheme: 'https' };
     }
     if (parsed.protocol === 'ssh:') {
+      // Git scans for / (not ? or #) to end ssh:// authority, so reject ? and # to prevent authority differential bypasses.
+      if (raw.includes('?') || raw.includes('#') || parsed.search || parsed.hash || parsed.pathname.length <= 1) return null;
       if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.hostname.includes('%') || parsed.password || parsed.username.startsWith('-') || parsed.username.includes('%')) return null;
       return { url: raw, scheme: 'ssh' };
     }
@@ -152,12 +154,7 @@ function addExtension(args: string[]): void {
   mkdirSync(store, { recursive: true, mode: 0o700 });
   const staging = mkdtempSync(join(store, '.add-'));
   try {
-    try {
-      sh(staging, git, ['init', '-q', '--template='], GIT_TIMEOUT_MS, LOCAL_GIT_ENV);
-    } catch (e) {
-      fail(`git init failed: ${gitStderr(e)}`);
-    }
-    const remoteGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1' });
+    const remoteGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store });
     const localGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_LFS_SKIP_SMUDGE: '1' });
 
     let commit = given;
@@ -172,6 +169,12 @@ function addExtension(args: string[]): void {
       const sha = line?.split('\t')[0]?.toLowerCase() ?? '';
       if (!FULL_SHA.test(sha)) fail(`remote HEAD not found at ${escaped(url)}`);
       commit = sha;
+    }
+
+    try {
+      sh(staging, git, ['init', '-q', '--template=', `--object-format=${commit.length === 64 ? 'sha256' : 'sha1'}`], GIT_TIMEOUT_MS, LOCAL_GIT_ENV);
+    } catch (e) {
+      fail(`git init failed: ${gitStderr(e)}`);
     }
 
     try {
