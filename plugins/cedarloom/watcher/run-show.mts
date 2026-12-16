@@ -2,12 +2,12 @@
 // `cedarloom run`.
 // Usage: node watcher/run-show.mts show <runId> [--json]
 // show prints one run: with --json {"state": <its reduced RunState>, "events": [<its journal events>], "recoveredTail": <whether a torn
-// last line was left out>}, else a summary. Exit 0 ok, 1 no such run or a journal it cannot read, 2 bad input.
+// last line was left out>}, else a summary. Exit 0 ok, 1 no such run, a journal with no complete event or one it cannot read, 2 bad input.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { help } from '../core/help.mts';
 import { readJournal, reduceRun, validateRunId, type RunState } from '../core/journal.mts';
-import { escaped } from './policy.mjs';
+import { escaped, printableJson } from './policy.mjs';
 
 const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json]';
 
@@ -35,9 +35,9 @@ function runCli(argv: string[], out: (line: string) => void): number {
   if (sub !== 'show' || id === undefined || (rest.length && !json)) throw new BadInput(USAGE);
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }
   const { events, recoveredTail } = readJournal(id);
-  if (!events.length) throw new Error(`run ${id}: not found`);
+  if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
   const state = reduceRun(id, events);
-  if (json) out(JSON.stringify({ state, events, recoveredTail }));
+  if (json) out(printableJson({ state, events, recoveredTail }));
   else for (const line of summary(state)) out(escaped(line));
   return 0;
 }

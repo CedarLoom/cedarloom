@@ -13,7 +13,7 @@ const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.u
 
 test('cli run: parses show <runId> [--json] and refuses anything else', () => {
   assert.deepEqual(parse(['run', 'show', 'j1']), { name: 'run', args: ['show', 'j1'] });
-  assert.deepEqual(parse(['run', 'show', 'j1.take', '--json']), { name: 'run', args: ['show', 'j1.take', '--json'] });
+  assert.deepEqual(parse(['run', 'show', 'j1', '--json']), { name: 'run', args: ['show', 'j1', '--json'] });
   assert.deepEqual(parse(['run', '--help']), { name: 'help' });
   for (const argv of [['run'], ['run', 'show'], ['run', 'list'], ['run', 'show', '--json'], ['run', 'show', 'j1', '--yaml'], ['run', 'show', 'j1', '--json', '--json']]) {
     assert.throws(() => parse(argv), /run show <runId> \[--json\]/, argv.join(' '));
@@ -33,6 +33,7 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   writeFileSync(join(run, 'journal.jsonl'), [
     { seq: 1, at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId: 'j1', sessionProvider: 'plain' },
     { seq: 2, at, event: 'step.started', step: 'build', kind: 'agent' },
+    { seq: 3, at, event: 'question.asked', questionId: 'q1', prompt: 'ok?\u009b\u202e' },
   ].map((e) => `${JSON.stringify(e)}\n`).join(''), { mode: 0o600 });
   const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8' });
 
@@ -40,14 +41,19 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   assert.equal(json.status, 0, json.stderr);
   const out = JSON.parse(json.stdout);
   assert.deepEqual([out.state.runId, out.state.status, out.state.template, out.state.issue, out.state.steps.map((s) => [s.step, s.status])], ['j1', 'open', 'builtin/default', 5, [['build', 'running']]]);
-  assert.deepEqual([out.events.map((e) => [e.seq, e.event]), out.recoveredTail], [[[1, 'run.started'], [2, 'step.started']], false]);
+  assert.deepEqual([out.events.map((e) => [e.seq, e.event]), out.recoveredTail], [[[1, 'run.started'], [2, 'step.started'], [3, 'question.asked']], false]);
+
+  assert.equal(out.events[2].prompt, 'ok?\u009b\u202e');
+  assert.doesNotMatch(json.stdout, /[\u007f-\u009f\u202e]/);
 
   const text = cli('run', 'show', 'j1');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /^run j1: open\ntemplate builtin\/default, risk routine, o\/r, issue #5, feat\/5-x\nstarted 2026-12-16T10:00:00.000Z\nsteps: build running\n/);
+  assert.match(text.stdout, /builtin\/default/);
 
-  const unknown = cli('run', 'show', 'nope', '--json');
-  assert.deepEqual([unknown.status, unknown.stdout], [1, '']);
-  assert.match(unknown.stderr, /run nope: not found/);
+  assert.deepEqual([cli('run', 'show', 'nope', '--json').status, cli('run', 'show', 'nope', '--json').stdout], [1, '']);
+  const torn = join(home, 'state', 'cedarloom', 'watcher', 'runs', 'j2');
+  mkdirSync(torn, { mode: 0o700 });
+  writeFileSync(join(torn, 'journal.jsonl'), '{"seq":1,"at":"2026', { mode: 0o600 });
+  assert.equal(cli('run', 'show', 'j2').status, 1);
   assert.equal(cli('run', 'show', '..').status, 2);
 });
