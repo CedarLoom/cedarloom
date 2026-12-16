@@ -54,8 +54,10 @@ const rows = (report) => ({
 test('scan: counts tools, skills, subagents, errors and tokens per agent, project, session and day, with subagent transcripts in their session as subagent rows', () => {
   const { stdout } = scan();
   const report = JSON.parse(stdout);
-  const { usage, tokens, schema_version, ...head } = report;
+  const { usage, calls, tokens, schema_version, ...head } = report;
+  assert.equal(schema_version, 10);
   assert.deepEqual(head, { since: null, files: 7, sessions: 4, skipped_lines: 2 });
+  assert.ok(calls.length > 0);
   assert.deepEqual(rows(report), {
     usage: [
       `antigravity ${GAMMA} 2026-12-04 skill research 1 0`,
@@ -99,7 +101,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per agent, projec
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });

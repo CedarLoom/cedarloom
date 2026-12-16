@@ -60,10 +60,10 @@ The scan writes no file, `report.mts` only `report-ready.json` in the state fold
 
 - the agent: `claude`, `codex` or `antigravity`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
-- counts and error counts;
-- the start of the period and the day of each count;
+- counts and error counts, including distinct session counts per call row;
+- the start of the period, the day of each count and the last use time of each tool, skill and subagent;
 - session ids, from the transcript file names, Codex's session records and Antigravity's conversation folders;
-- model names and token totals;
+- model names and token totals, per model and attributed per tool, skill and subagent;
 - the start and end of a session's foreground calls that watched CI;
 - an account: the first 12 hex digits of the SHA-256 of the Claude Code account id its transcript's session owner records name, `null` on Codex and Antigravity;
 - a project label: a folder name Claude Code derives from the project's path, as above, or with `--hash-projects` the first 12 hex digits of its SHA-256;
@@ -215,12 +215,23 @@ The watcher logs a start it holds to `watcher.log` in its state folder, again ea
 
 ## JSON output
 
-`node <plugin folder>/monitor/scan.mts --json` prints one object, `schema_version` 9:
+`node <plugin folder>/monitor/scan.mts --json` prints one object, `schema_version` 10:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `9`; a change to the fields below raises it |
+| `schema_version` | `10`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
-| `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors`, `reviewer` (`true` for a session below `--temp`), on a `tool` row while `features.scores` is on `repeats` (its repeated calls), and on a Claude Code `Bash` row whose session watched CI `ci_waits`: one `[start, end]` pair of UTC times per foreground call of the session that runs `node <plugin>/skills/workflow/scripts/wait-checks.mts`, `gh run watch` or `gh pr checks --watch` as one of its commands, from the call to its result, or to the scan while it still waits; a call that sends that command to the background with `&` or `run_in_background`, one that only quotes it, as an `echo` does, and a subagent's call count none |
+| `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors`, `last_used` (latest UTC ISO 8601 call time), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `reviewer` (`true` for a session below `--temp`), on a `tool` row while `features.scores` is on `repeats` (its repeated calls), and on a Claude Code `Bash` row whose session watched CI `ci_waits`: one `[start, end]` pair of UTC times per foreground call of the session that runs `node <plugin>/skills/workflow/scripts/wait-checks.mts`, `gh run watch` or `gh pr checks --watch` as one of its commands, from the call to its result, or to the scan while it still waits; a call that sends that command to the background with `&` or `run_in_background`, one that only quotes it, as an `echo` does, and a subagent's call count none |
+| `calls` | one row per agent, repository, kind and name, rolled up from `usage`: `agent`, `repo`, `kind`, `name`, `count`, `errors`, `sessions` (distinct sessions), `last_used` (latest UTC ISO 8601 call time), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
 | `tokens` | one row per agent, project, session, day, model, account and subagent mark: `agent`, `project`, `repo`, `session`, `day`, `model`, `account`, `subagent` (`true` for a subagent transcript's tokens), `reviewer` (`true` for a session below `--temp`), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+
+### Token attribution
+
+Transcripts record tokens per assistant turn, not per call. Each `usage` and `calls` row attributes tokens by kind:
+
+- **Tools.** Each assistant turn splits its `input_tokens`, `output_tokens`, `cache_creation_input_tokens` and `cache_read_input_tokens` evenly across the tool calls that turn made (integer division, distributing any remainder one token each to the first calls in turn order so the sum matches the turn). On Claude Code, all lines sharing one `message.id` form one turn; on Codex, each `token_usage_record` covers the tool calls emitted since the previous one or the last user message; on Antigravity, each `PLANNER_RESPONSE` covers its own `tool_calls`. A turn with no tool calls attributes no tokens to tool rows.
+- **Subagents.** Each subagent row receives the tokens of its own subagent transcript. Claude Code matches a subagent transcript to its parent `Agent` or `Task` call by `toolUseResult.agentId`, then by sibling subagent metadata (`toolUseId` or `agentType`), then by a unique enclosing parent call window. Codex matches a subagent rollout by `parent_thread_id` and `agent_role` in `session_meta`. Antigravity matches an `invoke_subagent` call to the child conversation named by `conversationId` in its result step.
+- **Skills.** Each skill row receives the tokens of the assistant turns from its load until the next skill load, the next user prompt (excluding tool results and meta messages), or the end of the transcript. A user-invoked skill (a Claude Code slash command or a Codex skill message) starts on the next assistant turn; a tool-loaded skill (`Skill` tool or a `SKILL.md` read) starts on the assistant turn after the load, once the skill text is in context.
+
+Attributed tokens overlap across kinds (for example, a skill's turns include its tool calls, and a subagent's transcript includes its tool calls). Sum `tokens` for session or model totals.
