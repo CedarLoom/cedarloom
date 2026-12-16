@@ -30,6 +30,7 @@ import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
 import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, watchable } from './watch.mts';
+import { processCwds } from './resources.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -477,3 +478,18 @@ export function watched(cfg: Config, memory: Memory): [string, string | undefine
   for (const [lower, [repo, path]] of watchEntries(cfg.watch)) if (enabledOf(cfg.watch, repo)) all.set(lower, [repo, path]);
   return [...all.values()];
 }
+// A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
+// built for them and the package cache volumes that they removed, and those they kept; an extension session provider may leave out stopped,
+// images and volumes. Each line starts with its count, for a leak trend.
+type Removed = { stopped?: string[]; removed: string[]; images?: string[]; volumes?: string[]; kept: string[] };
+export type Cleaned = { removed: boolean; reason?: string; salvaged?: string; containers?: Removed };
+export const removals = (c: Removed) => [
+  ...(c.stopped?.length ? [`${c.stopped.length} running containers stopped: ${c.stopped.join(', ')}`] : []),
+  ...(c.removed.length ? [`${c.removed.length} containers removed: ${c.removed.join(', ')}`] : []),
+  ...(c.images?.length ? [`${c.images.length} images removed: ${c.images.join(', ')}`] : []),
+  ...(c.volumes?.length ? [`${c.volumes.length} volumes removed: ${c.volumes.join(', ')}`] : []),
+  ...c.kept,
+];
+export const cleaned = (out: Cleaned) => (out.removed ? [...(out.salvaged ? [`its work saved in ${out.salvaged}`] : []), 'removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
+// The working folders of this machine's processes that this user can read.
+export const cwds = () => [...processCwds().values()];

@@ -41,7 +41,8 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
 config();
-const { cappedRun, cycle, outcomeOf, polledStatus, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { cycle, outcomeOf, polledStatus, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { cappedRun } = await import('../watcher/poll.mts');
 const { late } = await import('../watcher/ends.mts');
 const { ciWaited, spent, timesOf } = await import('../watcher/starts.mts');
 const { defaultBranch } = await import('../watcher/common.mts');

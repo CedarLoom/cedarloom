@@ -23,7 +23,7 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
-const { bypassMerged } = await import('../watcher/cedarloom.mts');
+const { bypassMerged } = await import('../watcher/poll.mts');
 const { defaulted } = await import('../watcher/ends.mts');
 const { readChoices } = await import('../watcher/choices.mts');
 
