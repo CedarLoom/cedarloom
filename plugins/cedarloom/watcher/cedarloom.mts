@@ -182,6 +182,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
   type Issue = Omit<Queued, 'queued'> & { state: string; pulled: boolean };
   const read = new Map<string, Issue>();
+  // A queued issue: its state, text, labels and the pull requests that close it.
   const issue = (ref: string) => {
     const [, repo = '', n = ''] = ENTRY.exec(ref) ?? [];
     const k = ref.toLowerCase();
