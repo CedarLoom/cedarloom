@@ -1296,7 +1296,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
-// list keeping the other agents' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's agents,
+// list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a project config what the
