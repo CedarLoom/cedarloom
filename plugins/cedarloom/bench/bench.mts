@@ -24,7 +24,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { accountHash } from '../monitor/account.mts';
-import { judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
+import { CHILD_ARGS, judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, WORKERS, workerOf, type Worker, type WorkerAgent } from '../providers/agent/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
@@ -341,10 +341,12 @@ function listIn(answer: string, key: string): unknown[] | undefined {
 }
 
 // The reviewer and judge of a run's final diff on builder: the first review candidate a judge call can run, and the judge role's first
-// candidate on another vendor than builder (else its first). findingsLeft runs neither unless both exist.
+// candidate on another vendor than builder (else its first), each a child run: a batch provider's judge answers no single call.
+// findingsLeft runs neither unless both exist.
 export function diffReviewers(models: { review: ({ candidates: Candidate[] } | { command: string })[]; judge: { candidates: Candidate[] } }, builder: WorkerAgent): { reviewer: Candidate | undefined; judge: Candidate | undefined } {
-  const reviewer = judgeOf({ candidates: models.review.flatMap((r) => ('candidates' in r ? r.candidates : [])) }, null);
-  const judge = judgeOf(models.judge, builder);
+  const child = (candidates: Candidate[]) => ({ candidates: candidates.filter((c) => Object.hasOwn(CHILD_ARGS, c.agent)) });
+  const reviewer = judgeOf(child(models.review.flatMap((r) => ('candidates' in r ? r.candidates : []))), null);
+  const judge = judgeOf(child(models.judge.candidates), builder);
   return { reviewer, judge };
 }
 
