@@ -149,7 +149,7 @@ export const exec = (file: string, args: string[], input?: string) => execFileSy
 // at first need, then by repoConfig and continueLimited), and of the watcher's user config (cycle), which a call of no repository
 // takes (the watcher's login, the rate limits, an owner's listing). Each call gets its providers from the registry, over the
 // watcher's one API budget.
-export const providerNames = new Map<string, Record<Hosted, string>>();
+const providerNames = new Map<string, Record<Hosted, string>>();
 let userProviders: Record<Hosted, string> | undefined;
 export const setUserProviders = (providers: Record<Hosted, string>) => { userProviders = providers; };
 const userNames = () => (userProviders ??= loader([]).providers);

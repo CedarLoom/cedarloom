@@ -1651,6 +1651,27 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   assert.equal(check.status, 'skipped');
 });
 
+test('cli: doctor cache writes leave no temporary pid file when rename fails', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
+    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
+  } }));
+  // Directories at both cache targets force renameSync to fail with EISDIR after writeFileSync creates <file>.<pid>.
+  const watcherState = join(home, 'state', 'cedarloom', 'watcher');
+  const directoryCache = join(home, 'cache', 'cedarloom', 'directory');
+  mkdirSync(join(watcherState, 'usage-scan.json'), { recursive: true });
+  mkdirSync(join(directoryCache, 'index.json'), { recursive: true });
+  const stub = join(home, 'fetch-ok.mjs');
+  writeFileSync(stub, `globalThis.fetch = async () => new Response('{"items":[{"id":"gh.other.x"}]}');\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  assert.equal(check.status, 'advice');
+  assert.deepEqual(readdirSync(watcherState).filter((f) => f.startsWith('usage-scan.json.')), []);
+  assert.deepEqual(readdirSync(directoryCache).filter((f) => f.startsWith('index.json.')), []);
+});
+
 test('cli: doctor reports requested extensions', () => {
   const { home, env } = setup('{}');
   const repoDir = realpathSync(mkdtempSync(join(tmpdir(), 'cli-ext-req-')));
