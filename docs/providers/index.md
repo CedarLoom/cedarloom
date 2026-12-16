@@ -14,6 +14,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | Linear | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 | Jira | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
 | GitLab | experimental | none | `gitlab` | self-managed GitLab through `GITLAB_HOST` (default `gitlab.com`) |
+| Gitea and Forgejo | experimental | none | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -69,4 +70,15 @@ Use the project path (for example `group/project` or `group/sub/project`) as the
 
 ```sh
 cedarloom config set --scope local providers.issues gitlab
+```
+
+## Gitea and Forgejo
+
+The `gitea` and `forgejo` issue providers (`experimental`, guarded) share one implementation over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`); sandboxed workers read `workers.tokens.gitea` or `workers.tokens.forgejo`.
+
+Use `owner/repo` as the repository identifier. Blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id.
+
+```sh
+cedarloom config set --scope local providers.issues gitea
+cedarloom config set --scope local providers.issues forgejo
 ```

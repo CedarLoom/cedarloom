@@ -3,6 +3,7 @@
 import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
+import { forgejoIssues, giteaIssues } from '../providers/issues/gitea.mts';
 import { githubIssues } from '../providers/issues/github.mts';
 import { gitlabIssues } from '../providers/issues/gitlab.mts';
 import { jiraIssues } from '../providers/issues/jira.mts';
@@ -59,7 +60,7 @@ export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKU
 // The repository and issue providers by name, each made over a runner of its tool.
 const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
   repository: { github: (run = budget) => github(run) },
-  issues: { github: (run = budget) => githubIssues(run), linear: (run) => linearIssues(run), jira: (run) => jiraIssues(run), gitlab: (run) => gitlabIssues(run) },
+  issues: { github: (run = budget) => githubIssues(run), linear: (run) => linearIssues(run), jira: (run) => jiraIssues(run), gitlab: (run) => gitlabIssues(run), gitea: (run) => giteaIssues(run), forgejo: (run) => forgejoIssues(run) },
 };
 const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
