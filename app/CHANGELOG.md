@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/CedarLoom/app/compare/v0.13.0...v0.14.0) (2026-12-16)
+
+
+### Features
+
+* name the needed CLI or app version and offer an update button on mismatch ([#408](https://github.com/CedarLoom/app/issues/408)) ([eb50919](https://github.com/CedarLoom/app/commit/eb5091952f64abb869e7bddec456e8eb00c8adc5))
+* **ui:** dense Health Resources overview with memory ring gauge ([#421](https://github.com/CedarLoom/app/issues/421)) ([d4b45d9](https://github.com/CedarLoom/app/commit/d4b45d9da8dbc5bce694e6549a051c6f35b1a042))
+
 ## [0.13.0](https://github.com/CedarLoom/app/compare/v0.12.0...v0.13.0) (2026-12-16)
 
 
