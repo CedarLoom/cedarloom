@@ -7,11 +7,13 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { program } from '../providers/session/plain.mts';
+import { PROVIDER_ENV } from './policy.mjs';
 
 const LABEL = 'cedarloom.watcher', UNIT = 'cedarloom-watcher.service';
-// The variables the service gets from the session that ran start: where programs and the tools' files are, and the proxy and
-// certificates that reach the network. Tokens stay out of the service file.
-const CARRIED = ['PATH', 'LANG', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR', 'CODEX_HOME', 'GH_HOST', 'GH_CONFIG_DIR', 'ORCA_CLI_COMMAND',
+// The variables the service gets from the session that ran start: where programs and the tools' files are, each repository and issue
+// provider's host and config variables, and the proxy and certificates that reach the network. Tokens stay out of the service file.
+const CARRIED = ['PATH', 'LANG', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR', 'CODEX_HOME', 'ORCA_CLI_COMMAND',
+  ...new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...env.config])),
   'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];
 const OPTIONS: ExecFileSyncOptionsWithStringEncoding = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true };
 
