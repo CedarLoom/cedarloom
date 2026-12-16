@@ -434,6 +434,7 @@
           "name": ["Name"],
           "calls": ["Calls"],
           "errors": ["Errors"],
+          "last_used": ["Last use"],
           "sightings": ["Seen"],
           "count": ["Count"],
           "wait": ["Wait"],
@@ -1701,6 +1702,9 @@
     "ui.uptime.tile": [["tile", "select", { "down": ["Time down"], "restarts": ["Restarts"], "other": [["tile"]] }]],
     "ui.uptime.title": ["Watcher runs, last 7 days"],
     "ui.usage.ago": [["hours", "plural", { "0": ["now"], "other": ["#", " h ago"] }]],
+    "ui.usage.calls-sort": [
+      ["sort", "select", { "calls": ["Most calls first"], "tokens": ["Most tokens first"], "other": [["sort"]] }]
+    ],
     "ui.usage.chart": ["5-hour use, last 24 hours"],
     "ui.usage.intro": [
       "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."

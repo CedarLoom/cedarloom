@@ -103,6 +103,7 @@ type Column =
   | 'name'
   | 'calls'
   | 'errors'
+  | 'last_used'
   | 'sightings'
   | 'count'
   | 'wait'

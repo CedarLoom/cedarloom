@@ -2637,10 +2637,50 @@ const usageAnswer = {
     { repo: null, day: '2026-11-19', model: 'gpt-6', tokens: 90_000 },
   ],
   calls: [
-    { repo: 'acme/site', kind: 'tool', name: 'Bash', agent: 'claude', count: 40, errors: 4 },
-    { repo: 'acme/docs', kind: 'tool', name: 'Bash', agent: 'claude', count: 10, errors: 0 },
-    { repo: 'acme/site', kind: 'skill', name: 'workflow', agent: 'claude', count: 3, errors: 0 },
-    { repo: null, kind: 'tool', name: 'Read', agent: 'codex', count: 6, errors: 1 },
+    {
+      repo: 'acme/site',
+      kind: 'tool',
+      name: 'Bash',
+      agent: 'claude',
+      count: 40,
+      errors: 4,
+      tokens: 800_000,
+      sessions: 4,
+      lastUsed: '2026-11-19T11:30:00.000Z',
+    },
+    {
+      repo: 'acme/docs',
+      kind: 'tool',
+      name: 'Bash',
+      agent: 'claude',
+      count: 10,
+      errors: 0,
+      tokens: 200_000,
+      sessions: 2,
+      lastUsed: '2026-11-19T12:00:00.000Z',
+    },
+    {
+      repo: 'acme/site',
+      kind: 'skill',
+      name: 'workflow',
+      agent: 'claude',
+      count: 3,
+      errors: 0,
+      tokens: 450_000,
+      sessions: 2,
+      lastUsed: '2026-11-19T10:15:00.000Z',
+    },
+    {
+      repo: null,
+      kind: 'tool',
+      name: 'Read',
+      agent: 'codex',
+      count: 6,
+      errors: 1,
+      tokens: 1_200_000,
+      sessions: 1,
+      lastUsed: '2026-11-19T09:00:00.000Z',
+    },
   ],
   tasks: [
     { repo: 'acme/site', day: '2026-11-19', outcome: 'merged', score: 82, issue: 12, pr: 14 },
@@ -2678,7 +2718,13 @@ test('the Usage report view sums the window, and the filter narrows all but held
   await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /old-cause/ })).toHaveCount(0);
   expect(asked).toBe('asked');
+  await expect(page.getByRole('row', { name: /tool Bash claude/ })).toContainText('8%');
+  await expect(page.getByRole('row', { name: /tool Bash claude/ })).toContainText('1M');
   await inBothSchemes(page, 'usage');
+  await page.getByLabel('Sort').selectOption('tokens');
+  const callRows = page.getByRole('row', { name: /^tool (Bash|Read) / });
+  await expect(callRows.nth(0)).toContainText('Read');
+  await expect(callRows.nth(1)).toContainText('Bash');
   await page.goto(new URL('/cost?tab=usage&repo=acme/site', url).href);
   await expect(tile('Sessions')).toContainText('4');
   await expect(tile('Tool calls')).toContainText('40');

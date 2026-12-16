@@ -656,17 +656,20 @@ const summed = <R>(
   return [...groups.values()];
 };
 
-// Per repository and call: totals, distinct sessions, repeats and per-day counts, oldest day first.
-const callSummaries = (usage: ReportData['scan']['usage']): Report['calls'] => {
-  type Group = {
-    row: ReportData['scan']['usage'][number];
-    count: number;
-    errors: number;
-    repeats: number;
-    sessions: Set<string>;
-    days: Map<string, { count: number; errors: number }>;
-  };
-  const groups = new Map<string, Group>();
+type UsageGroup = {
+  row: ReportData['scan']['usage'][number];
+  count: number;
+  errors: number;
+  repeats: number;
+  sessions: Set<string>;
+  days: Map<string, { count: number; errors: number }>;
+};
+
+const callTokens = (call: NonNullable<ReportData['scan']['calls']>[number]): number =>
+  call.input_tokens + call.output_tokens + call.cache_creation_input_tokens;
+
+const usageGroups = (usage: ReportData['scan']['usage']): Map<string, UsageGroup> => {
+  const groups = new Map<string, UsageGroup>();
   for (const row of usage) {
     const key = JSON.stringify([row.repo, row.kind, row.name, row.agent]);
     const group = groups.get(key) ?? {
@@ -689,19 +692,50 @@ const callSummaries = (usage: ReportData['scan']['usage']): Report['calls'] => {
     }
     groups.set(key, group);
   }
-  return [...groups.values()].map(({ row: { repo, kind, name, agent }, count, errors, repeats, sessions, days }) => ({
-    repo,
-    kind,
-    name,
-    agent,
-    count,
-    errors,
-    sessions: sessions.size,
-    repeats,
-    days: [...days.entries()]
-      .toSorted(([a], [b]) => a.localeCompare(b))
-      .map(([day, { count: c, errors: e }]) => ({ day, count: c, errors: e })),
-  }));
+  return groups;
+};
+
+// Per repository and call: totals, distinct sessions, repeats, daily counts and (when scan.calls is present) attributed tokens and last use.
+const callSummaries = (scan: ReportData['scan']): Report['calls'] => {
+  const byKey = new Map(
+    (scan.calls ?? []).map((call) => [JSON.stringify([call.repo, call.kind, call.name, call.agent]), call] as const),
+  );
+  const rows: Report['calls'] = [...usageGroups(scan.usage).entries()].map(([key, group]) => {
+    const { repo, kind, name, agent } = group.row;
+    const extra = byKey.get(key);
+    byKey.delete(key);
+    return {
+      repo,
+      kind,
+      name,
+      agent,
+      count: group.count,
+      errors: group.errors,
+      sessions: extra?.sessions ?? group.sessions.size,
+      repeats: group.repeats,
+      days: [...group.days.entries()]
+        .toSorted(([a], [b]) => a.localeCompare(b))
+        .map(([day, { count: c, errors: e }]) => ({ day, count: c, errors: e })),
+      tokens: extra === undefined ? null : callTokens(extra),
+      lastUsed: extra?.last_used ?? null,
+    };
+  });
+  for (const extra of byKey.values()) {
+    rows.push({
+      repo: extra.repo,
+      kind: extra.kind,
+      name: extra.name,
+      agent: extra.agent,
+      count: extra.count,
+      errors: extra.errors,
+      sessions: extra.sessions,
+      repeats: 0,
+      days: [],
+      tokens: callTokens(extra),
+      lastUsed: extra.last_used,
+    });
+  }
+  return rows;
 };
 
 /**
@@ -728,7 +762,7 @@ export const report = async (exec: Exec, window: MeasureWindow): Promise<Opened<
     value: {
       sessions: [...sessions].map(([repo, ids]) => ({ repo, sessions: ids.size })),
       tokens: tokens.map(({ row: { repo, day, model }, sums: [sum = 0] }) => ({ repo, day, model, tokens: sum })),
-      calls: callSummaries(scan.usage),
+      calls: callSummaries(scan),
       tasks: tasks.filter(({ before }) => !before).map(({ before: _before, ...task }) => task),
       held,
       mishaps: mishaps.causes.map(({ slug, kind, status, seen }) => ({

@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
+import { Choice } from './choice.tsx';
 import { DayBars } from './day-bars.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -13,13 +14,15 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText } from './task.tsx';
-import { numberText, percentText, tokensText } from './task-format.ts';
+import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
+import { type Call, type CallSort, summarizeCalls } from './usage-calls.ts';
 import { WindowPicker } from './window-picker.tsx';
 
 type Usage = components['schemas']['Report'];
 type Task = Usage['tasks'][number];
-type Call = Usage['calls'][number];
+
+const CALL_SORTS: readonly CallSort[] = ['calls', 'tokens'];
 
 // The rows of each table: the calls of each kind, the lowest scored tasks.
 const TOP = 10;
@@ -97,41 +100,42 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
   );
 };
 
-// Each tool, skill and subagent summed over the repositories, the most used of each kind first.
+// Each tool, skill and subagent summed over the repositories, ranked by calls or by attributed tokens per kind.
 const Calls = ({ calls, since }: { calls: readonly Call[]; since: MeasureWindow }): ReactNode => {
-  const sums = new Map<string, Call>();
-  for (const call of calls) {
-    const key = JSON.stringify([call.kind, call.name, call.agent]);
-    const total = sums.get(key);
-    sums.set(
-      key,
-      total === undefined ? call : { ...total, count: total.count + call.count, errors: total.errors + call.errors },
-    );
-  }
-  const byKind = Map.groupBy(
-    [...sums].toSorted(([, a], [, b]) => b.count - a.count),
-    ([, { kind }]) => kind,
-  );
+  const [sort, setSort] = useState<CallSort>('calls');
+  const rows = summarizeCalls(calls, sort, TOP);
   return (
     <Section title={text('ui.usage.section', { section: 'calls' })}>
+      <Group align="flex-end">
+        <Choice
+          name={text('ui.tasks.filter', { filter: 'sort' })}
+          value={sort}
+          values={CALL_SORTS}
+          label={(option) => text('ui.usage.calls-sort', { sort: option })}
+          choose={setSort}
+        />
+      </Group>
       <Listing
-        columns={['kind', 'name', 'agent', 'calls', 'errors']}
+        columns={['kind', 'name', 'agent', 'calls', 'errors', 'error_rate', 'tokens', 'sessions', 'last_used']}
+        numbers={['calls', 'errors', 'error_rate', 'tokens', 'sessions']}
         empty={text('ui.empty')}
-        rows={[...byKind.values()].flatMap((rows) =>
-          rows.slice(0, TOP).map(([key, { kind, name, agent, count, errors }]) => [
-            key,
-            kind,
-            <Anchor
-              key="name"
-              renderRoot={(props) => <Link to="/cost/usage/call" search={{ kind, name, agent, since }} {...props} />}
-            >
-              {name}
-            </Anchor>,
-            agent,
-            numberText(count),
-            numberText(errors),
-          ]),
-        )}
+        rows={rows.map(({ key, kind, name, agent, count, errors, errorRate, tokens, sessions, lastUsed }) => [
+          key,
+          kind,
+          <Anchor
+            key="name"
+            renderRoot={(props) => <Link to="/cost/usage/call" search={{ kind, name, agent, since }} {...props} />}
+          >
+            {name}
+          </Anchor>,
+          agent,
+          numberText(count),
+          numberText(errors),
+          percentText(errorRate),
+          tokensText(tokens),
+          numberText(sessions),
+          lastUsed === null ? null : timeText(lastUsed),
+        ])}
       />
     </Section>
   );

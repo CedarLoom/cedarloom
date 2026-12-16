@@ -4069,6 +4069,8 @@ export interface components {
           count: number;
           errors: number;
         }[];
+        tokens?: number | null;
+        lastUsed?: string | null;
       }[];
       tasks: {
         /** Format: date */
@@ -6748,6 +6750,8 @@ export interface components {
           count: number;
           errors: number;
         }[];
+        tokens?: number | null;
+        lastUsed?: string | null;
       }[];
       tasks: {
         /** Format: date */

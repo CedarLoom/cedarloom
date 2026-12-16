@@ -370,6 +370,7 @@ export const MESSAGE_IDS = [
   'ui.uptime.tile',
   'ui.uptime.title',
   'ui.usage.ago',
+  'ui.usage.calls-sort',
   'ui.usage.chart',
   'ui.usage.intro',
   'ui.usage.line',
@@ -758,6 +759,7 @@ export interface MessagePlaceholders {
   'ui.uptime.tile': 'tile';
   'ui.uptime.title': never;
   'ui.usage.ago': 'hours';
+  'ui.usage.calls-sort': 'sort';
   'ui.usage.chart': never;
   'ui.usage.intro': never;
   'ui.usage.line': 'line';

@@ -477,6 +477,8 @@ const EXPECTED_REPORT = {
         { day: '2026-12-08', count: 5, errors: 1 },
         { day: '2026-12-09', count: 3, errors: 0 },
       ],
+      tokens: null,
+      lastUsed: null,
     },
     {
       repo: 'acme/site',
@@ -488,6 +490,8 @@ const EXPECTED_REPORT = {
       sessions: 1,
       repeats: 0,
       days: [{ day: '2026-12-08', count: 1, errors: 0 }],
+      tokens: null,
+      lastUsed: null,
     },
     {
       repo: null,
@@ -499,6 +503,8 @@ const EXPECTED_REPORT = {
       sessions: 1,
       repeats: 0,
       days: [{ day: '2026-12-09', count: 2, errors: 0 }],
+      tokens: null,
+      lastUsed: null,
     },
   ],
   tasks: [
@@ -525,6 +531,52 @@ describe('the usage report of cedarloom report --json', () => {
     expect(await report(exec, '7d')).toEqual({ ok: true, value: EXPECTED_REPORT });
     expect(ran).toEqual(['cedarloom report --json --since 7d']);
   });
+});
+
+it('usage report reads attributed tokens, session counts and last use times from scan.calls when present', async () => {
+  const doc = {
+    scan: {
+      since: '2026-12-07T08:00:00.000Z',
+      usage: [],
+      calls: [
+        {
+          repo: 'acme/site',
+          kind: 'tool',
+          name: 'Bash',
+          agent: 'claude',
+          count: 8,
+          errors: 1,
+          sessions: 2,
+          last_used: '2026-12-09T11:20:00.000Z',
+          input_tokens: 100,
+          output_tokens: 20,
+          cache_creation_input_tokens: 5,
+          cache_read_input_tokens: 1000,
+        },
+      ],
+      tokens: [],
+    },
+    mishaps: { causes: [] },
+    tasks: [],
+    held: [],
+  };
+  const { exec } = fake({ 'cedarloom report --json --since 7d': printed(JSON.stringify(doc)) });
+  const result = await report(exec, '7d');
+  expect(result.ok && result.value.calls).toEqual([
+    {
+      repo: 'acme/site',
+      kind: 'tool',
+      name: 'Bash',
+      agent: 'claude',
+      count: 8,
+      errors: 1,
+      sessions: 2,
+      repeats: 0,
+      days: [],
+      tokens: 125,
+      lastUsed: '2026-12-09T11:20:00.000Z',
+    },
+  ]);
 });
 
 describe('the watcher commands', () => {

@@ -693,6 +693,15 @@ const REPORT_TASK = {
   model: z.string().nullable().optional(),
 };
 
+const REPORT_CALL = {
+  repo: ReportRepo,
+  kind: z.string(),
+  name: z.string(),
+  agent: z.string(),
+  count: z.int(),
+  errors: z.int(),
+};
+
 /**
  * `cedarloom report --json` (0.37.0 or later): the usage report's data, the fields the Usage view reads. The scan's
  * tool, skill and subagent calls and its tokens per session, model and day, the mishap causes, the finished tasks of the
@@ -715,6 +724,20 @@ export const ReportData = z.object({
         repeats: z.int().optional(),
       }),
     ),
+    // Added in scan schema_version 10; absent on older cedarloom reports.
+    calls: z
+      .array(
+        z.object({
+          ...REPORT_CALL,
+          sessions: z.int(),
+          last_used: z.iso.datetime(),
+          input_tokens: z.int(),
+          output_tokens: z.int(),
+          cache_creation_input_tokens: z.int(),
+          cache_read_input_tokens: z.int(),
+        }),
+      )
+      .optional(),
     tokens: z.array(
       z.object({
         repo: ReportRepo,
@@ -737,23 +760,21 @@ export type ReportData = z.infer<typeof ReportData>;
 
 /**
  * The Usage report view of a window: per repository its sessions, per repository, day and model the tokens (input, output and
- * cache writes), per repository and call its count, errors, repeats, sessions and daily totals, the finished tasks, and,
- * for every repository, the held starts by reason and the mishap causes with how often each was seen.
+ * cache writes), per repository and call its count, errors, repeats, sessions, daily totals and (when the report carries
+ * them) attributed tokens and last use time, the finished tasks, and, for every repository, the held starts by reason and
+ * the mishap causes with how often each was seen.
  */
 export const Report = z.strictObject({
   sessions: z.array(z.strictObject({ repo: ReportRepo, sessions: z.int() })),
   tokens: z.array(z.strictObject({ repo: ReportRepo, day: z.iso.date(), model: z.string(), tokens: z.int() })),
   calls: z.array(
     z.strictObject({
-      repo: ReportRepo,
-      kind: z.string(),
-      name: z.string(),
-      agent: z.string(),
-      count: z.int(),
-      errors: z.int(),
+      ...REPORT_CALL,
       sessions: z.int().optional(),
       repeats: z.int().optional(),
       days: z.array(z.strictObject({ day: z.iso.date(), count: z.int(), errors: z.int() })).optional(),
+      tokens: z.int().nullable().optional(),
+      lastUsed: z.iso.datetime().nullable().optional(),
     }),
   ),
   tasks: z.array(z.strictObject(REPORT_TASK)),

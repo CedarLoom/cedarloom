@@ -448,6 +448,7 @@
           "name": ["Name"],
           "calls": ["Aufrufe"],
           "errors": ["Fehler"],
+          "last_used": ["Zuletzt genutzt"],
           "sightings": ["Gesehen"],
           "count": ["Anzahl"],
           "wait": ["Wartezeit"],
@@ -1819,6 +1820,13 @@
     "ui.uptime.tile": [["tile", "select", { "down": ["Ausfallzeit"], "restarts": ["Neustarts"], "other": [["tile"]] }]],
     "ui.uptime.title": ["Läufe des Watchers, letzte 7 Tage"],
     "ui.usage.ago": [["hours", "plural", { "0": ["jetzt"], "other": ["vor ", "#", " Std."] }]],
+    "ui.usage.calls-sort": [
+      [
+        "sort",
+        "select",
+        { "calls": ["Meiste Aufrufe zuerst"], "tokens": ["Meiste Tokens zuerst"], "other": [["sort"]] }
+      ]
+    ],
     "ui.usage.chart": ["5-Stunden-Nutzung, letzte 24 Stunden"],
     "ui.usage.intro": [
       "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Repository, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
