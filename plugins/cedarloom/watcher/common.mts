@@ -24,12 +24,12 @@ import { agentPost } from './thread.mjs';
 import { type Labels, type Reviewer as ConfigReviewer } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
-import { type OwnerAsk, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
+import { enabledOf, type Limits, type OwnerAsk, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { type Caps } from './caps.mts';
 import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
-import { headState, isRed, type DefaultHead, type Green, type PushOnly, type Pr } from './watch.mts';
+import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, watchable } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -447,3 +447,33 @@ export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T &
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.
 export const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);
+// How often each watch.owners login's repositories are listed again.
+const DISCOVERY = 60 * 60_000;
+// Above this many discovered repositories the log warns of the API cost (docs/watcher/config.md#limits).
+const MANY = 50;
+// Each repository with a watch entry, by its name in lower case: its name as the entry spells it and the entry's path. An owner's
+// repositories go first, so a watch.repos entry of the same name wins.
+export const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
+  .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
+// The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
+// start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
+// enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
+export function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
+  let listed = false;
+  // A switched-off owner is not listed: its repositories with enabled true have their entries.
+  const owners = Object.keys(cfg.watch.owners).filter((o) => cfg.watch.owners[o]?.enabled !== false);
+  for (const owner of owners) {
+    const known = memory.discovered.get(owner.toLowerCase());
+    if (known && Date.now() - known.at < DISCOVERY) continue;
+    try {
+      memory.discovered.set(owner.toLowerCase(), { at: Date.now(), listed: ownRepository().ownerRepositories(owner) });
+      memory.seen.delete(`${owner} listing`);
+      listed = true;
+    } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`, 'warn'); }
+  }
+  const all = new Map<string, [string, string | undefined]>();
+  for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
+  if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher/config.md#limits)` : ''}`);
+  for (const [lower, [repo, path]] of watchEntries(cfg.watch)) if (enabledOf(cfg.watch, repo)) all.set(lower, [repo, path]);
+  return [...all.values()];
+}
