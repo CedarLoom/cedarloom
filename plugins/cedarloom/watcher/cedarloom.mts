@@ -14,7 +14,7 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
+import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { parseCapabilities, PROVIDERS, type Capabilities, type SessionLink } from '../providers/session/run.mts';
@@ -60,7 +60,7 @@ import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBri
 import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fixesBots, fenced, greenWait, headState, held, heldThreads, lastPost, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, FROM_BACKLOG, FROM_MAINTAIN, isOwnAuthor, PLAN, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fixesBots, fenced, greenWait, headState, held, heldThreads, lastPost, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, startedLine, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -767,12 +767,12 @@ const revertOf = (agent: string) => {
 // still stops the poll); whether that job ran as critical work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
-function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && j.agent !== undefined && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
   return grade({
-    body: self !== '' && pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
+    body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => {
       const ref = `${i.repo}#${i.number}`;
       try { return { ref, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null }; } catch (e) {
@@ -1200,7 +1200,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       return false;
     }
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const adopted = adoptRed(prs, { base, self: poll.self ?? '', appBot: namesOf(repo).repository === 'github' ? poll.appBot ?? null : null, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
   if (adopted) {
     mark.adopted = adopted.number;
     noteHeld(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`, 'merges');
@@ -1435,7 +1435,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; machine: { incident: Incident | null } };
 // The label that lifts the usage caps of its task when a writer adds it (uncapped).
 const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [FROM_MAINTAIN, "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
@@ -1519,7 +1519,38 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; appBot?: string | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+
+const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
+
+const APP_BOT_TTL = 60 * 60_000;
+// Resolves and caches the configured GitHub App's canonical <slug>[bot] login from GET /app (user config only), refreshed hourly.
+// Fails closed (null) on any error so no bot login is ever guessed from pull request or issue metadata.
+function resolveAppBot(memory: Memory): string | null {
+  let app: ReturnType<typeof configuredApp>;
+  try { app = configuredApp(process.env); } catch (e) {
+    delete memory.appBotCache;
+    note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
+    return null;
+  }
+  if (!app) {
+    delete memory.appBotCache;
+    memory.seen.delete('github app bot login');
+    return null;
+  }
+  const key = `${app.client}\0${process.env['GH_HOST'] || 'github.com'}\0${JSON.stringify(app.key)}`;
+  if (memory.appBotCache?.key === key && Date.now() - memory.appBotCache.at < APP_BOT_TTL) return memory.appBotCache.login;
+  try {
+    const login = appBotLogin(app, process.env);
+    memory.appBotCache = { key, login, at: Date.now() };
+    memory.seen.delete('github app bot login');
+    return login;
+  } catch (e) {
+    delete memory.appBotCache;
+    note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
+    return null;
+  }
+}
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -1760,9 +1791,20 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // opened, by its number or, before it is linked, its branch, and one on the branch of a worker that runs.
   const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
     && (poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
-  // A full list may leave out some of the workers' own: the watcher's are read on their own, up to 1000, the highest
-  // maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll changes on it counts.
-  const mine = (prs.length < 200 ? prs : repositoryOf(repo).pullRequests(repo, { state: 'open', author: '@me', limit: 1000 }).map((o) => prs.find((pr) => pr.number === o.number) ?? o)).filter(worker);
+  // A full list may leave out some of the workers' own: the watcher's (and its configured GitHub App bot's) are read on their own, up to
+  // 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll
+  // changes on it counts.
+  const earlyAppBot = namesOf(repo).repository === 'github' ? poll.appBot ?? null : null;
+  const appSlug = earlyAppBot?.endsWith('[bot]') ? earlyAppBot.slice(0, -5) : null;
+  const ownOpen = () => {
+    const by = [
+      ...repositoryOf(repo).pullRequests(repo, { state: 'open', author: '@me', limit: 1000 }),
+      ...(appSlug ? repositoryOf(repo).pullRequests(repo, { state: 'open', author: `app/${appSlug}`, limit: 1000 }) : []),
+    ];
+    const seen = new Set<number>();
+    return by.filter((o) => !seen.has(o.number) && (seen.add(o.number), true)).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
+  };
+  const mine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
@@ -1813,9 +1855,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     poll.labelled.add(repo.toLowerCase());
   }
   const writes = writers((login) => repositoryOf(repo).permission(repo, login));
-  // Follow-ups and merges only for the watcher's login, a trustedAuthors login or a code owner (watch.mts outsider).
+  // Follow-ups and merges only for the watcher's login, its configured GitHub App's bot (on GitHub repositories), a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
-  const mergers = [poll.self ?? '', ...cfg.trustedAuthors, ...owners];
+  const repoBot = cfg.providers.repository === 'github' ? poll.appBot ?? null : null;
+  const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
   // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed), first in the start
   // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
@@ -1920,7 +1963,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
-      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits]);
+      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
       const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
@@ -1945,13 +1988,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
         if (job?.issue !== undefined) {
-          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '');
+          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -2062,7 +2105,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
           // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
           const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
-          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '') : null;
+          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
             line = `not merged, labelled ${NEEDS_OWNER}: ${hold.owner}`;
@@ -2376,7 +2419,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
   }
   const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
-  const trusted = trusts({ trustedAuthors }, writes);
+  const trusted = trusts({ trustedAuthors: withBot(trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
@@ -2532,7 +2575,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined };
     if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
     // Changes count from its last start, those made while it ran too; its own plan issues count as none (issueChange).
-    const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, was.last ?? 0, poll.self ?? ''), now }) : null;
+    const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, was.last ?? 0, poll.self ?? '', cfg.providers.issues === 'github' ? poll.appBot ?? null : null), now }) : null;
     if (!fired) continue;
     if (fired.by === 'skip') {
       save(k, { ...keep, slot: fired.slot });
@@ -2599,8 +2642,8 @@ function pollAnalyze(repo: string, clone: () => string, base: string, cfg: Confi
   });
 }
 
-// Whether an issue or pull request of repo other than self's run plans changed after t (ms), by GitHub's updated time (issueChange).
-const issueChanged = (repo: string, t: number, self: string) => issueChange(trackerOf(repo).updatedSince(repo, new Date(t).toISOString(), CHANGE_PAGE), self);
+// Whether an issue or pull request of repo other than self's or appBot's run plans changed after t (ms), by GitHub's updated time (issueChange).
+const issueChanged = (repo: string, t: number, self: string, appBot?: string | null) => issueChange(trackerOf(repo).updatedSince(repo, new Date(t).toISOString(), CHANGE_PAGE), self, appBot);
 
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
 const openIssues = (repo: string) => trackerOf(repo).list(repo, { state: 'open', limit: 1000 });
@@ -2626,7 +2669,7 @@ function privateNames(cfg: Config, memory: Memory): string[] {
   const listed = watched(cfg, memory).map(([r]) => r);
   const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
-  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self];
+  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self, ...(memory.appBotCache ? [memory.appBotCache.login, memory.appBotCache.login.slice(0, -5)] : [])];
   const own = [ANALYZE_REPO, ...ANALYZE_REPO.split('/')].map((n) => n.toLowerCase());
   return [...new Set(names.filter((n) => n && !own.includes(n.toLowerCase())))];
 }
@@ -2811,12 +2854,12 @@ function unfinished(repo: string, n: number): boolean {
   return issue !== null && issue.state === 'OPEN' && !issue.labels.some((l) => l.toLowerCase() === NEEDS_OWNER) && !issue.closedBy.some((pr) => pr.state !== 'CLOSED' && !pr.isCrossRepository);
 }
 
-// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self), gets
-// `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to that issue. Another author's text stays as it
-// is. The log line, or null when nothing changed.
-export function closeLine(repo: string, n: number, issue: number, self: string): string | null {
+// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
+// its configured GitHub App's bot (appBot), gets `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to
+// that issue. Another author's text stays as it is. The log line, or null when nothing changed.
+export function closeLine(repo: string, n: number, issue: number, self: string, appBot?: string | null): string | null {
   const pr = repositoryOf(repo).pullRequest(repo, n);
-  if (pr.state !== 'OPEN' || pr.author?.login.toLowerCase() !== self.toLowerCase() || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && i.repo.toLowerCase() === repo.toLowerCase())) return null;
+  if (pr.state !== 'OPEN' || !isOwnAuthor(pr.author?.login, self, appBot) || repositoryOf(repo).closingIssues(repo, n).some((i) => i.number === issue && i.repo.toLowerCase() === repo.toLowerCase())) return null;
   repositoryOf(repo).editPullRequestBody(repo, n, `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
   return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
 }
@@ -2854,12 +2897,12 @@ function settle(job: Job, why?: string, detail: Question | string | null = null,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
-function closeDone(job: Job, sha: string): string | null {
+function closeDone(job: Job, sha: string, appBot?: string | null): string | null {
   if (job.issue === undefined || job.ready === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue);
-  if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) return null;
+  if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) return null;
   // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
   let status = '';
   try { status = repositoryOf(job.repo).compareStatus(job.repo, sha, found.base, false); } catch { return null; }
@@ -3539,6 +3582,7 @@ export function cycle(memory: Memory) {
   // The last poll's time: a job it saw running ended since then.
   const before = Math.min(memory.clock?.wall ?? wall, wall);
   if (unwatched(memory, jobs, wall, performance.now())) writeJson(JOBS, jobs);
+  const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);
   for (const job of jobs) {
     try {
@@ -3765,7 +3809,7 @@ export function cycle(memory: Memory) {
         const done = question || job.stopped || job.outOfTime || job.refused || s.status !== 'done' ? undefined : s.result?.done;
         if (typeof done === 'string') {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
-          const closed = sha === null ? null : closeDone(job, sha);
+          const closed = sha === null ? null : closeDone(job, sha, appBot);
           if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
           job.handled = true;
           ended(job, closed === null ? 'question' : 'closed', s);
@@ -3897,7 +3941,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes: taken, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {

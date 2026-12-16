@@ -128,7 +128,9 @@ At each `start` and `continue` the host signs a short-lived request with the key
 
 The job's `run` process renews the token when 15 minutes are left before it expires. It writes the new token to `hosts.yml`, so the next `gh` or git command uses it. A failed renewal adds one line to `worker.log` and is retried every 60 seconds. The worker keeps running, and its pushes fail once the old token expires.
 
-The token asks for no Workflows permission, so a worker cannot change files in `.github/workflows`. The key stays in the memory of the host's `start` and `run` processes, and never enters the sandbox.
+The token asks for no Workflows permission, so a worker cannot change files in `.github/workflows`. The key stays in the memory of the host's `start`, `run` and watcher processes, and never enters the sandbox.
+
+When `workers.tokens.github` configures a GitHub App, the watcher resolves its `<slug>[bot]` login from `GET /app` using the configured client ID and key, refreshes it hourly, and treats pull requests and follow-up issues by that bot as its own workers' work ([Follow-ups and merges](../watcher/follow-ups.md#which-pull-requests)); you do not need to list it in `trustedAuthors`. Owner actions, such as replying to a question, overruling a default or posting watcher control comments, stay restricted to the owner and writers (and plan acceptance or pull request review text requires write access or an explicit `trustedAuthors` entry). If the lookup fails, the watcher trusts no bot login and retries on the next poll.
 
 ## Set them up
 

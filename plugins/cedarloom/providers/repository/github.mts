@@ -131,10 +131,10 @@ export function conditional<T>(run: Run, path: string, jq: string): T[] {
   return parsed<T>(body);
 }
 
-const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } newest: comments(last: 1) { totalCount nodes { author { login } body } } } pageInfo { hasNextPage endCursor } } } } }';
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } newest: comments(last: 1) { totalCount nodes { author { __typename login } body } } } pageInfo { hasNextPage endCursor } } } } }';
 // One JSON line per unresolved thread; a bot author gets its <slug>[bot] login, as trustedAuthors names it. answeredBy: the login of
-// its last reply where that reply carries the agent line, else null.
-const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then ($r.nodes[0].author.login // null) else null end)}`;
+// its last reply where that reply carries the agent line (a bot's as <slug>[bot]), else null.
+const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then (if $r.nodes[0].author.__typename == "Bot" then "\\($r.nodes[0].author.login)[bot]" else ($r.nodes[0].author.login // null) end) else null end)}`;
 const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
 // A check context of the GraphQL API: a check run, or a commit status (context), and that check in the contract's shape. A status is
 // pending while PENDING or EXPECTED, else completed with its state as conclusion (SUCCESS, FAILURE, ERROR).
@@ -301,8 +301,11 @@ export const github = (run: Run): RepositoryProvider => {
     folderFiles: (repo, path) => listed(gh('api', `repos/${repo}/contents/${path}`, '--jq', 'if type == "array" then .[] | select(.type == "file") | .name else empty end')),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
-    pullRequests: (repo, { state, head, author, limit }) => (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
-      .map((pr) => ({ ...pr, labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null })),
+    pullRequests: (repo, { state, head, author, limit }) => {
+      const by = author === undefined ? [] : author.startsWith('app/') ? ['--app', author.slice(4)] : ['--author', author];
+      return (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...by, ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
+        .map((pr) => ({ ...pr, labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null }));
+    },
     openPullRequestList: (repo, limit) => (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', PR_LIST)) as (Omit<ListedPullRequest, 'checks' | 'labels'> & { labels: { name: string }[]; statusCheckRollup: Rollup[] | null })[])
       .map(({ statusCheckRollup, labels, author, ...pr }) => ({ ...pr, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), checks: (statusCheckRollup ?? []).map(rolledUp) })),
     pullRequest: (repo, n) => {

@@ -5,7 +5,7 @@ import { checkKey, checkStates, FAILED } from './merge.mjs';
 import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
-import { trusts } from './precheck.mjs';
+import { authorLogin, trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
@@ -130,9 +130,10 @@ export type Decision =
 // The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors or reviewBots login; else null.
 function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'person' | 'listed' | null {
-  if (!t.author) return null;
+  const author = authorLogin(t.author);
+  if (!author) return null;
   if (trusts({ trustedAuthors: [] }, writes)(t)) return 'person';
-  return trustedAuthors.includes(t.author) || reviewBots.includes(t.author) ? 'listed' : null;
+  return trustedAuthors.some((l) => authorLogin(l) === author) || reviewBots.some((l) => authorLogin(l) === author) ? 'listed' : null;
 }
 
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
@@ -356,13 +357,20 @@ export function reviewers(pr: Pr, c: { owners: { logins: string[]; teams: string
 }
 
 // pr's author login, an app's as its <slug>[bot] login, in lower case; empty for a deleted account.
-const authorOf = (pr: Pr) => (pr.author?.login ?? '').replace(/^app\/(.+)$/, '$1[bot]').toLowerCase();
+const authorOf = (pr: Pr) => authorLogin(pr.author?.login);
 
-// Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), a trustedAuthors login or a code owner
-// gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
+// Whether login matches the watcher's login (self) or its configured GitHub App's bot (appBot).
+export function isOwnAuthor(login: string | null | undefined, self: string, appBot?: string | null): boolean {
+  const who = authorLogin(login);
+  if (!who) return false;
+  return (self !== '' && who === authorLogin(self)) || (Boolean(appBot) && who === authorLogin(appBot));
+}
+
+// Why pr is not the watcher's to follow up or merge, or null: only the watcher's login (self), its configured GitHub App's bot, a
+// trustedAuthors login or a code owner gets either; an app's pull request counts as its <slug>[bot] login. mergers: those logins.
 export function outsider(pr: Pr, mergers: string[]): string | null {
   const author = authorOf(pr);
-  if (author && mergers.some((login) => login.toLowerCase() === author)) return null;
+  if (author && mergers.some((login) => authorLogin(login) === author)) return null;
   return `its author ${author || '(deleted)'} is neither the watcher's login, a trustedAuthors login nor a code owner`;
 }
 
@@ -401,19 +409,19 @@ export function headState(own: Check[], prChecks: Set<string>, repo: string, lin
   return { state, pushOnly: [...pushOnly.values()] };
 }
 
-// Whether pr's author is the watcher's login (self) or a code owner (codeOwners).
-const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
+// Whether pr's author is the watcher's login (self), its configured GitHub App's bot (appBot) or a code owner (codeOwners).
+const redAuthor = (pr: Pr, self: string, codeOwners: string[], appBot?: string | null) => {
   const login = authorOf(pr);
-  return Boolean(login) && [self, ...codeOwners].some((l) => l.toLowerCase() === login);
+  return isOwnAuthor(login, self, appBot) || (Boolean(login) && codeOwners.some((l) => authorLogin(l) === login));
 };
 
 // Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
-// release-please pull request, authored by self or a code owner, with every check green (at least one) of those own gives (the
+// release-please pull request, authored by self, appBot or a code owner, with every check green (at least one) of those own gives (the
 // repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix worker; otherwise picks the first qualifying pull request in prs.
-export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
+export function adoptRed(prs: Pr[], c: { base: string; self: string; appBot?: string | null; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
-    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners)) return false;
+    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners, c.appBot)) return false;
     const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
@@ -472,14 +480,14 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // review thread itself. At bypass a pull request without needs-owner never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
-  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
+  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
   // they do not, its login loses its trust, also where trustedAuthors lists it too.
   let fixes: boolean | undefined;
   const fixing = () => (fixes ??= c.fixBots());
-  const listed = (login: string | null) => login !== null && c.trust.reviewBots.includes(login);
+  const listed = (login: string | null) => { const who = authorLogin(login); return who !== '' && c.trust.reviewBots.some((l) => authorLogin(l) === who); };
   const unfixed: Trust = { ...c.trust, reviewBots: [], trustedAuthors: c.trust.trustedAuthors.filter((l) => !listed(l)) };
   // A review bot writes no count comment.
   const kept = followUps(c.texts, unfixed, c.self);
@@ -662,8 +670,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
-  const workerFix = c.redFixes.includes(pr.headRefName) && authorOf(pr) === c.self.toLowerCase();
-  const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners);
+  const workerFix = c.redFixes.includes(pr.headRefName) && isOwnAuthor(pr.author?.login, c.self, c.appBot);
+  const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners, c.appBot);
   const fix = red && (workerFix || adopted);
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   const passed = checks.length ? 'CI green' : 'no checks';

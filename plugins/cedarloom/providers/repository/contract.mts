@@ -163,8 +163,8 @@ export type RepositoryProvider = RepositoryLinks & {
   folderFiles(repo: string, path: string): string[];
   rawFile(repo: string, path: string): string;
 
-  // The pull requests of repo in state, newest first; head and author filter them, limit caps them. And the newest limit open ones in
-  // full.
+  // The pull requests of repo in state, newest first; head and author filter them (author as app/<slug> filters by a GitHub App), limit
+  // caps them. And the newest limit open ones in full.
   pullRequests(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number }): PullRequestRef[];
   openPullRequestList(repo: string, limit: number): ListedPullRequest[];
   // One pull request, its commits' shas, oldest first, and the issues it closes on merge, each by its repository and number.
