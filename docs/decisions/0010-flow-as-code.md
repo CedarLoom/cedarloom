@@ -1,5 +1,7 @@
 # 0010: Flow as code, a fixed spine with hook points
 
+The fixed spine and the rejection of named flows are superseded by [0013](0013-flow-templates-and-run-journal.md): flow templates, with today's spine as `builtin/default`. The rest of this record holds.
+
 ## Context
 
 CedarLoom checks every change on one path: classify, build, review, fix, gate, pull request, follow-up and merge. The review depth per risk class and the follow-up caps are code in `plugins/cedarloom/core/flow.mts`. Two config keys add commands at two places of that path: `preGate` before the gate and `regenerate` for a conflict follow-up. Projects and extensions ask for checks at further places, and each new place would otherwise become a key of its own.
