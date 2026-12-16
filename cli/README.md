@@ -311,7 +311,7 @@ Sets up CedarLoom for this computer and the repository whose top folder is the p
 - `--plan <file>` also saves the plan, with its path and agents, in the file; `--apply <file>` makes a new plan for them and applies it without asking when it is the same as the saved one, else applies nothing and exits 1, so what changed since needs a new approval.
 - It writes the user config as `config set` does, through the loader's check, with a `.bak` backup, and creates the labels through `labels.mts`; when the user config changed since the plan, it applies nothing and exits 1 (run it again for a new plan).
 - Last, it prints the warnings of `skills/setup/scripts/warnings.mts` for the repository and its newest release's tag, and that a machine other people use needs a sandbox or a separate OS user.
-- A config the loader refuses, a folder without `.git` or an origin that names no GitHub repository, no such agent on PATH or a failed gh read plans nothing and exits 1.
+- A config the loader refuses, a folder without `.git` or an origin that names no supported repository, no such agent on PATH or a failed provider read plans nothing and exits 1.
 
 ### `cedarloom usage [--json]`
 
