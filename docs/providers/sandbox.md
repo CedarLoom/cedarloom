@@ -8,7 +8,7 @@ The user config's `sandbox` picks the backend for every worker:
 
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | not yet: srt, `podman` and `docker` refuse it ([#1738](https://github.com/CedarLoom/cedarloom/issues/1738)) |
+| plain | `srt` on macOS and Linux; `podman` or `docker`, in a container of the repository's dev container image | `podman` or `docker`; srt refuses it, as Codex starts a sandbox of its own | `podman` or `docker`; srt refuses it, as Antigravity starts a sandbox of its own |
 | terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
@@ -80,6 +80,7 @@ These keys of `workers` in the user config, each read only for a worker whose sa
 |---|---|
 | `workers.claudeToken` | the token its Claude Code runs on, from `claude setup-token` |
 | `workers.codexToken` | the OpenAI API key a Codex worker in a container runs on, billed at API rates; Claude workers do not need it |
+| `workers.antigravityToken` | the Gemini API key an Antigravity worker in a container runs on, billed at API rates; Claude workers do not need it |
 | `workers.tokens.<provider>` | the token of a repository or issue provider, by its name in `providers` ([config](../watcher/config.md)); a worker gets the one of each provider its repository uses. `workers.tokens.github` is a fine-grained GitHub token, or a [GitHub App](#a-github-app) the host mints a token from for each job. `gh` and git push with it |
 | `workers.signingKey` | the private SSH key it signs commits and tags with, without a passphrase |
 
@@ -138,8 +139,9 @@ The watcher resolves the App's `<slug>[bot]` login from `GET /app` with the conf
 1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.
 2. **The Claude token**, for Claude workers. Run `claude setup-token`. Save the token it prints in `claude-token` in that folder, with mode `600`.
 3. **The Codex key**, for Codex workers in a container. Create a [project API key](https://platform.openai.com/api-keys) for workers alone, and save it in `codex-key` in that folder, with mode `600`. Name it as `"codexToken": { "file": "/Users/me/.local/share/cedarloom-secrets/codex-key" }`.
-4. **The GitHub token**, `workers.tokens.github`. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`. Or set up [a GitHub App](#a-github-app) instead.
-5. **The signing key.** Make a key for the sandbox alone, never one of your own:
+4. **The Gemini key**, for Antigravity workers in a container. Create a [Gemini API key](https://aistudio.google.com/apikey) in a Google Cloud project for workers alone, and save it in `gemini-key` in that folder, with mode `600`. Name it as `"antigravityToken": { "file": "/Users/me/.local/share/cedarloom-secrets/gemini-key" }`.
+5. **The GitHub token**, `workers.tokens.github`. Make a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new). Give it only the repositories the watcher works on. Grant Contents and Pull requests, each read and write. Save it in `github-token` in that folder, with mode `600`. Or set up [a GitHub App](#a-github-app) instead.
+6. **The signing key.** Make a key for the sandbox alone, never one of your own:
 
    ```sh
    ssh-keygen -t ed25519 -N '' -f ~/.local/share/cedarloom-secrets/sandbox-signing -C cedarloom-sandbox
@@ -150,7 +152,7 @@ The watcher resolves the App's `<slug>[bot]` login from `GET /app` with the conf
 
 ## When a worker starts
 
-`start` and `continue` read the secrets again each time, on the host, before any worktree is made or taken over: its agent's token (`workers.claudeToken` or `workers.codexToken`), the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
+`start` and `continue` read the secrets again each time, on the host, before any worktree is made or taken over: its agent's token (`workers.claudeToken`, `workers.codexToken` or `workers.antigravityToken`), the token of the repository's repository and issue providers, which the user config's `providers` sets for it, and the signing key. Each of these refuses the start with exit 3 and a reason that names the key, never a value or a command's output:
 
 - a key that is not set, or a user config the loader refuses;
 - a file in a folder a worker reads or writes, or a program in a folder a worker writes;
@@ -189,10 +191,10 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 
 ## Risks
 
-- A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude. A GitHub App's token reaches the job's repository alone, for an hour. The Codex key reaches every API use of its OpenAI project, so give it a project of its own with a spending limit.
+- A worker can read its own tokens and key and send them out. It can copy them into its own files, its commits or its result. That is why each token is narrow: the GitHub token reaches only the watched repositories, and the Claude token only Claude. A GitHub App's token reaches the job's repository alone, for an hour. The Codex key reaches every API use of its OpenAI project, and the Gemini key every Gemini API use of its Google Cloud project, so give each a project of its own with a spending limit.
 - A GitHub App's key is not narrow: it mints tokens for every repository the App is installed on. It stays on the host, out of the sandbox. Install the App only on the watched repositories.
 - A worker that runs git itself can change its settings, as where it pushes, and use the credentials it holds there.
-- The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token. A Codex worker's `output.jsonl` also holds the output of every command it runs, as `env`, which prints its key and tokens.
+- The agent's transcripts and the job's `output.jsonl` record what the agent prints, which can be a token. A Codex worker's `output.jsonl` also holds the output of every command it runs, as `env`, which prints its key and tokens. An Antigravity worker's may too.
 - The signing key is not narrow. Anyone who holds it can sign commits that GitHub shows as Verified for you, in any repository. Keep it for the sandbox alone, and revoke it at once if it leaks.
 
 ## Limits
@@ -223,13 +225,15 @@ srt narrows what a worker reads, writes and connects to, through macOS's Seatbel
 
 ## The container sandboxes
 
-With `"sandbox": "podman"` or `"docker"` a Claude Code or Codex worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). Its worktree is a clone of its own, as under srt.
+With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). An OpenCode worker, with no key of its own here, is refused. Its worktree is a clone of its own, as under srt.
 
 A Codex worker signs in with an OpenAI API key, which OpenAI bills per use at API rates, not with your ChatGPT login: parallel workers on one login file would break each other's sign-in and yours. Create a key for workers alone in the OpenAI platform and keep it as [Set them up](#set-them-up) says.
 
+An Antigravity worker signs in with a Gemini API key, which Google bills per use at API rates, not with your Google sign-in, for the same reason. CedarLoom starts it with the session setting `modelProvider` `"gemini"`, which reads the key from `GEMINI_API_KEY` and is never saved.
+
 ### Install
 
-Install the engine and start it: Podman (on macOS, `podman machine init` and `podman machine start`) or Docker. Install the dev container CLI too, as for any worker with a dev container. The repository's default branch must hold a dev container config, `.devcontainer/devcontainer.json` or `.devcontainer.json`, and your clone must name that branch in `origin/HEAD` (`git remote set-head origin --auto`). Its image must hold `git` and `ssh-keygen` (Debian's `openssh-client`) and glibc, as a Debian or Ubuntu base does. A Codex worker also needs Codex on this host with the CedarLoom plugin's hooks on, which every Codex worker's start checks, though the container runs its own pinned Codex.
+Install the engine and start it: Podman (on macOS, `podman machine init` and `podman machine start`) or Docker. Install the dev container CLI too, as for any worker with a dev container. The repository's default branch must hold a dev container config, `.devcontainer/devcontainer.json` or `.devcontainer.json`, and your clone must name that branch in `origin/HEAD` (`git remote set-head origin --auto`). Its image must hold `git` and `ssh-keygen` (Debian's `openssh-client`) and glibc, as a Debian or Ubuntu base does. A Codex worker also needs Codex on this host with the CedarLoom plugin's hooks on, which every Codex worker's start checks, though the container runs its own pinned Codex. An Antigravity worker likewise needs `agy` on this host, which names the CLI the container runs.
 
 Before any worktree is made, `start` and `continue` check that the engine, `podman` or `docker`, is on `PATH`, outside each folder a worker writes, and that its `info` answers within 10 seconds; and that `devcontainer` and `tar` are on `PATH`. Each failed check refuses the start with exit 3. No probe runs: the image can take minutes to build, so the container starts in the worker's own run.
 
@@ -239,8 +243,8 @@ The job's first run of the CLI starts its container. A failure here ends the run
 
 1. The config comes from the default branch: the commit `origin/HEAD` names in your clone, which no worker writes. Its folder is exported into the job folder, which no container mounts, and the container is built from there. The branch's own config, Dockerfile and features do not count, nor do the refs of the job's clone. The build context is the config's folder alone: a Dockerfile that copies files from outside it does not build, and a `.devcontainer.json` at the top must name an `image`. A build context the config gives as `${localWorkspaceFolder}` is the worker's worktree. A config with an `initializeCommand` or Compose is refused, as either would read or run files on this host.
 2. `devcontainer.mts up` builds or reuses your clone's shared image and starts a container of the worktree, after removing each one a former job left. The dev container CLI and the engine get the engine's variables alone, so the config's `${localEnv:...}` reads none of your tokens.
-3. The worktree is mounted at the path the worker is given, from its real folder. So are the job's `home/` and `tmp/`, which the worker writes, and these files, read-only: the staged signing key, the brief and your user config; for Claude Code the job's `settings.json` and the plugins; for Codex the CedarLoom plugin at `home/.codex/plugins/cache/cedarloom/cedarloom/local` and a `config.toml` beside it that turns the plugin on.
-4. CedarLoom installs the pinned Linux builds the worker needs into the engine's `cedarloom-tools` volume, unless it holds them: Claude Code 2.1.345 or Codex 0.178.0 (its static musl build), gh 2.107.0 and Node.js 24.24.0, for x86_64 or aarch64. It downloads each archive on the host, checks it against the SHA-256 pinned in [container.mts](../../plugins/cedarloom/providers/sandbox/container.mts) and copies it into the volume. The container mounts the volume read-only, and no mount lets the engine fill it from an image.
+3. The worktree is mounted at the path the worker is given, from its real folder. So are the job's `home/` and `tmp/`, which the worker writes, and these files, read-only: the staged signing key, the brief and your user config; for Claude Code the job's `settings.json` and the plugins; for Codex the CedarLoom plugin at `home/.codex/plugins/cache/cedarloom/cedarloom/local` and a `config.toml` beside it that turns the plugin on; for Antigravity the CedarLoom plugin at `home/.gemini/config/plugins/cedarloom`.
+4. CedarLoom installs the pinned Linux builds the worker needs into the engine's `cedarloom-tools` volume, unless it holds them: Claude Code 2.1.345, Codex 0.178.0 (its static musl build) or Antigravity 1.5.32, gh 2.107.0 and Node.js 24.24.0, for x86_64 or aarch64. It downloads each archive on the host, checks it against the SHA-256, or for Antigravity the SHA-512 of its install manifest, pinned in [container.mts](../../plugins/cedarloom/providers/sandbox/container.mts) and copies it into the volume. The container mounts the volume read-only, and no mount lets the engine fill it from an image.
 5. The runner keeps the container's id in `container.json` in the job folder. The one resume runs in that container, never in one a changed config would start.
 
 `stop` stops the container after the job's process group; `pause` and `resume` pause and unpause it. The run stops it when the CLI's last run ends. `cleanup` removes it with the job, as it does any container of the job's worktree.
@@ -249,9 +253,10 @@ The job's first run of the CLI starts its container. A failure here ends the run
 
 - The CLI runs as the config's `remoteUser`, in the worktree, with the pinned tools first on `PATH`, after the job's `app/` for a GitHub App's token, which is mounted read-only.
 - Its tokens reach it as the srt backend hands them over ([Inside the sandbox](#inside-the-sandbox)), through the engine's `exec --env NAME`: the value comes from the runner's environment and never stands in an argument.
-- A Codex worker's key reaches it as `CODEX_API_KEY`, in place of `CLAUDE_CODE_OAUTH_TOKEN`.
+- A Codex worker's key reaches it as `CODEX_API_KEY`, and an Antigravity worker's as `GEMINI_API_KEY`, in place of `CLAUDE_CODE_OAUTH_TOKEN`.
 - git signs with the image's `ssh-keygen`, and asks the pinned `gh` for the token. `HOME`, `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, `GH_CONFIG_DIR` and `TMPDIR` point into the job folder, as under srt.
 - Codex runs with `--dangerously-bypass-approvals-and-sandbox`, under `workerPermissionMode` `auto` too, as its own sandbox does not start in a container. It runs the CedarLoom hooks as under `none`, from the mounted plugin.
+- Antigravity runs with `--dangerously-skip-permissions`, under `workerPermissionMode` `auto` too: its auto mode needs its own terminal sandbox, which a container does not offer. `AGY_CLI_DISABLE_AUTO_UPDATE` keeps it at its pin. It runs the CedarLoom hooks from the mounted plugin.
 - The worker cannot write the brief or the tools volume.
 
 ### Its network
@@ -267,6 +272,7 @@ The container joins the engine's own network, which is open: no CedarLoom proxy 
 - **A rootful engine.** Under an engine that runs as root on Linux, such as Docker Engine as installed by default or Podman run as root, root in the container is root on this host. A worker with root in its container, or with `sudo` in the image, can leave root-owned or setuid files in the worktree and the job folder, and cleanup may not remove them. Use rootless Podman or rootless Docker there.
 - **The container user.** The container's user must write the worktree and the job's `home/` and `tmp/`, and read the staged key, as for any worker in a dev container. On Linux a rootless engine maps your user to the container's root; the config's `runArgs` or `updateRemoteUserUID` map it to another user.
 - **Codex without its own sandbox.** In the container Codex runs every command without asking and without its own sandbox. The container, its network and the config's reach are all that hold it.
+- **Antigravity without its own sandbox.** In the container Antigravity runs every tool without asking. The container, its network and the config's reach are all that hold it.
 - **A refused Codex key.** When OpenAI refuses the key, Codex prints its first 8 and last 4 characters, masked between, in the job's `output.jsonl`.
 - **No probe.** A container that does not start fails the worker's run, not its start.
 - **Old tools.** A CedarLoom release with new pins installs them beside the old ones, which stay in the volume until you remove it: `podman volume rm cedarloom-tools`, or the same with `docker`.
