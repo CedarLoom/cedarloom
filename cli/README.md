@@ -80,14 +80,19 @@ Sets the usage caps of a task, named by its issue or pull request: of its runnin
 - It prints each cap in force and wakes the watcher.
 - The label `cl:uncapped`, added by a login with write access while no job of the task runs, does what `unlimited` does ([The `cl:uncapped` label](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)).
 
-### `cedarloom take <owner/repo#n>` and `cedarloom release <owner/repo#n>`
+### `cedarloom take <owner/repo#n>`
 
-`take` hands the running job of a task to you, named by its issue, or by its pull request once the watcher links the job to it; `release` hands it back ([Taken by you](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#taken-by-you)).
+Hands the running job of a task to you, named by its issue, or by its pull request once the watcher links the job to it ([Taken by you](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#taken-by-you)). It prints one line and wakes the watcher.
 
 - From the watcher's next poll until `release`, the watcher does not stop, follow up, continue or merge the task, also once its job ended. The job keeps its slot, and its time counts as an owner wait.
-- After `release`, the next poll goes on from the job's status. Text written on its pull request while you held it counts.
-- `take` refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit, or a regenerate job, which runs no agent, is not running), and a task already taken by its issue or pull request. `release` refuses a task not taken.
-- Each prints one line and wakes the watcher.
+- It refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit, or a regenerate job, which runs no agent, is not running), and a task already taken by its issue or pull request.
+
+### `cedarloom release <owner/repo#n>`
+
+Hands a task you took back to the watcher, prints one line and wakes the watcher.
+
+- The next poll goes on from the job's status. Text written on its pull request while you held it counts.
+- It refuses a task not taken.
 
 ### `cedarloom overview [--json] [--since <time>]`
 
