@@ -283,6 +283,23 @@ test('ext add refuses a pinned commit no branch or tag of the source holds', (t)
   const tagged = runExt(env, 'add', pathToFileURL(repo).href, '--commit', forked);
   assert.equal(tagged.status, 0, tagged.stderr);
   assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].commit, forked);
+  // A commit a branch holds below its tip installs, also with the store inside a repository whose own config sets a rewrite, with
+  // safe.bareRepository=explicit, and with a malformed old commit in the source's history.
+  const first = git(repo, 'rev-list', '--max-parents=0', 'HEAD');
+  git(repo, 'checkout', '-q', '-b', 'old');
+  const tree = git(repo, 'rev-parse', `${first}^{tree}`);
+  const bad = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { cwd: repo, input: `tree ${tree}\nauthor A <a@example.com> 0 +9999\ncommitter A <a@example.com> 0 +9999\n\nbad zone\n`, encoding: 'utf8' }).trim();
+  git(repo, 'update-ref', 'refs/heads/old', bad);
+  git(repo, 'checkout', '-q', 'main');
+  const home = join(root, 'home');
+  initRepo(home);
+  git(home, 'config', 'url.file:///nowhere/.insteadOf', 'file:///');
+  const global = join(root, 'gitconfig');
+  writeFileSync(global, '[safe]\n\tbareRepository = explicit\n');
+  const { env: strict, store: inner } = makeEnv(home, { GIT_CONFIG_GLOBAL: global, GIT_CONFIG_NOSYSTEM: '1' });
+  const below = runExt(strict, 'add', pathToFileURL(repo).href, '--commit', first);
+  assert.equal(below.status, 0, below.stderr);
+  assert.equal(JSON.parse(readFileSync(join(inner, 'extensions.json'), 'utf8'))['sample-ext'].commit, first);
 });
 
 test('ext list json', (t) => {

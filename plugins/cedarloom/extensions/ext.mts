@@ -27,14 +27,14 @@ const MAX_MANIFEST_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 300_000;
 const LOCK_WAIT_MS = 10_000;
 
-const REMOTE_CFG = [
+// NO_FSCK_CFG for the source-ref fetch, whose objects are thrown away (onSourceRef); REMOTE_CFG for every other remote call.
+const NO_FSCK_CFG = [
   '-c', 'transfer.bundleURI=false',
-  '-c', 'fetch.fsckObjects=true',
-  '-c', 'transfer.fsckObjects=true',
   '-c', 'fetch.recurseSubmodules=false',
   '-c', 'maintenance.auto=false',
   '-c', 'gc.auto=0',
 ] as const;
+const REMOTE_CFG = [...NO_FSCK_CFG, '-c', 'fetch.fsckObjects=true', '-c', 'transfer.fsckObjects=true'] as const;
 
 const LOCAL_GIT_ENV = {
   GIT_CONFIG_GLOBAL: devNull,
@@ -132,33 +132,46 @@ function loadCatalogOrFail(file: string) {
 }
 
 // Refuses a pinned commit that no branch or tag of url holds: GitHub serves any commit of a repository's fork network by its id, so a
-// commit only a fork holds would install as url. A branch or tag tip passes by ls-remote; else every branch and tag of url is fetched
-// into a scratch repository inside store, removed after, that must then hold the commit.
+// commit only a fork holds would install as url. A branch or tag tip passes by ls-remote; else every branch and tag of url, their
+// whole history, is fetched into a scratch repository inside store, removed after, whose refs must then reach the commit. Each call
+// runs in that scratch folder, where GIT_CEILING_DIRECTORIES stops git at store, and names the bare repository by GIT_DIR, which
+// safe.bareRepository=explicit asks for. The fetch skips fsck: its objects are thrown away, and an old malformed commit of the
+// source would refuse a good pin.
 function onSourceRef(store: string, git: string, url: string, scheme: Scheme, commit: string): void {
-  const remoteEnv = { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store };
-  let refs: string;
-  try {
-    refs = hookFreeGit(store, git, GIT_TIMEOUT_MS, remoteEnv)(...REMOTE_CFG, 'ls-remote', '--heads', '--tags', '--', url);
-  } catch (e) {
-    fail(`git ls-remote failed: ${gitStderr(e)}`);
-  }
-  if (refs.split(/\r?\n/).some((l) => l.split('\t')[0]?.toLowerCase() === commit)) return;
   const scratch = mkdtempSync(join(store, '.add-'));
   try {
+    const remoteEnv = { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store };
+    let refs: string;
+    try {
+      refs = hookFreeGit(scratch, git, GIT_TIMEOUT_MS, remoteEnv)(...REMOTE_CFG, 'ls-remote', '--heads', '--tags', '--', url);
+    } catch (e) {
+      fail(`git ls-remote failed: ${gitStderr(e)}`);
+    }
+    if (refs.split(/\r?\n/).some((l) => l.split('\t')[0]?.toLowerCase() === commit)) return;
     try {
       sh(scratch, git, ['init', '-q', '--bare', '--template=', `--object-format=${commit.length === 64 ? 'sha256' : 'sha1'}`], GIT_TIMEOUT_MS, LOCAL_GIT_ENV);
     } catch (e) {
       fail(`git init failed: ${gitStderr(e)}`);
     }
     try {
-      hookFreeGit(scratch, git, GIT_TIMEOUT_MS, remoteEnv)(...REMOTE_CFG, 'fetch', '-q', '--no-tags', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*');
+      hookFreeGit(scratch, git, GIT_TIMEOUT_MS, { ...remoteEnv, GIT_DIR: scratch })(...NO_FSCK_CFG, 'fetch', '-q', '--no-tags', '--no-recurse-submodules', '--', url, '+refs/heads/*:refs/heads/*', '+refs/tags/*:refs/tags/*');
     } catch (e) {
       fail(`git fetch of the branches and tags failed: ${gitStderr(e)}`);
     }
-    let holding = '';
-    // A commit the fetch did not bring is no object here, which --contains refuses: held by no ref either.
-    try { holding = hookFreeGit(scratch, git, GIT_TIMEOUT_MS, LOCAL_GIT_ENV)('for-each-ref', '--count=1', '--format=%(refname)', '--contains', commit, 'refs/heads', 'refs/tags').trim(); } catch { /* not held */ }
-    if (!holding) fail(`commit ${commit} is on no branch or tag of ${escaped(url)}: a commit only another repository holds, as a fork does, is not installed`);
+    const local = hookFreeGit(scratch, git, GIT_TIMEOUT_MS, { ...LOCAL_GIT_ENV, GIT_DIR: scratch });
+    const refused = `commit ${commit} is on no branch or tag of ${escaped(url)}: a commit only another repository holds, as a fork does, is not installed`;
+    // cat-file -e exits 1, and says nothing, for an object the fetch did not bring: no ref holds it.
+    try { local('cat-file', '-e', commit); } catch (e) {
+      if ((e as { status?: unknown }).status === 1) fail(refused);
+      fail(`git cat-file failed: ${gitStderr(e)}`);
+    }
+    let holding: string;
+    try {
+      holding = local('for-each-ref', '--count=1', '--format=%(refname)', '--contains', commit, 'refs/heads', 'refs/tags').trim();
+    } catch (e) {
+      fail(`git for-each-ref failed: ${gitStderr(e)}`);
+    }
+    if (!holding) fail(refused);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
