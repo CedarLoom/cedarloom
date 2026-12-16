@@ -30,7 +30,7 @@ function fixture(overrides = {}) {
     'package.json': JSON.stringify({
       devDependencies: { '@cedarloom/skills': '0.1.0' },
     }),
-    'cli/src/cedarloom.mts': [
+    'cli/src/plugin.mts': [
       "const SKILLS_REPO = 'CedarLoom/skills';",
       "const SKILLS_MARKETPLACE = 'cedarloom-skills';",
       "const SKILLS_BUNDLE = 'cedarloom-skills';",
@@ -69,7 +69,7 @@ test('skillsVersionIssues reports drift in plugin.json, marketplace.json, packag
     'package.json': JSON.stringify({
       devDependencies: { '@cedarloom/skills': '0.2.0' },
     }),
-    'cli/src/cedarloom.mts': [
+    'cli/src/plugin.mts': [
       "const SKILLS_REPO = 'CedarLoom/other';",
       "const SKILLS_MARKETPLACE = 'cedarloom-skills';",
       "const SKILLS_BUNDLE = 'cedarloom-skills';",

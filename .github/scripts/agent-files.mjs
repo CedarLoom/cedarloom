@@ -218,7 +218,7 @@ export function skillsVersionIssues(repoRoot = root) {
   if (rootPkg.devDependencies?.[skills.package] !== skills.version) {
     issues.push(`package.json: devDependencies[${JSON.stringify(skills.package)}] must be ${JSON.stringify(skills.version)}`);
   }
-  const cli = readFileSync(p('cli/src/cedarloom.mts'), 'utf8');
+  const cli = readFileSync(p('cli/src/plugin.mts'), 'utf8');
   for (const [name, expected] of [
     ['SKILLS_REPO', skills.repo],
     ['SKILLS_MARKETPLACE', skills.marketplace],
@@ -227,13 +227,13 @@ export function skillsVersionIssues(repoRoot = root) {
   ]) {
     const match = new RegExp(`\\b${name}\\s*=\\s*'([^']+)'`).exec(cli);
     if (!match || match[1] !== expected) {
-      issues.push(`cli/src/cedarloom.mts: ${name} must be ${JSON.stringify(expected)}`);
+      issues.push(`cli/src/plugin.mts: ${name} must be ${JSON.stringify(expected)}`);
     }
   }
   const namesMatch = /\bSKILLS_NAMES\s*=\s*\[([^\]]*)\]/.exec(cli);
   const cliNames = namesMatch ? [...namesMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : null;
   if (JSON.stringify(cliNames) !== JSON.stringify(skills.skills)) {
-    issues.push(`cli/src/cedarloom.mts: SKILLS_NAMES must be ${JSON.stringify(skills.skills)}`);
+    issues.push(`cli/src/plugin.mts: SKILLS_NAMES must be ${JSON.stringify(skills.skills)}`);
   }
   return issues;
 }
