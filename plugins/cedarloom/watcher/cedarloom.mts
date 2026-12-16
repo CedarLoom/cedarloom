@@ -1637,7 +1637,6 @@ function scopesNow(poll: Poll): Scope[] {
   return [...all.values()].filter((s) => s.name === 'host' || s.workers || s.open);
 }
 
-// The files repoConfig reads at the default branch's head: cedarloom.json and the CODEOWNERS files.
 // The default branch's name, null for a repository with no commits, which GitHub gives no default branch ref.
 export function defaultBranch(ref: { name: string } | null | undefined): string | null {
   if (!ref) return null;
