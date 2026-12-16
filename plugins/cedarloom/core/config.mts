@@ -20,7 +20,7 @@ import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
-import { HOSTED, names, refusal, status, type Hosted } from './registry.mts';
+import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
@@ -32,7 +32,6 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
 import { FLOW, GATE_FIELDS, looser, RECHECKS, RISKS, type Flow, type Risk } from './flow.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -920,13 +919,13 @@ export function gitEnv() {
 }
 export const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 
-// The repository the project's origin names, as the repository provider parses it (GitHub's: the only one), or undefined without
+// The repository the project's origin names, as any registered repository provider parses it, or undefined without
 // git, a repository or an origin. The origin picks the user config's repos entry, and with it the providers, so it cannot wait for them.
 export function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
   try {
-    return githubLinks.parseRepository(runGit(git, project, ['remote', 'get-url', 'origin']));
+    return originRepository(runGit(git, project, ['remote', 'get-url', 'origin']));
   } catch (error) {
     // Exit 2: no remote named origin; 128: no git repository there.
     const status = (error as { status?: number }).status;

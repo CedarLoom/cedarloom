@@ -748,7 +748,7 @@ function write(c: Command | Command[], planned?: Buffer | null) {
     if (named === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
     repo = named;
   }
-  if (scope === 'local' && !repo) throw new Error('--scope local: no origin here names a GitHub repository');
+  if (scope === 'local' && !repo) throw new Error('--scope local: no origin here names a supported repository');
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
   const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();

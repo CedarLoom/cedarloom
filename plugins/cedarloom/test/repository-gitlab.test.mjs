@@ -5,18 +5,20 @@ import { gitlab, gitlabLinks } from '../providers/repository/gitlab.mts';
 
 // The example response of each operation in GitLab's API docs (https://docs.gitlab.com/api/rest/), by its path.
 const API = JSON.parse(readFileSync(new URL('./fixtures/gitlab/api.json', import.meta.url), 'utf8'));
-const route = (endpoint) => endpoint.split('?')[0].replace(/^projects\/[^/]+/, 'projects/:id').replace(/^groups\/[^/]+(?=\/)/, 'groups/:id').replace(/(commits|branches)\/[^/]+/, '$1/:ref').replace(/\/\d+(?=\/|$)/g, '/:n');
+const route = (endpoint) => endpoint.split('?')[0].replace(/^projects\/[^/]+/, 'projects/:id').replace(/^groups\/[^/]+(?=\/)/, 'groups/:id').replace(/(commits|branches)\/[^/]+/, '$1/:ref').replace(/\/discussions\/[A-Za-z0-9]+(?=\/|$)/, '/discussions/:n').replace(/\/\d+(?=\/|$)/g, '/:n');
 const failed = (status) => Object.assign(new Error('glab failed'), { stderr: `glab: failed (HTTP ${status})` });
 
-// The provider over the documented responses, changes in place of those it names (an error is thrown), and the calls it made.
+// The provider over the documented responses, changes in place of those it names (an error is thrown, a function runs with the full endpoint), and the calls it made.
 const provider = (changes = {}) => {
   const calls = [];
   const run = (args, input) => {
     assert.deepEqual(args.slice(0, args.at(-1).includes(':fullpath') ? 1 : 3), args.at(-1).includes(':fullpath') ? ['api'] : ['api', '--hostname', 'gitlab.example.com']);
     const method = args.includes('-X') ? `${args[args.indexOf('-X') + 1]} ` : '';
-    const at = method + route(args.at(-1));
-    calls.push({ call: method + args.at(-1), ...(input === undefined ? {} : { body: JSON.parse(input) }) });
-    const found = Object.hasOwn(changes, at) ? changes[at] : API[at];
+    const endpoint = args.at(-1);
+    const at = method + route(endpoint);
+    calls.push({ call: method + endpoint, ...(input === undefined ? {} : { body: JSON.parse(input) }) });
+    const raw = Object.hasOwn(changes, at) ? changes[at] : API[at];
+    const found = typeof raw === 'function' ? raw(endpoint) : raw;
     if (found instanceof Error) throw found;
     if (found === undefined) throw new Error(`no response recorded for ${at}`);
     if (typeof found === 'string') return found;
@@ -28,43 +30,90 @@ const changed = (at, fields) => ({ [at]: { ...API[at], ...fields } });
 const MR = 'projects/:id/merge_requests/:n';
 const SHA = '6104942438c14ec7bd21c6cd5bd995272b3faff6';
 
-const before = process.env.GITLAB_HOST;
-beforeEach(() => { process.env.GITLAB_HOST = 'gitlab.example.com'; });
-afterEach(() => { if (before === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = before; });
-
-test('gitlab links: a remote URL or page link names its project only on GitLab\'s own host and base URL', () => {
-  for (const [host, url, repo] of [
-    ['gitlab.com', 'git@gitlab.com:group/project.git', 'group/project'],
-    ['gitlab.com', 'https://gitlab.com/marcel.amirault/test_project.v2.git', 'marcel.amirault/test_project.v2'],
-    ['gitlab.com', 'https://gitlab.com/group/../project', undefined],
-    ['gitlab.com', 'https://user:token@gitlab.com/group/project/', 'group/project'],
-    ['https://git.example.com/gitlab/', 'https://git.example.com/gitlab/group/project.git', 'group/project'],
-    ['gitlab.com', 'https://gitlab.com/group/sub/project.git', undefined],
-    ['gitlab.com', 'https://github.com/group/project', undefined],
-    ['gitlab.com', 'https://evil.example#@gitlab.com/group/project', undefined],
-  ]) { process.env.GITLAB_HOST = host; assert.equal(gitlabLinks.parseRepository(url), repo, url); }
-  for (const [host, url, found] of [
-    ['gitlab.com', 'https://gitlab.com/g/p/-/issues/12', { repo: 'g/p', kind: 'issue', number: 12 }],
-    ['gitlab.com', 'https://gitlab.com/g/p/-/merge_requests/7', { repo: 'g/p', kind: 'pullRequest', number: 7 }],
-    ['gitlab.com', 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133', { repo: 'marcel.amirault/test-project', kind: 'pullRequest', number: 133 }],
-    ['https://git.example.com/gitlab', 'https://git.example.com/gitlab/g/p/-/pipelines/8/builds', { repo: 'g/p', kind: 'run', number: 8 }],
-    ['gitlab.com', 'https://gitlab.com/g/p/-/merge_requests/7/diffs', undefined],
-    ['gitlab.com', 'https://gitlab.com/g/s/p/-/issues/3', undefined],
-    ['gitlab.com', 'https://gitlab.com/g/p/-/', undefined],
-    ['gitlab.com', 'https://gitlab.com.evil.example/g/p/-/issues/3', undefined],
-  ]) { process.env.GITLAB_HOST = host; assert.deepEqual(gitlabLinks.parseWebUrl(url), found, url); }
+const beforeHost = process.env.GITLAB_HOST;
+const beforeSub = process.env.GITLAB_SUBFOLDER;
+beforeEach(() => { process.env.GITLAB_HOST = 'gitlab.example.com'; delete process.env.GITLAB_SUBFOLDER; });
+afterEach(() => {
+  if (beforeHost === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = beforeHost;
+  if (beforeSub === undefined) delete process.env.GITLAB_SUBFOLDER; else process.env.GITLAB_SUBFOLDER = beforeSub;
 });
 
-test('gitlab: each read keeps the contract against the documented response', () => {
-  const { on } = provider({ 'projects/:id/repository/files/a%2Fb.md/raw': 'text', 'projects/:id/jobs/:n/trace': 'log', [`projects/:id/repository/blobs/${SHA}/raw`]: '../target' });
+test('gitlab links: a remote URL or page link names its project only on GitLab\'s own host, port and base URL', () => {
+  for (const [host, sub, url, repo] of [
+    ['gitlab.com', undefined, 'git@gitlab.com:group/project.git', 'group/project'],
+    ['gitlab.com', undefined, 'https://gitlab.com/marcel.amirault/test_project.v2.git', 'marcel.amirault/test_project.v2'],
+    ['gitlab.com', undefined, 'https://gitlab.com/group/../project', undefined],
+    ['gitlab.com', undefined, 'https://user:token@gitlab.com/group/project/', 'group/project'],
+    ['https://git.example.com/gitlab/', undefined, 'https://git.example.com/gitlab/group/project.git', 'group/project'],
+    ['https://git.example.com/gitlab/', undefined, 'https://git.example.com/other/project.git', undefined],
+    ['https://git.example.com/gitlab/', undefined, 'git@git.example.com:group/project.git', 'group/project'],
+    ['git.example.com', 'gitlab', 'https://git.example.com/gitlab/group/project.git', 'group/project'],
+    ['git.example.com', 'gitlab', 'https://git.example.com/other/project.git', undefined],
+    ['https://git.example.com:8443', undefined, 'https://git.example.com:8443/group/project.git', 'group/project'],
+    ['https://git.example.com:8443', undefined, 'https://git.example.com:9999/group/project.git', undefined],
+    ['gitlab.com', undefined, 'https://gitlab.com/group/sub/project.git', undefined],
+    ['gitlab.com', undefined, 'https://github.com/group/project', undefined],
+    ['gitlab.com', undefined, 'https://evil.example#@gitlab.com/group/project', undefined],
+  ]) {
+    process.env.GITLAB_HOST = host;
+    if (sub === undefined) delete process.env.GITLAB_SUBFOLDER; else process.env.GITLAB_SUBFOLDER = sub;
+    assert.equal(gitlabLinks.parseRepository(url), repo, `${host} ${url}`);
+  }
+  for (const [host, sub, url, found] of [
+    ['gitlab.com', undefined, 'https://gitlab.com/g/p/-/issues/12', { repo: 'g/p', kind: 'issue', number: 12 }],
+    ['GitLab.COM', undefined, 'https://gitlab.com/g/p/-/merge_requests/7', { repo: 'g/p', kind: 'pullRequest', number: 7 }],
+    ['gitlab.com', undefined, 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133', { repo: 'marcel.amirault/test-project', kind: 'pullRequest', number: 133 }],
+    ['https://git.example.com/gitlab', undefined, 'https://git.example.com/gitlab/g/p/-/pipelines/8/builds', { repo: 'g/p', kind: 'run', number: 8 }],
+    ['git.example.com', 'gitlab', 'https://git.example.com/gitlab/g/p/-/issues/5', { repo: 'g/p', kind: 'issue', number: 5 }],
+    ['gitlab.com', undefined, 'https://gitlab.com/g/p/-/merge_requests/7/diffs', undefined],
+    ['gitlab.com', undefined, 'https://gitlab.com/g/s/p/-/issues/3', undefined],
+    ['gitlab.com', undefined, 'https://gitlab.com/g/p/-/', undefined],
+    ['gitlab.com', undefined, 'https://gitlab.com.evil.example/g/p/-/issues/3', undefined],
+  ]) {
+    process.env.GITLAB_HOST = host;
+    if (sub === undefined) delete process.env.GITLAB_SUBFOLDER; else process.env.GITLAB_SUBFOLDER = sub;
+    assert.deepEqual(gitlabLinks.parseWebUrl(url), found, `${host} ${url}`);
+  }
+  process.env.GITLAB_HOST = 'https://git.example.com/gitlab';
+  delete process.env.GITLAB_SUBFOLDER;
+  assert.equal(gitlabLinks.cloneUrl('g/p'), 'https://git.example.com/gitlab/g/p.git');
+  assert.equal(gitlabLinks.closingLine('g/p', 9), 'Closes g/p#9');
+  for (const [page, expected] of [
+    [{ kind: 'issue', number: 3 }, 'https://git.example.com/gitlab/g/p/-/issues/3'],
+    [{ kind: 'pullRequest', number: 4 }, 'https://git.example.com/gitlab/g/p/-/merge_requests/4'],
+    [{ kind: 'run', number: 5 }, 'https://git.example.com/gitlab/g/p/-/pipelines/5'],
+    [{ kind: 'commit', sha: SHA }, `https://git.example.com/gitlab/g/p/-/commit/${SHA}`],
+    [{ kind: 'checks', sha: SHA }, `https://git.example.com/gitlab/g/p/-/commit/${SHA}/pipelines`],
+    [{ kind: 'alert', alert: 'code-scanning', number: 6 }, 'https://git.example.com/gitlab/g/p/-/security/vulnerabilities/6'],
+  ]) assert.equal(gitlabLinks.webUrl('g/p', page), expected, page.kind);
+});
+
+test('gitlab: every RepositoryProvider operation keeps the contract against documented responses', () => {
+  const { on, calls } = provider({
+    'projects/:id/repository/files/a%2Fb.md/raw': 'text',
+    'projects/:id/jobs/:n/trace': 'log',
+    [`projects/:id/repository/blobs/${SHA}/raw`]: '../target',
+    'projects/:id/members/all': [...API['projects/:id/members/all'], { id: 9, username: 'owner_user', state: 'active', access_level: 50 }, { id: 10, username: 'blocked_owner', state: 'blocked', access_level: 50 }],
+    'projects/:id/repository/tree': [...API['projects/:id/repository/tree'], { id: 'lnk1', name: 'link', type: 'blob', path: 'files/link', mode: '120000' }],
+    'PUT projects/:id/merge_requests/:n': {},
+    [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
+  });
+  const exercised = new Set();
+  const callOp = (op, ...args) => { exercised.add(op); return on[op](...args); };
   for (const [op, args, expected] of [
+    ['webUrl', ['o/r', { kind: 'issue', number: 1 }], 'https://gitlab.example.com/o/r/-/issues/1'],
+    ['cloneUrl', ['o/r'], 'https://gitlab.example.com/o/r.git'],
+    ['closingLine', ['o/r', 1], 'Closes o/r#1'],
+    ['parseRepository', ['https://gitlab.example.com/o/r.git'], 'o/r'],
+    ['parseWebUrl', ['https://gitlab.example.com/o/r/-/issues/1'], { repo: 'o/r', kind: 'issue', number: 1 }],
     ['login', [], 'john_smith'],
     ['viewerPermission', ['o/r'], 'ADMIN'],
     ['permission', ['o/r', 'raymond_smith'], 'write'],
-    ['admins', ['o/r'], []],
+    ['admins', ['o/r'], ['owner_user']],
     ['teamMembers', ['o', 'team'], ['raymond_smith', 'john_doe']],
     ['teamSlug', [1, 4], 'twitter'],
     ['ownerAccount', ['o/r'], { type: 'Organization', id: 3 }],
+    ['rateLimits', [], { core: { limit: 0, remaining: 0, reset: 0 }, graphql: { limit: 0, remaining: 0, reset: 0 } }],
     ['repository', ['o/r'], { admin: true, defaultBranch: 'main' }],
     ['rulesets', ['o/r'], [
       { target: 'branch', active: true, bypassed: false, include: ['refs/heads/main'], exclude: [], rules: ['non_fast_forward', 'deletion'] },
@@ -73,24 +122,31 @@ test('gitlab: each read keeps the contract against the documented response', () 
     ]],
     ['ruleTypes', ['o/r', 'release/1/x'], ['non_fast_forward', 'deletion']],
     ['ruleTypes', ['o/r', 'maintenance'], []],
+    ['requiredReviewers', ['o/r', 'main'], []],
     ['branchTip', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
+    ['branchHead', ['o/r', 'main'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['commit', ['o/r', SHA], { message: 'Sanitize for network graph', date: '2021-09-20T09:06:12.300+03:00' }],
+    ['commitDate', ['o/r', SHA], '2021-09-20T09:06:12.300+03:00'],
     ['commitParents', ['o/r', SHA], ['ae1d9fb46aa2b07ee9836d49862ec4e2c46fbbba']],
-    ['treeFiles', ['o/r', 'main'], ['files/whitespace']],
-    ['folderFiles', ['o/r', 'files'], ['whitespace']],
+    ['compareStatus', ['o/r', 'a', 'b', true], 'identical'],
+    ['treeFiles', ['o/r', 'main'], ['files/whitespace', 'files/link']],
+    ['treeLinks', ['o/r', SHA], { truncated: false, links: [['files/link', 'lnk1']] }],
+    ['folderFiles', ['o/r', 'files'], ['whitespace', 'link']],
     ['rawFile', ['o/r', 'a/b.md'], 'text'],
     ['blobText', ['o/r', SHA], '../target'],
     ['pullRequests', ['o/r', { state: 'merged' }], [{ number: 1, headRefName: 'test1', headRefOid: '8888888888888888888888888888888888888888', isCrossRepository: true, labels: [{ name: 'Community contribution' }, { name: 'Manage' }], createdAt: '2017-04-29T08:46:00Z', closedAt: '2018-09-07T11:16:17.520Z' }]],
     ['pullRequest', ['o/r', 133], { number: 133, state: 'OPEN', author: { login: 'marcel.amirault' }, body: '', headRefName: 'manual-job-rules', headRefOid: 'e82eb4a098e32c796079ca3915e07487fc4db24c', baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', autoMerge: false, createdAt: '2022-05-13T07:26:38.402Z', closedAt: null, mergedAt: null, mergeCommit: null }],
     ['pullRequestCommits', ['o/r', 133], ['6104942438c14ec7bd21c6cd5bd995272b3faff6', 'ed899a2f4b50b4370feeea94676502b42383c746']],
     ['closingIssues', ['o/r', 133], [{ repo: 'my-group/my-project', number: 6 }]],
+    ['pullRequestState', ['o/r', 133], { state: 'open', merged: false }],
     ['testMerge', ['o/r', 133], { merge: '854a3a7a17acbcc0bbbea170986df1eb60435f34', head: 'e82eb4a098e32c796079ca3915e07487fc4db24c' }],
     ['pullRequestFiles', ['o/r', 133], ['README', 'VERSION']],
     ['commitVerifications', ['o/r', 133], ['true', 'true']],
     ['requestedReviewers', ['o/r', 133], { users: ['user1'], teams: [] }],
-    ['reviews', ['o/r', 133], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', state: 'APPROVED' }]],
-    ['reviewComments', ['o/r', 133], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' }]],
+    ['reviews', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: '', at: '2016-06-09T01:45:21.720Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133', state: 'APPROVED' }]],
+    ['reviewComments', ['o/r', 133, false], [{ author: 'root', association: 'NONE', body: 'diff comment', at: '2018-03-04T09:17:22.520Z', url: 'https://gitlab.example.com/o/r/-/merge_requests/133#note_1128' }]],
     ['runHeadRepository', ['o/r', 287], 'o/r'],
+    ['activeWorkflows', ['o/r'], [1]],
     ['runJobs', ['o/r', 287], [
       { id: 6, name: 'rspec:other', conclusion: 'failure', startedAt: '2015-12-24T17:54:24.729Z', completedAt: '2015-12-24T17:54:24.921Z', steps: [] },
       { id: 7, name: 'teaspoon', conclusion: 'failure', startedAt: '2015-12-24T17:54:27.722Z', completedAt: '2015-12-24T17:54:27.895Z', steps: [] },
@@ -98,22 +154,86 @@ test('gitlab: each read keeps the contract against the documented response', () 
     ['jobLog', ['o/r', 6], 'log'],
     ['ownerRepositories', ['Diaspora'], [{ nameWithOwner: 'diaspora/diaspora-client', isArchived: false, isFork: false, viewerPermission: null }]],
     ['defaultBranch', ['o/r', ['a/b.md']], { name: 'main', head: { oid: 'ed899a2f4b50b4370feeea94676502b42383c746', state: 'PENDING', history: [{ oid: 'ed899a2f4b50b4370feeea94676502b42383c746', bot: false }, { oid: '6104942438c14ec7bd21c6cd5bd995272b3faff6', bot: false }] }, files: ['text'] }],
+    ['defaultBranchHead', ['o/r'], '7b5c3cc8be40ee161ae89a06bba6229da1032a0c'],
     ['headFiles', ['o/r', [133]], [{ number: 133, head: 'e82eb4a098e32c796079ca3915e07487fc4db24c', files: ['README', 'VERSION'] }]],
-  ]) assert.deepEqual(on[op](...args), expected, op);
-  assert.deepEqual(on.headRuns('o/r', SHA)[1], { id: 48, name: 'Build pipeline', path: '.gitlab-ci.yml', workflowId: 1, event: 'workflow_dispatch', status: 'queued', conclusion: null, attempt: 1, headSha: 'eb94b618fb5865b26e80fdd8ae531b7a63ad851a', headRepository: 'o/r', createdAt: '2016-08-12T10:06:04.561Z', updatedAt: '2016-08-12T10:09:56.223Z', url: 'https://example.com/foo/bar/pipelines/48' });
-  assert.deepEqual(on.unresolvedThreads('o/r', 133)[2], { id: 'projects/o%2Fr/merge_requests/133/discussions/87805b7c09016a7058e91bdbe7b29d1f284a39e6', comment: '1128', bot: false, author: 'root', path: 'package.json', line: 27, outdated: true, url: 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_1128', body: 'diff comment', answeredBy: null });
-  const [open] = on.openPullRequests([{ repo: 'o/r', list: 1 }]);
+  ]) assert.deepEqual(callOp(op, ...args), expected, op);
+
+  assert.equal(callOp('comparedFiles', 'o/r', 'a', 'b').length, 1);
+  assert.equal(callOp('openPullRequestList', 'o/r', 5)[0].changedFiles, 2);
+  assert.equal(callOp('createPullRequest', 'o/r', 'topic', 'Title', 'Body'), 'http://gitlab.example.com/my-group/my-project/merge_requests/1');
+  callOp('editPullRequestBody', 'o/r', 133, 'Body');
+  callOp('mergePullRequest', 'o/r', 133, SHA);
+  assert.deepEqual(callOp('mergeQueue', 'o/r', 133), { required: false, queued: false, entries: 0 });
+  assert.throws(() => callOp('enqueuePullRequest', 'o/r', 133, SHA), /merge train/);
+  assert.throws(() => callOp('dequeuePullRequest', 'o/r', 133), /merge train/);
+  callOp('disableAutoMerge', 'o/r', 133);
+  assert.equal(calls.some((c) => c.call === 'POST projects/o%2Fr/merge_requests/133/cancel_auto_merge'), true);
+  assert.equal(callOp('pullRequestChecks', '133', 'o/r').length, 6);
+  assert.deepEqual(callOp('reviewersAt', 'o/r', 133, '33e2ee8579fda5bc36accc9c6fbd0b4fefda9e30'), []);
+  callOp('requestReviewers', 'o/r', 133, { users: ['john_smith'], teams: [] });
+  assert.deepEqual(callOp('unresolvedThreads', 'o/r', 133)[2], { id: 'projects/o%2Fr/merge_requests/133/discussions/87805b7c09016a7058e91bdbe7b29d1f284a39e6', comment: '1128', bot: false, author: 'root', path: 'package.json', line: 27, outdated: true, url: 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_1128', body: 'diff comment', answeredBy: null });
+  assert.equal(callOp('replyInThread', 'o/r', 133, 1126, 'Answer'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_9');
+  callOp('resolveThread', 'projects/o%2Fr/merge_requests/133/discussions/6a9c1750b37d513a43987b574953fceb50b03ce7');
+  assert.deepEqual(callOp('headRuns', 'o/r', SHA)[1], { id: 48, name: 'Build pipeline', path: '.gitlab-ci.yml', workflowId: 1, event: 'workflow_dispatch', status: 'queued', conclusion: null, attempt: 1, headSha: 'eb94b618fb5865b26e80fdd8ae531b7a63ad851a', headRepository: 'o/r', createdAt: '2016-08-12T10:06:04.561Z', updatedAt: '2016-08-12T10:09:56.223Z', url: 'https://example.com/foo/bar/pipelines/48' });
+  assert.equal(callOp('branchRuns', 'o/r', 'main').length, 2);
+  assert.equal(callOp('completedRuns', 'o/r', 'main').length, 2);
+  callOp('rerunFailed', 'o/r', 287);
+  assert.deepEqual(callOp('alerts', 'o/r', 'code-scanning'), []);
+  const [open] = callOp('openPullRequests', [{ repo: 'o/r', list: 1 }]);
   assert.deepEqual([open.count, open.head, open.prs[0].mergeStateStatus, open.prs[0].checks.length], [1, { oid: SHA, state: 'PENDING' }, 'BLOCKED', 6]);
+  assert.equal(callOp('commitChecks', 'o/r', SHA).length, 6);
+  assert.equal(callOp('recentPullRequestChecks', 'o/r').length, 6);
+  assert.equal(typeof callOp('pullRequestDigest', 'o/r', [133]), 'string');
+
+  // Verify every single operation on the provider was exercised.
+  const missing = Object.keys(on).filter((k) => !exercised.has(k));
+  assert.deepEqual(missing, []);
+  // Keyset pagination on repository/tree and all=true on commit statuses.
+  assert.equal(calls.some((c) => c.call.includes('/repository/tree?') && c.call.includes('pagination=keyset')), true);
+  assert.equal(calls.some((c) => c.call.includes('/statuses?all=true')), true);
 });
 
-test('gitlab merge: pinned to the head, squashed and never left to auto-merge', () => {
-  const { on, calls } = provider();
+test('gitlab pagination & missing resources: fetches multiple pages up to limit, handles 404 branchHead and unsigned commits', () => {
+  const mr = API['projects/:id/merge_requests'][0];
+  const { on, calls } = provider({
+    'projects/:id/merge_requests': (ep) => {
+      const page = Number(new URLSearchParams(ep.split('?')[1]).get('page') ?? 1);
+      if (page === 1) return Array.from({ length: 100 }, (_, i) => ({ ...mr, iid: i + 1 }));
+      if (page === 2) return [{ ...mr, iid: 101 }, { ...mr, iid: 102 }];
+      return [];
+    },
+    'projects/:id/repository/branches/:ref': failed(404),
+    'projects/:id/repository/commits/:ref/signature': failed(404),
+  });
+  const listed = on.pullRequests('o/r', { state: 'all', limit: 101 });
+  assert.equal(listed.length, 101);
+  assert.equal(listed[100].number, 101);
+  assert.equal(calls.filter((c) => c.call.includes('merge_requests?')).length, 2);
+  assert.equal(on.branchHead('o/r', 'missing'), null);
+  assert.deepEqual(on.commitVerifications('o/r', 133), ['false', 'false']);
+});
+
+test('gitlab merge: pinned to the head, squashed and never left to auto-merge, and reads auto_merge flag', () => {
+  const { on, calls } = provider(changed(MR, { auto_merge: true, merge_when_pipeline_succeeds: false }));
+  assert.equal(on.pullRequest('o/r', 133).autoMerge, true);
   on.mergePullRequest('o/r', 133, SHA);
-  assert.deepEqual(calls, [{ call: 'PUT projects/o%2Fr/merge_requests/133/merge', body: { sha: SHA, squash: true } }]);
+  assert.deepEqual(calls.at(-1), { call: 'PUT projects/o%2Fr/merge_requests/133/merge', body: { sha: SHA, squash: true } });
+});
+
+test('gitlab injection guards: resolveThread and mrAt refuse crafted paths and flags', () => {
+  const { on } = provider();
+  for (const bad of [
+    'projects/o%2Fr/merge_requests/1/merge',
+    '--hostname=evil.example',
+    'projects/o%2Fr/merge_requests/1/discussions/../../merge',
+    'projects/o%2Fr%2e%2e/merge_requests/1/discussions/abc123',
+  ]) assert.throws(() => on.resolveThread(bad), /invalid GitLab discussion thread id/);
+  assert.throws(() => on.pullRequestState('o/r', '1/merge'), /invalid merge request number/);
+  assert.throws(() => on.pullRequestState('o/r', '../1'), /invalid merge request number/);
 });
 
 test('gitlab texts: no line of a description or reply runs as a quick action', () => {
-  const { on, calls } = provider({ 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/discussions/6a9c1750b37d513a43987b574953fceb50b03ce7/notes`]: { id: 9 } });
+  const { on, calls } = provider({ 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/discussions/:n/notes`]: { id: 9 } });
   on.editPullRequestBody('o/r', 133, 'Text\n/merge\n  /approve\nsee /etc/hosts');
   on.createPullRequest('o/r', 'topic', 'Title', '/label ~"owner"');
   assert.equal(on.replyInThread('o/r', 133, 1126, '/close'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_9');
@@ -141,14 +261,18 @@ test('gitlab merge state: only a mergeable merge request is clean, and one GitLa
   assert.throws(() => provider({ [`${MR}/merge_ref`]: failed(500) }).on.testMerge('o/r', 133), /glab failed/);
 });
 
-test('gitlab checks: a job counts once, an allowed failure is neutral, and a blocking manual job needs an action', () => {
+test('gitlab checks: a job counts once (deduping both /-/jobs/ and /builds/), an allowed failure is neutral, and a blocking manual job needs an action', () => {
   const [job] = API['projects/:id/pipelines/:n/jobs'];
   const [status] = API['projects/:id/repository/commits/:ref/statuses'];
   const [pipeline] = API['projects/:id/pipelines'];
   const { on } = provider({
     'projects/:id/pipelines': [pipeline, { ...pipeline, id: 46 }],
     'projects/:id/pipelines/:n/jobs': [{ ...job, allow_failure: true }, { ...job, id: 8, name: 'deploy', status: 'manual' }],
-    'projects/:id/repository/commits/:ref/statuses': [{ ...status, name: 'rspec:other', target_url: 'https://gitlab.example.com/o/r/-/jobs/6' }, { ...status, name: 'external', status: 'success', target_url: 'https://ci.example.com/1' }],
+    'projects/:id/repository/commits/:ref/statuses': [
+      { ...status, name: 'rspec:other', target_url: 'https://gitlab.example.com/o/r/-/jobs/6' },
+      { ...status, name: 'rspec:legacy', target_url: 'https://gitlab.example.com/o/r/builds/7' },
+      { ...status, name: 'external', status: 'success', target_url: 'https://ci.example.com/1' },
+    ],
   });
   assert.deepEqual(on.commitChecks('o/r', SHA).map((c) => [c.name, c.workflow, c.conclusion, c.runId]), [['rspec:other', 'Build pipeline', 'NEUTRAL', 47], ['deploy', 'Build pipeline', 'ACTION_REQUIRED', 47], ['external', null, 'SUCCESS', null]]);
 });
@@ -171,12 +295,23 @@ test('gitlab runs: a fork\'s merge request pipeline belongs to the fork, and a r
   assert.deepEqual(on.headRuns('o/r', SHA).map((r) => [r.event, r.status, r.conclusion, r.attempt, r.headRepository]), [['pull_request', 'completed', 'failure', 2, 'diaspora/diaspora-project-site']]);
 });
 
-test('gitlab alerts: none below Ultimate, the numbered findings of the kind with it', () => {
+test('gitlab alerts: none below Ultimate, only open numbered findings (detected/confirmed) with it', () => {
   const at = 'projects/:id/vulnerability_findings';
   assert.deepEqual(provider({ [at]: failed(403) }).on.alerts('o/r', 'code-scanning'), []);
   assert.throws(() => provider({ [at]: failed(500) }).on.alerts('o/r', 'code-scanning'), /glab failed/);
-  const { on } = provider({ [at]: [...API[at], { ...API[at][0], id: 12 }] });
-  assert.deepEqual(on.alerts('o/r', 'code-scanning'), [{ number: 12, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null }]);
+  const { on } = provider({
+    [at]: [
+      ...API[at],
+      { ...API[at][0], id: 12, state: 'detected' },
+      { ...API[at][0], id: 13, state: 'confirmed' },
+      { ...API[at][0], id: 14, state: 'dismissed' },
+      { ...API[at][0], id: 15, state: 'resolved' },
+    ],
+  });
+  assert.deepEqual(on.alerts('o/r', 'code-scanning'), [
+    { number: 12, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null },
+    { number: 13, severity: 'high', ecosystem: null, package: null, manifest: null, patched: null },
+  ]);
   assert.deepEqual(on.alerts('o/r', 'secret-scanning'), []);
 });
 

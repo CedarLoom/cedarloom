@@ -77,11 +77,18 @@ export const hostProgram = (capability: Hosted, name: string): string | undefine
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
+// The repository an origin URL names on any registered repository provider's host. Non-GitHub providers run first because GitHub's
+// dotless SSH alias rule would otherwise claim another host's remote.
+export const originRepository = (url: string): string | undefined => {
+  for (const name of names('repository')) if (name !== 'github') { const found = links(name).parseRepository(url); if (found) return found; }
+  return githubLinks.parseRepository(url);
+};
+// A repository name as owner/repo across hosted providers: letters, digits, _, - and . in either part, neither . nor .. nor starting with - or ..
+export const REPO_NAME = /^(?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // The repository and issue providers names picks, as a repository's config gives them, over run, gh's runner, or the one it gives for another tool: by default the watcher's one API
 // budget, a script's own runner or a test's otherwise. Throws on a name the capability does not know.
 export const hosted = (names: Record<Hosted, string>, run: Run = budget) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
-// The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes
+// The hosted providers' runners: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
-// limit lines go; REPO_NAME, the repository name they take (owner/repo); runner, a custom runner of the provider's CLI; standalone,
-// the runner of a script run on its own.
-export { budget, calls, onRateLimit, REPO_NAME, runner, standalone } from '../providers/repository/github.mts';
+// limit lines go; runner, a custom runner of the provider's CLI; standalone, the runner of a script run on its own.
+export { budget, calls, onRateLimit, runner, standalone } from '../providers/repository/github.mts';

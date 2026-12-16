@@ -13,6 +13,7 @@ import type { OwnerAsk } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
+import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/repository/contract.mts';
 
@@ -367,7 +368,6 @@ export function outsider(pr: Pr, mergers: string[]): string | null {
 
 // The repositories of owner that the watcher watches, from the repository provider's listing: owned by owner, neither archived nor a
 // fork, the watcher's login can push to (ADMIN, MAINTAIN or WRITE).
-const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 export function watchable(owner: string, listed: OwnedRepository[]): string[] {
   return listed.filter((r) => REPO_NAME.test(r.nameWithOwner) && r.nameWithOwner.split('/')[0]?.toLowerCase() === owner.toLowerCase() && !r.isArchived && !r.isFork
     && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '')).map((r) => r.nameWithOwner);

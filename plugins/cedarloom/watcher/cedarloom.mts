@@ -1439,8 +1439,8 @@ type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; ask
 // The label that lifts the usage caps of its task when a writer adds it (uncapped).
 const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [FROM_MAINTAIN, "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
-// GitHub reads the first of these that exists.
-const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
+// GitHub and GitLab read the first of these that exists.
+const CODEOWNERS = ['.github/CODEOWNERS', '.gitlab/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
 // The code owners' logins of the CODEOWNERS file on the default branch: @login entries, and the members of @org/team entries. A
 // team that cannot be read is left out and logged, so its members get no follow-up and no merge.

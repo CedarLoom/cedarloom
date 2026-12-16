@@ -15,12 +15,13 @@ import { RATE_LIMIT } from '../../../watcher/policy.mjs';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, runner } from '../../../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
+import type { Run } from '../../../providers/repository/contract.mts';
 import { FROM_BACKLOG } from '../../../watcher/watch.mts';
 import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../../audit/scripts/token-budget.mts';
 import { help } from '../../../core/help.mts';
 
-type Gh = (args: string[], input?: string) => string;
+type Gh = Run;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
 type Reason = 'completed' | 'not planned' | 'duplicate';
 type Action = {
@@ -76,8 +77,9 @@ function call(gh: Gh, args: string[], input?: string): string {
     throw e;
   }
 }
-// The repository and issue providers of repo by its config, from the registry, over gh as call runs it.
-const hostsOf = (repo: string, gh: Gh) => hosted(resolveConfig({ project: null, repo }).providers, (args, input) => call(gh, args, input));
+// The repository and issue providers of repo by its config, from the registry, over gh as call runs it, preserving per-tool runners.
+const wrapGh = (gh: Gh): Gh => Object.assign((args: string[], input?: string) => call(gh, args, input), gh.of ? { of: (tool: string) => wrapGh(gh.of!(tool)) } : {});
+const hostsOf = (repo: string, gh: Gh) => hosted(resolveConfig({ project: null, repo }).providers, wrapGh(gh));
 
 // Every issue of the repository in the state, page by page until the provider reports no next page. A page that fails ends the fetch with complete false; errors returned beside data become failures.
 export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: Gh, now: () => Date) {
@@ -418,7 +420,7 @@ const writers = (repo: string) => {
   return (login: string) => {
     if (!known.has(login)) {
       let write = false;
-      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
+      if (/^(?!-)(?!.*\.\.)[A-Za-z0-9._-]+$/.test(login)) try { write = ['admin', 'write'].includes(hostsOf(repo, realGh).repository.permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
       known.set(login, write);
     }
     return known.get(login) === true;

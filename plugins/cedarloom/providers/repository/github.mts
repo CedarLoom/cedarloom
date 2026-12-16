@@ -15,11 +15,15 @@ export const ghProgram = () => executable('gh');
 // The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
 // reads one line at a time.
 const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
-export const runner = ({ tool = 'gh', program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
-  const gh = file ?? executable(tool);
-  if (!gh) throw new Error(`${tool} is in no absolute folder of PATH`);
-  const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
-  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+export const runner = (options: RunOptions = {}): Run => {
+  const { tool = 'gh', program: file, env, stderr = 'pipe', ...limits } = options;
+  const call = (args: string[], input?: string) => {
+    const gh = file ?? executable(tool);
+    if (!gh) throw new Error(`${tool} is in no absolute folder of PATH`);
+    const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
+    return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+  };
+  return file ? call : Object.assign(call, { of: (other: string) => runner({ ...options, tool: other }) });
 };
 
 // gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
@@ -63,7 +67,7 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
 }
 
 // The runner of a script run on its own, as gh is: 120 s, 64 MB, stdin a pipe, stderr shown.
-export const standalone = (): Run => Object.assign(runner({ stderr: 'echo' }), { of: (tool: string) => runner({ tool, stderr: 'echo' }) });
+export const standalone = (): Run => runner({ stderr: 'echo' });
 // The watcher's runner: without the variables that point gh or git at another repository.
 const free = runner({ env: watcherEnv });
 // The GitHub calls of the running poll by kind: unchanged counts the REST calls GitHub answered 304, which its rate limit does not count.
