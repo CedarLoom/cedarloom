@@ -60,8 +60,9 @@ import { processCwds } from './resources.mts';
 // stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
-// generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent.
-export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+// generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent. cancelled: ended by
+// `cedarloom cancel` alone (distinct from `cedarloom stop`, and preserved across concurrent poll writes of jobs.json).
+export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -190,6 +191,79 @@ export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
+function applyCancellation(job: Job, c: Job) {
+  job.stopped = true;
+  job.cancelled = true;
+  if (c.outcome) job.outcome = true;
+  if (c.waited) job.waited = c.waited;
+  if (c.released !== undefined) job.released = c.released;
+  delete job.limited;
+  delete job.waitedOut;
+  delete job.paused;
+}
+// Checks disk jobs.json under its lock for an external `cedarloom cancel` of job and merges it into job; returns true when cancelled.
+export function syncCancelled(job: Job): boolean {
+  if (job.cancelled && job.stopped) return true;
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const c = disk.find((j) => j.job === job.job && j.cancelled && j.stopped);
+    if (!c) return false;
+    applyCancellation(job, c);
+    return true;
+  });
+}
+// Atomically replaces oldJob with nextJob in jobs.json under its lock unless oldJob was cancelled on disk; returns false when
+// cancelled without overwriting disk state (preserving every concurrent sibling cancellation).
+export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job): boolean {
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(oldJob.job) ?? (oldJob.first === undefined ? undefined : cancelled.get(oldJob.first));
+    for (const job of jobs) {
+      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+      if (!m || job.cancelled) continue;
+      applyCancellation(job, m);
+    }
+    if (c) return false;
+    const idx = jobs.indexOf(oldJob);
+    if (idx !== -1) jobs[idx] = nextJob;
+    writeJson(JOBS, jobs);
+    return true;
+  });
+}
+// Atomically appends a follow-up worker continuing a set-aside job unless that set-aside job was cancelled on disk; returns false when cancelled.
+export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, nextJob: Job, onCommit: () => void): boolean {
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(waitedOutJob.job) ?? (waitedOutJob.first === undefined ? undefined : cancelled.get(waitedOutJob.first));
+    for (const job of jobs) {
+      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+      if (!m || job.cancelled) continue;
+      applyCancellation(job, m);
+    }
+    if (c) return false;
+    onCommit();
+    jobs.push(nextJob);
+    writeJson(JOBS, jobs);
+    return true;
+  });
+}
+// Writes jobs.json under its lock, preserving any external `cedarloom cancel` update that landed on disk while a poll ran.
+export function writeJobs(jobs: Job[]) {
+  edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    if (cancelled.size) {
+      for (const job of jobs) {
+        const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+        if (!c || job.cancelled) continue;
+        applyCancellation(job, c);
+      }
+    }
+    writeJson(JOBS, jobs);
+  });
+}
 // The tasks a person took (taken.json): owner/repo#n in lower case to when (at, ISO).
 export type Takes = Record<string, { at: string }>;
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
