@@ -20,7 +20,7 @@
 // <base> and HEAD, and the hash of the risk class's flow.gates. It keeps the file out of commits by the repository's info/exclude,
 // prints the line, and exits 2 on a usage error, a refused config or a failed git call. The watcher records each line at a job's end.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, closeSync, constants, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +31,7 @@ import { RISKS, type Gate, type Risk } from '../../../core/flow.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
-import { ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
+import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> | --void)';
 
@@ -52,25 +52,41 @@ function append(file: string, text: string) {
 
 // The verdict command: one line for reviewer on HEAD.
 function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null): void {
-  const gate = resolveConfig({ project: '.' }).flow.gates[risk];
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const top = gitOut(git, ['rev-parse', '--show-toplevel']);
+  const gate = resolveConfig({ project: top }).flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const line = { at: new Date().toISOString(), reviewer, round, verdict: verdictOf(findings), headSha, treeSha: gitOut(git, ['rev-parse', '--verify', `${headSha}^{tree}`]), baseSha: gitOut(git, ['merge-base', base, headSha]), ruleHash: ruleHashOf(risk, gate), ...(findings ? { findings } : {}) };
-  const exclude = resolve(gitOut(git, ['rev-parse', '--git-path', 'info/exclude']));
-  let listed = '';
-  try { listed = readFileSync(exclude, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const rule = `/${VERDICTS.replaceAll('\\', '/')}`;
-  if (!listed.split(/\r?\n/).includes(rule)) {
-    mkdirSync(dirname(exclude), { recursive: true });
-    append(exclude, `${listed && !listed.endsWith('\n') ? '\n' : ''}${rule}\n`);
-  }
+  const ignored = () => { try { gitOut(git, ['-C', top, 'check-ignore', '-q', '--', VERDICTS]); return true; } catch { return false; } };
+  // A session provider excludes the file before the worker starts, also where the git folder is read-only.
+  if (!ignored()) excludeVerdicts(git);
+  if (!ignored()) throw new Refused(`${VERDICTS} would enter commits: a .gitignore rule keeps it in; fix that first`);
   const folder = join(top, dirname(VERDICTS));
   mkdirSync(folder, { recursive: true });
   if (!lstatSync(folder).isDirectory()) throw new Refused(`${folder} is no folder`);
   append(join(top, VERDICTS), `${JSON.stringify(line)}\n`);
   console.log(JSON.stringify(line));
+}
+
+// Adds the verdicts file to the repository's info/exclude.
+function excludeVerdicts(git: string) {
+  const exclude = resolve(gitOut(git, ['rev-parse', '--git-path', 'info/exclude']));
+  let listed = '';
+  // The workers share this git directory: a FIFO in its place must not make the read wait.
+  let fd: number | undefined;
+  try { fd = openSync(exclude, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  if (fd !== undefined) {
+    try {
+      if (!fstatSync(fd).isFile()) throw new Refused(`${exclude} is no regular file`);
+      listed = readFileSync(fd, 'utf8');
+    } finally { closeSync(fd); }
+  }
+  const rule = `/${VERDICTS}`;
+  if (!listed.split(/\r?\n/).includes(rule)) {
+    mkdirSync(dirname(exclude), { recursive: true });
+    append(exclude, `${listed && !listed.endsWith('\n') ? '\n' : ''}${rule}\n`);
+  }
 }
 
 // Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null.
@@ -129,7 +145,7 @@ async function main(): Promise<number> {
   if (command === 'verdict') {
     const counts = /^(\d{1,4}),(\d{1,4}),(\d{1,4})$/.exec(values.findings ?? '');
     const reviewer = values.reviewer ?? '';
-    if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !/^[^\r\n]{1,200}$/.test(reviewer) || values.void === Boolean(counts)) throw new Refused(USAGE);
+    if (positionals.length !== 2 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round) || !REVIEWER.test(reviewer) || (values.void ? values.findings !== undefined : !counts)) throw new Refused(USAGE);
     verdict(base, values.risk as Risk, reviewer, Number(values.round), counts ? { blocking: Number(counts[1]), important: Number(counts[2]), minor: Number(counts[3]) } : null);
     return 0;
   }

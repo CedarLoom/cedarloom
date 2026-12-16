@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -56,7 +56,8 @@ test('run journal: a journal that cannot be written leaves the ended event to ta
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line));
-  try { assert.ok(runEnded(job('c'), ended('c'), true)); } finally { console.log = log; }
+  try { assert.ok(runEnded(job('c'), ended('c'), true)); assert.ok(runEnded(job('c'), ended('c'), true)); } finally { console.log = log; }
+  // A retry finds the row written and writes it once.
   assert.deepEqual(tasks().filter((e) => e.job === 'c'), [ended('c')]);
   assert.ok(lines.some((l) => l.includes('job c: run journal not ended, its ended event written to tasks.jsonl itself')), lines.join('\n'));
 });
@@ -69,10 +70,11 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   releaseClaim('e.take', { holder: 'owner' }, { at: started });
   const day = 86_400_000, now = Date.parse('2026-12-30T00:00:00.000Z');
   // d runs and holds its take; e's take was released and its job is gone; a and b ended; c is unreadable.
-  assert.deepEqual(expiredRuns([d], now, 7 * day).sort(), ['a', 'b', 'e.take']);
-  assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day), []);
+  assert.deepEqual(expiredRuns([d], now, 7 * day).runs.sort(), ['a', 'b', 'e.take']);
+  assert.deepEqual(expiredRuns([d], now, 7 * day).unreadable.map((u) => u.runId), ['c']);
+  assert.deepEqual(expiredRuns([d], Date.parse('2026-12-17T00:00:00.000Z'), 7 * day).runs, []);
   // Once jobs.json no longer holds d, its open run without an end goes too; its take, still claimed, stays.
-  assert.deepEqual(expiredRuns([], now, 7 * day).sort(), ['a', 'b', 'd', 'e.take']);
+  assert.deepEqual(expiredRuns([], now, 7 * day).runs.sort(), ['a', 'b', 'd', 'e.take']);
   const rows = tasks().length;
   assert.deepEqual(sweepRuns(['a', 'b', 'e.take']), { removed: ['a', 'b', 'e.take'], kept: [] });
   assert.deepEqual([existsSync(join(dir, 'runs', 'a')), existsSync(join(dir, 'runs', 'd')), existsSync(join(dir, 'runs', 'c')), tasks().length], [false, true, true, rows]);
@@ -104,7 +106,12 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   const worktree = mkdtempSync(join(root, 'wt-v-'));
   const run = initRepo(worktree);
   const git = (...a) => run(...a).toString();
-  git('checkout', '-qb', 'feature');
+  // A commit off main's history, for a base that is no ancestor of the head.
+  git('checkout', '-qb', 'other');
+  writeFileSync(join(worktree, 'README.md'), '# P\nother\n');
+  git('commit', '-qam', 'other');
+  const other = git('rev-parse', 'HEAD').trim();
+  git('checkout', '-qb', 'feature', 'main');
   writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
   git('commit', '-qam', 'change');
   const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
@@ -113,16 +120,24 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   const first = verdict('--reviewer', 'opus', '--findings', '1,0,2');
   assert.equal(first.status, 0, first.stderr);
   const line = JSON.parse(first.stdout);
-  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0]);
+  // The rule of the default elevated gates (core/flow.mts), so a change to the hash's input shows.
+  assert.deepEqual([line.verdict, line.headSha, line.treeSha, line.baseSha, line.round, line.ruleHash], ['fail', git('rev-parse', 'HEAD').trim(), git('rev-parse', 'HEAD^{tree}').trim(), git('rev-parse', 'main').trim(), 0, 'ebba54344264baf655b6aae76d4dcfc3b3a7b5cff81403e85536fbebff947c6b']);
   assert.equal(verdict('--reviewer', 'neon', '--round', '1', '--void').status, 0);
   // The file stays out of the worker's commits; a usage error writes nothing.
   assert.equal(git('status', '--porcelain').trim(), '');
   assert.equal(verdict('--reviewer', 'x', '--void', '--findings', '0,0,0').status, 2);
+  assert.equal(verdict('--reviewer', 'a\u001b[2Jb', '--void').status, 2);
+  assert.equal(verdict('--reviewer', 'x', '--void', '--findings', 'bad').status, 2);
   const forged = [
     { ...line, reviewer: 'other tree', treeSha: 'a'.repeat(40) },
     { ...line, reviewer: 'other head', headSha: 'b'.repeat(40) },
     { ...line, reviewer: 'pass with findings', verdict: 'pass' },
     { ...line, reviewer: 'earlier job', at: '2026-12-16T09:00:00.000Z' },
+    { ...line, reviewer: 'other rule', ruleHash: 'f'.repeat(64) },
+    { ...line, reviewer: 'other base', baseSha: other },
+    { ...line, reviewer: 'esc\u001b[2J' },
+    { ...line, reviewer: '   ' },
+    { ...line, reviewer: 'no change', baseSha: line.headSha },
   ];
   writeFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), `${forged.map((f) => JSON.stringify(f)).join('\n')}\nnot json\n`, { flag: 'a' });
   const v = job('v', { worktree, started: '2026-12-16T10:00:00.000Z' });
@@ -134,9 +149,39 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   const events = readJournal('v').events;
   const recorded = events.filter((e) => e.event === 'verdict.recorded');
   const artifact = events.find((e) => e.event === 'artifact.recorded' && e.kind === 'verdicts');
-  assert.deepEqual(recorded.map((e) => [e.reviewer, e.verdict, e.step, e.treeSha, e.artifactId]), [['opus', 'fail', 'build', line.treeSha, artifact.id], ['neon', 'void', 'build', line.treeSha, artifact.id]]);
+  assert.deepEqual(recorded.map((e) => [e.reviewer, e.verdict, e.step, e.treeSha, e.baseSha, e.ruleHash, e.artifactId]), [['opus', 'fail', 'build', line.treeSha, line.baseSha, line.ruleHash, artifact.id], ['neon', 'void', 'build', line.treeSha, line.baseSha, line.ruleHash, artifact.id]]);
   assert.deepEqual(recorded[0].findings, { blocking: 1, important: 0, minor: 2 });
   const refused = lines.filter((l) => l.includes('not recorded'));
-  assert.equal(refused.length, 4, lines.join('\n'));
-  assert.ok(['is not the tree of', "is no commit of the job's head", 'does not match its findings', 'no JSON'].every((why) => refused.some((l) => l.includes(why))), refused.join('\n'));
+  assert.equal(refused.length, 9, lines.join('\n'));
+  assert.ok(['is not the tree of', "is no commit of the job's head", 'does not match its findings', 'no JSON', 'is the gates of no risk level', 'is no ancestor of', 'without control characters', 'not all blank', 'no change to review'].every((why) => refused.some((l) => l.includes(why))), refused.join('\n'));
+  assert.deepEqual(tasks().filter((e) => e.job === 'v').length, 1);
+});
+
+test('run journal: a verdicts file the journal cannot copy leaves the job its end and its tasks.jsonl row', () => {
+  const worktree = mkdtempSync(join(root, 'wt-w-'));
+  mkdirSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), { recursive: true });
+  const w = job('w', { worktree });
+  runStarted(w, 'build', [w]);
+  const lines = [];
+  const log = console.log;
+  console.log = (l) => lines.push(String(l));
+  try { assert.ok(runEnded(w, ended('w'), false)); } finally { console.log = log; }
+  assert.deepEqual([readJournal('w').events.at(-1).event, tasks().filter((e) => e.job === 'w').length], ['run.ended', 1]);
+  assert.ok(lines.some((l) => l.includes('job w: verdicts not recorded')), lines.join('\n'));
+});
+
+test("run journal: a link in place of the worker's .cedarloom folder is not followed", () => {
+  const worktree = mkdtempSync(join(root, 'wt-l-'));
+  const elsewhere = mkdtempSync(join(root, 'elsewhere-'));
+  writeFileSync(join(elsewhere, 'result.json'), '{}\n');
+  writeFileSync(join(elsewhere, 'verdicts.jsonl'), '{}\n');
+  symlinkSync(elsewhere, join(worktree, '.cedarloom'));
+  const l = job('l', { worktree });
+  runStarted(l, 'build', [l]);
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try { assert.ok(runEnded(l, ended('l'), false)); } finally { console.log = log; }
+  assert.deepEqual(kinds('l'), ['run.started', 'step.started', 'step.ended', 'run.ended']);
+  assert.equal(lines.filter((line) => line.includes('.cedarloom is no folder')).length, 2, lines.join('\n'));
 });

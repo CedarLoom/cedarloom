@@ -956,7 +956,9 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
   try {
-    const { removed, kept } = sweepRuns(expiredRuns(jobs, Date.now(), daysKept * HOUR * 24));
+    const expired = expiredRuns(jobs, Date.now(), daysKept * HOUR * 24);
+    for (const u of expired.unreadable) log(`cleanup: run journal ${u.runId} unreadable, kept: ${u.error}`, 'warn');
+    const { removed, kept } = sweepRuns(expired.runs);
     if (removed.length) log(`cleanup: run journals removed: ${removed.join(', ')}`);
     for (const k of kept) log(`cleanup: run journal ${k.run} kept: ${k.why}`, 'warn');
   } catch (e) { log(`cleanup: run journals not read: ${message(e)}`, 'warn'); }

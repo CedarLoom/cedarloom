@@ -385,13 +385,18 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
 
 // The runs (core/journal.mts) whose folders go, keptMs after: an ended run's end; a take's run (claimRun) with no active claim, once
 // jobs.json no longer holds its job, after its release; any other open run without a claim, once jobs.json no longer holds its job (its
-// end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read.
-export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number): string[] {
+// end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read: unreadable
+// names each with its error.
+export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number): { runs: string[]; unreadable: { runId: string; error: string }[] } {
   const listed = new Set(jobs.flatMap((j) => [j.job, claimRun(j.job)]));
-  return listRuns().runs.filter((r) => {
-    const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
-    return since !== null && now - Date.parse(since) >= keptMs;
-  }).map((r) => r.runId);
+  const { runs, unreadable } = listRuns();
+  return {
+    runs: runs.filter((r) => {
+      const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
+      return since !== null && now - Date.parse(since) >= keptMs;
+    }).map((r) => r.runId),
+    unreadable,
+  };
 }
 
 // Removes the folders of runs, each folded first, so tasks.jsonl, scores.jsonl and proposals.jsonl keep its history. Returns the runs

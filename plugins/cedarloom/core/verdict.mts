@@ -1,11 +1,12 @@
 // A review's verdict as the workflow's review.mts writes it, one JSON line each, to .cedarloom/verdicts.jsonl in the checkout, and the
 // watcher reads it at a job's end into the job's run journal (watcher/run-journal.mts). The file is the worker's: the watcher parses
-// each line here and checks its commits against the job's head before it records one.
+// each line here and checks its rule and commits before it records one. Those checks catch a stale or mistaken line, not a worker that
+// writes a line itself: a recorded verdict is the worker's report, never proof that a review ran.
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
 import { GATE_FIELDS, type Gate, type Risk } from './flow.mts';
 
-export const VERDICTS = join('.cedarloom', 'verdicts.jsonl');
+// Its path in the checkout, with / as git's exclude files and the session providers name it.
+export const VERDICTS = '.cedarloom/verdicts.jsonl';
 export const VERDICT_VALUES = ['pass', 'fail', 'void'] as const;
 export type Findings = { blocking: number; important: number; minor: number };
 export type Verdict = {
@@ -20,8 +21,12 @@ export type Verdict = {
   findings?: Findings;
 };
 
+// A time as review.mts writes it (Date.toISOString).
+const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const HASH = /^[0-9a-f]{64}$/;
+// A reviewer's name: one line without control or format characters, which a terminal would run.
+export const REVIEWER = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings']);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
@@ -39,8 +44,8 @@ export function parseVerdict(line: string): Verdict | string {
   const v = raw as Record<string, unknown>;
   const unknown = Object.keys(v).find((k) => !KEYS.has(k));
   if (unknown !== undefined) return `unknown key ${unknown.slice(0, 40)}`;
-  if (typeof v['at'] !== 'string' || Number.isNaN(Date.parse(v['at']))) return 'at is no time';
-  if (typeof v['reviewer'] !== 'string' || !/^[^\r\n]{1,200}$/.test(v['reviewer'])) return 'reviewer is no single line of 1 to 200 characters';
+  if (typeof v['at'] !== 'string' || !AT.test(v['at']) || Number.isNaN(Date.parse(v['at']))) return 'at is no ISO time';
+  if (typeof v['reviewer'] !== 'string' || !REVIEWER.test(v['reviewer'])) return 'reviewer is not 1 to 200 characters, not all blank, without control characters';
   if (!count(v['round']) || v['round'] > 99) return 'round is no whole number from 0 to 99';
   if (!(VERDICT_VALUES as readonly unknown[]).includes(v['verdict'])) return 'verdict is none of pass, fail, void';
   for (const k of ['headSha', 'treeSha', 'baseSha'] as const) if (typeof v[k] !== 'string' || !SHA.test(v[k])) return `${k} is no object id`;

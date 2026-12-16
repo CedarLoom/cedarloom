@@ -27,6 +27,7 @@ import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, ty
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
+import { VERDICTS } from '../../core/verdict.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: Agent; sandbox: string; account?: string } | { script: true });
@@ -971,7 +972,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   let account: string | undefined;
-  const excluded = [RESULT, BRIEF];
+  const excluded = [RESULT, BRIEF, VERDICTS];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), worker, dir);
