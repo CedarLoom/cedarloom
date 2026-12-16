@@ -130,6 +130,8 @@ The job's `run` process renews the token when 15 minutes are left before it expi
 
 The token asks for no Workflows permission, so a worker cannot change files in `.github/workflows`. The key stays in the memory of the host's `start` and `run` processes, and never enters the sandbox.
 
+When `workers.tokens.github` configures a GitHub App, the watcher resolves its `<slug>[bot]` login from `GET /app` using the configured client ID and key, and treats pull requests and follow-up issues by that bot as its own workers' work ([Follow-ups and merges](../watcher/follow-ups.md#which-pull-requests)). Owner actions, such as replying to a question, accepting a plan or adding ready labels, stay restricted to the owner and writers. If the lookup fails, the watcher trusts no bot login and retries on the next poll.
+
 ## Set them up
 
 1. **The folder.** Make it private: `mkdir -m 700 -p ~/.local/share/cedarloom-secrets`.

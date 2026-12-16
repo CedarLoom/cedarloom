@@ -504,60 +504,88 @@ function apiBase(host: string) {
   return name === 'github.com' ? 'https://api.github.com' : name.endsWith('.ghe.com') ? `https://api.${name}` : `https://${name}/api/v3`;
 }
 
-// A new installation token of app for owner/repo alone, with APP_PERMISSIONS: a JWT signed with the App's RSA key, the installation of
-// the repository, then the token, which must expire 20 to 65 minutes from now. Node.js fetch, MINT_CALL_MS a call, goes straight to
-// the API host. An error names the step and the HTTP status, never the key, the JWT or a response body.
-async function appToken(app: { client: string; key: string }, api: string, owner: string, repo: string): Promise<{ token: string; expires: number }> {
+// A GitHub App slug, as GitHub's GET /app returns it: 1 to 64 ASCII letters, digits or inner hyphens.
+const APP_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?$/;
+
+// A short-lived RS256 JWT signed with the App's RSA private key: iat a minute back against clock drift, exp within GitHub's 10 minutes.
+function appJwt(app: { client: string; key: string }) {
   let key: ReturnType<typeof createPrivateKey>;
   try { key = createPrivateKey(app.key); } catch { throw new Error('the App key is no private key'); }
   if (key.asymmetricKeyType !== 'rsa') throw new Error('the App key is no RSA private key');
   const now = Math.floor(Date.now() / 1000);
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  // iat a minute back against clock drift, exp within GitHub's 10 minutes.
   const signed = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: now - 60, exp: now + 540, iss: app.client })}`;
-  const jwt = `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
-  const call = async (step: string, path: string, expected: number, body?: object) => {
-    let res: Response;
-    try {
-      res = await fetch(`${api}${path}`, { method: body ? 'POST' : 'GET', headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: `Bearer ${jwt}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'error', signal: AbortSignal.timeout(MINT_CALL_MS) });
-    } catch (e) {
-      const cause = (e as { cause?: { code?: unknown } }).cause?.code;
-      throw new Error(`the ${step} at ${api} failed: ${typeof cause === 'string' ? cause : (e as Error).name}`);
-    }
-    if (res.status !== expected) throw new Error(`the ${step} answered HTTP ${res.status}`);
-    try { return await res.json() as Record<string, unknown> | null; } catch { throw new Error(`the ${step} answered no JSON`); }
-  };
-  const installation = (await call('installation lookup', `/repos/${owner}/${repo}/installation`, 200))?.['id'];
+  return `${signed}.${sign('sha256', Buffer.from(signed), key).toString('base64url')}`;
+}
+
+// One authenticated REST request to GitHub's App API with jwt: MINT_CALL_MS timeout, no redirects, errors naming no secret or body.
+async function appRequest(jwt: string, api: string, step: string, path: string, expected: number, body?: object) {
+  let res: Response;
+  try {
+    res = await fetch(`${api}${path}`, { method: body ? 'POST' : 'GET', headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: `Bearer ${jwt}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'error', signal: AbortSignal.timeout(MINT_CALL_MS) });
+  } catch (e) {
+    const cause = (e as { cause?: { code?: unknown } }).cause?.code;
+    throw new Error(`the ${step} at ${api} failed: ${typeof cause === 'string' ? cause : (e as Error).name}`);
+  }
+  if (res.status !== expected) throw new Error(`the ${step} answered HTTP ${res.status}`);
+  try { return await res.json() as Record<string, unknown> | null; } catch { throw new Error(`the ${step} answered no JSON`); }
+}
+
+// A new installation token of app for owner/repo alone, with APP_PERMISSIONS: a JWT signed with the App's RSA key, the installation of
+// the repository, then the token, which must expire 20 to 65 minutes from now. Node.js fetch, MINT_CALL_MS a call, goes straight to
+// the API host. An error names the step and the HTTP status, never the key, the JWT or a response body.
+async function appToken(app: { client: string; key: string }, api: string, owner: string, repo: string): Promise<{ token: string; expires: number }> {
+  const jwt = appJwt(app);
+  const installation = (await appRequest(jwt, api, 'installation lookup', `/repos/${owner}/${repo}/installation`, 200))?.['id'];
   if (!Number.isSafeInteger(installation) || (installation as number) <= 0) throw new Error('the installation lookup answered no installation id');
-  const minted = await call('token request', `/app/installations/${installation as number}/access_tokens`, 201, { repositories: [repo], permissions: APP_PERMISSIONS });
+  const minted = await appRequest(jwt, api, 'token request', `/app/installations/${installation as number}/access_tokens`, 201, { repositories: [repo], permissions: APP_PERMISSIONS });
   const token = minted?.['token'], expires = Date.parse(String(minted?.['expires_at']));
   if (typeof token !== 'string' || !TOKEN.test(token)) throw new Error('the token request answered no token');
   if (!(expires >= Date.now() + 20 * 60_000 && expires <= Date.now() + 65 * 60_000)) throw new Error('the token request answered an expires_at not 20 to 65 minutes ahead');
   return { token, expires };
 }
 
-// Proxy variables stripped from the mint worker thread so App token requests always go direct, matching run's RUN_VARS.
+// The canonical <slug>[bot] login of app from GitHub's GET /app, verified against app.client.
+async function appSlug(app: { client: string; key: string }, api: string): Promise<{ login: string }> {
+  const data = await appRequest(appJwt(app), api, 'app lookup', '/app', 200);
+  if (typeof data?.['client_id'] !== 'string' || data['client_id'] !== app.client) throw new Error('the app lookup answered a client_id that does not match the configured App');
+  const slug = data['slug'];
+  if (typeof slug !== 'string' || !APP_SLUG.test(slug)) throw new Error('the app lookup answered no App slug');
+  return { login: `${slug.toLowerCase()}[bot]` };
+}
+
+// Proxy variables stripped from the App API worker thread so requests always go direct, matching run's RUN_VARS.
 const PROXY_VARS = /^(NODE_USE_ENV_PROXY|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)$/i;
 
-// appToken for a caller that blocks, as start and continue do: it runs in a thread of its own, which gets its input and posts its
-// answer through a message port, never argv or env, while this thread waits ms at most.
-function mintNow(app: { client: string; key: string }, api: string, owner: string, repo: string, ms: number) {
-  if (ms <= 0) throw new Error(`the GitHub App token was not minted: the secret commands used up their ${COMMANDS_MS / 1000} seconds`);
+type AppJob =
+  | { kind: 'token'; app: { client: string; key: string }; api: string; owner: string; repo: string }
+  | { kind: 'slug'; app: { client: string; key: string }; api: string };
+
+// Runs an App API call in a worker thread for a caller that blocks: input and answer cross a message port alone, never argv or env,
+// waiting ms at most.
+function appThread<T>(job: AppJob, ms: number, what: string, env: NodeJS.ProcessEnv = process.env): T {
+  if (ms <= 0) throw new Error(`the GitHub App ${what} was not read: the secret commands used up their ${COMMANDS_MS / 1000} seconds`);
   const done = new Int32Array(new SharedArrayBuffer(4));
   const { port1, port2 } = new MessageChannel();
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !PROXY_VARS.test(k)));
-  const thread = new Thread(new URL(import.meta.url), { env, workerData: { cedarloomMint: { done, port: port2 } }, transferList: [port2] });
+  const clean = Object.fromEntries(Object.entries(env).filter(([k]) => !PROXY_VARS.test(k)));
+  const thread = new Thread(new URL(import.meta.url), { env: clean, workerData: { cedarloomMint: { done, port: port2 } }, transferList: [port2] });
   thread.unref();
   try {
-    port1.postMessage({ app, api, owner, repo });
-    if (Atomics.wait(done, 0, 0, ms) === 'timed-out') throw new Error(`the GitHub App token was not minted within ${Math.ceil(ms / 1000)} seconds`);
-    const answer = receiveMessageOnPort(port1)?.message as { token?: string; expires?: number; error?: string } | undefined;
-    if (typeof answer?.token !== 'string' || typeof answer.expires !== 'number') throw new Error(answer?.error ?? 'the GitHub App token was not minted');
-    return { token: answer.token, expires: answer.expires };
+    port1.postMessage(job);
+    if (Atomics.wait(done, 0, 0, ms) === 'timed-out') throw new Error(`the GitHub App ${what} was not read within ${Math.ceil(ms / 1000)} seconds`);
+    const answer = receiveMessageOnPort(port1)?.message as (T & { error?: string }) | undefined;
+    if (!answer || typeof answer.error === 'string') throw new Error(answer?.error ?? `the GitHub App ${what} was not read`);
+    return answer;
   } finally {
     port1.close();
     void thread.terminate();
   }
+}
+
+function mintNow(app: { client: string; key: string }, api: string, owner: string, repo: string, ms: number) {
+  const answer = appThread<{ token?: string; expires?: number }>({ kind: 'token', app, api, owner, repo }, ms, 'token');
+  if (typeof answer.token !== 'string' || typeof answer.expires !== 'number') throw new Error('the GitHub App token was not minted');
+  return { token: answer.token, expires: answer.expires };
 }
 // The most bytes a secret's file or command gives.
 const SECRET_MAX = 64 << 10;
@@ -597,12 +625,13 @@ const COMMANDS_MS = 20_000;
 
 // What a secret command prints: program, the checked real file of the configured one, run with args, no shell, no input and its stderr
 // dropped, in the home folder with PATH, HOME, USER and LANG alone, for ms at most. No error holds its output.
-function secretCommand(file: string, program: string, args: string[], ms: number) {
+function secretCommand(file: string, program: string, args: string[], ms: number, from: NodeJS.ProcessEnv = process.env) {
   let out: Buffer;
-  const env = Object.fromEntries(['PATH', 'HOME', 'USER', 'LANG'].flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
+  const env = Object.fromEntries(['PATH', 'HOME', 'USER', 'LANG'].flatMap((k) => (from[k] === undefined ? [] : [[k, from[k]]])));
+  const home = from['HOME'] && isAbsolute(from['HOME']) ? from['HOME'] : homedir();
   if (ms <= 0) throw new Error(`the command ${file} did not run: the secret commands used up their ${COMMANDS_MS / 1000} seconds`);
   try {
-    out = execFileSync(program, args, { cwd: homedir(), env, stdio: ['ignore', 'pipe', 'ignore'], timeout: ms, killSignal: 'SIGKILL', maxBuffer: SECRET_MAX, windowsHide: true });
+    out = execFileSync(program, args, { cwd: home, env, stdio: ['ignore', 'pipe', 'ignore'], timeout: ms, killSignal: 'SIGKILL', maxBuffer: SECRET_MAX, windowsHide: true });
   } catch (e) {
     const { status, signal, code } = e as { status?: number | null; signal?: string | null; code?: string };
     throw new Error(`the command ${file} ${code === 'ETIMEDOUT' ? `ran past ${Math.ceil(ms / 1000)} seconds` : code === 'ENOBUFS' ? 'printed more than 64 KiB' : typeof status === 'number' ? `exited with code ${status}` : signal ? `ended with ${signal}` : `did not run: ${code ?? 'no error code'}`}`);
@@ -624,6 +653,49 @@ function unlockedKey(key: Buffer) {
     if (checked.error && (checked.error as NodeJS.ErrnoException).code !== 'ETIMEDOUT') throw new Error(`/usr/bin/ssh-keygen did not run: ${(checked.error as NodeJS.ErrnoException).code ?? 'no error code'}`);
     return checked.status === 0;
   } finally { closeSync(fd); }
+}
+
+// The GitHub App configured in the user config's workers.tokens.github, or null when unset or a fine-grained token. Reads only the user
+// config (never a project config) so a repository cannot name an App or secret source.
+export function configuredApp(env: NodeJS.ProcessEnv = process.env): { client: string; key: { file: string } | { command: string[] } } | null {
+  const resolved = resolveConfig({ project: null, skipProject: true, env });
+  const source = resolved.workers.tokens['github'];
+  return source && 'app' in source ? source.app : null;
+}
+
+// The canonical <slug>[bot] login of a configured GitHub App, resolved from GitHub's GET /app using the owner's configured client ID and
+// private key. Applies the same worker-writable folder containment and secret file/command checks as readCredentials(), and never leaks
+// the key, JWT or response body in any error.
+export function appBotLogin(app: { client: string; key: { file: string } | { command: string[] } }, env: NodeJS.ProcessEnv = process.env): string {
+  const resolved = resolveConfig({ project: null, skipProject: true, env });
+  const clones = [...Object.values(resolved.watch.repos).map((r) => r.path), ...Object.values(resolved.watch.owners).flatMap((o) => Object.values(o.repos ?? {}).map((r) => r.path))].filter((path): path is string => typeof path === 'string');
+  const home = env['HOME'] && isAbsolute(env['HOME']) ? env['HOME'] : homedir();
+  const dataHome = env['XDG_DATA_HOME'] && isAbsolute(env['XDG_DATA_HOME']) ? env['XDG_DATA_HOME'] : join(home, '.local', 'share');
+  const writable = [stateFolder(env), join(dataHome, 'cedarloom', 'clones'), ...clones.flatMap((clone) => [clone, `${clone}.worktrees`]), join(configHome(env), 'cedarloom')].map(realOr);
+  const readable = [PLUGIN, process.execPath].map(realOr);
+  const deadline = Date.now() + COMMANDS_MS;
+  const [path = '', ...args] = 'file' in app.key ? [app.key.file] : app.key.command;
+  const where = (root: string) => new Error(`workers.tokens.github.app.key: ${path} lies in ${root}, which a sandboxed worker can ${'file' in app.key ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
+  let keyBytes: Buffer;
+  if ('file' in app.key) {
+    const real = join(realOr(dirname(path)), basename(path));
+    const root = [...writable, ...readable].find((r) => inside(real, r));
+    if (root !== undefined) throw where(root);
+    try { keyBytes = secretFile(path); } catch (e) { throw new Error(`workers.tokens.github.app.key: ${(e as Error).message}`); }
+  } else {
+    let prog = '';
+    try { prog = realpathSync(path); } catch (e) { throw new Error(`workers.tokens.github.app.key: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
+    const root = writable.find((r) => inside(resolve(path), r) || inside(prog, r));
+    if (root !== undefined) throw where(root);
+    try { keyBytes = secretCommand(path, prog, args, Math.min(COMMAND_MS, deadline - Date.now()), env); } catch (e) { throw new Error(`workers.tokens.github.app.key: ${(e as Error).message}`); }
+  }
+  let answer: { login?: string };
+  try {
+    const api = apiBase(env['GH_HOST'] || 'github.com');
+    answer = appThread<{ login?: string }>({ kind: 'slug', app: { client: app.client, key: keyBytes.toString('utf8') }, api }, deadline - Date.now(), 'bot login', env);
+  } catch (e) { throw new Error(`workers.tokens.github: ${(e as Error).message}`); }
+  if (typeof answer.login !== 'string') throw new Error('workers.tokens.github: the GitHub App bot login was not read');
+  return answer.login;
 }
 
 // The credentials of a worker in box, read again at each start and continue: the Claude token, the token of each repository and issue
@@ -1549,11 +1621,12 @@ function main() {
 // its argv.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMainThread && isMain()) main();
-// mintNow's thread: one mint, its answer posted, then the waiting thread woken.
+// appThread's worker: one App API call (token mint or bot login lookup), its answer posted, then the waiting thread woken.
 const minting = isMainThread ? undefined : (workerData as { cedarloomMint?: { done: Int32Array; port: MessagePort } } | null)?.cedarloomMint;
 if (minting) {
-  minting.port.once('message', (input: { app: { client: string; key: string }; api: string; owner: string; repo: string }) => {
-    void appToken(input.app, input.api, input.owner, input.repo).then((minted) => minted, (e: unknown) => ({ error: (e as Error).message })).then((answer) => {
+  minting.port.once('message', (input: AppJob) => {
+    const work = input.kind === 'slug' ? appSlug(input.app, input.api) : appToken(input.app, input.api, input.owner, input.repo);
+    void work.then((ok) => ok, (e: unknown) => ({ error: (e as Error).message })).then((answer) => {
       // A port, no window: the empty list transfers nothing.
       minting.port.postMessage(answer, []);
       Atomics.store(minting.done, 0, 1);

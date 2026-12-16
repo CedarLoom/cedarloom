@@ -63,3 +63,23 @@ test('github rulesets: a ruleset deleted between the list and its read is left o
   assert.deepEqual(github(failing('gh: Not Found (HTTP 404)')).rulesets('o/r'), [RULESET]);
   assert.throws(() => github(failing('gh: Server Error (HTTP 500)')).rulesets('o/r'), /gh failed/);
 });
+
+test('github pullRequests and reviewThreads: app/<slug> uses --app, users keep --author, and bot answeredBy gets [bot]', () => {
+  const seen = [];
+  const repo = github((args) => {
+    seen.push(args);
+    if (args[0] === 'pr') return '[]';
+    // Verify the GraphQL query fetches __typename on newest comment author and jq formats Bot as <slug>[bot] safely.
+    const query = args[args.indexOf('-f') + 1];
+    const jq = args[args.indexOf('--jq') + 1];
+    assert.match(query, /newest: comments\(last: 1\) \{ totalCount nodes \{ author \{ __typename login \} body \} \}/);
+    assert.match(jq, /\$r\.nodes\[0\]\.author\.__typename == "Bot"/);
+    assert.match(jq, /\$r\.nodes\[0\]\.author\.login \/\/ null/);
+    return JSON.stringify({ id: 'T1', comment: '10', path: 'a.mts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'u', body: 'b', answeredBy: 'cedar-app[bot]' });
+  });
+  repo.pullRequests('o/r', { state: 'open', author: '@me', limit: 1000 });
+  repo.pullRequests('o/r', { state: 'open', author: 'app/cedar-app', limit: 1000 });
+  assert.deepEqual(seen[0].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--author', '@me']);
+  assert.deepEqual(seen[1].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--app', 'cedar-app']);
+  assert.equal(repo.unresolvedThreads('o/r', 7)[0].answeredBy, 'cedar-app[bot]');
+});

@@ -413,6 +413,72 @@ echo "token $(sed -n 's/.*oauth_token: "\\(.*\\)"/\\1/p' "$GH_CONFIG_DIR/hosts.y
   assert.deepEqual([failed.status, f.api.requests.map((r) => r.method), existsSync(ran)], [0, ['GET', 'POST'], true], failed.stderr);
 });
 
+test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, checks client_id and writable folders, and configuredApp ignores project config', async (t) => {
+  const f = await appFixture(t);
+  const runEval = (code, extraEnv = {}) => new Promise((resolve) => {
+    const child = spawn(process.execPath, ['-e', code], { env: { ...f.env, GH_HOST: f.host, NODE_EXTRA_CA_CERTS: join(f.root, 'tls', 'cert.pem'), ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (b) => { stdout += b; });
+    child.stderr.on('data', (b) => { stderr += b; });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+  f.api.answer = (r) => (r.method === 'GET' && r.path === '/api/v3/app' ? [200, { id: 7, slug: 'Cedar-Worker', client_id: CLIENT }] : [404, {}]);
+  const ok = await runEval(`
+    const { configuredApp, appBotLogin } = await import(${JSON.stringify(PLAIN)});
+    const app = configuredApp(process.env);
+    console.log(JSON.stringify({ client: app?.client, login: appBotLogin(app, process.env) }));
+  `);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout), { client: CLIENT, login: 'cedar-worker[bot]' });
+  assert.equal(f.api.requests.length, 1);
+  const jwt = jwtOf(f.api.requests[0].authorization, f.publicKey);
+  assert.deepEqual([jwt.header, jwt.payload.iss, jwt.valid], [{ alg: 'RS256', typ: 'JWT' }, CLIENT, true]);
+
+  // Refuses missing client_id, mismatched client_id, bad slug, HTTP 401 — never leaking key or JWT.
+  for (const [answer, pattern] of [
+    [() => [200, { slug: 'cedar-worker' }], /client_id/],
+    [() => [200, { slug: 'cedar-worker', client_id: 'Iv23liWRONG001' }], /client_id/],
+    [() => [200, { slug: '../bad', client_id: CLIENT }], /no App slug/],
+    [() => [401, { message: 'Bad credentials' }], /HTTP 401/],
+  ]) {
+    f.api.requests.length = 0;
+    f.api.answer = answer;
+    const res = await runEval(`
+      const { configuredApp, appBotLogin } = await import(${JSON.stringify(PLAIN)});
+      try { appBotLogin(configuredApp(process.env), process.env); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }
+    `);
+    assert.equal(res.status, 1, res.stdout + res.stderr);
+    assert.match(res.stderr, /^workers\.tokens\.github:/);
+    assert.match(res.stderr, pattern);
+    const sentJwt = f.api.requests[0]?.authorization?.slice(7, 40);
+    for (const secret of [f.privateKey.split('\n')[1], ...(sentJwt ? [sentJwt] : [])]) assert.equal(res.stderr.includes(secret), false);
+  }
+
+  // Refuses a key command or file inside worker-writable folders (including CLONES under XDG_DATA_HOME/cedarloom/clones).
+  const dataHome = join(f.root, 'data');
+  const clonesDir = join(dataHome, 'cedarloom', 'clones');
+  mkdirSync(clonesDir, { recursive: true });
+  const badCmd = join(clonesDir, 'print-key.sh');
+  const ranMarker = join(f.root, 'bad-cmd-ran');
+  writeFileSync(badCmd, `#!/bin/sh\ntouch '${ranMarker}'\ncat '${join(f.secrets, 'app.pem')}'\n`, { mode: 0o700 });
+  const refusedCmd = await runEval(`
+    const { appBotLogin } = await import(${JSON.stringify(PLAIN)});
+    try { appBotLogin({ client: ${JSON.stringify(CLIENT)}, key: { command: [${JSON.stringify(badCmd)}] } }, process.env); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }
+  `, { XDG_DATA_HOME: dataHome });
+  assert.equal(refusedCmd.status, 1);
+  assert.match(refusedCmd.stderr, /sandboxed worker can write/);
+  assert.equal(existsSync(ranMarker), false);
+
+  // configuredApp returns null when workers.tokens.github is a fine-grained token.
+  writeUser(f.configHome, f.sources);
+  const fineGrained = await runEval(`
+    const { configuredApp } = await import(${JSON.stringify(PLAIN)});
+    console.log(JSON.stringify(configuredApp(process.env)));
+  `);
+  assert.equal(fineGrained.status, 0, fineGrained.stderr);
+  assert.equal(JSON.parse(fineGrained.stdout), null);
+});
+
 // An ended srt job of the plain provider under state (its XDG_STATE_HOME), its worktree a repository of its own with clone's origin URL
 // and remote-tracking refs, detached at origin/HEAD, in a slot of its own outside the job folder, as prepareJob makes it: its id,
 // folder and worktree.

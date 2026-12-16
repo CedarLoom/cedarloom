@@ -13,8 +13,14 @@ export const writers = (permission) => {
   };
 };
 
+// Canonical lower-case author login, turning a GitHub App's app/<slug> into <slug>[bot]; empty for a missing or deleted account.
+export const authorLogin = (login) => (login ?? '').replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
+
 // The trust decision for a post (providers/issues/contract.mts Post: an issue's body or a comment): its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
 export const trusts = (policy, writes) => {
-  const trusted = new Set(policy.trustedAuthors ?? []);
-  return (p) => p.association === 'OWNER' || (p.author !== null && trusted.has(p.author)) || (ASSOCIATED.includes(p.association) && writes(p.author ?? undefined));
+  const trusted = new Set((policy.trustedAuthors ?? []).map(authorLogin).filter(Boolean));
+  return (p) => {
+    const author = authorLogin(p.author);
+    return p.association === 'OWNER' || (author !== '' && trusted.has(author)) || (ASSOCIATED.includes(p.association) && writes(p.author ?? undefined));
+  };
 };
