@@ -60,7 +60,7 @@ const GROUPS = {
     // The docs/skills.md table is generated from the skills' front matter.
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
-    ['Agent files', [node('.github/scripts/agent-files.mjs', '--check')]],
+    ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
@@ -68,7 +68,7 @@ const GROUPS = {
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('plugins/cedarloom/skills/audit/scripts/token-budget.mts', 'check', '--budget-only')]],
+    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks under Node.js alone: no app and no install.
   plugin: [['Plugin tests', [tests(...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`))]]],
