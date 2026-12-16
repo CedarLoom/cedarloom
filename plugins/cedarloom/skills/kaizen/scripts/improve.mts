@@ -74,12 +74,11 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
 
 // The texts of pull request n, as the watcher reads them (watcher/cedarloom.mts texts).
 function texts(run: Run, repo: string, n: number): Text[] {
-  const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body: (.body // ""), at: ${at}}`;
   const repository = github(run);
   return [
-    ...githubIssues(run).comments<Text>(repo, n, fields('.created_at'), false).map((t) => ({ ...t, kind: 'comment' as const })),
-    ...repository.reviews<Text>(repo, n, fields('.submitted_at'), false).map((t) => ({ ...t, kind: 'review' as const })),
-    ...repository.reviewComments<Text>(repo, n, fields('.created_at'), false).map((t) => ({ ...t, kind: 'review comment' as const })),
+    ...githubIssues(run).comments(repo, n, false).map((t) => ({ ...t, kind: 'comment' as const })),
+    ...repository.reviews(repo, n, false).map((t) => ({ ...t, kind: 'review' as const })),
+    ...repository.reviewComments(repo, n, false).map((t) => ({ ...t, kind: 'review comment' as const })),
   ];
 }
 

@@ -2,15 +2,36 @@
 // and the issues that block one. GitHub, in github.mts beside this file, is the one implementation, which ISSUE_PROVIDERS lists for
 // the registry. A repository is the repository provider's path (providers/repository/contract.mts). GitHub serves a pull request's
 // comments and labels as its issue's: the label, comment, event and timeline operations take a pull request's number too. A GraphQL
-// query of the caller's own shape, issues among its fields, goes through the repository provider's graphql. A <T> operation hands
-// back GitHub's JSON, typed by the caller. One that takes jq shapes GitHub's answer with that gh filter, one JSON value per line. With cached, it reads by a conditional request, which
-// a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's stderr, on a failed call.
+// query of the caller's own shape, issues among its fields, goes through the repository provider's graphql. With cached, a read goes
+// by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's
+// stderr, on a failed call. A state is OPEN or CLOSED.
 import type { HostedProvider } from '../../core/registry.mts';
 import { GH_ENV } from '../repository/contract.mts';
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
 // of its CLI.
 export const ISSUE_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
+
+// A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the
+// author's tie to the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...); body: '' for none; at: when it was written, an
+// ISO time; url: its page.
+export type Post = { author: string | null; association: string; body: string; at: string; url: string };
+
+// An issue as a list gives it; closedAt null while open.
+export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; createdAt: string; updatedAt: string; closedAt: string | null };
+
+// One issue: stateReason (COMPLETED, NOT_PLANNED, DUPLICATE, REOPENED) and milestone (its title) null for none.
+export type Issue = { state: string; stateReason: string | null; title: string; body: string; labels: { name: string }[]; milestone: string | null; createdAt: string; updatedAt: string };
+
+// An issue or pull request with its body as a post: repo is the repository that holds it now, which a transferred issue changes.
+export type Item = Post & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
+
+// An event of an issue or pull request: event names it (labeled, unlabeled, closed, ...); label: the label of a labeled or unlabeled
+// event, else null; actor: a login, null for none or a deleted account.
+export type IssueEvent = { event: string; label: string | null; actor: string | null; at: string };
+
+// An issue that blocks another, in its repository.
+export type Blocker = { repo: string; number: number; state: string };
 
 // A pull request that closes an issue: its state is OPEN, CLOSED or MERGED; a fork's is cross-repository.
 export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
@@ -21,14 +42,13 @@ export type ClosingPullRequest = { number: number; state: string; headRefName: s
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
 export type IssueProvider = {
-  // The issues of repo in state, newest first, with the gh issue list fields; label and search (GitHub's search syntax) filter them,
-  // limit caps them.
-  list<T>(repo: string, filter: { state: 'open' | 'closed' | 'all'; label?: string; search?: string; limit: number }, fields: string): T[];
+  // The issues of repo in state, newest first; label and search (GitHub's search syntax) filter them, limit caps them.
+  list(repo: string, filter: { state: 'open' | 'closed' | 'all'; label?: string; search?: string; limit: number }): ListedIssue[];
   // The issues and pull requests of repo updated after since (an ISO time), at most limit of them: each one's title, author and label names.
   updatedSince(repo: string, since: string, limit: number): { title: string; user: { login: string | null }; labels: string[] }[];
-  // One issue with the gh issue view fields, and one issue or pull request as the REST API gives it.
-  view<T>(repo: string, n: number, fields: string): T;
-  read<T>(repo: string, n: number): T;
+  // One issue, and one issue or pull request with its body as a post.
+  view(repo: string, n: number): Issue;
+  read(repo: string, n: number): Item;
   // Its state, OPEN or CLOSED, its label names and the pull requests that close it, closed ones too; null for an issue that is deleted,
   // moved or no issue.
   closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
@@ -58,16 +78,16 @@ export type IssueProvider = {
   removeLabel(repo: string, n: number, name: string): void;
   createLabel(repo: string, label: { name: string; description: string; color?: string }, force?: boolean): void;
 
-  // The comments of an issue or pull request through jq; a comment on an issue and on a pull request, each returning its link.
-  comments<T>(repo: string, n: number, jq: string, cached: boolean): T[];
+  // The comments of an issue or pull request, oldest first; a comment on an issue and on a pull request, each returning its link.
+  comments(repo: string, n: number, cached: boolean): Post[];
   comment(repo: string, n: number, body: string): string;
   commentPullRequest(repo: string, n: number, body: string): string;
-  // The events and the timeline of an issue or pull request through jq.
-  events<T>(repo: string, n: number, jq: string, cached: boolean): T[];
-  timeline<T>(repo: string, n: number, jq: string): T[];
+  // The events and the timeline events of an issue or pull request, oldest first.
+  events(repo: string, n: number, cached: boolean): IssueEvent[];
+  timeline(repo: string, n: number): IssueEvent[];
 
-  // The issues that block an issue through jq; a blocker added or removed by its REST id (id above).
-  blockers<T>(repo: string, n: number, jq: string, cached: boolean): T[];
+  // The issues that block an issue; a blocker added or removed by its REST id (id above).
+  blockers(repo: string, n: number, cached: boolean): Blocker[];
   addBlocker(repo: string, n: number, id: string): void;
   removeBlocker(repo: string, n: number, id: string): void;
 };
