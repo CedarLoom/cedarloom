@@ -756,7 +756,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   };
   for (const agent of installedAgents) {
     for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
-    // OpenCode's defaults hold no grade row and setup proposes no roles on it, so its roles have no suggestion to compare.
+    // Setup proposes no roles on OpenCode, whose grades pick an open model by route at run time, so its roles have no suggestion to compare.
     if (agent === 'opencode') continue;
     // A candidate's model and effort; a graded role's row on the agent, else its first candidate there, else the agent's default, as the
     // loader's session line names build and light; for a graded reviewer, the row on the agent, without the usage room pick.
