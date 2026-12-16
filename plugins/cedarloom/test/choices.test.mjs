@@ -23,7 +23,8 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
-const { bypassMerged, defaulted } = await import('../watcher/cedarloom.mts');
+const { bypassMerged } = await import('../watcher/cedarloom.mts');
+const { defaulted } = await import('../watcher/ends.mts');
 const { readChoices } = await import('../watcher/choices.mts');
 
 // The lines choices.jsonl holds, each without its time.
