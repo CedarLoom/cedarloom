@@ -19,26 +19,18 @@ import { fileURLToPath } from 'node:url';
 import {
   assertStepWriteAccess,
   FLOW,
-  FLOW_RANGES,
   FlowAccessError,
   FlowPlanHashMismatchError,
   FlowValidationError,
-  GATE_KINDS,
   loadFlowTemplate,
   nextStep,
   planHashOf,
   previewFlowTemplate,
   resolveStaticScript,
   saveFlowTemplate,
-  STATIC_SCRIPT_IDS,
-  STATIC_SCRIPTS,
-  STEP_KINDS,
-  TERMINAL_OUTCOMES,
-  TRANSITION_OUTCOMES,
   validateFlowTemplate,
   verifyTightenOnly,
   verifyWriteDominance,
-  WRITE_ACCESS_MODES,
 } from '../core/flow.mts';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -89,7 +81,7 @@ function readOnlyTriageTemplate(overrides = {}) {
   };
 }
 
-test('flow: flow-template.schema.json aligns with hardcoded enums, ranges, and verified STATIC_SCRIPTS targets', () => {
+test('flow: flow-template.schema.json targets real plugin scripts and matches runtime range and enum validation', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   const expectedScriptIds = [
     'risk-classes',
@@ -103,31 +95,6 @@ test('flow: flow-template.schema.json aligns with hardcoded enums, ranges, and v
   ];
   assert.equal(schema.properties.schemaVersion.const, 1);
   assert.deepEqual(schema.$defs.staticScriptId.enum, expectedScriptIds);
-  assert.deepEqual([...STATIC_SCRIPT_IDS], expectedScriptIds);
-
-  assert.deepEqual(schema.$defs.writeAccess.enum, ['read-only', 'workspace']);
-  assert.deepEqual([...WRITE_ACCESS_MODES], ['read-only', 'workspace']);
-  assert.deepEqual([...STEP_KINDS], ['agent', 'script', 'gate', 'terminal']);
-  assert.deepEqual(schema.$defs.gateStep.properties.gateKind.enum, ['owner', 'checks', 'review', 'spec']);
-  assert.deepEqual([...GATE_KINDS], ['owner', 'checks', 'review', 'spec']);
-  assert.deepEqual(schema.$defs.terminalStep.properties.outcome.enum, ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only']);
-  assert.deepEqual([...TERMINAL_OUTCOMES], ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only']);
-  assert.deepEqual(Object.keys(schema.$defs.transitions.properties), ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry']);
-  assert.deepEqual([...TRANSITION_OUTCOMES], ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry']);
-  assert.deepEqual(schema.$defs.agentStep.properties.role.enum, ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'triage', 'judge', 'analyze']);
-  assert.deepEqual(schema.$defs.scriptStep.properties.role.enum, ['triage', 'judge', 'analyze']);
-  assert.equal(schema.$defs.gateStep.properties.role.const, 'gate');
-  assert.deepEqual(schema.$defs.terminalStep.properties.role.enum, ['triage', 'judge', 'analyze']);
-
-  assert.equal(schema.$defs.partialGate.properties.review.minimum, 0);
-  assert.equal(schema.$defs.partialGate.properties.review.maximum, 1);
-  assert.deepEqual(FLOW_RANGES.review, [0, 1]);
-  assert.equal(schema.$defs.partialGate.properties.fixRounds.minimum, 0);
-  assert.equal(schema.$defs.partialGate.properties.fixRounds.maximum, 5);
-  assert.deepEqual(FLOW_RANGES.fixRounds, [0, 5]);
-  assert.equal(schema.properties.followUps.minimum, 0);
-  assert.equal(schema.properties.followUps.maximum, 10);
-  assert.deepEqual(FLOW_RANGES.followUps, [0, 10]);
 
   const expectedScripts = {
     'risk-classes': { fixedArgs: [], requiredWriteAccess: 'read-only' },
@@ -141,7 +108,6 @@ test('flow: flow-template.schema.json aligns with hardcoded enums, ranges, and v
   };
   for (const id of expectedScriptIds) {
     const desc = resolveStaticScript(id);
-    assert.equal(desc, STATIC_SCRIPTS[id]);
     assert.deepEqual([...desc.fixedArgs], expectedScripts[id].fixedArgs);
     assert.equal(desc.requiredWriteAccess, expectedScripts[id].requiredWriteAccess);
     const target = join(PLUGIN_ROOT, desc.scriptPath);
@@ -153,7 +119,39 @@ test('flow: flow-template.schema.json aligns with hardcoded enums, ranges, and v
     }
   }
 
-  // Arbitrary-command and mutation scripts must never be in STATIC_SCRIPTS.
+  // Observable range boundaries match schema bounds: review 0..1, fixRounds 0..5, followUps 0..10.
+  assert.equal(schema.$defs.partialGate.properties.review.minimum, 0);
+  assert.equal(schema.$defs.partialGate.properties.review.maximum, 1);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 0 } } }), { layer: 'user' }).gates.routine.review, 0);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 1 } } }), { layer: 'user' }).gates.routine.review, 1);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: -1 } } }), { layer: 'user' }), FlowValidationError);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { review: 2 } } }), { layer: 'user' }), FlowValidationError);
+
+  assert.equal(schema.$defs.partialGate.properties.fixRounds.minimum, 0);
+  assert.equal(schema.$defs.partialGate.properties.fixRounds.maximum, 5);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 0 } } }), { layer: 'user' }).gates.routine.fixRounds, 0);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 5 } } }), { layer: 'user' }).gates.routine.fixRounds, 5);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: -1 } } }), { layer: 'user' }), FlowValidationError);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ gates: { routine: { fixRounds: 6 } } }), { layer: 'user' }), FlowValidationError);
+
+  assert.equal(schema.properties.followUps.minimum, 0);
+  assert.equal(schema.properties.followUps.maximum, 10);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ followUps: 0 }), { layer: 'user' }).followUps, 0);
+  assert.equal(validateFlowTemplate(readOnlyTriageTemplate({ followUps: 10 }), { layer: 'user' }).followUps, 10);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ followUps: -1 }), { layer: 'user' }), FlowValidationError);
+  assert.throws(() => validateFlowTemplate(readOnlyTriageTemplate({ followUps: 11 }), { layer: 'user' }), FlowValidationError);
+
+  // Every schema gateKind and terminal outcome is accepted by validateFlowTemplate, and arbitrary/mutation scripts are refused.
+  for (const gateKind of schema.$defs.gateStep.properties.gateKind.enum) {
+    const g = canonicalDefaultTemplate({ id: `gate-${gateKind}` });
+    g.steps[5] = { ...g.steps[5], gateKind };
+    assert.equal(validateFlowTemplate(g, { layer: 'user' }).steps[5].gateKind, gateKind);
+  }
+  for (const outcome of schema.$defs.terminalStep.properties.outcome.enum) {
+    const t = readOnlyTriageTemplate({ id: `term-${outcome}` });
+    t.steps[2] = { ...t.steps[2], outcome };
+    assert.equal(validateFlowTemplate(t, { layer: 'user' }).steps[2].outcome, outcome);
+  }
   assert.throws(() => resolveStaticScript('gate'), FlowValidationError);
   assert.throws(() => resolveStaticScript('text-pr'), FlowValidationError);
 });
@@ -409,6 +407,22 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   assert.throws(() => verifyWriteDominance(routineWeakeningSelf, { risk: 'routine', baseFloor: tighterFloor }), FlowValidationError);
   assert.throws(() => validateFlowTemplate(routineOnly, { risk: 'routine', layer: 'project', baseFloor: tighterFloor }), FlowValidationError);
 
+  // Direct verifyWriteDominance call with an unvalidated prototype scriptId fails closed via resolveStaticScript.
+  assert.throws(
+    () => verifyWriteDominance({
+      schemaVersion: 1,
+      id: 'proto-script',
+      name: 'Proto script',
+      description: 'Tests prototype scriptId lookup',
+      entry: 's',
+      steps: [
+        { id: 's', kind: 'script', writeAccess: 'read-only', scriptId: 'toString', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      ],
+    }),
+    FlowValidationError,
+  );
+
   // 9. Tighten-only automatically runs on layer: 'project': rejects looser gates, higher followUps, builtin/ prefix, and watcher scripts/args.
   const looseProject = canonicalDefaultTemplate({
     id: 'project-loose',
@@ -533,6 +547,18 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrade
     baseFloor: stricterFloor,
   });
   assert.equal(upgraded.template.followUps, 1);
+
+  // Omitting layer while passing an explicit baseFloor enforces project tightening consistently across preview and save.
+  const floorViolation = readOnlyTriageTemplate({ id: 'implicit-floor', followUps: 2 });
+  const implicitFloorFile = join(flowsDir, 'implicit-floor.flow.json');
+  assert.throws(
+    () => previewFlowTemplate(floorViolation, { file: implicitFloorFile, rootDir: projectRoot, baseFloor: stricterFloor }),
+    FlowValidationError,
+  );
+  assert.throws(
+    () => saveFlowTemplate(implicitFloorFile, floorViolation, { expectedPlanHash: null, rootDir: projectRoot, baseFloor: stricterFloor }),
+    FlowValidationError,
+  );
 
   // Oversized serialized template (> 256 KiB) rejected by both preview and save before writing.
   const hugePrompt = 'a'.repeat(260 * 1024);

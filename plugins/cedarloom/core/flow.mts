@@ -533,7 +533,7 @@ function hasFixPreDominanceBypass(
 
 function isWorkspaceWriter(s: FlowStep): boolean {
   if (s.writeAccess === 'workspace') return true;
-  if (s.kind === 'script') return STATIC_SCRIPTS[s.scriptId].requiredWriteAccess === 'workspace';
+  if (s.kind === 'script') return resolveStaticScript(s.scriptId).requiredWriteAccess === 'workspace';
   return false;
 }
 
@@ -801,12 +801,20 @@ function rejectRawTraversal(path: string): void {
   }
 }
 
-// Verifies parent directories and returns the single canonical real target file path (join(realParent, basename(file)))
-// so every subsequent read, lock, temp write, and rename operates on the exact validated path.
+type VerifiedFlowFile = {
+  readonly file: string;
+  readonly parent: string;
+  readonly dev: number;
+  readonly ino: number;
+  readonly realRoot: string | null;
+};
+
+// Verifies parent directories and returns the canonical target path plus parent inode identity so callers can re-verify
+// containment inside locks, after reads, and immediately before atomic rename (Node.js lacks openat/renameat syscalls).
 function resolveVerifiedFlowFile(
   file: string,
   opts: { rootDir?: string | undefined; create: boolean; strictGroupWrite: boolean },
-): string | null {
+): VerifiedFlowFile | null {
   rejectRawTraversal(file);
   const absFile = resolve(file);
   const fileName = basename(absFile);
@@ -833,6 +841,7 @@ function resolveVerifiedFlowFile(
     const segments = relParent ? relParent.split(sep).filter(Boolean) : [];
     const realRoot = realpathSync(absRoot);
     let cur = absRoot;
+    let parentStat: Stats = rootStat;
     for (const seg of segments) {
       if (seg === '.' || seg === '..') throw new FlowValidationError(`${file}: escapes root ${opts.rootDir}`);
       cur = join(cur, seg);
@@ -843,20 +852,19 @@ function resolveVerifiedFlowFile(
           if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
         }
       }
-      let st: Stats;
       try {
-        st = lstatSync(cur);
+        parentStat = lstatSync(cur);
       } catch (e) {
         if (!opts.create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
         throw e;
       }
-      assertDirMode(cur, st, opts.strictGroupWrite);
+      assertDirMode(cur, parentStat, opts.strictGroupWrite);
     }
     const realParent = realpathSync(cur);
     if (realParent !== realRoot && !realParent.startsWith(`${realRoot}${sep}`)) {
       throw new FlowValidationError(`${file}: escapes root ${opts.rootDir}`);
     }
-    return join(realParent, fileName);
+    return { file: join(realParent, fileName), parent: realParent, dev: parentStat.dev, ino: parentStat.ino, realRoot };
   }
 
   // Without rootDir, create first when opts.create is true (avoiding lstat-then-mkdir race) then verify non-symlink parent.
@@ -871,7 +879,30 @@ function resolveVerifiedFlowFile(
     throw e;
   }
   assertDirMode(parent, st, opts.strictGroupWrite);
-  return join(realpathSync(parent), fileName);
+  const realParent = realpathSync(parent);
+  return { file: join(realParent, fileName), parent: realParent, dev: st.dev, ino: st.ino, realRoot: null };
+}
+
+function assertVerifiedParentUnchanged(
+  originalFile: string,
+  expected: VerifiedFlowFile,
+  opts: { rootDir?: string | undefined; strictGroupWrite: boolean },
+): void {
+  const rechecked = resolveVerifiedFlowFile(originalFile, {
+    rootDir: opts.rootDir,
+    create: false,
+    strictGroupWrite: opts.strictGroupWrite,
+  });
+  if (
+    rechecked === null ||
+    rechecked.file !== expected.file ||
+    rechecked.parent !== expected.parent ||
+    rechecked.dev !== expected.dev ||
+    rechecked.ino !== expected.ino ||
+    rechecked.realRoot !== expected.realRoot
+  ) {
+    throw new FlowValidationError(`${originalFile}: parent directory changed during flow operation`);
+  }
 }
 
 function readBoundedFlowFile(file: string): string | null {
@@ -917,9 +948,10 @@ export function loadFlowTemplate(
   opts: ValidateFlowOptions & { rootDir?: string | undefined } = {},
 ): { template: FlowTemplate; planHash: string; canonicalJson: string } {
   const strictGroupWrite = opts.layer === 'user';
-  const verifiedFile = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
-  if (verifiedFile === null) throw new FlowValidationError(`${file}: does not exist`);
-  const rawText = readBoundedFlowFile(verifiedFile);
+  const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+  if (verified === null) throw new FlowValidationError(`${file}: does not exist`);
+  const rawText = readBoundedFlowFile(verified.file);
+  assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
   if (rawText === null) throw new FlowValidationError(`${file}: does not exist`);
   let parsed: unknown;
   try {
@@ -944,9 +976,10 @@ export function previewFlowTemplate(
   let previousPlanHash: string | null = null;
   if (opts.file !== undefined) {
     const strictGroupWrite = opts.layer === 'user';
-    const verifiedFile = resolveVerifiedFlowFile(opts.file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
-    if (verifiedFile !== null) {
-      const existingText = readBoundedFlowFile(verifiedFile);
+    const verified = resolveVerifiedFlowFile(opts.file, { rootDir: opts.rootDir, create: false, strictGroupWrite });
+    if (verified !== null) {
+      const existingText = readBoundedFlowFile(verified.file);
+      assertVerifiedParentUnchanged(opts.file, verified, { rootDir: opts.rootDir, strictGroupWrite });
       if (existingText !== null) {
         let parsed: unknown;
         try {
@@ -986,19 +1019,23 @@ export function saveFlowTemplate(
     lockWaitMs?: number | undefined;
   },
 ): { file: string; template: FlowTemplate; previousPlanHash: string | null; planHash: string } {
-  const effectiveLayer: FlowLayer = opts.layer ?? 'user';
-  if (effectiveLayer === 'builtin') {
+  if (opts.layer === 'builtin') {
     throw new FlowValidationError('builtin flow templates are read-only and cannot be saved');
   }
-  const template = validateFlowTemplate(raw, { ...opts, layer: effectiveLayer });
+  // Preserve opts.layer verbatim so omitted layer + baseFloor enforces project tightening consistently with validate/preview/load.
+  const template = validateFlowTemplate(raw, opts);
+  if (template.id.startsWith('builtin/')) {
+    throw new FlowValidationError('builtin flow templates are read-only and cannot be saved');
+  }
   const formatted = formatFlowForDisk(template);
   const nextPlanHash = planHashOf(template);
-  const strictGroupWrite = effectiveLayer === 'user';
+  const strictGroupWrite = opts.layer === 'user';
 
-  const verifiedFile = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: true, strictGroupWrite })!;
+  const verified = resolveVerifiedFlowFile(file, { rootDir: opts.rootDir, create: true, strictGroupWrite })!;
 
-  return withLock(`${verifiedFile}.lock`, () => {
-    const existingText = readBoundedFlowFile(verifiedFile);
+  return withLock(`${verified.file}.lock`, () => {
+    assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+    const existingText = readBoundedFlowFile(verified.file);
     let currentPlanHash: string | null = null;
     if (existingText !== null) {
       let parsed: unknown;
@@ -1015,24 +1052,28 @@ export function saveFlowTemplate(
       throw new FlowPlanHashMismatchError(opts.expectedPlanHash, currentPlanHash);
     }
 
-    const tmp = `${verifiedFile}.${process.pid}.${randomUUID()}.tmp`;
+    const tmp = `${verified.file}.${process.pid}.${randomUUID()}.tmp`;
     let tmpCreated = false;
     let renamed = false;
     try {
       const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
       tmpCreated = true;
       try {
-        if (!fstatSync(fd).isFile()) throw new FlowValidationError(`${tmp}: not a regular file`);
+        const tmpStat = fstatSync(fd);
+        if (!tmpStat.isFile() || tmpStat.dev !== verified.dev) {
+          throw new FlowValidationError(`${tmp}: unexpected temporary file target`);
+        }
         writeFileSync(fd, formatted);
       } finally {
         closeSync(fd);
       }
-      renameSync(tmp, verifiedFile);
+      assertVerifiedParentUnchanged(file, verified, { rootDir: opts.rootDir, strictGroupWrite });
+      renameSync(tmp, verified.file);
       renamed = true;
     } finally {
       if (tmpCreated && !renamed) rmSync(tmp, { force: true });
     }
 
-    return { file: verifiedFile, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
+    return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
 }
