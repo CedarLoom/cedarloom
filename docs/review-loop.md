@@ -1,6 +1,6 @@
 # The review loop
 
-Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in the fix rounds its risk class allows (`FLOW.gates` in the plugin's `core/flow.mts`, which `review.mts run` enforces). This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
+Before it pushes, the session that built a change has fresh reviewers check it and fixes what they find, in the fix rounds its risk class allows: `flow.gates` of the config, on the `CedarLoom gates:` line at session start and in a worker's brief. `review.mts run` enforces them for the reviewers it runs; a reviewer subagent follows the workflow skill. A branch's own `cedarloom.json` counts in its session, never below your user and local config, and the watcher leaves a change to that file to you. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
 The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/references/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/references/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins/index.md#reviewers)). What each agent runs: [Agents](plugins/index.md#agents).
 
@@ -11,6 +11,8 @@ The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/w
 | default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding |
 | critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
 | routine with no behavior (docs text, comments, copy, a rename) | skipped | skipped | skipped |
+
+The table shows the defaults: `flow.gates` sets the review, fix rounds and recheck of each risk class ([Keys](watcher/config.md#keys)).
 
 The flows themselves: [Risk classes and flows](workflow.md).
 
