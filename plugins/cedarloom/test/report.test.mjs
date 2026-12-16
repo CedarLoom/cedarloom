@@ -239,6 +239,69 @@ test('report call tokens: attributes tool turn splits, subagent transcripts and 
   assert.deepEqual(by('antigravity', 'subagent', 'research'), [80, 14, 0, 120]);
 });
 
+test('report call tokens: preserves mid-turn shares across --since, ignores failed skill loads and checkpoints, and splits multi-day Codex spawns', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-call-edge-'));
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { scripts: true } }));
+  const claudeDir = join(root, 'claude', 'projects', '-w-edge');
+  mkdirSync(claudeDir, { recursive: true });
+  writeFileSync(join(claudeDir, 's1.jsonl'), lines([
+    { type: 'user', timestamp: '2026-12-01T08:00:00.000Z', message: { role: 'user', content: '<command-name>/alpha</command-name>' } },
+    { type: 'user', isMeta: true, timestamp: '2026-12-01T08:00:01.000Z', message: { role: 'user', content: [{ type: 'text', text: 'Base directory for this skill: /p/skills/alpha' }] } },
+    { type: 'assistant', timestamp: '2026-12-01T08:01:01.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'ls' } }], usage: { input_tokens: 101, output_tokens: 11, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
+    { type: 'assistant', timestamp: '2026-12-01T08:01:02.000Z', message: { id: 'm1', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu2', name: 'Read', input: { file_path: '/p/skills/broken/SKILL.md' } }], usage: { input_tokens: 101, output_tokens: 11, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
+    { type: 'user', timestamp: '2026-12-01T08:01:03.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }, { type: 'tool_result', tool_use_id: 'tu2', is_error: true, content: 'missing' }] } },
+    { type: 'assistant', timestamp: '2026-12-01T08:02:00.000Z', message: { id: 'm2', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id: 'tu3', name: 'Bash', input: { command: 'pwd' } }], usage: { input_tokens: 20, output_tokens: 4, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } },
+  ]));
+  const codexDir = join(root, 'codex', 'sessions', '2026', '12', '01');
+  mkdirSync(codexDir, { recursive: true });
+  writeFileSync(join(codexDir, 'rollout-1.jsonl'), lines([
+    { timestamp: '2026-12-01T09:00:00Z', type: 'session_meta', payload: { id: 'c1', cwd: '/w/edge' } },
+    { timestamp: '2026-12-01T09:00:01Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc1', name: 'spawn_agent', arguments: '{"agent_type":"reviewer"}' } },
+    { timestamp: '2026-12-02T09:00:01Z', type: 'response_item', payload: { type: 'function_call', call_id: 'cc2', name: 'spawn_agent', arguments: '{"agent_type":"reviewer"}' } },
+  ]));
+  writeFileSync(join(codexDir, 'rollout-2.jsonl'), lines([
+    { timestamp: '2026-12-01T09:00:02Z', type: 'session_meta', payload: { id: 'c2', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
+    { timestamp: '2026-12-01T09:00:03Z', type: 'token_usage_record', payload: { response_id: 'r1', model: 'gpt-6.2-sol', usage: { input_tokens: 20, output_tokens: 2 } } },
+  ]));
+  writeFileSync(join(codexDir, 'rollout-3.jsonl'), lines([
+    { timestamp: '2026-12-02T09:00:02Z', type: 'session_meta', payload: { id: 'c3', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'reviewer' } } } } },
+    { timestamp: '2026-12-02T09:00:03Z', type: 'token_usage_record', payload: { response_id: 'r2', model: 'gpt-6.2-sol', usage: { input_tokens: 30, output_tokens: 3 } } },
+  ]));
+  const ag = join(root, '.gemini', 'antigravity-cli');
+  mkdirSync(join(ag, 'brain', 'ag1', '.system_generated', 'logs'), { recursive: true });
+  mkdirSync(join(ag, 'conversations'), { recursive: true });
+  const db = new DatabaseSync(join(ag, 'conversations', 'ag1.db'));
+  db.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
+  db.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x0e]), Buffer.from('file:///w/edge')]));
+  db.close();
+  writeFileSync(join(ag, 'brain', 'ag1', '.system_generated', 'logs', 'transcript_full.jsonl'), lines([
+    { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:00Z', model: 'gemini-4-neon-high', input_tokens: 10, output_tokens: 2, tool_calls: [{ name: 'read_file', args: { Path: '/p/skills/good/SKILL.md' } }] },
+    { type: 'GENERIC', status: 'DONE', created_at: '2026-12-01T10:00:01Z', content: 'ok' },
+    { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:02Z', model: 'gemini-4-neon-high', input_tokens: 12, output_tokens: 3, tool_calls: [{ name: 'read_file', args: { Path: '/p/skills/bad/SKILL.md' } }] },
+    { type: 'GENERIC', status: 'ERROR', created_at: '2026-12-01T10:00:03Z', content: 'enoent' },
+    { type: 'CHECKPOINT', created_at: '2026-12-01T10:00:04Z', input_tokens: 99, output_tokens: 9 },
+    { type: 'PLANNER_RESPONSE', created_at: '2026-12-01T10:00:05Z', model: 'gemini-4-neon-high', input_tokens: 14, output_tokens: 4, tool_calls: [] },
+  ]));
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  // Mid-turn cutoff: Read keeps its 50-token share even though Bash (08:01:01) is before --since.
+  const cut = spawnSync(process.execPath, [SCRIPT, '--since', '2026-12-01T08:01:02.000Z'], { env, encoding: 'utf8' });
+  assert.equal(cut.status, 0, cut.stderr);
+  const cutRead = JSON.parse(cut.stdout).scan.calls.find((c) => c.agent === 'claude' && c.name === 'Read');
+  assert.deepEqual([cutRead.input_tokens, cutRead.output_tokens], [50, 5]);
+  // Full run: failed skill load keeps alpha/good active, checkpoint excluded from good, Codex spawns split per day.
+  const full = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env, encoding: 'utf8' });
+  assert.equal(full.status, 0, full.stderr);
+  const { scan } = JSON.parse(full.stdout);
+  const callTokens = (agent, kind, name) => scan.calls.find((c) => c.agent === agent && c.kind === kind && c.name === name)?.input_tokens;
+  assert.equal(callTokens('claude', 'skill', 'alpha'), 121);
+  assert.equal(callTokens('claude', 'skill', 'broken'), 0);
+  assert.equal(callTokens('antigravity', 'skill', 'good'), 26);
+  assert.equal(callTokens('antigravity', 'skill', 'bad'), 0);
+  const codexDays = scan.usage.filter((u) => u.agent === 'codex' && u.kind === 'subagent' && u.name === 'reviewer').map((u) => [u.day, u.input_tokens]);
+  assert.deepEqual(codexDays, [['2026-12-01', 20], ['2026-12-02', 30]]);
+});
+
 test('report call sessions: counts distinct sessions across days and reports latest last_used time', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-call-sessions-'));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
