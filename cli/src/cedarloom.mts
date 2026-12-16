@@ -1513,7 +1513,7 @@ async function overview(since: number) {
   let login = '';
   let repos: string[] = [];
   try { [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, readPolledPulls())]); } catch (e) { warn(`pull requests not read: ${(e as Error).message}`); }
-  type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; labels: { name: string }[]; checks: PrCheck[] };
+  type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string };
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
   const [openRead, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
     hostEach<({ prs: OpenPr[] | null } | null)[]>('repository', 'openPullRequests', login ? repos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })) : []),
@@ -1538,6 +1538,7 @@ async function overview(since: number) {
     const read = value(comments[k], `${repo}#${p.number}: comments`);
     return {
       repo, number: p.number, title: p.title, url: p.url,
+      createdAt: typeof p.createdAt === 'string' && p.createdAt ? p.createdAt : null,
       checks: checksState(p.checks), mergeState: p.mergeStateStatus.toLowerCase(),
       watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? notes.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
       // null where the comments were not read.

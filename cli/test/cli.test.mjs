@@ -733,11 +733,13 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const listed = todo('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   // A merge step labelled needs-owner is the owner's by hand; one without it is cedarloom merge's.
-  assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
-    ['watcher', '', ['cedarloom', 'start']],
-    ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
-    ['merge', 'o/r#3', ['cedarloom', 'merge']],
-    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+  // Steps targeting an issue or pull request carry createdAt (null when host omits it); non-item steps omit createdAt.
+  const listedSteps = JSON.parse(listed.stdout).steps;
+  assert.deepEqual(listedSteps.map((s) => [s.kind, s.target, s.command ?? s.page, s.createdAt]), [
+    ['watcher', '', ['cedarloom', 'start'], undefined],
+    ['merge', 'o/r#1', 'https://github.com/o/r/pull/1', '2026-01-01T00:00:00Z'],
+    ['merge', 'o/r#3', ['cedarloom', 'merge'], '2026-01-01T00:00:00Z'],
+    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2', '2026-01-01T00:00:00Z'],
   ]);
 
   // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
@@ -896,16 +898,16 @@ test('cli: status shows the compressor, free memory and load from the machine-wi
 
 test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
-  const issue = (repo, number, title, labels, state = 'OPEN') => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt: `2026-01-0${number}T00:00:00Z`, updatedAt: '', closedAt: null });
+  const issue = (repo, number, title, labels, state = 'OPEN', createdAt = `2026-01-0${number}T00:00:00Z`) => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt, updatedAt: '', closedAt: null });
   fakeHost(home, hostAnswer, {
-    issues: { 'o/a': { 'cl:needs-human': [issue('o/a', 2, 'Which name?', ['cl:needs-human']), issue('o/a', 3, 'Later', ['cl:needs-human', 'cl:deferred'])] }, 'o/b': { 'needs-owner': [issue('o/b', 5, 'Pick a plan', ['needs-owner', 'bug'])] } },
+    issues: { 'o/a': { 'cl:needs-human': [issue('o/a', 2, 'Which name?', ['cl:needs-human'], 'OPEN', ''), issue('o/a', 3, 'Later', ['cl:needs-human', 'cl:deferred'])] }, 'o/b': { 'needs-owner': [issue('o/b', 5, 'Pick a plan', ['needs-owner', 'bug'])] } },
     items: { 'o/a#2': issue('o/a', 2, 'Which name?', ['cl:needs-human'], 'CLOSED') },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
   assert.deepEqual(steps, [
-    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled needs-owner: Pick a plan', page: 'https://github.com/o/b/issues/5' },
-    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-human: Which name?', page: 'https://github.com/o/a/issues/2' },
+    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled needs-owner: Pick a plan', page: 'https://github.com/o/b/issues/5', createdAt: '2026-01-05T00:00:00Z' },
+    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-human: Which name?', page: 'https://github.com/o/a/issues/2', createdAt: null },
   ]);
   // The script's check reads the issue again: closed since, it is done.
   assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
@@ -1100,10 +1102,10 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   const o = JSON.parse(out.stdout);
   assert.deepEqual([o.health.running, o.health.ended, o.health.sessionProvider, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
-  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
-    [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (needs-owner)'],
-    [4, 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
-    [6, 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
+  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.createdAt, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
+    [3, '2026-01-01T00:00:00Z', 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (needs-owner)'],
+    [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
+    [6, '2026-01-01T00:00:00Z', 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
