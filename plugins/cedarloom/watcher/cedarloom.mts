@@ -1918,16 +1918,18 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
         // A base that requires a merge queue: the same checks of what lands, then an enqueue in place of the merge. A queued pull
-        // request waits; a head the watcher enqueued that is back (the queue or a person took it out) is not enqueued again: the owner
-        // looks. The base is merged into a head behind it first, as for a merge: GitHub's test merge, which the file checks judge, is
-        // exact only at the tip.
-        const { required: queue, queued } = repositoryOf(repo).mergeQueue(repo, pr.number);
+        // request waits, and so does one while another is queued, which the queue would build it on, untested by those checks; a head
+        // the watcher enqueued that is back (the queue or a person took it out) is not enqueued again: the owner looks. The base is
+        // merged into a head behind it first, as for a merge: GitHub's test merge, which the file checks judge, is exact only at the tip.
+        const { required: queue, queued, entries } = repositoryOf(repo).mergeQueue(repo, pr.number);
         const enqueued = (poll.enqueued ??= new Map());
         // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && enqueued.get(at) === pr.headRefOid;
-        const pushed = queued || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
+        const ahead = queue && !queued && entries > 0;
+        const pushed = queued || ahead || again || holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
         if (queued) line = `wait: in the merge queue of ${base}`;
+        else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
           line = `not queued again, labelled ${NEEDS_OWNER}: ${pr.headRefOid.slice(0, 7)} left the merge queue of ${base} unmerged`;
           ownerTakes(pr, line);

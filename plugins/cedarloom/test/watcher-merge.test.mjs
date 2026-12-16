@@ -91,7 +91,7 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
-  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false ;;
+  *isMergeQueueEnabled*) case "$head" in queue*) echo true ;; *) echo false ;; esac; echo false; echo 0 ;;
   *enqueuePullRequest*) [ "$head" = queue-other ] && echo other || echo "$head" ;;
   "pr view 7 -R o/r --json id --jq .id") echo PR_7 ;;
   "pr view 7 -R o/r --json number,"*) checks='[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}]'; [ "$head" = bare ] && checks='[]'; [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":'"$checks"',"mergeStateStatus":"CLEAN"}' ;;

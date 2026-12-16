@@ -210,8 +210,9 @@ export const githubLinks: RepositoryLinks = {
   },
 };
 
-// The merge queue queries: whether a pull request's base requires one and whether it is queued, and its head once enqueued.
-const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue } } }';
+// The merge queue queries: whether a pull request's base requires one, whether it is queued and the queue's entries, and its head
+// once enqueued.
+const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue mergeQueue { entries(first: 1) { totalCount } } } } }';
 const ENQUEUE = 'mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { pullRequest { headRefOid } } } }';
 const DEQUEUE = 'mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }';
 
@@ -270,8 +271,8 @@ export const github = (run: Run): RepositoryProvider => {
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
     mergeQueue: (repo, n) => {
-      const [required, queued] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue' }).split('\n');
-      return { required: required === 'true', queued: queued === 'true' };
+      const [required, queued, entries] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.mergeQueue.entries.totalCount // 0)' }).split('\n');
+      return { required: required === 'true', queued: queued === 'true', entries: Number(entries) || 0 };
     },
     // enqueuePullRequest adds it only when it can be added at once, never by turning auto-merge on, and fails otherwise.
     enqueuePullRequest: (repo, n, head) => graphql(ENQUEUE, { id: nodeId(repo, n), head }, { jq: '.data.enqueuePullRequest.mergeQueueEntry.pullRequest.headRefOid // ""' }).trim() || null,
