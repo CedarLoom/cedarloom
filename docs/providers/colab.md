@@ -43,7 +43,7 @@ To send routine jobs to Colab first while falling back to your other routine mod
   "models": {
     "build": {
       "routine": [
-        { "agent": "opencode", "model": "colab/Qwen/Qwen3.6-27B-FP8" },
+        { "agent": "opencode", "model": "colab/Qwen/Qwen3.8-27B-FP8" },
         { "agent": "claude", "model": "sonnet", "effort": "medium" }
       ],
       "elevated": [{ "agent": "claude", "model": "opus", "effort": "high" }],
