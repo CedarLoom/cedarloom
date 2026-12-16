@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
-// doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
-// each run todo read.
+// processes from its install folder, and edits the user config. Its modules import no plugin code and keep no state of their own
+// but doctor's cache of the CedarLoom Directory's data and of the day's usage scan (doctor.mts), the status line's counts and the
+// head repository of each run todo read (todo.mts).
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
