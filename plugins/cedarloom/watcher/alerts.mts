@@ -37,7 +37,7 @@ const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
 // How a worker starts its dev container (docs/providers/session.md#shared-dev-container-image), and what it checks locally: CI runs the
 // rest on its pull request, and the merge waits for CI.
-export const CONTAINER = `Start a dev container with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
+export const CONTAINER = `Start a dev container only where the repository has one, with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
 export const CHECKS = 'Locally, run only the changed-files check the project\'s Commands name and the tests of what you changed. Full suites, browser and end-to-end tests run in CI on your pull request, whose checks gate the merge: never run them locally.';
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
