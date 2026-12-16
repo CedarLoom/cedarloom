@@ -411,6 +411,18 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
     { timestamp: '2026-12-01T09:02:01Z', type: 'session_meta', payload: { id: 'c6', cwd: '/w/edge', source: { subagent: { thread_spawn: { parent_thread_id: 'c1', agent_role: 'tied' } } } } },
     { timestamp: '2026-12-01T09:02:02Z', type: 'token_usage_record', payload: { response_id: 'r6', model: 'gpt-6.2-sol', usage: { input_tokens: 40, output_tokens: 4 } } },
   ]));
+  // Two Codex skill loads promoted before both fail: the usage after them goes to the skill the user named, not to a failed load.
+  writeFileSync(join(codexDir, 'rollout-7.jsonl'), jsonl([
+    { timestamp: '2026-12-01T11:00:00Z', type: 'session_meta', payload: { id: 'c7', cwd: '/w/edge' } },
+    { timestamp: '2026-12-01T11:00:01Z', type: 'response_item', payload: { type: 'message', role: 'user', id: 'u7', content: [{ text: '<skill><name>named</name>' }] } },
+    { timestamp: '2026-12-01T11:00:02Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'ca7', name: 'toolD', input: 'cat /p/skills/faila/SKILL.md' } },
+    { timestamp: '2026-12-01T11:00:03Z', type: 'token_usage_record', payload: { response_id: 'r7a', usage: { input_tokens: 5, output_tokens: 1 } } },
+    { timestamp: '2026-12-01T11:00:04Z', type: 'response_item', payload: { type: 'custom_tool_call', call_id: 'cb7', name: 'toolD', input: 'cat /p/skills/failb/SKILL.md' } },
+    { timestamp: '2026-12-01T11:00:05Z', type: 'token_usage_record', payload: { response_id: 'r7b', usage: { input_tokens: 5, output_tokens: 1 } } },
+    { timestamp: '2026-12-01T11:00:06Z', type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'ca7', output: [{ text: 'Script failed' }] } },
+    { timestamp: '2026-12-01T11:00:07Z', type: 'response_item', payload: { type: 'custom_tool_call_output', call_id: 'cb7', output: [{ text: 'Script failed' }] } },
+    { timestamp: '2026-12-01T11:00:08Z', type: 'token_usage_record', payload: { response_id: 'r7c', model: 'gpt-6.2-sol', usage: { input_tokens: 60, output_tokens: 6 } } },
+  ]));
   const ag = join(root, '.gemini', 'antigravity-cli');
   mkdirSync(join(ag, 'brain', 'ag1', '.system_generated', 'logs'), { recursive: true });
   mkdirSync(join(ag, 'conversations'), { recursive: true });
@@ -446,6 +458,7 @@ test('report call tokens: skips matched or unclosed Claude windows, isolates ski
   assert.equal(callInput('codex', 'tool', 'toolA'), 0);
   assert.equal(callInput('codex', 'tool', 'toolC'), 100);
   assert.equal(callInput('codex', 'skill', 'badcodex'), 0);
+  assert.deepEqual(['named', 'faila', 'failb'].map((n) => callInput('codex', 'skill', n)), [60, 0, 0]);
   assert.equal(callInput('codex', 'subagent', 'tied'), 80);
   assert.equal(callInput('antigravity', 'skill', 'good'), 26);
   assert.equal(callInput('antigravity', 'skill', 'bad'), 0);

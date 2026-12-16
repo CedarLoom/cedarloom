@@ -532,9 +532,8 @@ async function scan(args: string[], scores: boolean) {
     let subFirstTime: number | undefined;
     const subSpent = zero();
     let pendingTools: Usage[] = [];
-    let activeSkill: Usage | undefined;
-    let activeSkillCall: string | undefined;
-    let prevSkill: Usage | undefined;
+    // The skills credited in turn, the active one last: a failed load leaves it wherever it sits, so the latest load that has not failed is active.
+    let skills: { call: string | undefined; row: Usage }[] = [];
     let pendingSkills: { call: string | undefined; row: Usage }[] = [];
     for await (const line of records(file) as AsyncIterable<CodexLine | null>) {
       const p = line?.payload;
@@ -572,14 +571,11 @@ async function scan(args: string[], scores: boolean) {
           const spent: Spent = { input_tokens: Math.max(0, (Number(p.usage['input_tokens']) || 0) - readTokens - write), output_tokens: Number(p.usage['output_tokens']) || 0, cache_creation_input_tokens: write, cache_read_input_tokens: readTokens };
           count.spend(day, model, spent);
           if (isSubagent) addSpent(subSpent, spent);
-          if (activeSkill) addSpent(activeSkill, spent);
+          const active = skills.at(-1)?.row;
+          if (active) addSpent(active, spent);
           if (turnTools.length) splitSpent(turnTools, spent);
         }
-        if (loaded !== undefined) {
-          prevSkill = activeSkill;
-          activeSkill = loaded.row;
-          activeSkillCall = loaded.call;
-        }
+        if (loaded !== undefined) skills.push(loaded);
       } else if (line?.type === 'response_item' && (p.type === 'function_call' || p.type === 'custom_tool_call')) {
         const call = typeof p.call_id === 'string' && p.call_id ? p.call_id : undefined;
         if (call && calls.has(call)) continue;
@@ -612,9 +608,7 @@ async function scan(args: string[], scores: boolean) {
           const skill = typeof part?.text === 'string' ? /^<skill>\s*<name>([^<]+)<\/name>/.exec(part.text)?.[1] : undefined;
           if (skill) loaded = count.bump(time, 'skill', name(skill));
         }
-        activeSkill = loaded;
-        activeSkillCall = undefined;
-        prevSkill = undefined;
+        skills = loaded ? [{ call: undefined, row: loaded }] : [];
         pendingSkills = [];
       } else if (line?.type === 'response_item' && (p.type === 'custom_tool_call_output' || p.type === 'function_call_output')) {
         // The exec tool, which runs every other tool from a script, reports one that threw as "Script failed"; a script that
@@ -624,10 +618,7 @@ async function scan(args: string[], scores: boolean) {
         if (typeof text !== 'string' || !text.startsWith('Script failed')) continue;
         if (typeof p.call_id === 'string') {
           pendingSkills = pendingSkills.filter((s) => s.call !== p.call_id);
-          if (activeSkillCall === p.call_id) {
-            activeSkill = prevSkill;
-            activeSkillCall = undefined;
-          }
+          skills = skills.filter((s) => s.call !== p.call_id);
         }
         for (const row of calls.get(p.call_id) ?? []) row.errors++;
         if (calls.has(p.call_id)) calls.set(p.call_id, []);
