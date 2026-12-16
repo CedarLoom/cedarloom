@@ -257,6 +257,29 @@ test('ext add pins and validates', (t) => {
   assert.equal(JSON.parse(readFileSync(join(sha256Store, 'extensions.json'), 'utf8'))['sha256-ext'].commit, sha256Commit);
 });
 
+test('ext add follows an insteadOf rewrite between https and ssh, and refuses one to another transport', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ext-insteadof-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'repo');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest(), null, 2));
+  const head = commitAll(repo, 'v1');
+  // ssh as git runs it for ssh://example.invalid/<path>: its last argument is the upload-pack command, run here on the local repository.
+  const ssh = join(root, 'ssh');
+  writeFileSync(ssh, '#!/bin/sh\nfor last; do :; done\neval "exec git ${last#git-}"\n', { mode: 0o755 });
+  writeFileSync(join(root, '.gitconfig'), `[url "ssh://example.invalid"]\n\tinsteadOf = https://example.invalid\n[url "file://"]\n\tinsteadOf = https://other.invalid\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
+  const { env, store } = makeEnv(root);
+  const res = runExt(env, 'add', `https://example.invalid${repo}`);
+  assert.equal(res.status, 0, res.stderr);
+  const record = JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'];
+  assert.deepEqual([record.source, record.commit], [`https://example.invalid${repo}`, head]);
+  // A rewrite to file, a transport no https or ssh source may use, is refused and adds nothing.
+  assert.equal(runExt(env, 'remove', 'sample-ext').status, 0);
+  const other = runExt(env, 'add', `https://other.invalid${repo}`);
+  assert.equal(other.status, 1, other.stderr);
+  assert.equal(existsSync(join(store, 'sample-ext')), false);
+});
+
 test('ext list json', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-list-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

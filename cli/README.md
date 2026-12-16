@@ -508,6 +508,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 - Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials, or an extension `id` from the approved catalog (`plugins/cedarloom/core/extension-catalog.json`).
 - Without `--commit`, pins the catalog entry's commit (for a catalog id) or the remote `HEAD` (for a URL); with `--commit`, requires a full 40- or 64-character hex commit id.
 - Fetches and checks out with hooks, submodules and filters off; nothing from the extension runs at `add`.
+- Follows your git config's `url.<base>.insteadOf` rewrites: an https or ssh URL may be fetched over either, a `file://` URL over file alone, and a rewrite to any other transport is refused. `extensions.json` records the URL as typed.
 - Refuses an extension id already in the store, a catalog id whose manifest `id` does not match, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
 
 ### `cedarloom ext list [--json] [--catalog]`
