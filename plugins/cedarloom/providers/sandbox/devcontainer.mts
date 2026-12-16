@@ -504,7 +504,7 @@ async function up(given: string[]) {
   // The engine creates the volume on first use, owned by root: each run makes it writable for the container's user again, and creates
   // it before `up` needs it.
   // A sandbox's package cache is its own: a worker that wrote the one your containers share would run code there.
-  const packages = packagesVolume(sandbox ? `${repository}-sandbox` : repository);
+  const packages = packagesVolume(repository, Boolean(sandbox));
   run(engine, ['run', '--rm', '--user', '0', '--entrypoint', 'chmod', '-v', `${packages}:${PACKAGES_AT}`, image, '1777', PACKAGES_AT]);
   const override = join(gitDir, OVERRIDE);
   writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages, sandbox && { ...sandbox, workspace, source: realpathSync(workspace) }), null, 2));

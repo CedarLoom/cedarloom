@@ -50,9 +50,11 @@ export const program = (name: string) => {
 
 // The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
 export const IMAGE_PREFIX = 'cedarloom-';
-// The package cache volume of a shared image repository (devcontainer.mts imageRepository).
+// The package cache volume of a shared image repository (devcontainer.mts imageRepository), or the one its container sandbox's jobs
+// share apart from it (SANDBOX_PACKAGES).
 const PACKAGES_SUFFIX = '-packages';
-export const packagesVolume = (repository: string) => `${repository}${PACKAGES_SUFFIX}`;
+const SANDBOX_PACKAGES = '-sandbox';
+export const packagesVolume = (repository: string, sandbox = false) => `${repository}${sandbox ? SANDBOX_PACKAGES : ''}${PACKAGES_SUFFIX}`;
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
@@ -1273,7 +1275,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
   }
   // Then, on each engine whose images it read and each engine of shared.engines that is installed, the shared dev container images
   // (devcontainer.mts) and package cache volumes: an image goes once a newer one of its repository, of another key, replaced it, or
-  // with shared, once shared.watched does not name its repository; a volume goes once no shared image of its repository is left, or
+  // with shared, once shared.watched does not name its repository; a volume, a sandbox's one too, goes once no shared image of its repository is left, or
   // with shared, once shared.watched does not name it. No image goes that a container's image is or builds on (usedBy), and no volume
   // that a container uses, which the engine refuses too. The images of the newest key of a watched repository stay for the next
   // worker. The engines list images newest first.
@@ -1309,7 +1311,8 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
       } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
     }
     for (const volume of names.filter((v) => v.startsWith(IMAGE_PREFIX) && v.endsWith(PACKAGES_SUFFIX))) {
-      const repository = volume.slice(0, -PACKAGES_SUFFIX.length);
+      // A repository name ends in its hash, never in SANDBOX_PACKAGES.
+      const repository = volume.slice(0, -PACKAGES_SUFFIX.length).replace(new RegExp(`${SANDBOX_PACKAGES}$`), '');
       if ((only && !only.has(repository)) || (remaining.includes(repository) && !unwatched(repository))) continue;
       if (Date.now() > end) { kept.push(`${name} volume ${volume} not removed: no time left`); continue; }
       try {
