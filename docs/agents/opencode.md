@@ -24,3 +24,12 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 - **Skill IDs** carry the prefix `cedarloom-`: a skill found in a folder takes its ID from the path, so a bare `setup` can clash with another source. The user loads a skill as `@<skill-id>`.
 - **Agent files** load from `~/.config/opencode/agents/` or a project's `.opencode/agents/`. A Claude Code agent file is skipped: `tools` must be an object, and `model` must be `provider/model#variant`. Without `mode: subagent` an agent loads as `primary`. `effort` and `omitClaudeMd` are ignored. Restrictions go in `permissions`, a list of `{ action, resource, effect }` where the last match wins. Every agent starts from allow on everything, MCP tools included, so a limit starts with a deny of `*`.
 - **A V2 command is code**, not a Markdown template: its `execute` submits a new prompt. The plugin registers none.
+
+## Workers
+
+The worker provider is `plugins/cedarloom/providers/agent/opencode.mts`, built from OpenCode's source and untested against a live model.
+
+- **The main interface takes no model**, so every worker runs `opencode run`, also in a terminal window, where you watch it but cannot answer it. Orca launches the main interface, so the `orca` session provider refuses an OpenCode worker.
+- **Project config loads from every folder up to the root**: `.opencode`, `opencode.json` and `opencode.jsonc`, each able to add plugins. A worker refuses a branch or main checkout that holds one.
+- **`OPENCODE_CONFIG_DIR` replaces the global config folder**, which the worker's hook check reads, so the terminal provider sets it for the window.
+- **Usage limits** end a run with an `error` event whose `error.type` is a `provider.*` limit type; OpenCode retries a passing rate limit itself.

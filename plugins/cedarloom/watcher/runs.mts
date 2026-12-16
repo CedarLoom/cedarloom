@@ -5,7 +5,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '../providers/session/plain.mts';
-import { WORKERS, type WorkerAgent } from '../providers/agent/contract.mts';
+import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
 import { resolveSkillFile, skillsVersion } from '../core/skills.mts';
 import { burn, parseUsageSamples } from './account-usage.mts';
@@ -15,7 +15,7 @@ import { agentPost } from './thread.mjs';
 import { accountsMap, hookSettings } from '../core/config.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
-import { judges as judgesOf } from '../monitor/score.mts';
+import { CHILD_ARGS, judges as judgesOf } from '../monitor/score.mts';
 import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBrief, RUNS, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
@@ -237,9 +237,9 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
-  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>>; extra: Partial<Record<WorkerAgent, WorkerAgent[]>> }>();
+  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<Agent, number>>; extra: Partial<Record<Agent, Agent[]>> }>();
   // A suite's configurations on one agent, Claude's on a waiting model.
-  const onAgent = (suite: Suite, a: WorkerAgent): Suite => {
+  const onAgent = (suite: Suite, a: Agent): Suite => {
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
     return a === 'claude' && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
   };
@@ -252,16 +252,16 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
       const named = [...new Set(found.suite.tasks.map((t) => t.repo?.toLowerCase()))];
       const entry = named.length === 1 ? repos.find(([repo]) => repo.toLowerCase() === named[0]) : undefined;
       const tasks = ofSplit(found.suite, 'dev').tasks.length;
-      const runs = Object.fromEntries(WORKERS.map((a) => [a, tasks * onAgent(found.suite, a).configurations.length]));
+      const runs = Object.fromEntries(AGENTS.map((a) => [a, tasks * onAgent(found.suite, a).configurations.length]));
       if (!entry) skip(`the suite ${name} names no one watched repository in its tasks (repo, else a title owner/repo#n)`);
       else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
       else {
         let repoCfg: Config;
         try { repoCfg = loader(['--repo', entry[0]]); } catch (e) { skip(message(e)); continue; }
-        const extra = Object.fromEntries(WORKERS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
+        const extra = Object.fromEntries(AGENTS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
           const { reviewer, judge } = diffReviewers(repoCfg.models, a);
-          const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x): x is WorkerAgent => x !== a && (WORKERS as string[]).includes(x)))] : [];
+          const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x) => x !== a))] : [];
           return [a, others];
         }));
         suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs, extra });
@@ -269,11 +269,11 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
     }
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
-  // A leftover run spends a worker agent's usage room; a batch provider's judge (Colab) has none, so cedarloom score runs it.
-  const judges = features.judge ? judgesOf().filter((j) => (WORKERS as string[]).includes(j.agent)) : [];
-  const benchAgents = WORKERS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
+  // A leftover run spends a child-run judge agent's usage room; a batch provider's judge (Colab) has none, so cedarloom score runs it.
+  const judges = features.judge ? judgesOf().filter((j) => Object.hasOwn(CHILD_ARGS, j.agent)) : [];
+  const benchAgents = AGENTS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
   const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
-  const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
+  const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as Agent)])];
   if (!agents.length) return;
   const measured = measure(DIR, agents, () => hostReadings(accountsMap(cfg.accounts)));
   let samples: ReturnType<typeof parseUsageSamples> = null;
@@ -282,10 +282,10 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   const max = typeof cfg.maxWorkers === 'number' ? cfg.maxWorkers : measured.config?.maxWorkers;
   const workers = Math.min(HARD_MAX, typeof max === 'number' ? max : measured.machine?.cores ?? HARD_MAX);
   const now = Date.now();
-  const left = (agent: WorkerAgent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
-  const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<WorkerAgent, ReturnType<typeof left>>>;
+  const left = (agent: Agent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
+  const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<Agent, ReturnType<typeof left>>>;
   const benchLeft = benchAgents.map((a) => ({ agent: a, left: leftByAgent[a] ?? null }));
-  const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: leftByAgent[j.agent as WorkerAgent] ?? null }));
+  const judgeLeft = judges.map((j) => ({ agent: j.agent as Agent, left: leftByAgent[j.agent as Agent] ?? null }));
   const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites, room: leftByAgent } : null, judgeLeft);
   const chosen = (next?.kind === 'bench' ? benchLeft : judgeLeft).find((j) => j.agent === next?.agent)?.left;
   if (!next || !chosen) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');

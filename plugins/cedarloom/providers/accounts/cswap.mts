@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { program } from '../../core/git.mts';
 import { counted, LOOK_AHEAD_MS } from '../../watcher/account-usage.mts';
-import type { Account, AgentUsage, Window, Windows, WorkerAgent } from '../agent/contract.mts';
+import type { Account, AgentUsage, Window, Windows, Agent } from '../agent/contract.mts';
 import { call, env, failed, iso, isObject, json, line, percent, unknown } from '../agent/usage.mts';
 import type { AccountLoginCheck, AccountsProvider, PickedAccount, PickOptions, WrappedCommand } from './contract.mts';
 
@@ -75,7 +75,7 @@ export function cswapRoom(listText: string, configText: string): { accounts: num
   return { accounts: accounts.length, room };
 }
 
-async function read(agentName: WorkerAgent): Promise<AgentUsage> {
+async function read(agentName: Agent): Promise<AgentUsage> {
   if (agentName !== 'claude') return unknown(agentName, 'cswap', 'cswap supports claude only');
   const file = program('cswap');
   if (!file) return unknown('claude', 'cswap', 'cswap is not on PATH');
@@ -94,7 +94,7 @@ async function read(agentName: WorkerAgent): Promise<AgentUsage> {
 }
 
 // Login status check for `cedarloom doctor`: reads only account numbers and usageStatus, never email addresses or raw output.
-async function check(agentName: WorkerAgent): Promise<AccountLoginCheck> {
+async function check(agentName: Agent): Promise<AccountLoginCheck> {
   if (agentName !== 'claude') return { provider: 'cswap', state: 'skipped', text: 'cswap supports claude only' };
   const file = program('cswap');
   if (!file) return { provider: 'cswap', state: 'skipped', text: 'cswap is not on the PATH' };

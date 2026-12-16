@@ -12,7 +12,8 @@ import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
 
 // Each agent's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
-// agent's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error),
+// agent's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error;
+// OpenCode: packages/core/src/session/to-session-error.ts),
 // not captured from a live run.
 const fixture = (agent) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url)), 'utf8');
 // Local times, as the agents print them.
@@ -31,6 +32,8 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
   assert.deepEqual(agent('codex').limitOf(JSON.stringify({ type: 'turn.failed', error: { message: 'You’ve hit your usage limit. Try again later.' } }), at), { resetsAt: null });
   // One object across lines, as a CLI may print it; a zone other than this machine's names no reset the watcher can trust.
   assert.deepEqual(agent('antigravity').limitOf(JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.deepEqual(agent('opencode').limitOf(fixture('opencode'), at), { resetsAt: at + 3_600_000 });
+  assert.deepEqual(agent('opencode').limitOf(JSON.stringify({ type: 'error', error: { type: 'provider.rate-limit', message: 'Rate limited' } }), at), { resetsAt: null });
   assert.deepEqual(agent('claude').limitOf(JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });
   for (const [name, output] of [
     ['claude', JSON.stringify({ type: 'result', is_error: false, result: 'You’ve hit your session limit · resets 2pm' })],
@@ -44,6 +47,8 @@ test('usage limit: each agent\'s limit output gives its reset, and no other end 
     ['antigravity', JSON.stringify({ response: 'You have exhausted your capacity on this model.' })],
     ['claude', fixture('codex')],
     ['antigravity', ''],
+    ['opencode', JSON.stringify({ type: 'error', error: { type: 'provider.auth', message: 'Invalid API key' } })],
+    ['opencode', JSON.stringify({ type: 'text', part: { text: 'provider.quota' } })],
   ]) assert.equal(agent(name).limitOf(output, at), null, `${name}: ${output}`);
 });
 
