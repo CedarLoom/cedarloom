@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../../watcher/policy.mjs';
 import { github, runner } from '../../../providers/repository/github.mts';
-import type { IssueProvider } from '../../../providers/issues/contract.mts';
+import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
 import { githubIssues } from '../../../providers/issues/github.mts';
 import { FROM_BACKLOG } from '../../../watcher/watch.mts';
 import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
@@ -31,7 +31,9 @@ type Action = {
 type Plan = { id: string; repo: string; actions: Action[] };
 type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue: number; result: 'done' | 'skipped' | 'failed'; why?: string; updatedAt?: string; at: string };
 type Failure = { at: string; error: string };
-type View = { state: string; stateReason: string | null; updatedAt: string; title: string; body: string; labels: { name: string }[]; milestone: { title: string } | null; comments: { body: string; createdAt: string; author: { login: string } | null }[]; blockedBy?: string[] };
+// An issue with its comments and, for a blocked-by action, each blocker as owner/repo#n, open or closed, the list the watcher reads
+// (docs/watcher/start-order.md#ready-issues, Blocked).
+type View = Issue & { comments: Post[]; blockedBy?: string[] };
 
 const BASE = '.cedarloom/backlog';
 // No . or .. as the name: the plan's repository and a blocker's go into gh api paths.
@@ -46,9 +48,6 @@ const STATUSES = ['not implemented', 'partial', 'on default branch', 'released',
 const CRITERIA = ['goal', 'checks', 'scope', 'context'];
 // A blocker in another repository: owner/repo#n.
 const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
-// Each blocker as owner/repo#n, open or closed, the list the watcher reads (docs/watcher/start-order.md#ready-issues, Blocked), one JSON
-// string per line, the form the issue provider parses.
-const BLOCKERS = '.[] | "\\(.repository_url | sub("^.*/repos/"; ""))#\\(.number)" | tojson';
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 const PAGE = 50;
@@ -216,7 +215,7 @@ function checkLog(plan: Plan, log: LogEntry[]) {
 
 // The marker every comment of an action carries, so a rerun finds the comment it already posted.
 const markerOf = (plan: Plan, a: Action) => `<!-- backlog:${plan.id}/${a.id} -->`;
-const marked = (view: View, plan: Plan, a: Action, me: string) => view.comments.find((c) => c.author?.login === me && c.body.includes(markerOf(plan, a)));
+const marked = (view: View, plan: Plan, a: Action, me: string) => view.comments.find((c) => c.author === me && c.body.includes(markerOf(plan, a)));
 const posted = (view: View, plan: Plan, a: Action, me: string) => marked(view, plan, a, me) !== undefined;
 const markedText = (plan: Plan, a: Action, text: string) => `${text}\n\n${markerOf(plan, a)}`;
 const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
@@ -247,7 +246,7 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
     case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
     case 'defer': return labels.some((n) => same(n, DEFERRED));
-    case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone?.title === a.milestone;
+    case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone === a.milestone;
     case 'close': return view.state === 'CLOSED' && view.stateReason === STATE_REASON[a.reason ?? 'completed'];
     case 'reopen': return view.state === 'OPEN';
     case 'blocked-by': return (view.blockedBy ?? []).some((r) => same(r, refOf(plan, a))) !== (a.unblock === true);
@@ -292,8 +291,8 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   };
   const issues = tracker(gh);
   const view = (a: Action): View => {
-    const v = issues.view<View>(plan.repo, a.issue, 'state,stateReason,updatedAt,title,body,labels,milestone,comments');
-    if (a.kind === 'blocked-by') v.blockedBy = issues.blockers<string>(plan.repo, a.issue, BLOCKERS, false);
+    const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
+    if (a.kind === 'blocked-by') v.blockedBy = issues.blockers(plan.repo, a.issue, false).map((b) => `${b.repo}#${b.number}`);
     return v;
   };
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
@@ -320,7 +319,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       // This plan's own last write to the issue moved updatedAt; any later change is someone else's.
       const expected = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
       // This action's own note, posted by a run that failed before it logged the time, moved updatedAt too. No slack past the note's time: a later updatedAt may be someone else's edit, so it skips for a refreshed approval.
-      const own = a.note !== undefined ? marked(before, plan, a, me)?.createdAt : undefined;
+      const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
       const limit = own === undefined ? Date.parse(expected) : Math.max(Date.parse(expected), Date.parse(own));
       // Fail closed: an unreadable time compares false and skips the action.
       if (!(Date.parse(before.updatedAt) <= limit)) { note(a, 'skipped', { why: `changed since the plan (updatedAt ${before.updatedAt})` }); continue; }

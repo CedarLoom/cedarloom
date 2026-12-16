@@ -9,6 +9,7 @@ import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readd
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
+import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import type { SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const { basename, dirname, join } = posix;
@@ -173,14 +174,10 @@ function rulesIn(config: string) {
 const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
 
 // How git and gh in the sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
-// then gh's, which answers with GH_TOKEN. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
+// then gh's, which answers with the GitHub token. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
 // with key by the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in the private home.
-function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, tokens: Tokens) {
-  // gh reads GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host, GH_TOKEN for github.com and *.ghe.com.
-  const enterprise = !/^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host);
+function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string) {
   return {
-    CLAUDE_CODE_OAUTH_TOKEN: tokens.claude,
-    [enterprise ? 'GH_ENTERPRISE_TOKEN' : 'GH_TOKEN']: tokens.github,
     // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
     GIT_CONFIG_GLOBAL: '/dev/null',
     GH_CONFIG_DIR: join(home, '.config', 'gh'),
@@ -199,18 +196,33 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
   };
 }
 
-// The host variables a worker keeps, none a secret: the locale, the terminal type, the Compose project and gh's host.
-const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME|GH_HOST)$/;
+// The host variables a worker keeps, none a secret: the locale, the terminal type, the Compose project, and the host variable of each
+// repository and issue provider's CLI, as GH_HOST, when set.
+const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
+const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
 
-// The whole environment of srt and, through it, the worker: KEPT of host, the job's bin folder before the PATH entries kept, the
-// private home with Claude Code's config folder in it, and the user's config home. srt's own temp folder (srtTemp), for its proxy
-// sockets: on macOS the worker cannot reach it, on Linux it reads it and opens no socket there. srt hands the worker
-// CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its cache there too, and Node.js fetch goes through srt's proxy only with
-// NODE_USE_ENV_PROXY.
-function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>): NodeJS.ProcessEnv {
+// The Claude token in CLAUDE_CODE_OAUTH_TOKEN, and each provider's token in the variable its CLI reads it from for the host its host
+// variable names in host (GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host); a provider the registry does not list is refused.
+function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
+  const env: Record<string, string> = {};
+  for (const [name, token] of Object.entries(tokens.providers)) {
+    const spec = Object.hasOwn(PROVIDER_ENV, name) ? PROVIDER_ENV[name] : undefined;
+    if (!spec) throw new Error(`srt: ${name} is no repository or issue provider`);
+    env[spec.token(host[spec.host] || undefined)] = token;
+  }
+  return { ...env, CLAUDE_CODE_OAUTH_TOKEN: tokens.claude };
+}
+
+// The whole environment of srt and, through it, the worker: the configured tokens first (tokenEnv), so no other setting here takes a
+// token's name, then KEPT of host, the job's bin folder before the PATH entries kept, the private home with Claude Code's config folder
+// in it, and the user's config home. srt's own temp folder (srtTemp), for its proxy sockets: on macOS the worker cannot reach it, on
+// Linux it reads it and opens no socket there. srt hands the worker CLAUDE_CODE_TMPDIR, <job>/tmp, as its TMPDIR. xcrun keeps its
+// cache there too, and Node.js fetch goes through srt's proxy only with NODE_USE_ENV_PROXY.
+function srtEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, tokens: Record<string, string>): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
   return {
-    ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k))),
+    ...tokens,
+    ...Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k) || (PROVIDER_HOSTS.has(k) && host[k]))),
     PATH: [join(dir, 'bin'), ...entries].join(':'),
     HOME: home,
     TMPDIR: srtTemp(dir),
@@ -328,7 +340,7 @@ export const srt: SandboxProvider = {
   // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them, and with an srt
   // that is no longer the real file check found.
   wrap(command, job, tokens) {
-    if (!job.git || !tokens?.claude || !tokens.github) throw new Error('srt: a worker needs its Claude token, GitHub token, gh and git identity');
+    if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
     // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
     const gh = must(job.git.gh);
@@ -346,9 +358,9 @@ export const srt: SandboxProvider = {
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, srt: dirname(dirname(job.program)), read, domains: domainsOf(job), port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
-    const git = gitEnv(gh, host, key, job.git, join(dir, 'home'), tokens);
+    const git = gitEnv(gh, host, key, job.git, join(dir, 'home'));
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.
-    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git) };
+    return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git, tokenEnv(command.env, tokens)) };
   },
   proxied: (job) => domainsOf(job).length === 0,
   // srt's temp folder of the job, which on Linux lies outside the job folder: only a real folder of this user's, never through a link.

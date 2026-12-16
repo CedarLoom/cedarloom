@@ -116,16 +116,14 @@ const gitDir = git(worktree, 'rev-parse', '--absolute-git-dir');
 const head = git(worktree, 'rev-parse', 'HEAD');
 const pinnedGit = hookFreeGit(worktree, undefined, undefined, { GIT_DIR: gitDir, GIT_WORK_TREE: worktree });
 const g: Git = (...args) => pinnedGit(...args).trim();
-// The job's containers stop first, so nothing in them writes on; then the .git file git wrote comes back, so the cleanup's git reads
-// this worktree's git folder.
-const settle = () => {
-  const lines = stopContainers(jobContainers([worktree])).kept;
-  if (lines.length) console.error(oneLine(lines.join('; ')));
+// The .git file git wrote comes back, so the reset and the cleanup's git read this worktree's git folder.
+const restore = () => {
   if (dotGit && !regular(join(worktree, '.git'))?.equals(dotGit)) {
     rmSync(join(worktree, '.git'), { recursive: true, force: true });
     writeFileSync(join(worktree, '.git'), dotGit, { flag: 'wx' });
   }
 };
+const logged = (run: () => void) => { try { run(); } catch (error) { console.error(oneLine((error as Error).message)); } };
 let result: { summary: string; reason: null } | { reason: string };
 try {
   result = { summary: regenerate(dir, branch, worktree, g, head, gitDir), reason: null };
@@ -133,11 +131,19 @@ try {
   result = { reason: oneLine(e instanceof Failed ? e.message : `the regenerate job failed: ${(e as Error).message}`) };
   console.error(result.reason);
 }
-try { settle(); } catch (error) { console.error(oneLine((error as Error).message)); }
-// Back to the head as it was, so the cleanup finds no work to save.
-if (result.reason !== null) {
-  for (const args of [['reset', '--hard', '--quiet', head], ['clean', '-fdq']]) {
-    try { g(...args); } catch (error) { console.error(oneLine((error as Error).message)); }
-  }
-}
+// Restore, reset and result come before the containers stop: a hung engine can make the stop's SIGKILL land first. A container still
+// running may write the .git file again, so it is restored once more after they stop.
+logged(restore);
+// Back to the head as it was, so the cleanup finds no work to save; again after the stop, as a step the stop ended on the host may
+// have written on in its container.
+const reset = () => {
+  if (result.reason !== null) for (const args of [['reset', '--hard', '--quiet', head], ['clean', '-fdq']]) logged(() => void g(...args));
+};
+reset();
 write(dir, result);
+logged(() => {
+  const lines = stopContainers(jobContainers([worktree])).kept;
+  if (lines.length) console.error(oneLine(lines.join('; ')));
+});
+logged(restore);
+reset();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { githubLinks } from '../providers/repository/github.mts';
+import { github, githubLinks } from '../providers/repository/github.mts';
 
 // Runs fn with GH_HOST set to host, or unset without one.
 const onHost = (host, fn) => {
@@ -51,4 +51,15 @@ test('github links: an issue, pull request or run link names its repository and 
     ['https://evil.example\\.github.com/owner/repo/pull/1', undefined],
     ['https://user@www.github.com/owner/repo/pull/1', undefined],
   ]) assert.deepEqual(onHost(host, () => githubLinks.parseWebUrl(url)), found, url);
+});
+
+test('github rulesets: a ruleset deleted between the list and its read is left out, and any other failed read throws', () => {
+  const RULESET = { target: 'tag', active: true, bypassed: false, include: ['~ALL'], exclude: [], rules: ['deletion'] };
+  const failing = (stderr) => (args) => {
+    if (args.join(' ').startsWith('api --paginate repos/o/r/rulesets')) return '1\n2\n';
+    if (args[1] === 'repos/o/r/rulesets/1') return JSON.stringify(RULESET);
+    throw Object.assign(new Error('gh failed'), { stderr });
+  };
+  assert.deepEqual(github(failing('gh: Not Found (HTTP 404)')).rulesets('o/r'), [RULESET]);
+  assert.throws(() => github(failing('gh: Server Error (HTTP 500)')).rulesets('o/r'), /gh failed/);
 });

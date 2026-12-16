@@ -35,12 +35,12 @@ writeFileSync(issuesFile, '[]');
 writeFileSync(prsFile, '[]');
 // The check contexts of RED, one JSON line each: run 12 is o/r's own, run 13 one a fork pull request started at RED.
 const contextsFile = join(root, 'contexts');
-const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { workflow: { name: 'ci' } } } });
+const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { databaseId: run, workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
 // The checks o/r's recent pull requests report, one JSON line each: ci's lint and unit run on pull requests too.
 const prChecksFile = join(root, 'pr-checks');
-const prCheck = (conclusion) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
+const prCheck = (conclusion) => ['lint', 'unit'].map((name) => `${JSON.stringify({ name, status: 'COMPLETED', conclusion: name === 'unit' ? conclusion : 'SUCCESS', checkSuite: { workflowRun: { workflow: { name: 'ci' } } } })}\n`).join('');
 writeFileSync(prChecksFile, prCheck('SUCCESS'));
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
 const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
@@ -74,15 +74,15 @@ case "$*" in
   *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api -i repos/o/r/actions/workflows?per_page=100"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n9\\n' ;;
   "api --paginate repos/o/r/actions/runs?head_sha=${RED}&"*) while IFS= read -r l; do echo "$l"; done < '${redRunsFile}' ;;
-  "api --paginate repos/o/r/actions/runs/12/jobs"*) echo '{"id":12,"name":"unit","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Test","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
+  "api --paginate repos/o/r/actions/runs/12/jobs"*) echo '{"id":12,"name":"unit","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Test","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/12/logs") printf '2026-12-07T06:00:05.000Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts\n' ;;
-  "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
+  "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","startedAt":"2026-12-07T06:00:00Z","completedAt":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","startedAt":"2026-12-07T06:00:01Z","completedAt":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   'issue list -R o/r --state all --search in:title "Main red at bbbbbbb" '*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${ownFile}' ;;
   "issue view 9 -R o/r --json comments"*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${commentFile}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
-  "issue view 4 -R o/r --json state"|"issue view 5 -R o/r --json state"|"issue view 6 -R o/r --json state") echo '{"state":"OPEN"}' ;;
+  "issue view "[456]" -R o/r --json state,"*) echo '{"state":"OPEN","stateReason":"","title":"Main red at bbbbbbb","body":"","labels":[],"milestone":null,"createdAt":"2026-12-07T00:00:00Z","updatedAt":"2026-12-07T00:00:00Z"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -134,7 +134,7 @@ test('watcher red default branch: a fix worker that ended without a pull request
 });
 
 test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and no owner issue', () => {
-  writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: 1, workflow_id: 3, created_at: '2026-12-07T06:00:00Z', head_repository: { full_name: 'o/r' } })}\n`);
+  writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: 1, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   try {
     jobs([busy]);
     const { lines, gh } = run(new Map());
@@ -147,7 +147,7 @@ test('watcher red default branch: a failed job whose runner log says no runner t
 });
 
 test('watcher red rerun asked: a fix worker that found no cause in the code gets the failed runs rerun once, and a commit still red after it keeps the owner issue', () => {
-  const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: n, workflow_id: 3, created_at: '2026-12-07T06:00:00Z', head_repository: { full_name: 'o/r' } })}\n`);
+  const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
   const fix = { job: 'rerun', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() };
   const edit = (gh) => gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   try {
@@ -214,7 +214,7 @@ test('watcher red default branch: a failed push-only run holds no merge and star
 
 const WORKFLOW = '.github/workflows/refresh.yml';
 const TITLE = `Workflow failed: ${WORKFLOW}`;
-const wfRun = (id, conclusion, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', run_attempt: 1, workflow_id: 9, created_at: `2026-12-0${id}T06:00:00Z`, html_url: `https://github.com/o/r/actions/runs/${id}` });
+const wfRun = (id, conclusion, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', attempt: 1, workflowId: 9, createdAt: `2026-12-0${id}T06:00:00Z`, url: `https://github.com/o/r/actions/runs/${id}` });
 const workflowCase = (runs, issues) => {
   writeFileSync(runsFile, `${runs.join('\n')}\n`);
   writeFileSync(issuesFile, JSON.stringify(issues));

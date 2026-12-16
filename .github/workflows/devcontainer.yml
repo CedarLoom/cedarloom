@@ -13,6 +13,7 @@ on:
       - 'plugins/cedarloom/test/git-repo.mjs'
       - 'plugins/cedarloom/core/git.mts'
       - '.github/workflows/devcontainer.yml'
+      - '.github/tools/**'
   pull_request:
     paths:
       - 'plugins/cedarloom/providers/sandbox/devcontainer.mts'
@@ -21,6 +22,7 @@ on:
       - 'plugins/cedarloom/test/git-repo.mjs'
       - 'plugins/cedarloom/core/git.mts'
       - '.github/workflows/devcontainer.yml'
+      - '.github/tools/**'
 
 permissions: {}
 
@@ -42,10 +44,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
-      # Bumped by hand (.github/dependabot.yml): Dependabot does not read `run:` lines.
+      # The dev container CLI by the hash in .github/tools/package-lock.json.
       - name: Install the dev container CLI
-        run: | # zizmor: ignore[adhoc-packages] an exact version
-          npm install --global @devcontainers/cli@0.90.0 --no-audit --no-fund
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
       # A selected builder that cannot read the engine's image store: the script builds on the engine's own builder all the same.
       - name: Select a docker-container builder
         run: docker buildx create --name container --driver docker-container --use

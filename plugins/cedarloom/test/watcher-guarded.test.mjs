@@ -35,7 +35,7 @@ if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url
 `);
 // The copy's GitHub repository provider is one the guard does not cover.
 const contract = join(plugin, 'providers', 'repository', 'contract.mts');
-writeFileSync(contract, readFileSync(contract, 'utf8').replace('github: { experimental: false, guarded: true }', 'github: { experimental: false, guarded: false }'));
+writeFileSync(contract, readFileSync(contract, 'utf8').replace('github: { experimental: false, guarded: true,', 'github: { experimental: false, guarded: false,'));
 assert.match(readFileSync(contract, 'utf8'), /guarded: false/);
 const WATCHER = join(plugin, 'watcher', 'cedarloom.mts');
 
