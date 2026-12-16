@@ -1369,7 +1369,8 @@ function pause(id: string) {
   if (!running(job) || !signalGroup(job.pid, 'SIGSTOP')) return { job: id, paused: false, reason: 'the worker is not running' };
   // A sandboxed job's runner, the group's leader, goes on alone: it only waits for the CLI and renews a GitHub App's token, which is
   // then fresh when the worker resumes.
-  if ('sandbox' in job && job.sandbox !== 'none') process.kill(job.pid, 'SIGCONT');
+  // A runner that ended meanwhile (ESRCH) leaves nothing to renew.
+  if ('sandbox' in job && job.sandbox !== 'none') try { process.kill(job.pid, 'SIGCONT'); } catch { /* ended */ }
   return { job: id, paused: true };
 }
 

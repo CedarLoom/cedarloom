@@ -156,7 +156,7 @@ When `workers.tokens.github` configures a GitHub App, the watcher resolves its `
 - a command that fails, runs past its time, prints more than 64 KiB or prints nothing;
 - a token that holds a space, a control character or a character outside ASCII;
 - a key that `ssh-keygen` cannot read without a passphrase;
-- a GitHub App key that is no RSA private key, an origin that names no repository on the `gh` host or an SSH alias of another host, a `continue` whose origin names another repository than its job's, and a token request that fails: an HTTP error, a timeout, or an answer without a token or with an expiry not 20 to 65 minutes ahead;
+- a GitHub App key that is no RSA private key, an origin that names no repository on the `gh` host or an SSH alias of another host, an scp-form origin without `ssh` in an absolute folder of `PATH` or one `ssh -G` cannot resolve, a `continue` whose origin names another repository than its job's, and a token request that fails: an HTTP error, a timeout, or an answer without a token or with an expiry not 20 to 65 minutes ahead;
 - no `gh` in an absolute folder of `PATH`;
 - no `user.name` or `user.email` in the clone's git config, read without any `GIT_CONFIG_*` variable of the watcher's;
 - an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
