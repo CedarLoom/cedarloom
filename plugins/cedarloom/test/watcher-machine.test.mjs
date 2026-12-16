@@ -40,7 +40,7 @@ test('watcher machine check: with containerEngine podman, a Podman that does not
   ]);
 });
 
-test('watcher machine check: with containerEngine docker, a Docker that does not answer opens an incident on docker info and runs no machine start', async () => {
+test('watcher machine check: with containerEngine docker, a Podman incident ends, a Docker that does not answer opens an incident on docker info and runs no machine start', async () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-docker-'));
   process.env.XDG_STATE_HOME = join(root, 'state');
   process.env.XDG_CONFIG_HOME = join(root, 'config');
@@ -56,13 +56,14 @@ test('watcher machine check: with containerEngine docker, a Docker that does not
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ containerEngine: 'docker' }));
   const { checkMachine } = await import('../watcher/cedarloom.mts');
-  const machine = { incident: null };
+  // An incident Podman left open, before containerEngine named Docker, ends.
+  const machine = { incident: { reading: { check: 'Podman VM disk', ok: false, value: '97% used', command: 'podman machine list, then podman machine ssh <running machine> df -h /' }, started: true } };
   await checkMachine(machine);
   assert.deepEqual(machine.incident?.reading, { check: 'Docker answers', ok: false, value: 'exit 1', command: 'docker info' });
   writeFileSync(up, '');
   await checkMachine(machine);
   assert.equal(machine.incident, null);
-  assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), ['docker info --format {{.Architecture}}', 'docker info --format {{.Architecture}}']);
+  assert.equal(readFileSync(calls, 'utf8').includes('podman'), false);
 });
 
 test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a machine incident, none without the key; a failed ping is logged without the URL', async (t) => {

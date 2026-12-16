@@ -62,7 +62,6 @@ const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugi
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The container engines containerEngine names, which the machine checks know (watcher/machine.mts).
-const ENGINES = ['podman', 'docker'];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
@@ -255,7 +254,7 @@ type Resolved = {
   // tokens holds the set ones by provider name.
   workers: { plugins: string[]; tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
-  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none, srt or podman; the only hosts an srt worker
+  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none, srt, podman or docker; the only hosts an srt worker
   // reaches, none for its open network; and the engine network a container sandbox joins, null for the engine's own.
   sandbox: string;
   sandboxDomains: string[];
@@ -823,7 +822,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     const hours = doc[key];
     if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
   }
-  if (doc['containerEngine'] !== undefined && !ENGINES.includes(doc['containerEngine'] as string)) found.push('containerEngine: must be "podman" or "docker", the engines the machine checks know');
+  if (doc['containerEngine'] !== undefined && !CONTAINER_SANDBOXES.includes(doc['containerEngine'] as string)) found.push(`containerEngine: must be ${CONTAINER_SANDBOXES.map((e) => `"${e}"`).join(' or ')}, the engines the machine checks know`);
   const notify = doc['notify'];
   if (notify !== undefined) {
     const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat', 'command']);
@@ -2022,7 +2021,7 @@ function configSchema(): Schema {
       logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.'), command: { type: 'array', minItems: 1, prefixItems: [pattern(ABSOLUTE, 'The absolute path of the program.')], items: strings, description: 'A program and its arguments, run with no shell, that gets each notification as one JSON line on stdin.' } }, 'Where the watcher sends notifications.'),
-    containerEngine: { enum: [...ENGINES], description: 'The container engine whose failure holds the watcher\'s starts.' },
+    containerEngine: { enum: [...CONTAINER_SANDBOXES], description: 'The container engine whose failure holds the watcher\'s starts.' },
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
   const effects: Record<string, Effect[]> = {

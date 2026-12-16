@@ -28,7 +28,10 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
     const seed = join(root, 'seed');
     mkdirSync(join(seed, '.devcontainer'), { recursive: true });
     const seedGit = initRepo(seed);
-    writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), `{ "image": "${IMAGE}" }\n`);
+    // The container runs as the user CEDARLOOM_ENGINE_TEST_USER names, where set (the Docker CI step: Docker Engine runs as root, and the sandbox fails
+    // a run whose files land as root).
+    const user = process.env.CEDARLOOM_ENGINE_TEST_USER;
+    writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), JSON.stringify({ image: IMAGE, ...(user ? { containerUser: user, remoteUser: user, updateRemoteUserUID: false } : {}) }));
     seedGit('add', '-A');
     seedGit('commit', '-qm', 'dev container');
     const clone = join(root, 'clone');
@@ -72,11 +75,7 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
     assert.deepEqual(jobContainers([worktree], [ENGINE]).containers.map((c) => c.running), [false]);
   } finally {
     const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
-    // Docker Engine's container root writes files this user cannot remove: a container of the image removes them.
-    try { rmSync(root, { recursive: true, force: true }); } catch {
-      spawnSync(program(ENGINE), ['run', '--rm', '--mount', `type=bind,source=${root},target=/r`, IMAGE, 'rm', '-rf', '/r/job', '/r/worktree']);
-      rmSync(root, { recursive: true, force: true });
-    }
+    rmSync(root, { recursive: true, force: true });
     assert.deepEqual(left.kept, []);
   }
 });

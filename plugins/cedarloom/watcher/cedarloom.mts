@@ -3947,6 +3947,11 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     machine.incident = null;
     return;
   }
+  // An incident of the engine the config named before ends: the other engine never reads its check.
+  if (machine.incident && !machine.incident.reading.command.startsWith(`${engine} `)) {
+    log(`machine check: containerEngine is ${engine} now, the machine incident ends`);
+    machine.incident = null;
+  }
   // An engine on no folder of PATH fails its answers check.
   const run = (args: string[]) => execFileSync(program(engine), args, { encoding: 'utf8', env: watcherEnv(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
   const now = engine === 'docker' ? dockerReadings(run) : readings(run, process.platform === 'linux');
