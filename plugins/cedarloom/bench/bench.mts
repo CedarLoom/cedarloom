@@ -51,7 +51,7 @@ const ANY_AGENT: Variant[] = ['full', 'no-review', 'no-recheck'];
 // review: the one reviewer of the review and fix rounds of its runs, in place of the user config's models.review.
 export type Reviewer = { agent: WorkerAgent; model: string; effort?: string };
 export type Configuration = { agent: WorkerAgent; model: string; effort?: string; variant: Variant; review?: Reviewer; version?: string };
-// A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
+// A task and a suite of a bench suite file (docs/plugins/suites.md): successCriteria holds the task's checks, startingRepoRefs its commit. repo:
 // the task's owner/repo as written, else that of a title owner/repo#n; none without either. mergeRef: the commit that solved it, the
 // merge of its closing pull request; its checks must fail at its start and pass there. referencePaths: the files at mergeRef that
 // grade a run, written over its clone before the checks, so a test the worker wrote does not.

@@ -105,7 +105,7 @@ test('scorer selection: scoring.scorers of the local config narrows the run for 
   assert.equal(lines.filter((l) => l.startsWith('acme/app: not graded')).length, 1);
 });
 
-test('a scorer file is read in the Open Factory Spec shape, and lint names what breaks it', () => {
+test('a scorer file is read by its format, and lint names what breaks it', () => {
   const good = '---\nname: tidy\ndescription: "Tidy runs."\nscopeMode: task\nx-team: core\nlabels:\n  - value: tidy\n    score: 1\n    description: "No mess: none."\n  - value: messy\n    score: 0.25\npassingScore: 0.5\n---\nGrade the mess.\n';
   assert.deepEqual(scorerOf('tidy', good), { findings: [], scorer: { name: 'tidy', description: 'Tidy runs.', labels: [{ value: 'tidy', score: 1, description: 'No mess: none.' }, { value: 'messy', score: 0.25, description: '' }], passingScore: 0.5, samplingRate: 100, rubric: 'Grade the mess.' } });
   const root = mkdtempSync(join(tmpdir(), 'scorer-'));
@@ -118,6 +118,18 @@ test('a scorer file is read in the Open Factory Spec shape, and lint names what 
     'scorer-value scorers/bad/scorer.md:5 label values must differ',
     'scorer-value scorers/bad/scorer.md:null the rubric, the text after the front matter, is empty',
   ]);
+});
+
+const LABELS = 'labels:\n  - value: tidy\n    score: 1\n  - value: messy\n    score: 0\npassingScore: 0.5\n';
+
+test('a scorer description in block or flow form is refused, not read as empty', () => {
+  for (const description of ['description: |\n  Tidy runs.\n', 'description: [tidy]\n'])
+    assert.deepEqual(scorerOf('tidy', `---\nname: tidy\n${description}scopeMode: task\n${LABELS}---\nGrade the mess.\n`).findings.map((f) => `${f.line} ${f.message}`), ['3 description must be a plain or quoted value']);
+});
+
+test('a label\'s x- value is checked as its other keys are', () => {
+  const text = '---\nname: tidy\nscopeMode: task\nlabels:\n  - value: tidy\n    score: 1\n    x-note: [open\n  - value: messy\n    score: 0\npassingScore: 0.5\n---\nGrade the mess.\n';
+  assert.deepEqual(scorerOf('tidy', text).findings.map((f) => `${f.line} ${f.message}`), ['4 label tidy: a value is not a plain or complete quoted one']);
 });
 
 test('the runner condenses each job\'s transcript for the judge and writes its graded rows once', () => {
