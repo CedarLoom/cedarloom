@@ -165,18 +165,57 @@
         "build": {
           "anyOf": [
             { "$ref": "#/$defs/grade" },
-            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/buildCandidate" }, "contains": { "not": { "required": ["size"] } } }
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/buildCandidate" }, "contains": { "not": { "required": ["size"] } } },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "minProperties": 1,
+              "properties": {
+                "routine": { "anyOf": [{ "$ref": "#/$defs/grade" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/buildCandidate" }, "contains": { "not": { "required": ["size"] } } }], "description": "Build model candidates for routine-risk jobs." },
+                "elevated": { "anyOf": [{ "$ref": "#/$defs/grade" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/buildCandidate" }, "contains": { "not": { "required": ["size"] } } }], "description": "Build model candidates for elevated-risk jobs." },
+                "critical": { "anyOf": [{ "$ref": "#/$defs/grade" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/buildCandidate" }, "contains": { "not": { "required": ["size"] } } }], "description": "Build model candidates for critical-risk jobs." }
+              }
+            }
           ],
-          "description": "A session CedarLoom starts to build, such as a worker: a grade, or candidates first one first. A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
+          "description": "A session CedarLoom starts to build, such as a worker: a grade, candidates first one first, or a per-risk-level map (routine, elevated, critical). A candidate with a size and the bench run that chose it builds the issues of that size; every other issue starts on the candidates without a size. A session you start runs on your model.",
           "default": "frontier"
         },
         "review": {
           "anyOf": [
             { "$ref": "#/$defs/grade" },
-            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }
+            { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "minProperties": 1,
+              "properties": {
+                "routine": { "anyOf": [{ "$ref": "#/$defs/grade" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }], "description": "Reviewers for routine-risk changes." },
+                "elevated": { "anyOf": [{ "$ref": "#/$defs/grade" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }], "description": "Reviewers for elevated-risk changes." },
+                "critical": { "anyOf": [{ "$ref": "#/$defs/grade" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }], "description": "Reviewers for critical-risk changes." }
+              }
+            }
           ],
-          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck.",
+          "description": "The reviewers of a change: a grade, a list of reviewers, or a per-risk-level map (routine, elevated, critical), each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck unless models.verify sets one.",
           "default": "frontier"
+        },
+        "verify": {
+          "anyOf": [
+            { "$ref": "#/$defs/role" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "minProperties": 1,
+              "properties": {
+                "routine": { "$ref": "#/$defs/role", "description": "Verifier model candidates for routine-risk changes." },
+                "elevated": { "$ref": "#/$defs/role", "description": "Verifier model candidates for elevated-risk changes." },
+                "critical": { "$ref": "#/$defs/role", "description": "Verifier model candidates for critical-risk changes." }
+              }
+            }
+          ],
+          "description": "The verifier model: a grade, candidates, or a per-risk-level map (routine, elevated, critical). When unset, derived from models.review."
         },
         "light": {
           "$ref": "#/$defs/role",

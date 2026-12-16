@@ -2,6 +2,7 @@
 // fails the ready spec (readyComments).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { RISKS } from '../core/flow.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
@@ -10,7 +11,7 @@ import { agentPost } from './thread.mjs';
 import { buildFor, configFacts, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom } from './order.mts';
-import { criticalIssue, filesOf, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { criticalIssue, filesOf, issueRisk, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, type Pr } from './watch.mts';
 import { addLabel, type Candidate, type Config, dropLabel, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld, startWorker } from './starts.mts';
@@ -73,7 +74,11 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
   const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
   // counts, a size's included: each issue's start checks its own.
-  const cap = admitted(poll, { build: { ...build, candidates: [...build.candidates, ...(build.sized ?? [])] } });
+  const allCandidates = cfg.models.levels?.build
+    ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
+    : [...build.candidates, ...(build.sized ?? [])];
+  const { byRisk: _byRisk, ...flatBuild } = build;
+  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates } });
   const room = cap.limit - poll.running.size;
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
@@ -138,7 +143,8 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
     return state;
   };
   const options = { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names };
-  const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build, critical: true }) : null;
+  const criticalBuild = cfg.models.levels?.build.critical ?? build;
+  const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build: criticalBuild, risk: 'critical', critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
   const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
   const aloneCandidates = criticalRoom?.fits === false || retryRoom?.fits === false
@@ -175,17 +181,19 @@ export function pollIssues(repo: string, clone: () => string, base: string, head
       // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
       // (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
-      const risky = criticalIssue(issue.body);
+      const risk = issueRisk(issue.body);
+      const risky = risk === 'critical';
       const retry = retried(issue);
-      const own = risky || retry ? build : buildFor(build, sized);
-      if (own !== build && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+      const levelBuild = cfg.models.levels?.build[risk] ?? build;
+      const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
+      if (own !== levelBuild && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
       // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
       // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
       const first = risky || retry;
-      const now = (first ? hostRoom : admitted)(poll, { build: own, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
+      const now = (first ? hostRoom : admitted)(poll, { build: own, risk, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.

@@ -5,6 +5,7 @@ import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
+import { type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from './account-usage.mts';
@@ -708,7 +709,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
             // A critical fix waits for the owner (needs-human), so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical build worker opened is critical work too.
-            const room = admitted(poll, { build: cfg.models.build, ...((!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr) ? { critical: true } : {}) });
+            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr);
+            const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+            const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
+            const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
+            const room = admitted(poll, { build: prBuild, risk: prRisk, ...(isCritical ? { critical: true } : {}) });
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.

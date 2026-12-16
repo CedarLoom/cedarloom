@@ -100,7 +100,7 @@ async function main(): Promise<number> {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
   const read: Pick[3] = (list) => readAccounts(list, accountsMap(config.accounts));
-  const reviewers = config.models.review;
+  const reviewers = config.models.levels?.review?.[risk] ?? config.models.review;
   // Every reviewer is planned before anything runs, so a refused one stops the call first.
   const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read));
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
