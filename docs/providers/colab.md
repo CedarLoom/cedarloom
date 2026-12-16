@@ -24,13 +24,13 @@ The transcripts the judge grades go to the Colab VM, which runs under Google's t
 ```json
 {
   "features": { "judge": true },
-  "models": { "judge": [{ "agent": "opencode", "model": "colab/Qwen/Qwen3.6-27B-FP8" }] }
+  "models": { "judge": [{ "agent": "opencode", "model": "colab/Qwen/Qwen3.8-27B-FP8" }] }
 }
 ```
 
 4. Run `node <plugin folder>/monitor/score.mts`: it grades every due job, the Colab judge's as one batch per model. The watcher's [leftover runs](../watcher/scheduled.md#leftover-runs) spend a hosted agent's usage room, so they skip a Colab judge. `cedarloom score <owner/repo#n>` grades one task's jobs and starts a whole session for their few prompts.
 
-The candidate's model is `colab/` and a Hugging Face repo id. The default, [`Qwen/Qwen3.6-27B-FP8`](https://huggingface.co/Qwen/Qwen3.6-27B-FP8), is 30.9 GB of weights and fits one H100. Its card reports 77.2 on SWE-bench Verified and 59.3 on Terminal-Bench 2.0. Where it does not fit or load, [`Qwen/Qwen3.6-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8) reports 73.4 and 51.5 and runs 3B parameters per token. vLLM runs these FP8 checkpoints on an A100 with its weight-only FP8 kernels ([quantization](https://docs.vllm.ai/en/latest/features/quantization/)). The batch asks for a 131,072-token context; whether that fits beside the weights on a 40 GB A100 is untested, and a model that does not load fails the batch and stops the session.
+The candidate's model is `colab/` and a Hugging Face repo id. The default, [`Qwen/Qwen3.8-27B-FP8`](https://huggingface.co/Qwen/Qwen3.8-27B-FP8), is 30.9 GB of weights and fits one H100. [Its card](https://huggingface.co/Qwen/Qwen3.8-27B) reports 73.0 on Terminal-Bench 2.1 and 61.7 on SWE-bench Pro, against 63.4 and 53.5 for Qwen3.6-27B. It is the first `fast` open model ([Open-weight models](models.md#open-weight-models)); the judge runs it only through this `colab/` candidate. Where it does not fit or load, [`Qwen/Qwen3.6-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8) reports 73.4 on SWE-bench Verified and 51.5 on Terminal-Bench 2.0 and runs 3B parameters per token. vLLM runs these FP8 checkpoints on an A100 with its weight-only FP8 kernels ([quantization](https://docs.vllm.ai/en/latest/features/quantization/)). The batch asks for a 131,072-token context; whether that fits beside the weights on a 40 GB A100 is untested, and a model that does not load fails the batch and stops the session.
 
 ## Units per hour
 

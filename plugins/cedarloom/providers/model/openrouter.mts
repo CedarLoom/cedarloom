@@ -12,6 +12,7 @@ export const openrouter = hosted('openrouter', 'OPENROUTER_API_KEY', 'https://op
   'zai-org/GLM-5.3-Flash': 'z-ai/glm-5.3-flash',
   'MiniMaxAI/MiniMax-M3.1-Flash': 'minimax/minimax-m3.1-flash',
   'Qwen/Qwen3-Coder-480B-A35B-Instruct': 'qwen/qwen3-coder',
+  'Qwen/Qwen3.8-27B': 'qwen/qwen3.8-27b',
   'openai/gpt-oss-120b': 'openai/gpt-oss-120b',
   'Qwen/Qwen3-Coder-Next': 'qwen/qwen3-coder-next',
   'Qwen/Qwen4-35B-A3B': 'qwen/qwen4-35b-a3b',
