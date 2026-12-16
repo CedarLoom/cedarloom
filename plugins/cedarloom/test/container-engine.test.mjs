@@ -23,14 +23,15 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
   const worktree = join(root, 'worktree'), dir = join(root, 'job');
   let found;
   try {
-    // An origin whose default branch holds the config, and the job's clone of it.
+    // An origin whose default branch holds the config, the user's clone of it, and the job's.
     const seed = join(root, 'seed');
     mkdirSync(join(seed, '.devcontainer'), { recursive: true });
     const seedGit = initRepo(seed);
     writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), '{ "image": "docker.io/library/buildpack-deps:bookworm-scm" }\n');
     seedGit('add', '-A');
     seedGit('commit', '-qm', 'dev container');
-    execFileSync('git', ['clone', '-q', seed, worktree]);
+    const clone = join(root, 'clone');
+    for (const to of [clone, worktree]) execFileSync('git', ['clone', '-q', seed, to]);
     mkdirSync(join(worktree, '.cedarloom'));
     writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
     // The job folder as plain.mts launch leaves it: private, with the settings and the staged key.
@@ -43,7 +44,7 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
 
     const checked = box.check([root]);
     assert.ok('program' in checked, JSON.stringify(checked));
-    const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: program('gh'), name: 'Owner', email: 'owner@example.com' } };
+    const job = { dir, worktree, repo: clone, plugin: PLUGIN, plugins: [], read: [], configHome, domains: [], program: checked.program, git: { gh: program('gh'), name: 'Owner', email: 'owner@example.com' } };
     const tokens = { claude: 'test-claude-token', providers: { github: 'test-gh-token' } };
     const ran = () => {
       const c = box.wrap({ file: '/usr/local/bin/claude', args: ['--version'], env: process.env }, job, tokens);

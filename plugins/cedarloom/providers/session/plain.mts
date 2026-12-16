@@ -851,7 +851,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  const boxJob: SandboxJob = { dir, worktree, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
+  const boxJob: SandboxJob = { dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
@@ -1122,9 +1122,13 @@ function stop(id: string) {
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 500);
   signalGroup(job.pid, 'SIGKILL');
-  // The CLI of a container sandbox runs in its container, which no signal to the group reaches.
+  // The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
   const box = engineOf(job);
-  return { job: id, stopped: true, ...(box ? { containers: stopContainers(jobContainers([job.worktree], [box])) } : {}) };
+  if (!box) return { job: id, stopped: true };
+  const found = jobContainers([job.worktree], [box]);
+  // A running container refuses unpause, and a paused one the engine keeps paused shows in stopContainers' kept lines.
+  for (const c of found.containers.filter((c) => c.running)) { try { engine(c.engine, ['unpause', c.id]); } catch { /* not paused */ } }
+  return { job: id, stopped: true, containers: stopContainers(found) };
 }
 
 // The engine of the container a worker job's sandbox runs it in (container.mts), if any.

@@ -1180,10 +1180,10 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
-// Inside a sandbox (CEDARLOOM_SANDBOX, which the srt provider sets) Codex and Antigravity cannot review: each starts a sandbox of its
-// own, which srt cannot nest.
+// Inside a sandbox (CEDARLOOM_SANDBOX, which each sandbox provider but none sets) Codex and Antigravity cannot review: each starts a
+// sandbox of its own, which srt cannot nest, and a container sandbox installs neither.
 const NESTED: string[] = ['codex', 'antigravity'];
-export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Antigravity start a sandbox of their own';
+export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which runs neither Codex nor Antigravity';
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for

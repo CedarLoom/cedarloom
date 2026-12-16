@@ -290,9 +290,10 @@ export function composeBuildConfig(config: Record<string, unknown>, baseImage: s
   return out;
 }
 
-// A container sandbox's container (container.mts), from the file --sandbox names: the engine mounts, as its --mount takes them, and
-// the engine network it joins instead of its own.
-export type Sandbox = { mounts: string[]; network?: string };
+// A container sandbox's container (container.mts), from the file --sandbox names: the engine mounts, as its --mount takes them, the
+// volumes, as its -v takes them, the engine network it joins instead of its own, the clone the job came from, whose image the
+// container shares, and the top folder its config was exported into, which stands for the repository's top in the image key.
+type Sandbox = { mounts: string[]; volumes: string[]; network?: string; repo: string; root: string };
 // The engine options that pick a container's network, which a sandbox's network replaces.
 const NETWORK_ARGS = /^--(network|net)(=|$)/;
 
@@ -300,9 +301,9 @@ const NETWORK_ARGS = /^--(network|net)(=|$)/;
 // and the initializeCommand, which up ran, with from (the image, or the Compose files that start each service that builds from its
 // shared image), the package cache volume and the variables that point npm and pnpm at it, which `up` merges with the image's. The
 // volume is external: a Compose project would prefix its name with the project's, one volume per worktree; the dev container CLI
-// ignores the key for a single container. A sandbox's container adds its mounts, joins its network, and mounts the workspace at its
-// host path, where the worker's job files name it.
-export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string, sandbox?: Sandbox & { workspace: string }) {
+// ignores the key for a single container. A sandbox's container adds its mounts and volumes, joins its network, and mounts the
+// workspace's real folder at the path the worker's job files name it by.
+export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string, sandbox?: Sandbox & { workspace: string; source: string }) {
   const runArgs = (Array.isArray(config['runArgs']) ? config['runArgs'] as unknown[] : []).map(String);
   return {
     ...Object.fromEntries(Object.entries(config).filter(([k]) => !BUILT.includes(k) && k !== 'initializeCommand')),
@@ -310,9 +311,13 @@ export function containerConfig(config: Record<string, unknown>, from: Record<st
     containerEnv: { npm_config_cache: `${PACKAGES_AT}/npm`, npm_config_store_dir: `${PACKAGES_AT}/pnpm` },
     mounts: [{ type: 'volume', source: packages, target: PACKAGES_AT, external: true }, ...(sandbox?.mounts ?? [])],
     ...(sandbox ? {
-      workspaceMount: `type=bind,source=${sandbox.workspace},target=${sandbox.workspace}`,
+      workspaceMount: `type=bind,source=${sandbox.source},target=${sandbox.workspace}`,
       workspaceFolder: sandbox.workspace,
-      ...(sandbox.network ? { runArgs: [...runArgs.filter((a, i) => !NETWORK_ARGS.test(a) && !/^--(network|net)$/.test(runArgs[i - 1] ?? '')), `--network=${sandbox.network}`] } : {}),
+      runArgs: [
+        ...(sandbox.network ? runArgs.filter((a, i) => !NETWORK_ARGS.test(a) && !/^--(network|net)$/.test(runArgs[i - 1] ?? '')) : runArgs),
+        ...sandbox.volumes.flatMap((v) => ['-v', v]),
+        ...(sandbox.network ? [`--network=${sandbox.network}`] : []),
+      ],
     } : {}),
   };
 }
@@ -369,14 +374,16 @@ async function up(given: string[]) {
   // Before the key and the builds read what it may write (a .env Compose reads, a file a Dockerfile copies), as devcontainer up runs it
   // before its build; the container's config leaves it out, so it runs once.
   await initialize(configuration['initializeCommand'], workspace);
-  const repository = imageRepository(workspace);
+  // A sandbox's image is its clone's, and its files go in its job folder beside the --sandbox file: its worker writes the worktree's git
+  // folder, and this script would follow a link there.
+  const repository = imageRepository(sandbox ? sandbox.repo : workspace);
   // In the worktree's own git folder: beside no other worktree's, and outside the work tree.
-  const gitDir = git(workspace, 'rev-parse', '--absolute-git-dir');
+  const gitDir = sandboxFile !== undefined ? dirname(resolve(sandboxFile)) : git(workspace, 'rev-parse', '--absolute-git-dir');
   // The image the container starts from, built with the config's features when the engine lacks it: 0 once it is there.
   const build = (image: string) => (ok(engine, ['image', 'inspect', image]) ? 0 : pass(devcontainer, ['build', ...shared, '--image-name', image]));
   let image: string, from: Record<string, unknown>;
   if (!configuration['dockerComposeFile']) {
-    image = `${repository}:${imageKey(configFile, configuration, workspace)}`;
+    image = `${repository}:${imageKey(configFile, configuration, sandbox ? sandbox.root : workspace)}`;
     from = { image };
     const status = build(image);
     if (status) return status;
@@ -499,7 +506,7 @@ async function up(given: string[]) {
   const packages = packagesVolume(repository);
   run(engine, ['run', '--rm', '--user', '0', '--entrypoint', 'chmod', '-v', `${packages}:${PACKAGES_AT}`, image, '1777', PACKAGES_AT]);
   const override = join(gitDir, OVERRIDE);
-  writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages, sandbox && { ...sandbox, workspace }), null, 2));
+  writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages, sandbox && { ...sandbox, workspace, source: realpathSync(workspace) }), null, 2));
   return pass(devcontainer, ['up', ...args, '--override-config', override]);
 }
 

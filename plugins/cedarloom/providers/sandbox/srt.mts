@@ -155,17 +155,20 @@ function reachOf(env: NodeJS.ProcessEnv, programs: string[], home: string, out: 
   return { read: [...new Set(read)], entries };
 }
 
-// The user config's real file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's
-// own folder: the working rules hook reads it inside, and stops the session's work without it. None when there is no user config.
-export const configReads = (configHome: string) => {
-  const config = real(join(configHome, 'cedarloom', 'cedarloom.json'));
-  return config ? [config, ...rulesIn(config)] : [];
+// The user config's file under configHome, and the organization's rules file it names (rules.extra) when that lies in the config's own
+// folder, each as its real file and the path the worker opens it at: the working rules hook reads it inside, and stops the session's
+// work without it. None when there is no user config.
+export const configFiles = (configHome: string) => {
+  const at = join(configHome, 'cedarloom', 'cedarloom.json');
+  const config = real(at);
+  return config ? [{ real: config, at }, ...rulesIn(config)] : [];
 };
+export const configReads = (configHome: string) => configFiles(configHome).map((f) => f.real);
 function rulesIn(config: string) {
   let extra: unknown;
   try { extra = (JSON.parse(readFileSync(config, 'utf8')) as { rules?: { extra?: unknown } } | null)?.rules?.extra; } catch { return []; }
   const file = typeof extra === 'string' ? real(extra) : null;
-  return file && within(file, dirname(config)) ? [file] : [];
+  return file && within(file, dirname(config)) ? [{ real: file, at: extra as string }] : [];
 }
 
 // GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n> and GIT_CONFIG_VALUE_<n> for pairs: they outrank every config file and its includes.
