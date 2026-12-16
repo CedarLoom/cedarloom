@@ -113,7 +113,7 @@ test('azure repository: links cover Services, Services with org URL, multi-segme
   });
 });
 
-test('azure repository: exercises all 71 RepositoryProvider operations against official REST API 7.1 fixtures', () => {
+test('azure repository: exercises all RepositoryProvider operations against official REST API 7.1 fixtures', () => {
   const repo = 'acme/web/app';
   let prCompleted = false;
 
@@ -200,6 +200,8 @@ test('azure repository: exercises all 71 RepositoryProvider operations against o
     assert.equal(call('rulesets', repo).length, 2);
     assert.deepEqual(call('ruleTypes', repo, 'main').sort(), ['pull_request', 'required_status_checks']);
     assert.deepEqual(call('requiredReviewers', repo, 'main'), []);
+    assert.deepEqual(call('pullRequestRules', repo, 'main'), { approvals: 1, threadResolution: false, checks: ['CI Build'] });
+    assert.equal(call('latestRelease', repo), null);
     assert.equal(call('branchTip', repo, 'main'), BASE_SHA);
     assert.equal(call('branchHead', repo, 'main'), BASE_SHA);
     assert.deepEqual(call('commit', repo, HEAD_SHA), { message: 'feat: add widget', date: '2026-12-16T07:55:00Z' });

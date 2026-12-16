@@ -7,7 +7,8 @@
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
-import { CLI_EXT_APPROVE, CLI_MERGE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
+import { OPERATIONS } from '../../providers/call.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -36,6 +37,8 @@ const WRAPPERS = new Map(Object.entries({
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+// The cedarloom command's host call script, which a runner runs by its path (callCategory).
+const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
@@ -477,6 +480,9 @@ function guarded(words: string[], depth: number): string[][] {
     }
     for (let k = 1; k < rest.length; k++) {
       const w = rest[k]!;
+      // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
+      // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
+      if (program(w) === CALL_FILE) out.push(rest.slice(k));
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
       const isPkg = /^@cedarloom\/cli(@|$)/i.test(w) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
@@ -583,6 +589,9 @@ function cliCategory(args: string[], _command: string, allow: boolean) {
   }
   return null;
 }
+// The category of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
+const callCategory = ([capability = '', operation = '']: string[]) =>
+  (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
 // whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals.
@@ -597,6 +606,7 @@ const JUDGES: Record<string, Judge> = {
   acli: acliCategory,
   git: gitCategory,
   cedarloom: cliCategory,
+  [CALL_FILE]: callCategory,
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 

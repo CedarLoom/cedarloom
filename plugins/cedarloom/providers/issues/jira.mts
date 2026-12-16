@@ -715,6 +715,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       return `${base}/browse/${key}?focusedCommentId=${data.id}`;
     },
 
+    questionRead: () => { throw new Error('questionRead is unsupported on Jira: cedarloom answer reads questions on GitHub'); },
     commentPullRequest: () => {
       throw new Error('Jira has no pull requests to comment on');
     },
@@ -722,6 +723,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     events: (repo, n, cached) => readChangelog(repo, n, cached),
     timeline: (repo, n) => readChangelog(repo, n, false),
 
+    labelNames: () => null,
     blockers: (repo, n, cached) => {
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=issuelinks`, cached);
       return (i.fields.issuelinks ?? [])
@@ -729,6 +731,17 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         .flatMap((l): Blocker[] => {
           const parsed = parseKey(l.inwardIssue!.key);
           return parsed ? [{ repo: parsed.repo, number: parsed.number, state: stateOf(l.inwardIssue!.fields?.status) }] : [];
+        });
+    },
+
+    // The links whose other end is the outward issue: the ones this item blocks.
+    blocking: (repo, n) => {
+      const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=issuelinks`);
+      return (i.fields.issuelinks ?? [])
+        .filter((l) => l.outwardIssue && (l.type.name.toLowerCase() === 'blocks' || /^blocks$/i.test(l.type.outward ?? '')))
+        .flatMap((l): Blocker[] => {
+          const parsed = parseKey(l.outwardIssue!.key);
+          return parsed ? [{ repo: parsed.repo, number: parsed.number, state: stateOf(l.outwardIssue!.fields?.status) }] : [];
         });
     },
 
