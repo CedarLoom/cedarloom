@@ -95,7 +95,7 @@ type Limit = { agent: WorkerAgent; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 type Candidate = { agent: WorkerAgent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -3867,8 +3867,6 @@ function cleanPlan(): CleanRow[] {
   let open: string[] | undefined;
   try { open = lsofPaths(); } catch { open = undefined; }
   const { jobs } = readJobs();
-  // Each job's watched clone, which dependency pruning never acts in.
-  const entries = watchEntries(loader([]).watch);
   const rows: CleanRow[] = [];
   for (const job of jobs.filter((j) => !j.continued)) {
     const row = (bytes: number | null, verdict: CleanRow['verdict'], reason: string) => rows.push({ job: job.job, repo: job.repo, pr: job.pr ?? null, age: Math.floor((now - Date.parse(job.started)) / day), bytes, verdict, reason });
@@ -3888,7 +3886,7 @@ function cleanPlan(): CleanRow[] {
         else row(bytes, 'keep', [out.reason ?? 'refused', ...(typeof out.salvage === 'string' && pr?.closedAt ? [out.salvage] : [])].join('; '));
         continue;
       }
-      const dependencies = s.worktree && finished(job, s.status) ? pruneDependencies(job, s.status, s.worktree, s.sandbox, cloneDir(job.repo, entries.get(job.repo.toLowerCase())?.[1]), hookFreeGit(s.worktree), open ?? [], false).removed : [];
+      const dependencies = s.worktree && finished(job, s.status) ? pruneDependencies(job, s.status, s.worktree, s.sandbox, s.repo, hookFreeGit(s.worktree), open ?? [], false).removed : [];
       const folders = `${dependencies.length} dependency folders, ${dependencies.reduce((sum, d) => sum + d.bytes, 0)} bytes`;
       if (dependencies.length) row(bytes, open ? 'prune dependencies' : 'keep', open ? folders : `${folders}, kept: no lsof to see the processes that hold them`);
       else row(bytes, 'keep', pr && !job.closed ? `its pull request is ${pr.state.toLowerCase()}` : finished(job, s.status) ? `ended; it goes ${days} days after its start` : `the worker is ${s.status}`);
@@ -3967,7 +3965,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
             if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
           }
           // A provider without a worktree yet reports none.
-          if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, s.sandbox, cloneDir(repo, path), hookFreeGit(s.worktree), open));
+          if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, s.sandbox, s.repo, hookFreeGit(s.worktree), open));
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
       }
       writeJson(JOBS, jobs);

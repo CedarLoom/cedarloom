@@ -1055,12 +1055,12 @@ function sessionOf(id: string, job: Job): SessionLink | null {
   return null;
 }
 
-// A worker job's status names its sandbox and session link.
+// A worker job's status names its session link, its sandbox and the repository it started from.
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   const out = statusOf(id, job);
   const session = sessionOf(id, job);
-  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox };
+  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox, repo: job.repo };
 }
 
 function statusOf(id: string, job: Job) {

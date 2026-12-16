@@ -159,11 +159,11 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
 }
 
 // Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, while no process holds a path in its worktree
-// (held). Only a folder git ignores, reached through no link, that holds no .git, goes. worktree and sandbox: what its provider's status
-// names. worktree must be a linked worktree whose top it is, or a sandboxed job's own clone (plain.mts prepareJob): sandbox is not
-// none, its git folder is the real folder <top>/.git, and its top is not that of clone, the watched clone. The user's own clone never
-// passes. git runs in it. apply false: a dry run, which lists the folders that would go and removes none.
-export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, sandbox: string | undefined, clone: string, git: Git, held: string[], apply = true) {
+// (held). Only a folder git ignores, reached through no link, that holds no .git, goes. worktree, sandbox and repo: what its provider's
+// status names, repo the clone the job started from. worktree must be a linked worktree whose top it is, or a sandboxed job's own clone
+// (plain.mts prepareJob): sandbox is not none, its git folder is the real folder <top>/.git, and its top neither holds repo nor lies in
+// it. The user's own clone never passes. git runs in it. apply false: a dry run, which lists the folders that would go and removes none.
+export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, sandbox: string | undefined, repo: string | undefined, git: Git, held: string[], apply = true) {
   const removed: Removal[] = [], failed: Failure[] = [];
   if (!finished(job, status)) return { removed, failed };
   if (!isAbsolute(worktree)) throw new Error(`${worktree} is no absolute path`);
@@ -176,7 +176,8 @@ export function pruneDependencies(job: { handled?: boolean; count?: string }, st
   const [gitDir = '', commonDir = ''] = git('rev-parse', '--git-dir', '--git-common-dir').split('\n');
   const linked = resolve(top, gitDir) !== resolve(top, commonDir);
   const real = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
-  const ownClone = !linked && sandbox !== undefined && sandbox !== 'none' && resolve(top, gitDir) === join(top, '.git') && lstatSync(join(top, '.git')).isDirectory() && top !== real(clone);
+  const from = repo === undefined ? undefined : real(repo);
+  const ownClone = !linked && sandbox !== undefined && sandbox !== 'none' && from !== undefined && !inside(from, top) && !inside(top, from) && resolve(top, gitDir) === join(top, '.git') && lstatSync(join(top, '.git')).isDirectory();
   if (git('rev-parse', '--show-toplevel').trim() !== top || !(linked || ownClone)) throw new Error(`${worktree} is no linked worktree's top, nor a job's own clone`);
   if (held.some((path) => inside(path, top))) return { removed, failed };
   // Ignored folders whole, each with a trailing slash; a folder that holds a tracked file is not one, a link has no slash.

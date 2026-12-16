@@ -190,13 +190,13 @@ test('watcher cleanup: ended job frees disk: a finished worker loses its ignored
   assert.deepEqual(pruneDependencies(job, 'running', wt, 'none', repo, hookFreeGit(wt), []).removed, []);
   assert.deepEqual(pruneDependencies(job, 'done', wt, 'none', repo, hookFreeGit(wt), [join(wt, 'node_modules', 'a', 'f')]).removed, []);
   assert.deepEqual(pruneDependencies(job, 'done', wt, 'none', repo, hookFreeGit(wt), [], false).removed.map((r) => r.path).sort(), gone);
-  // The user's own clone, which a status of a sandboxed job may name too.
-  for (const sandbox of ['none', 'srt']) assert.throws(() => pruneDependencies(job, 'done', repo, sandbox, repo, hookFreeGit(repo), []), /linked worktree/, sandbox);
-  // A sandboxed job's own clone, a full one as prepareJob makes it, is pruned as a linked worktree is.
+  // The user's own clone, which a status of a sandboxed job may name too: as its repository, a subfolder of it, or with none.
+  for (const [sandbox, from] of [['none', repo], ['srt', repo], ['srt', join(repo, 'build')], ['srt', undefined]]) assert.throws(() => pruneDependencies(job, 'done', repo, sandbox, from, hookFreeGit(repo), []), /linked worktree/, `${sandbox} ${from}`);
+  // A sandboxed job's own clone, a repository of its own as prepareJob makes it, is pruned as a linked worktree is.
   const own = join(root, 'own');
   git('clone', '-q', '--no-local', repo, own);
   fill(join(own, 'node_modules', 'a'));
-  assert.deepEqual(pruneDependencies(job, 'done', own, 'srt', repo, hookFreeGit(own), [], false).removed.map((r) => r.path), [join(own, 'node_modules')]);
+  assert.deepEqual(pruneDependencies(job, 'done', own, 'srt', join(repo, 'build'), hookFreeGit(own), [], false).removed.map((r) => r.path), [join(own, 'node_modules')]);
   assert.deepEqual(present(), all);
 
   const out = pruneDependencies(job, 'done', wt, 'none', repo, hookFreeGit(wt), []);
