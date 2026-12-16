@@ -171,8 +171,9 @@ test('a done item or row over several lines stays one item, in the issue and in 
 
 test('pr text needs merge risk: the kind and a template refuse a pull request without the five merge risk lines in order', () => {
   assert.deepEqual(problems('pr', { ...closingPr, merge: undefined }), ['merge: missing']);
-  // A rating outside a line's own, and lines out of order, are refused: one problem, of the merge field.
-  for (const merge of [[...MERGE.slice(0, 3), 'Door: maybe - a revert may undo it.', MERGE[4]], [MERGE[1], MERGE[0], ...MERGE.slice(2)]]) assert.deepEqual(problems('pr', { ...closingPr, merge }).map((p) => p.split(':')[0]), ['merge']);
+  // A rating outside a line's own (one named as an object's own property too), and lines out of order, are refused: one problem, of the
+  // merge field.
+  for (const merge of [[...MERGE.slice(0, 3), 'Door: maybe - a revert may undo it.', MERGE[4]], [MERGE[0], 'Impact: constructor - one file.', ...MERGE.slice(2)], [MERGE[1], MERGE[0], ...MERGE.slice(2)]]) assert.deepEqual(problems('pr', { ...closingPr, merge }).map((p) => p.split(':')[0]), ['merge']);
   // A template without a Merge risk section: the fields add it; without them the body is refused.
   const files = (fields) => ({ '.github/pull_request_template.md': '## Summary\n\n## Linked issue\n\nCloses #\n', 'fields.json': JSON.stringify({ Summary: 'The theme turns dark.', 'Linked issue': 'Closes acme/app#7', ...fields }) });
   const refused = run(['pr', 'fields.json', 'out.md'], files({}));

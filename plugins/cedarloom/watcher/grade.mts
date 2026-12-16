@@ -61,7 +61,7 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
   const grades: Grade[] = [];
   for (const [i, [label, ratings]] of LINES.entries()) {
     const [, rating = '', why = ''] = new RegExp(`^${label}:[ \\t]*(\\S+)[ \\t]+-[ \\t]+(.*)$`).exec(section[i] ?? '') ?? [];
-    const grade = ratings[rating];
+    const grade = Object.hasOwn(ratings, rating) ? ratings[rating] : undefined;
     if (!grade || !why.trim()) return { problem: `${MERGE_RISK} line ${i + 1}: "${section[i]}" is not \`${label}: ${Object.keys(ratings).join(' | ')} - <one line why>\`` };
     grades.push(grade);
   }

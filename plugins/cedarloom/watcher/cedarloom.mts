@@ -31,7 +31,7 @@ import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage 
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, processCwds, readResources, type Resources } from './resources.mts';
 import { checkKey, checkStates, ownChecks } from './merge.mjs';
-import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
+import { BRANCH, escaped, keep, RATE_LIMIT, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -701,8 +701,8 @@ const revertOf = (agent: string) => {
 };
 
 // The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines where self, the
-// watcher's login, opened it; the Risk mentions of its closing issues and of its build job's issue; whether that job ran as critical
-// work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
+// watcher's login, opened it; the Risk mentions of its closing issues and of its build job's issue, high where one cannot be read (a rate limit
+// still stops the poll); whether that job ran as critical work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
 function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
@@ -711,7 +711,14 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
   if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
   return grade({
     body: self !== '' && pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
-    issues: [...refs.values()].map((i) => ({ ref: `${i.repo}#${i.number}`, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null })),
+    issues: [...refs.values()].map((i) => {
+      const ref = `${i.repo}#${i.number}`;
+      try { return { ref, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null }; } catch (e) {
+        if (RATE_LIMIT.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`)) throw e;
+        log(`${repo}#${pr.number}: ${ref} not read for its merge grade: ${message(e)}`, 'warn');
+        return { ref, body: null };
+      }
+    }),
     critical: builtCritical(jobs, repo, pr),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
