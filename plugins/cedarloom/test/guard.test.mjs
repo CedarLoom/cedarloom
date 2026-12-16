@@ -569,6 +569,17 @@ test('guard: refuses cedarloom merge, however it is run, and lets the other ceda
   for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(guard(command), null, command);
 });
 
+test('guard: refuses the writes of the cedarloom command\'s call.mts, however it is run, and lets its reads pass', () => {
+  for (const command of [
+    'node /p/providers/call.mts repository mergePullRequest < calls.json',
+    'node --no-warnings /p/providers/call.mts repository disableAutoMerge',
+    "echo '[]' | node /p/providers/call.mts issues addLabel",
+    '/p/providers/call.mts issues create',
+    "bash -c 'node /p/providers/call.mts issues addLabel'",
+  ]) assert.match(guard(command) ?? '', /refused a write through the cedarloom command's providers\/call\.mts/, command);
+  for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames', 'node call.mjs repository mergePullRequest']) assert.equal(guard(command), null, command);
+});
+
 test('guard: curl, wget and HTTPie requests to GitHub\'s API are judged as gh api calls are', () => {
   const merge = 'api.github.com/repos/o/r/pulls/1/merge';
   for (const command of [

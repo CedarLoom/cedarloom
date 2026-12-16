@@ -57,7 +57,9 @@ type AzurePrChange = { item?: { path?: string }; changeType?: string };
 const API_VERSION = '7.1';
 const COMMENTS_API_VERSION = '7.1-preview.4';
 const PATCH_TYPE = 'application/json-patch+json';
+// A predecessor link names a work item that blocks this one, a successor link one this one blocks.
 const PREDECESSOR_REL = 'System.LinkTypes.Dependency-Reverse';
+const SUCCESSOR_REL = 'System.LinkTypes.Dependency-Forward';
 const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Reverse';
 const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
 const DEFAULT_CLOSED_NAMES = ['Closed', 'Done', 'Resolved', 'Completed', 'Removed'];
@@ -297,6 +299,24 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     const closed = closedSetFor(base, project).lower;
     const data = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?api-version=${API_VERSION}`, cached);
     return updatesToEvents(data.value ?? [], closed);
+  };
+
+  // The work items linked to n by rel, each with its state.
+  const linked = (repo: string, n: number, rel: string, cached: boolean): Blocker[] => {
+    const { base, project } = targetOf(repo);
+    const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`, cached);
+    const ids = (wi.relations ?? [])
+      .filter((r) => r.rel === rel)
+      .map((r) => workItemIdFromUrl(r.url))
+      .filter((id): id is number => id !== null);
+    return batchRead(base, project, ids, ['System.State', 'System.TeamProject', 'System.WorkItemType']).map((b): Blocker => {
+      const bProject = b.fields['System.TeamProject'] ?? project;
+      return {
+        repo: repoForProject(repo, b.fields['System.TeamProject']),
+        number: b.id,
+        state: stateOf(b.fields['System.State'], closedSetFor(base, bProject, b.fields['System.WorkItemType'] ?? 'Issue').lower),
+      };
+    });
   };
 
   return {
@@ -731,22 +751,9 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     events: (repo, n, cached) => readUpdates(repo, n, cached),
     timeline: (repo, n) => readUpdates(repo, n, false),
 
-    blockers: (repo, n, cached) => {
-      const { base, project } = targetOf(repo);
-      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`, cached);
-      const ids = (wi.relations ?? [])
-        .filter((r) => r.rel === PREDECESSOR_REL)
-        .map((r) => workItemIdFromUrl(r.url))
-        .filter((id): id is number => id !== null);
-      return batchRead(base, project, ids, ['System.State', 'System.TeamProject', 'System.WorkItemType']).map((b): Blocker => {
-        const bProject = b.fields['System.TeamProject'] ?? project;
-        return {
-          repo: repoForProject(repo, b.fields['System.TeamProject']),
-          number: b.id,
-          state: stateOf(b.fields['System.State'], closedSetFor(base, bProject, b.fields['System.WorkItemType'] ?? 'Issue').lower),
-        };
-      });
-    },
+    labelNames: () => null,
+    blockers: (repo, n, cached) => linked(repo, n, PREDECESSOR_REL, cached),
+    blocking: (repo, n) => linked(repo, n, SUCCESSOR_REL, false),
 
     addBlocker: (repo, n, id) => {
       const { base, project } = targetOf(repo);

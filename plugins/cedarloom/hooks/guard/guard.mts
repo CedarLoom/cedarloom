@@ -7,7 +7,8 @@
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
-import { CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
+import { OPERATIONS } from '../../providers/call.mts';
+import { CALL_WRITE, CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -36,6 +37,8 @@ const WRAPPERS = new Map(Object.entries({
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+// The cedarloom command's host call script, which a runner runs by its path (callCategory).
+const CALL_FILE = 'call.mts';
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -429,6 +432,8 @@ function guarded(words: string[], depth: number): string[][] {
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
+    const call = rest.findIndex((w, k) => k > 0 && program(w) === CALL_FILE);
+    if (call > 0) return [rest.slice(call)];
     let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
     if (at < 1) return [];
     // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
@@ -520,6 +525,9 @@ function gitCategory(args: string[]) {
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
 const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? CLI_MERGE : null);
+// The category of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
+const callCategory = ([capability = '', operation = '']: string[]) =>
+  (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
 // whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals.
@@ -534,6 +542,7 @@ const JUDGES: Record<string, Judge> = {
   acli: acliCategory,
   git: gitCategory,
   cedarloom: cliCategory,
+  [CALL_FILE]: callCategory,
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 

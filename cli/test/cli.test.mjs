@@ -92,6 +92,49 @@ function setup(user) {
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
 }
 
+// Points setup's install at a plugin folder whose providers/call.mts answers each repository and issue provider call by
+// answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
+// faked. It logs each call to calls.log; the rest of the folder links to this repository's plugin. env answers a fetch of CedarLoom's
+// latest release with v0.0.0 (released); host(data) writes host.json, calls() reads the log.
+function fakeHost(home, answer, data = {}) {
+  const plugin = join(home, 'plugin');
+  const own = join(PLUGINS, 'cedarloom');
+  mkdirSync(join(plugin, 'providers'), { recursive: true });
+  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(plugin, entry));
+  for (const entry of readdirSync(join(own, 'providers'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', entry), join(plugin, 'providers', entry));
+  const file = join(home, 'host.json'), log = join(home, 'calls.log');
+  writeFileSync(join(plugin, 'providers', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
+const [capability, operation] = process.argv.slice(2);
+const data = JSON.parse(readFileSync(${JSON.stringify(file)}, 'utf8'));
+const answer = ${answer.toString()};
+const answers = JSON.parse(readFileSync(0, 'utf8')).map(({ repo, args }) => {
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify([capability, operation, repo, args]) + '\\n');
+  const value = answer(capability, operation, repo, args, data);
+  return value instanceof Error ? { error: value.message } : value === undefined ? { error: capability + ' ' + operation + ' not faked' } : { value };
+});
+console.log(JSON.stringify(answers));
+`);
+  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
+  const installed = JSON.parse(readFileSync(list, 'utf8'));
+  installed.plugins['cedarloom@cedarloom'][0].installPath = plugin;
+  writeFileSync(list, JSON.stringify(installed));
+  const host = (d) => writeFileSync(file, JSON.stringify(d));
+  host(data);
+  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  return { env: released(home, 'v0.0.0'), host, calls };
+}
+
+// The environment in which a fetch of CedarLoom's latest release answers tag, and any other fetch fails.
+function released(home, tag) {
+  const stub = join(home, `release-${tag}.mjs`);
+  writeFileSync(stub, `globalThis.fetch = async (url) => {
+  if (!String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) throw new Error('no network in this test: ' + url);
+  return new Response(JSON.stringify({ tag_name: ${JSON.stringify(tag)} }));
+};
+`);
+  return { NODE_OPTIONS: `--import=${stub}` };
+}
+
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
   const user = '{\n  "maxWorkers": 2\n}\n';
   const { file, cli } = setup(user);
@@ -447,31 +490,18 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   assert.equal(note('{}', false), undefined);
 });
 
-test('cli: doctor counts the rulesets of every repository in one GraphQL query, notes a private one GitHub Free does not show, and fails any other failed read', () => {
+test('cli: doctor counts the rulesets of every repository, notes a private one GitHub Free does not show, and fails any other failed read', () => {
   const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {} } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  // GitHub answers the repositories it read and names each failed one by its alias in errors; gh then exits 1. GraphQL counts no
-  // rulesets of a private repository on GitHub Free, where REST answers 403 with an upgrade message.
-  writeFileSync(join(bin, 'rulesets.mjs'), `const query = process.argv.find((a) => a.startsWith('query=')) ?? '', data = {}, errors = [];
-for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ isPrivate rulesets\\(first: 1\\) \\{ totalCount \\} \\}/g)) {
-  const repo = owner + '/' + name;
-  if (repo === 'o/gone') { data[alias] = null; errors.push({ type: 'NOT_FOUND', path: [alias], message: "Could not resolve to a Repository with the name 'o/gone'." }); }
-  else data[alias] = { isPrivate: repo === 'o/free', rulesets: { totalCount: repo === 'o/kept' ? 2 : 0 } };
-}
-console.log(JSON.stringify({ data, errors }));
-if (errors.length) { console.error('gh: GraphQL: ' + errors.map((e) => e.message).join(', ')); process.exitCode = 1; }
-`);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  "api graphql -f") exec '${process.execPath}' '${join(bin, 'rulesets.mjs')}' "$@";;
-  "api repos/o/free/rulesets "*) echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1;;
-esac
-exit 1
-`, { mode: 0o755 });
-  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  // GitHub Free shows no rulesets of a private repository: REST answers 403 with an upgrade message.
+  const host = fakeHost(home, (capability, operation, repo) => {
+    if (operation !== 'rulesets') return new Error('not asked');
+    if (repo === 'o/free') return new Error('gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)');
+    if (repo === 'o/gone') return new Error('gh: Not Found (HTTP 404)');
+    return repo === 'o/kept' ? [{}, {}] : [];
+  });
+  const checks = Object.fromEntries(JSON.parse(cli.env({ ...host.env, PATH: join(home, 'none') })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
   assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
-  assert.match(checks['ruleset:o/gone'].text, /Could not resolve to a Repository/);
+  assert.match(checks['ruleset:o/gone'].text, /Not Found/);
   assert.match(checks['ruleset:o/kept'].text, /rulesets: 2$/);
   assert.match(checks['ruleset:o/bare'].text, /no ruleset/);
 });
@@ -536,7 +566,6 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho v9.9.0\n', { mode: 0o755 });
   const codex = join(home, 'codex');
   // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
@@ -547,7 +576,7 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
     '[hooks.state."cedarloom@cedarloom:hooks/codex.json:session_start:0:0"]', 'trusted_hash = "sha256:a"', '',
   ].join('\n'));
-  const out = cli.env({ PATH: bin, CODEX_HOME: codex })('config', 'compare');
+  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const rows = JSON.parse(out.stdout).rows;
   const state = (agent, key) => rows.find((r) => r.agent === agent && r.key === key)?.state;
@@ -560,7 +589,7 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   assert.deepEqual(rows.filter((r) => r.agent === 'antigravity').map((r) => [r.key, r.state]), [['installed', 'missing']]);
 
   // Without Claude Code's install, the Codex one resolves the config.
-  const codexOnly = JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
+  const codexOnly = JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: bin, CODEX_HOME: codex, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows;
   assert.deepEqual(codexOnly.filter((r) => r.agent === 'claude-code').map((r) => [r.key, r.state]), [['installed', 'missing']]);
   assert.equal(codexOnly.find((r) => r.agent === 'codex' && r.key === 'features.guard')?.state, 'match');
 });
@@ -569,12 +598,11 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho v9.9.0\n', { mode: 0o755 });
   const config = join(home, 'config', 'opencode');
   mkdirSync(config);
   // A path relative to the config file, as OpenCode resolves it.
   writeFileSync(join(config, 'opencode.json'), JSON.stringify({ plugins: [relative(config, join(PLUGINS, 'cedarloom')), '-cedarloom'] }));
-  const rows = (path) => JSON.parse(cli.env({ PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r) => r.agent === 'opencode');
+  const rows = (path) => JSON.parse(cli.env({ ...released(home, 'v9.9.0'), PATH: path, CLAUDE_CONFIG_DIR: join(home, 'none') })('config', 'compare').stdout).rows.filter((r) => r.agent === 'opencode');
   assert.deepEqual(rows(join(home, 'none')).map((r) => [r.key, r.state]), [['installed', 'missing']]);
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const found = rows(bin);
@@ -589,8 +617,7 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho v9.9.0\n', { mode: 0o755 });
-  const out = cli.env({ PATH: bin })('config', 'compare');
+  const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'claude-code' && r.key === key);
   assert.deepEqual(row('models.build'), { agent: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
@@ -603,61 +630,65 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
 
-// The sh case line of a gh whose GraphQL query (api graphql -f) answers each repository it names with its open pull requests in open
-// (by owner/repo, as gh pr view prints them) on one page, or with each pull request it names by number, each check's run with its head
-// repository in heads (by run id) as its branch; a query of issues finds none.
-function graphqlCase(bin, open, heads) {
-  writeFileSync(join(bin, 'graphql.mjs'), `const open = ${JSON.stringify(open)}, heads = ${JSON.stringify(heads)};
-const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
-const context = ({ workflowName, ...c }) => {
-  if (c.context) return c;
-  const run = Number(/runs\\/(\\d+)\\//.exec(c.detailsUrl ?? '')?.[1]);
-  return { ...c, checkSuite: { workflowRun: { databaseId: run, workflow: { name: workflowName } }, branch: heads[run] ? { repository: { nameWithOwner: heads[run] } } : null } };
-};
-const node = ({ labels, statusCheckRollup, files = [], ...pr }) => ({ ...pr, labels: { nodes: labels }, files: { nodes: files }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: statusCheckRollup.map(context) } } } }] } });
-const data = {};
-for (const part of query.split(/(?=r\\d+: repository\\()/)) {
-  const [, alias, owner, name] = /^(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"/.exec(part) ?? [];
-  if (!alias) continue;
-  const list = open[owner + '/' + name] ?? [];
-  const numbers = [...part.matchAll(/p(\\d+): pullRequest\\(number: \\d+\\)/g)].map((m) => Number(m[1]));
-  data[alias] = part.includes('issues(') ? { issues: { nodes: [] } } : numbers.length ? Object.fromEntries(numbers.map((n) => [\`p\${n}\`, node(list.find((pr) => pr.number === n))])) : { pullRequests: { nodes: list.map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
-}
-console.log(JSON.stringify({ data }));
-`);
-  return `"api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;`;
+// A check of a CI run of repo's workflow w, as the repository provider gives it.
+const ranCheck = (repo, run, conclusion = 'SUCCESS', startedAt = '2026-01-01T00:00:00Z') => ({ name: 'ci', workflow: 'w', state: 'completed', conclusion, runId: run, startedAt, completedAt: '', url: `https://github.com/${repo}/actions/runs/${run}/job/1` });
+// An open pull request of repo labelled needs-owner, its check run n green, as the repository provider lists it; paths: its changed files.
+const openPr = (repo, n, mergeStateStatus, more = {}) => ({
+  number: n, url: `https://github.com/${repo}/pull/${n}`, title: `p${n}`, headRefName: `b${n}`, headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false,
+  labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus, checks: [ranCheck(repo, n)], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  reviewDecision: '', author: { login: 'me' }, paths: [], ...more,
+});
+
+// A fakeHost answer from data: the open pull requests by repository (open), with a later state by owner/repo#n (state); each run's
+// head repository (heads); a default branch's file by repo/path (files); the issues a pull request closes (closing) and those an issue
+// blocks (blocking) by owner/repo#n; the open issues of a repository by label (issues) and an issue read alone by owner/repo#n (items);
+// the unresolved review threads by owner/repo#n (threads) and the base's rules (rules, ruleTypes); the merged pull requests by
+// repository (merged), the comments by owner/repo#n (comments) and the checks state of a default branch's head by repository (branch).
+// The repositories of an owner (owned), the login's permission by repository (permission, else WRITE), and the link of a filed issue
+// (created). loggedOut fails the login, unread each call on its repositories, offline every call.
+function hostAnswer(capability, operation, repo, args, data) {
+  if (data.offline || data.unread?.includes(repo)) return new Error('gh: GraphQL: Something went wrong');
+  const open = (r) => data.open?.[r] ?? [];
+  const pr = (n) => open(repo).find((p) => p.number === Number(n));
+  const at = (n) => data[{ closingIssues: 'closing', blocking: 'blocking', read: 'items', view: 'items', unresolvedThreads: 'threads', comments: 'comments' }[operation]]?.[`${repo}#${n}`];
+  switch (operation) {
+    case 'login': return data.loggedOut ? new Error('gh: To get started with GitHub CLI, please run:  gh auth login') : 'me';
+    case 'openPullRequests': return args[0].map((ask) => ({ count: open(ask.repo).length, prs: open(ask.repo), head: null }));
+    case 'defaultBranch': return { name: 'main', head: data.branch?.[repo] ? { oid: 'head', state: data.branch[repo], history: [] } : null, files: args[1].map((path) => data.files?.[`${repo}/${path}`] ?? null) };
+    case 'pullRequest': return pr(args[1]) ? { body: '', autoMerge: false, closedAt: null, mergedAt: null, mergeCommit: null, ...pr(args[1]), state: data.state?.[`${repo}#${args[1]}`] ?? 'OPEN' } : new Error('gh: not found');
+    case 'pullRequestChecks': return pr(args[0])?.checks ?? new Error('gh: not found');
+    case 'pullRequestFiles': return pr(args[1])?.paths ?? new Error('gh: not found');
+    case 'runHeadRepository': return data.heads?.[args[1]] ?? new Error('gh: not found');
+    case 'list': return data.issues?.[repo]?.[args[1].label] ?? [];
+    case 'pullRequests': return data.merged?.[repo] ?? [];
+    case 'closingIssues': case 'blocking': case 'unresolvedThreads': case 'comments': return at(args[1]) ?? [];
+    case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
+    case 'ownerRepositories': return data.owned?.[args[0]] ?? [];
+    case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
+    case 'addLabel': return null;
+    case 'create': return data.created;
+    case 'pullRequestRules': return data.rules ?? { approvals: 0, threadResolution: false, checks: [] };
+    case 'ruleTypes': return data.ruleTypes ?? [];
+    default: return undefined;
+  }
 }
 
 test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure, goes on and leaves merges to cedarloom merge', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
   // A check that failed and passed on its rerun is green; a newer failed run a fork pull request started at the same commit (run 13) does not count.
-  const check = (run, conclusion, startedAt) => ({ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion, startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
-  const rollup = [check(11, 'FAILURE', '2026-01-01T00:00:00Z'), check(12, 'SUCCESS', '2026-01-01T01:00:00Z'), check(13, 'FAILURE', '2026-01-01T02:00:00Z')];
-  const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
+  const checks = [ranCheck('o/r', 11, 'FAILURE', '2026-01-01T00:00:00Z'), ranCheck('o/r', 12, 'SUCCESS', '2026-01-01T01:00:00Z'), ranCheck('o/r', 13, 'FAILURE', '2026-01-01T02:00:00Z')];
   // Pull request 3, from a fork without needs-owner, is a merge step for cedarloom merge.
-  const fork = { ...pr(3, 'CLEAN'), isCrossRepository: true, labels: [], statusCheckRollup: [check(12, 'SUCCESS', '2026-01-01T01:00:00Z')] };
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-[ -e '${home}/offline' ] && exit 1
-case "$1 $2 $3" in
-  "api user "*) [ -e '${home}/logged-out' ] && exit 1; echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest "*) echo v0.0.0;;
-  ${graphqlCase(bin, { 'o/r': [pr(1, 'CLEAN'), pr(2, 'DIRTY'), fork] }, { 11: 'o/r', 12: 'o/r', 13: 'fork/r' })}
-  "pr view "*) if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
-  "pr merge "*) echo "$@" > '${home}/merge'; exit 1;;
-  "auth login "*) echo "$@" > '${home}/login'; exit 1;;
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const todo = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const open = [openPr('o/r', 1, 'CLEAN', { checks }), openPr('o/r', 2, 'DIRTY', { checks }), openPr('o/r', 3, 'CLEAN', { isCrossRepository: true, labels: [], checks: [ranCheck('o/r', 12)] })];
+  const data = { open: { 'o/r': open }, heads: { 11: 'o/r', 12: 'o/r', 13: 'fork/r' } };
+  const host = fakeHost(home, hostAnswer, data);
+  const todo = cli.env({ ...host.env, PATH: '/usr/bin:/bin' });
   const listed = todo('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
-  // A merge step labelled needs-owner is the owner's by hand; one without it carries its merge command.
+  // A merge step labelled needs-owner is the owner's by hand; one without it is cedarloom merge's.
   assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
     ['watcher', '', ['cedarloom', 'start']],
     ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
-    ['merge', 'o/r#3', ['gh', 'pr', 'merge', '3', '-R', 'o/r', '--squash', '--match-head-commit', 'abc']],
+    ['merge', 'o/r#3', ['cedarloom', 'merge']],
     ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 
@@ -678,33 +709,35 @@ esac
   assert.equal(todo('statusline').stdout, line);
   // Counts older than 5 minutes are read again; a step not read leaves the earlier counts.
   writeFileSync(counts, JSON.stringify({ ...JSON.parse(readFileSync(counts, 'utf8')), at: new Date(Date.now() - 10 * 60_000).toISOString() }));
-  writeFileSync(join(home, 'offline'), '');
+  host.host({ ...data, offline: true });
   assert.equal(todo('status').status, 1);
   assert.equal(todo('statusline').stdout, line);
-  rmSync(join(home, 'offline'));
 
-  // Logged out when the script is written: yes to the login, which fails, no to the watcher's start; the script merges nothing, and
-  // the steps to take by hand still follow.
-  writeFileSync(join(home, 'logged-out'), '');
+  // Logged out when the script is written: the login is a step by hand, with its page; no to the watcher's start. The script merges
+  // nothing, and the steps to take by hand follow.
+  host.host({ ...data, loggedOut: true });
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
-  const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
-  // A third yes would run a merge step the script must not hold.
-  const first = bash('y\nn\ny\n');
-  assert.equal(first.status, 1, first.stderr);
-  assert.equal(readFileSync(join(home, 'login'), 'utf8'), 'auth login\n');
-  assert.ok(!existsSync(join(home, 'merge')));
+  const bash = (input) => spawnSync('bash', [file], { env: { PATH: '/usr/bin:/bin', CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
+  // A second yes would run a merge step the script must not hold.
+  const first = bash('n\ny\n');
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /^login : .*gh auth login \(by hand: https:\/\/github\.com\/CedarLoom\/cedarloom\/blob\/main\/docs\/providers\/index\.md#support\)$/m);
   assert.ok(first.stdout.includes('https://github.com/o/r/pull/1)'), first.stdout);
   assert.ok(first.stdout.trimEnd().endsWith('https://github.com/o/r/pull/2)'), first.stdout);
+  assert.ok(!host.calls().some(([, operation]) => operation === 'mergePullRequest'));
 
-  // Logged in, merged and closed by now: the login is not asked for again, and the steps by hand are not printed.
-  rmSync(join(home, 'login'));
-  rmSync(join(home, 'logged-out'));
-  writeFileSync(join(home, 'merged'), '');
+  // No step can be checked: the script names each, goes on to the next and fails.
+  host.host({ ...data, offline: true });
+  const offline = bash('n\n');
+  assert.equal(offline.status, 1, offline.stdout);
+  assert.match(offline.stdout, /^FAILED merge o\/r#1: not checked\n(.*\n)*FAILED needs-owner o\/r#2: not checked$/m);
+
+  // Logged in, merged and closed by now: the login and the steps by hand are not printed.
+  host.host({ ...data, state: { 'o/r#1': 'MERGED', 'o/r#2': 'CLOSED' } });
   const second = bash('n\n');
   assert.equal(second.status, 0, second.stdout);
-  assert.ok(!existsSync(join(home, 'login')));
-  assert.ok(!second.stdout.includes('pull/'), second.stdout);
+  assert.ok(!/^login |pull\//m.test(second.stdout), second.stdout);
 });
 
 test('cli: merge command merges in order and stops: the watcher\'s own code last; at a changed head, a step no longer open or a failed merge', async () => {
@@ -812,126 +845,68 @@ test('cli: status shows the compressor, free memory and load from the machine-wi
   assert.deepEqual(JSON.parse(json.stdout).machine, machine);
 });
 
-test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page, read together', () => {
+test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const issue = (number, title, labels, state = 'OPEN') => ({ number, title, state, labels: { nodes: labels.map((name) => ({ name })) } });
-  const open = { 'o/a': [issue(2, 'Which name?', ['cl:needs-human']), issue(3, 'Later', ['cl:needs-human', 'cl:deferred'])], 'o/b': [issue(5, 'Pick a plan', ['needs-owner', 'bug'])] };
-  // One query reads the issues of both repositories; the pull request listing finds none.
-  writeFileSync(join(bin, 'graphql.mjs'), `import { appendFileSync } from 'node:fs';
-const open = ${JSON.stringify(open)};
-const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
-const data = {};
-for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\)/g)) {
-  data[alias] = query.includes('issues(') ? { issues: { nodes: open[owner + '/' + name] ?? [] } } : { pullRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
-}
-if (query.includes('issues(')) appendFileSync(${JSON.stringify(join(home, 'issue-queries'))}, 'q\\n');
-console.log(JSON.stringify({ data }));
-`);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  "api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;
-  "issue view 2") echo '${JSON.stringify({ title: 'Which name?', state: 'CLOSED', labels: [{ name: 'cl:needs-human' }] })}';;
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const issue = (repo, number, title, labels, state = 'OPEN') => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt: `2026-01-0${number}T00:00:00Z`, updatedAt: '', closedAt: null });
+  const host = fakeHost(home, hostAnswer, {
+    issues: { 'o/a': { 'cl:needs-human': [issue('o/a', 2, 'Which name?', ['cl:needs-human']), issue('o/a', 3, 'Later', ['cl:needs-human', 'cl:deferred'])] }, 'o/b': { 'needs-owner': [issue('o/b', 5, 'Pick a plan', ['needs-owner', 'bug'])] } },
+    items: { 'o/a#2': issue('o/a', 2, 'Which name?', ['cl:needs-human'], 'CLOSED') },
+  });
+  const run = cli.env({ ...host.env, PATH: '/usr/bin:/bin' });
   const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
   assert.deepEqual(steps, [
     { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled needs-owner: Pick a plan', page: 'https://github.com/o/b/issues/5' },
     { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-human: Which name?', page: 'https://github.com/o/a/issues/2' },
   ]);
-  assert.equal(readFileSync(join(home, 'issue-queries'), 'utf8'), 'q\n');
   // The script's check reads the issue again: closed since, it is done.
   assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
 });
 
-test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
+test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-owner pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'BLOCKED', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS' }], headRefOid: 'abc' };
-  // The ruleset requires thread resolution and no approving review; two pages of review threads hold 5 unresolved ones.
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  ${graphqlCase(bin, { 'o/r': [pr] }, {})}
-  "api graphql --paginate") printf '3\\n2\\n';;
-  "api --paginate repos/o/r/rules/branches/main") echo '{"type":"pull_request","parameters":{"required_approving_review_count":0,"required_review_thread_resolution":true}}'; echo '{"type":"deletion"}';;
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the ruleset requires thread resolution']);
+  // The rules require thread resolution and no approving review; 5 review threads are unresolved.
+  const host = fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, threadResolution: true, checks: [] }, ruleTypes: ['pull_request', 'deletion'] });
+  const listed = cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('todo', '--json');
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
 
-test('cli: todo keeps each run\'s head repository in run-heads.json, so a run GitHub answers once still counts as the repository\'s own', () => {
+test('cli: todo keeps each run\'s head repository in run-heads.json, so a run the host answers once still counts as the repository\'s own', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/21/job/1' }], headRefOid: 'abc' };
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  ${graphqlCase(bin, { 'o/r': [pr] }, {})}
-  "api repos/o/r/actions/runs/21 "*) [ -e '${home}/asked' ] && exit 1; touch '${home}/asked'; echo o/r;;
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  // GraphQL names no branch of the run, so its head repository is read once from GitHub.
-  const merges = () => JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.kind === 'merge').map((s) => s.target);
-  assert.deepEqual(merges(), ['o/r#1']);
-  assert.deepEqual(merges(), ['o/r#1']);
+  const host = fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: { 21: 'o/r' } });
+  const merges = () => JSON.parse(cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s) => s.kind === 'merge').map((s) => s.target);
+  assert.deepEqual(merges(), ['o/r#21']);
+  // The host answers the run no more: run-heads.json still names its head repository.
+  host.host({ open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: {} });
+  assert.deepEqual(merges(), ['o/r#21']);
 });
 
-test('cli: todo reads the open pull requests of all watched repositories together, and its steps keep the repository order', () => {
+test('cli: todo keeps the repository order in its steps', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const pr = (repo, n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/${repo}/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
-  // Each run's head repository comes with the query: gh answers no REST call.
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  ${graphqlCase(bin, { 'o/a': [pr('o/a', 1, 'CLEAN'), pr('o/a', 2, 'DIRTY')], 'o/b': [pr('o/b', 3, 'CLEAN'), pr('o/b', 4, 'DIRTY')] }, { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' })}
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  const host = fakeHost(home, hostAnswer, { open: { 'o/a': [openPr('o/a', 1, 'CLEAN'), openPr('o/a', 2, 'DIRTY')], 'o/b': [openPr('o/b', 3, 'CLEAN'), openPr('o/b', 4, 'DIRTY')] }, heads: { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' } });
+  const steps = JSON.parse(cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
 });
 
 test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const pr = (n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: `b${n}`, baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/o/r/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
-  // #1 closes two issues that block 2 open issues between them; #2 and #3 close none.
-  const blocks = { data: { r0: { n1: { closingIssuesReferences: { nodes: [{ issueDependenciesSummary: { blocking: 1 } }, { issueDependenciesSummary: { blocking: 1 } }] } }, n2: { closingIssuesReferences: { nodes: [] } }, n3: { closingIssuesReferences: { nodes: [] } } } } };
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3 $4" in
-  "api graphql -f "*issueOrPullRequest*) echo '${JSON.stringify(blocks)}';;
-  ${graphqlCase(bin, { 'o/r': [pr(3, 'CLEAN'), pr(2, 'DIRTY'), pr(1, 'DIRTY')] }, { 1: 'o/r', 2: 'o/r', 3: 'o/r' }).replace('"api graphql -f")', '"api graphql -f "*)')}
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  // #1 closes two issues that block 2 open issues between them, and a closed one; #2 and #3 close none.
+  const host = fakeHost(home, hostAnswer, {
+    open: { 'o/r': [openPr('o/r', 3, 'CLEAN'), openPr('o/r', 2, 'DIRTY'), openPr('o/r', 1, 'DIRTY')] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r' },
+    closing: { 'o/r#1': [{ repo: 'o/r', number: 7 }, { repo: 'o/r', number: 8 }] },
+    blocking: { 'o/r#7': [{ repo: 'o/r', number: 9, state: 'OPEN' }, { repo: 'o/r', number: 10, state: 'CLOSED' }], 'o/r#8': [{ repo: 'o/r', number: 11, state: 'OPEN' }] },
+  });
+  const listed = cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-owner', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-owner', 'o/r#2', undefined]]);
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  ${graphqlCase(bin, { 'o/r': [] }, {})}
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
+  const host = fakeHost(home, hostAnswer);
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const notes = (hold, text) => writeFileSync(join(state, 'notes.json'), JSON.stringify([{ at: '2026-12-14T06:20:00.000Z', key: 'o/r main push-only', text, hold }]));
   notes('owner', 'failed at caf2ab7, merges go on: Release https://github.com/o/r/actions/runs/7');
-  const todo = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const todo = cli.env({ ...host.env, PATH: '/usr/bin:/bin' });
   const owner = () => JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner').map((s) => [s.target, s.reason, s.page]);
   assert.deepEqual(owner(), [['o/r main push-only', 'failed at caf2ab7, merges go on: Release https://github.com/o/r/actions/runs/7', 'https://github.com/o/r/actions/runs/7']]);
   notes(null, 'none failed at b643505');
@@ -941,44 +916,29 @@ esac
 
 test('cli: todo names a hold that comes back after the label\'s removal, with the sensitive paths of the pull request', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, sensitivePaths: ['secret'], watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const pr = (n, mergeStateStatus, files, more = {}) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/o/r/actions/runs/${n}/job/1` }], headRefOid: 'abc', files: files.map((path) => ({ path })), ...more });
   // A built-in path, a nested owner-only name and the config's sensitivePaths hold; the last of four is counted. A fork the watcher never
-  // merges keeps no label coming back; one with more changed files than the listing read may have one past them.
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  "api user "*) echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest "*) echo v0.0.0;;
-  ${graphqlCase(bin, { 'o/r': [
-    pr(1, 'CLEAN', ['src/a.ts', '.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']),
-    pr(2, 'DIRTY', ['.devcontainer/devcontainer.json']),
-    pr(3, 'DIRTY', ['src/b.ts']),
-    pr(4, 'DIRTY', ['cedarloom.json'], { isCrossRepository: true }),
-    pr(5, 'DIRTY', ['src/c.ts'], { changedFiles: 41 }),
-  ] }, { 1: 'o/r', 2: 'o/r', 3: 'o/r', 4: 'o/r', 5: 'o/r' })}
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  // merges keeps no label coming back.
+  const host = fakeHost(home, hostAnswer, { open: { 'o/r': [
+    openPr('o/r', 1, 'CLEAN', { paths: ['src/a.ts', '.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json'] }),
+    openPr('o/r', 2, 'DIRTY', { paths: ['.devcontainer/devcontainer.json'] }),
+    openPr('o/r', 3, 'DIRTY', { paths: ['src/b.ts'] }),
+    openPr('o/r', 4, 'DIRTY', { paths: ['cedarloom.json'], isCrossRepository: true }),
+  ] }, heads: { 1: 'o/r', 2: 'o/r', 3: 'o/r', 4: 'o/r' } });
+  const listed = cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.reason, s.sensitive]), [
     ['merge', 'o/r#1', 'green and clean, labelled needs-owner; comes back after removal: changes .github/workflows/ci.yml, cedarloom.json, secret/key and 1 more; merge or close it yourself: https://github.com/o/r/pull/1', ['.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']],
     ['needs-owner', 'o/r#2', 'labelled needs-owner: a merge conflict; comes back after removal: changes .devcontainer/devcontainer.json; merge or close it yourself', ['.devcontainer/devcontainer.json']],
     ['needs-owner', 'o/r#3', 'labelled needs-owner: a merge conflict', undefined],
     ['needs-owner', 'o/r#4', 'labelled needs-owner: a merge conflict', undefined],
-    ['needs-owner', 'o/r#5', 'labelled needs-owner: a merge conflict; 1 of its 41 changed files read: the label may come back after removal', undefined],
   ]);
 });
 
-test('cli: todo lists steps from the watched pull requests in a fresh pulls.json with a gh that fails every call, and --refresh or older entries read GitHub', () => {
+test('cli: todo lists steps from the watched pull requests in a fresh pulls.json with a host that fails every call, and --refresh or older entries read the host', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' }, 'o/idle': { path: '/tmp/o-idle' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const now = new Date().toISOString();
-  const check = (run) => ({ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-14T00:00:00Z', detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
   const polledPr = (n, mergeStateStatus, labels, extra = {}) => ({
     number: n, url: `https://github.com/o/r/pull/${n}`, title: `p${n}`, author: { login: 'me' },
     headRefName: `b-${n}`, headRefOid: `sha${n}`, baseRefName: 'main', isDraft: false, isCrossRepository: false,
@@ -998,25 +958,19 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
       'o/r#3': polledPr(3, 'CLEAN', []),
     },
   }));
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-  const offline = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  const data = { open: { 'o/r': [openPr('o/r', 9, 'CLEAN', { checks: [ranCheck('o/r', 21)] })] }, heads: { 21: 'o/r' } };
+  const host = fakeHost(home, hostAnswer, { ...data, offline: true });
+  const todo = cli.env({ ...host.env, PATH: '/usr/bin:/bin' });
+  const offline = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(offline.map((s) => [s.kind, s.target, s.command ?? s.page]), [
-    ['merge', 'o/r#3', ['gh', 'pr', 'merge', '3', '-R', 'o/r', '--squash', '--match-head-commit', 'sha3']],
+    ['merge', 'o/r#3', ['cedarloom', 'merge']],
     ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
     ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 
-  // --refresh ignores fresh pulls.json and reads GitHub; an entry older than two polls reads GitHub without --refresh.
-  const livePr = { number: 9, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'live', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [check(21)], headRefOid: 'live9' };
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  "api user "*) echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest "*) echo v0.0.0;;
-  ${graphqlCase(bin, { 'o/r': [livePr], 'o/idle': [] }, { 21: 'o/r' })}
-  *) exit 1;;
-esac
-`, { mode: 0o755 });
-  const refreshed = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json', '--refresh').stdout).steps.filter((s) => s.target);
+  // --refresh ignores fresh pulls.json and reads the host; an entry older than two polls reads the host without --refresh.
+  host.host(data);
+  const refreshed = JSON.parse(todo('todo', '--json', '--refresh').stdout).steps.filter((s) => s.target);
   assert.deepEqual(refreshed.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
@@ -1024,16 +978,16 @@ esac
     repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
     pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']) },
   }));
-  const aged = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 
-  // A fresh entry without its checks is no clean pull request without checks: its repository reads GitHub.
+  // A fresh entry without its checks is no clean pull request without checks: its repository reads the host.
   const unchecked = { ...polledPr(1, 'CLEAN', ['needs-owner']), checks: undefined };
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
     pulls: { 'o/r#1': unchecked },
   }));
-  const live = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  const live = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(live.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 });
 
@@ -1067,30 +1021,25 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
     'o/r#3': { reason: 'needs-owner: 6 follow-ups ran and still a failed check', cap: null },
     'o/r#6': { reason: 'worker f2 stopped at its cap', cap: 'outputTokens' },
   }));
-  const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
-  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.` });
-  const data = {
-    viewer: { login: 'me' },
-    open: { issueCount: 4, nodes: [
-      open(4, 'o/r', `A title long enough to be cut ${'x'.repeat(80)}`, [], []),
-      open(3, 'o/r', 'Three', ['needs-owner'], [followUp('me', 1), followUp('someone', 2), followUp('me', 2)]),
-      open(6, 'o/r', 'Six', ['needs-owner'], []),
-      open(1, 'x/y', 'Not watched', [], []),
+  const followUp = (author, n) => ({ author, association: 'OWNER', body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.`, at: '', url: '' });
+  const failed = { checks: [ranCheck('o/r', 1, 'FAILURE')] };
+  const merged = (n, title, closedAt) => ({ number: n, title, url: `https://github.com/o/r/pull/${n}`, headRefName: `b${n}`, headRefOid: 'abc', isCrossRepository: false, labels: [], createdAt: '2020-01-01T00:00:00Z', closedAt });
+  const item = (number, title, state) => ({ number, title, state, author: 'me', association: 'OWNER', body: '', at: '', url: '', labels: [], repo: 'o/r', pullRequest: false });
+  // The open pull requests of the login, not another's; #12, which the host does not read (a deleted issue), keeps its hold.
+  const host = fakeHost(home, hostAnswer, {
+    open: { 'o/r': [
+      openPr('o/r', 4, 'BLOCKED', { title: `A title long enough to be cut ${'x'.repeat(80)}`, labels: [], ...failed }),
+      openPr('o/r', 3, 'BLOCKED', { title: 'Three', ...failed }),
+      openPr('o/r', 6, 'BLOCKED', { title: 'Six', ...failed }),
+      openPr('o/r', 5, 'BLOCKED', { title: 'Not mine', author: { login: 'someone' } }),
     ] },
-    merged: { issueCount: 3, nodes: [
-      { number: 2, title: 'Two', url: 'https://github.com/o/r/pull/2', repository: { nameWithOwner: 'o/r' }, mergedAt: new Date(Date.now() - 3_600_000).toISOString() },
-      { number: 1, title: 'Old', url: 'https://github.com/o/r/pull/1', repository: { nameWithOwner: 'o/r' }, mergedAt: '2020-01-01T00:00:00Z' },
-      { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
-    ] },
-    // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
-    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' }, n13: { title: 'Thirteen', state: 'OPEN', issueDependenciesSummary: { blocking: 0 } }, n14: { title: 'Fourteen', state: 'OPEN', issueDependenciesSummary: { blocking: 2 } }, n15: { title: 'Fifteen', state: 'CLOSED', issueDependenciesSummary: { blocking: 0 } } },
-    r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
-  };
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  // The query must read each ready issue's open-blocking count: n13 and n14 with issueDependenciesSummary.
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\ncase "$4" in *"n13: issueOrPullRequest(number: 13) { ... on Issue { title state issueDependenciesSummary { blocking } }"*"n14: "*) ;; *) exit 1;; esac\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
-  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+    comments: { 'o/r#3': [followUp('me', 1), followUp('someone', 2), followUp('me', 2)] },
+    merged: { 'o/r': [merged(2, 'Two', new Date(Date.now() - 3_600_000).toISOString()), merged(1, 'Old', '2020-01-01T00:00:00Z')] },
+    items: Object.fromEntries([item(7, 'Seven', 'OPEN'), item(3, 'Three', 'OPEN'), item(8, 'Eight', 'OPEN'), item(11, 'Eleven', 'MERGED'), item(13, 'Thirteen', 'OPEN'), item(14, 'Fourteen', 'OPEN'), item(15, 'Fifteen', 'CLOSED')].map((i) => [`o/r#${i.number}`, i])),
+    blocking: { 'o/r#14': [{ repo: 'o/r', number: 16, state: 'OPEN' }, { repo: 'o/r', number: 17, state: 'OPEN' }, { repo: 'o/r', number: 18, state: 'CLOSED' }] },
+    branch: { 'o/r': 'FAILURE', 'o/s': 'SUCCESS' },
+  });
+  const run = cli.env({ ...host.env, PATH: '/usr/bin:/bin' });
   // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number, priority, size, blockers) => ({ number, title: `T${number}`, priority, size, blockers });
   writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
@@ -1931,41 +1880,28 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
   assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
 });
 
-test('cli: watch list gives each repository its own merge from one GraphQL read of every cedarloom.json, and its pause, sorted by name', () => {
+test('cli: watch list gives each repository its own merge from its default branch\'s cedarloom.json, and its pause, sorted by name', () => {
   const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { enabled: false } } } }, repos: { 'o/r': { path: '/tmp/o-r' }, 'o/gone': { path: '/tmp/o-gone' } }, paused: ['acme/site'] } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  const node = (name, extra = {}) => JSON.stringify({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
-  // The default branch's cedarloom.json by repository; one without an entry has none, and GitHub finds no o/gone. With FIELD_ERROR,
-  // GitHub fails to read acme/b's file.
-  const files = { 'acme/a': '{ "merge": false }', 'acme/c': '{ "merge": false }', 'acme/d': '{}' };
-  writeFileSync(join(bin, 'files.mjs'), `const files = ${JSON.stringify(files)}, query = process.argv.find((a) => a.startsWith('query=')) ?? '', data = {}, errors = [];
-for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ object\\(expression: "HEAD:cedarloom.json"\\)/g)) {
-  const repo = owner + '/' + name, text = files[repo];
-  if (repo === 'o/gone') { data[alias] = null; errors.push({ type: 'NOT_FOUND', path: [alias], message: 'Could not resolve to a Repository' }); }
-  else if (repo === 'acme/b' && process.env.FIELD_ERROR) { data[alias] = { object: null }; errors.push({ path: [alias, 'object'], message: 'Something went wrong' }); }
-  else data[alias] = { object: text === undefined ? null : { text, isTruncated: false } };
-}
-console.log(JSON.stringify({ data, errors }));
-if (errors.length) process.exitCode = 1;
-`);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2 $3" in
-  "api graphql --paginate") printf '%s\\n' ${['acme/site', 'acme/d', 'acme/c', 'acme/b', 'acme/a'].map((r) => `'${node(r)}'`).join(' ')} '${node('acme/old')}' '${node('acme/fork', { isFork: true })}' '${node('acme/api', { viewerPermission: 'READ' })}';;
-  "api graphql -f") exec '${process.execPath}' '${join(bin, 'files.mjs')}' "$@";;
-  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1;;
-esac
-`, { mode: 0o755 });
-  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
+  const owned = (name, extra = {}) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
+  // The default branch's cedarloom.json by repository; one without an entry has none.
+  const data = {
+    owned: { acme: [...['acme/site', 'acme/d', 'acme/c', 'acme/b', 'acme/a', 'acme/old'].map((name) => owned(name)), owned('acme/fork', { isFork: true }), owned('acme/api', { viewerPermission: 'READ' })] },
+    files: { 'acme/a/cedarloom.json': '{ "merge": false }', 'acme/c/cedarloom.json': '{ "merge": false }', 'acme/d/cedarloom.json': '{}' },
+  };
+  const host = fakeHost(home, hostAnswer, data);
+  const list = () => cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
+  const out = list();
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, paused, merge }) => ({ repo, paused, merge })) }, { repos: [
     { repo: 'acme/a', paused: false, merge: false }, { repo: 'acme/b', paused: false, merge: true }, { repo: 'acme/c', paused: false, merge: false },
     { repo: 'acme/d', paused: false, merge: true }, { repo: 'acme/site', paused: true, merge: true }, { repo: 'o/gone', paused: false, merge: true },
     { repo: 'o/r', paused: false, merge: false },
   ] });
-  const failed = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FIELD_ERROR: '1' })('watch', 'list', '--json');
+  // A file the host does not read ends the command.
+  host.host({ ...data, unread: ['acme/b'] });
+  const failed = list();
   assert.equal(failed.status, 1);
-  assert.match(failed.stderr, /acme\/b: cedarloom.json not read: Something went wrong/);
+  assert.match(failed.stderr, /acme\/b: cedarloom.json not read: .*Something went wrong/);
 });
 
 test('cli: watch list clone names the folder the watcher works in for each repository, and whether the watcher would work there', () => {
@@ -1991,10 +1927,8 @@ test('cli: watch list clone names the folder the watcher works in for each repos
   };
   mkdirSync(entries['o/f'].path);
   const { home, cli } = setup(JSON.stringify({ watch: { repos: entries } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$1 $2 $3" in\n  ${graphqlCase(bin, {}, {})}\n  *) exit 1;;\nesac\n`, { mode: 0o755 });
-  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
+  const host = fakeHost(home, hostAnswer);
+  const out = cli.env({ ...host.env, PATH: '/usr/bin:/bin' })('watch', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
   const own = join(home, 'data', 'cedarloom', 'clones', 'o', 'b');
   assert.deepEqual(JSON.parse(out.stdout).repos.map(({ repo: name, clone, cloned }) => [name, clone, cloned]), [
@@ -2030,61 +1964,51 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
 });
 
-// A user config with readyIssues on that watches acme/site and owner me, and a fake gh: its GraphQL read answers each repository of
-// REPOS and its issues, and each other call is logged to gh.log and answered with an issue URL.
-const REPOS = {
-  'acme/site': { nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE', object: null, issues: { 5: [], 6: ['needs-owner'] } },
-  'acme/other': { nameWithOwner: 'acme/other', isArchived: false, isFork: false, viewerPermission: 'ADMIN', object: null, issues: { 7: [] } },
-  'me/dots': { nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ', object: null, issues: { 8: [] } },
-};
+// A user config with readyIssues on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+// needs-owner; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
+// lists the labels added and the issues filed.
 function filing() {
   const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
-const { appendFileSync, readFileSync } = require('node:fs');
-const args = process.argv.slice(2);
-const field = (name) => args.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
-if (args[0] === 'api' && args[1] === 'graphql') {
-  const { issues, ...repository } = ${JSON.stringify(REPOS)}[field('owner') + '/' + field('name')];
-  const labels = issues[field('n')];
-  console.log(JSON.stringify({ data: { repository: { ...repository, issue: { state: 'OPEN', labels: { nodes: labels.map((name) => ({ name })) } } } } }));
-} else {
-  appendFileSync(${JSON.stringify(join(home, 'gh.log'))}, JSON.stringify({ args, input: args.includes('--input') ? readFileSync(0, 'utf8') : undefined }) + '\\n');
-  console.log(args[0] === 'api' ? '41' : 'https://github.com/acme/site/issues/5');
-}
-`, { mode: 0o755 });
-  const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { home, cli: cli.env({ PATH: `${bin}${delimiter}${process.env.PATH}` }), calls };
+  const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
+  const host = fakeHost(home, hostAnswer, {
+    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['needs-owner']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
+    owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
+    created: 'https://github.com/acme/site/issues/41',
+  });
+  const writes = () => host.calls().filter(([, operation]) => ['addLabel', 'create'].includes(operation)).map(([, operation, , args]) => [operation, args]);
+  return { home, cli: cli.env({ ...host.env, PATH: '/usr/bin:/bin' }), writes };
 }
 
 test('cli: ready command labels a ready issue, and one with needs-owner, in an unwatched repository or without write access gets no label and its reason', () => {
-  const { cli, calls } = filing();
+  const { cli, writes } = filing();
   const labelled = cli('ready', 'acme/site#5');
   assert.equal(labelled.status, 0, labelled.stderr);
-  assert.deepEqual(calls().map((c) => c.args), [['issue', 'edit', '5', '-R', 'acme/site', '--add-label', 'cl:ready']]);
+  const added = [['addLabel', ['acme/site', 5, 'cl:ready']]];
+  assert.deepEqual(writes(), added);
   for (const [issue, reason] of [['acme/site#6', 'needs-owner'], ['acme/other#7', 'acme/other is not watched'], ['me/dots#8', 'not write']]) {
     const refused = cli('ready', issue);
     assert.equal(refused.status, 1, issue);
     assert.match(refused.stderr, new RegExp(reason), issue);
   }
-  assert.equal(calls().length, 1);
+  assert.deepEqual(writes(), added);
 });
 
-test('cli: issue new files a ready body with the first line as its title, and an unready one prints its failures and files nothing', () => {
-  const { home, cli, calls } = filing();
+test('cli: issue new files a ready body with the first line as its title and prints its link, and an unready one prints its failures and files nothing', () => {
+  const { home, cli, writes } = filing();
   const file = join(home, 'issue.md');
   writeFileSync(file, '# feat: widgets list\r\n\r\n**Goal:** Widgets.\r\n\r\n**Done when:**\r\n- It lists. Check: `node --test test/list.test.mjs`\r\n\r\n**Size:** S\r\n');
   const filed = cli('issue', 'new', 'acme/site', file);
   assert.equal(filed.status, 0, filed.stderr);
-  assert.equal(filed.stdout, 'acme/site#41\n');
-  assert.deepEqual(calls().map((c) => [c.args, JSON.parse(c.input)]), [[['api', 'repos/acme/site/issues', '--input', '-', '--jq', '.number'], { title: 'feat: widgets list', body: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S' }]]);
+  assert.equal(filed.stdout, 'https://github.com/acme/site/issues/41\n');
+  const created = [['create', ['acme/site', 'feat: widgets list', [], '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S']]];
+  assert.deepEqual(writes(), created);
   writeFileSync(file, 'feat: widgets\n\n**Goal:** Widgets.\n\n**Size:** L\n');
   const refused = cli('issue', 'new', 'acme/site', file);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /size: L, not S or M/);
   assert.match(refused.stderr, /done: 0 items, not 1 to 4/);
-  assert.equal(calls().length, 1);
+  assert.deepEqual(writes(), created);
 });
 
 test('cli: clean dry run lists each job folder the cleanup covers with its verdict and reason, and changes nothing', () => {

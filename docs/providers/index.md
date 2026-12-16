@@ -19,6 +19,8 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
+Log in with the host's own CLI or token as its section says; on GitHub, `gh auth login`. `cedarloom doctor` checks the repository provider's login, and `cedarloom todo` lists it as a step while it fails. The `cedarloom` command makes its host calls through the installed plugin's `providers/call.mts`, on the providers each repository's config names.
+
 The other capabilities:
 
 | Capability | Providers | Configured by |

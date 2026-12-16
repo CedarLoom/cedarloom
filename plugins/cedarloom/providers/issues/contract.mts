@@ -115,6 +115,8 @@ export type IssueProvider = {
   addLabel(repo: string, n: number, name: string): void;
   removeLabel(repo: string, n: number, name: string): void;
   createLabel(repo: string, label: { name: string; description: string; color?: string }, force?: boolean): void;
+  // The names of repo's labels; null where the tracker keeps no list of them, as a label there exists once an item carries it.
+  labelNames(repo: string): string[] | null;
 
   // The comments of an issue or pull request, oldest first; a comment on an issue and on a pull request, each returning its link.
   comments(repo: string, n: number, cached: boolean): Post[];
@@ -124,8 +126,9 @@ export type IssueProvider = {
   events(repo: string, n: number, cached: boolean): IssueEvent[];
   timeline(repo: string, n: number): IssueEvent[];
 
-  // The issues that block an issue; a blocker added or removed by its REST id (id above).
+  // The issues that block an issue, and those it blocks; a blocker added or removed by its REST id (id above).
   blockers(repo: string, n: number, cached: boolean): Blocker[];
+  blocking(repo: string, n: number): Blocker[];
   addBlocker(repo: string, n: number, id: string): void;
   removeBlocker(repo: string, n: number, id: string): void;
 };

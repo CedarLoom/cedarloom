@@ -8,7 +8,7 @@ import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
-type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; merge_trains_enabled?: boolean };
+type Project = { path_with_namespace: string; default_branch: string | null; archived: boolean; forked_from_project?: unknown; namespace: { id: number; kind: string; full_path: string }; permissions?: { project_access: { access_level: number } | null; group_access: { access_level: number } | null }; only_allow_merge_if_pipeline_succeeds?: boolean; only_allow_merge_if_all_discussions_are_resolved?: boolean; merge_trains_enabled?: boolean };
 type MergeRequest = {
   iid: number; state: string; title: string; description: string | null; web_url: string; author: User | null; source_branch: string; target_branch: string; source_project_id: number | null; target_project_id: number;
   labels: string[]; draft: boolean; sha: string | null; has_conflicts: boolean; detailed_merge_status: string; auto_merge?: boolean; merge_when_pipeline_succeeds?: boolean; created_at: string; updated_at: string; closed_at: string | null; merged_at: string | null;
@@ -142,11 +142,12 @@ const mergeState = (mr: MergeRequest) => MERGE_STATES[mr.detailed_merge_status] 
 const cross = (mr: MergeRequest) => mr.source_project_id !== mr.target_project_id;
 const labelled = (mr: MergeRequest) => mr.labels.map((name) => ({ name }));
 const author = (mr: MergeRequest) => mr.author && { login: mr.author.username };
-const refOf = (mr: MergeRequest): PullRequestRef => ({ number: mr.iid, headRefName: mr.source_branch, headRefOid: mr.sha ?? '', isCrossRepository: cross(mr), labels: labelled(mr), createdAt: mr.created_at, closedAt: mr.closed_at ?? mr.merged_at });
+const refOf = (mr: MergeRequest): PullRequestRef => ({ number: mr.iid, title: mr.title, url: mr.web_url, headRefName: mr.source_branch, headRefOid: mr.sha ?? '', isCrossRepository: cross(mr), labels: labelled(mr), createdAt: mr.created_at, closedAt: mr.closed_at ?? mr.merged_at });
+const reviewOf = (mr: MergeRequest) => (mr.detailed_merge_status === 'not_approved' ? 'REVIEW_REQUIRED' : mr.detailed_merge_status === 'requested_changes' ? 'CHANGES_REQUESTED' : '');
 const openOf = (mr: MergeRequest, checks: Check[]): OpenPullRequest => ({
   number: mr.iid, url: mr.web_url, title: mr.title, headRefName: mr.source_branch, headRefOid: mr.sha ?? '', baseRefName: mr.target_branch, isDraft: mr.draft, isCrossRepository: cross(mr), labels: labelled(mr),
   mergeable: mr.has_conflicts || mr.detailed_merge_status === 'conflict' ? 'CONFLICTING' : mergeState(mr) === 'UNKNOWN' ? 'UNKNOWN' : 'MERGEABLE', mergeStateStatus: mergeState(mr), checks, createdAt: mr.created_at, updatedAt: mr.updated_at,
-  reviewDecision: mr.detailed_merge_status === 'not_approved' ? 'REVIEW_REQUIRED' : mr.detailed_merge_status === 'requested_changes' ? 'CHANGES_REQUESTED' : '', author: author(mr),
+  reviewDecision: reviewOf(mr), author: author(mr),
 });
 
 // A bot user GitLab made for a project or group access token; newer versions say bot.
@@ -288,6 +289,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
     ruleTypes: (repo, branch) => [...new Set([...protectedBranches(repo).filter((b) => covers(b.name, branch)).flatMap(rulesOf), ...(project(repo).only_allow_merge_if_pipeline_succeeds ? ['required_status_checks'] : [])])],
     // GitLab requires approvals by rule, not by the files changed: an unmet rule holds the merge as not_approved.
     requiredReviewers: () => [],
+    // The most approvals one approval rule requires (a tier without approval rules answers 403 or 404: none), whether every discussion
+    // must be resolved; a pipeline GitLab requires is one, not a named check, and shows in the merge state.
+    pullRequestRules: (repo) => ({
+      approvals: Math.max(0, ...unless([403, 404], [], () => all<{ approvals_required: number }>(`${at(repo)}/approval_rules`)).map((r) => r.approvals_required)),
+      threadResolution: project(repo).only_allow_merge_if_all_discussions_are_resolved === true,
+      checks: [],
+    }),
+    latestRelease: (repo) => all<{ tag_name: string }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 1)[0]?.tag_name ?? null,
     branchTip: (repo, branch) => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id,
     branchHead: (repo, branch) => unless([404], null, () => get<{ commit: { id: string } }>(`${at(repo)}/repository/branches/${encodeURIComponent(branch)}`).commit.id),
     commit: (repo, sha) => { const c = commit(repo, sha); return { message: c.message, date: c.committed_date }; },
@@ -323,8 +332,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
     pullRequest: (repo, n) => {
       const mr = mergeRequest(repo, n);
       return {
-        number: mr.iid, state: mr.state === 'merged' ? 'MERGED' : mr.state === 'closed' ? 'CLOSED' : 'OPEN', author: author(mr), body: mr.description ?? '', headRefName: mr.source_branch, headRefOid: mr.sha ?? '', baseRefName: mr.target_branch, isDraft: mr.draft, isCrossRepository: cross(mr),
-        labels: labelled(mr), mergeStateStatus: mergeState(mr), autoMerge: Boolean(mr.auto_merge || mr.merge_when_pipeline_succeeds), createdAt: mr.created_at, closedAt: mr.closed_at ?? mr.merged_at, mergedAt: mr.merged_at,
+        number: mr.iid, url: mr.web_url, state: mr.state === 'merged' ? 'MERGED' : mr.state === 'closed' ? 'CLOSED' : 'OPEN', author: author(mr), body: mr.description ?? '', headRefName: mr.source_branch, headRefOid: mr.sha ?? '', baseRefName: mr.target_branch, isDraft: mr.draft, isCrossRepository: cross(mr),
+        labels: labelled(mr), mergeStateStatus: mergeState(mr), reviewDecision: reviewOf(mr), autoMerge: Boolean(mr.auto_merge || mr.merge_when_pipeline_succeeds), createdAt: mr.created_at, closedAt: mr.closed_at ?? mr.merged_at, mergedAt: mr.merged_at,
         // A fast-forward merge makes no commit of its own: the head is the branch's.
         mergeCommit: mr.state === 'merged' ? mr.merge_commit_sha ?? mr.squash_commit_sha ?? mr.sha : null,
       };

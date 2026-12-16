@@ -127,6 +127,11 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     headRefOid: mr.sha ?? mr.diff_refs?.head_sha ?? '',
     isCrossRepository: mr.source_project_id !== undefined && mr.target_project_id !== undefined && mr.source_project_id !== mr.target_project_id,
   });
+  // The issues linked to n as type, each with its state.
+  const links = (repo: string, n: number, type: string, cached: boolean) =>
+    getPages<GitLabLink>(`${project(repo)}/issues/${n}/links`, undefined, cached)
+      .filter((l) => l.link_type === type)
+      .map((l): Blocker => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state) }));
 
   return {
     list: (repo, { state, label, search, limit }) => {
@@ -487,10 +492,9 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     events: (repo, n, cached) => readEvents(repo, n, cached),
     timeline: (repo, n) => readEvents(repo, n, false),
 
-    blockers: (repo, n, cached) =>
-      getPages<GitLabLink>(`${project(repo)}/issues/${n}/links`, undefined, cached)
-        .filter((l) => l.link_type === 'is_blocked_by')
-        .map((l): Blocker => ({ repo: repoFromUrl(l.web_url, repo), number: l.iid, state: stateOf(l.state) })),
+    labelNames: (repo) => getPages<GitLabLabel>(`${project(repo)}/labels`).map((l) => l.name),
+    blockers: (repo, n, cached) => links(repo, n, 'is_blocked_by', cached),
+    blocking: (repo, n) => links(repo, n, 'blocks', false),
 
     addBlocker: (repo, n, id) => {
       const { api, headers } = config();

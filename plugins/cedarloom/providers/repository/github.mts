@@ -188,7 +188,7 @@ const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
 // The conclusion of a gh pr checks bucket, for a check whose state gh leaves empty.
 const BUCKETS: Record<string, string> = { pass: 'SUCCESS', skipping: 'SKIPPED', cancel: 'CANCELLED', fail: 'FAILURE' };
 // The gh pr view fields of PullRequest.
-const PR_VIEW = 'number,state,author,body,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeStateStatus,autoMergeRequest,createdAt,closedAt,mergedAt,mergeCommit';
+const PR_VIEW = 'number,url,state,author,body,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeStateStatus,reviewDecision,autoMergeRequest,createdAt,closedAt,mergedAt,mergeCommit';
 // gh fills {owner} and {repo} from the current folder's repository.
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
@@ -287,6 +287,23 @@ export const github = (run: Run): RepositoryProvider => {
       }
     }),
     ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
+    pullRequestRules: (repo, branch) => {
+      type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
+      const rules = parsed<Rule>(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[]'));
+      const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
+      return {
+        approvals: Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0)),
+        threadResolution: reviews.some((p) => p.required_review_thread_resolution === true),
+        checks: rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context)),
+      };
+    },
+    // GitHub answers 404 for a repository without a release.
+    latestRelease: (repo) => {
+      try { return gh('api', `repos/${repo}/releases/latest`, '--jq', '.tag_name').trim() || null; } catch (error) {
+        if (/HTTP 404/.test((error as { stderr?: string }).stderr ?? '')) return null;
+        throw error;
+      }
+    },
     requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]? | select(.reviewer.type == "Team") | {patterns: .file_patterns, team: .reviewer.id}')),
     branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
     branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
@@ -301,7 +318,7 @@ export const github = (run: Run): RepositoryProvider => {
     folderFiles: (repo, path) => listed(gh('api', `repos/${repo}/contents/${path}`, '--jq', 'if type == "array" then .[] | select(.type == "file") | .name else empty end')),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
-    pullRequests: (repo, { state, head, author, limit }) => (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
+    pullRequests: (repo, { state, head, author, limit }) => (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,title,url,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
       .map((pr) => ({ ...pr, labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null })),
     openPullRequestList: (repo, limit) => (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', PR_LIST)) as (Omit<ListedPullRequest, 'checks' | 'labels'> & { labels: { name: string }[]; statusCheckRollup: Rollup[] | null })[])
       .map(({ statusCheckRollup, labels, author, ...pr }) => ({ ...pr, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), checks: (statusCheckRollup ?? []).map(rolledUp) })),
