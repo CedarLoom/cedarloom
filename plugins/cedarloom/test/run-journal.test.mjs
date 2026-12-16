@@ -185,3 +185,21 @@ test("run journal: a link in place of the worker's .cedarloom folder is not foll
   assert.deepEqual(kinds('l'), ['run.started', 'step.started', 'step.ended', 'run.ended']);
   assert.equal(lines.filter((line) => line.includes('.cedarloom is no folder')).length, 2, lines.join('\n'));
 });
+
+test("run journal: a link in place of the worktree's cedarloom.json leaves the verdicts unrecorded", () => {
+  const worktree = mkdtempSync(join(root, 'wt-c-'));
+  initRepo(worktree);
+  const elsewhere = join(mkdtempSync(join(root, 'cfg-')), 'cedarloom.json');
+  writeFileSync(elsewhere, '{}\n');
+  symlinkSync(elsewhere, join(worktree, 'cedarloom.json'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  writeFileSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), '{}\n');
+  const k = job('k', { worktree });
+  runStarted(k, 'build', [k]);
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try { assert.ok(runEnded(k, ended('k'), false)); } finally { console.log = log; }
+  assert.equal(readJournal('k').events.filter((e) => e.event === 'verdict.recorded').length, 0);
+  assert.ok(lines.some((line) => line.includes('job k: verdicts not recorded') && line.includes('cedarloom.json')), lines.join('\n'));
+});

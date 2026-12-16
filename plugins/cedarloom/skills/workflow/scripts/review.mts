@@ -75,7 +75,7 @@ function excludeVerdicts(git: string) {
   let listed = '';
   // The workers share this git directory: a FIFO in its place must not make the read wait.
   let fd: number | undefined;
-  try { fd = openSync(exclude, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try { fd = openSync(exclude, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Refused(`${exclude}: ${(e as Error).message}`); }
   if (fd !== undefined) {
     try {
       if (!fstatSync(fd).isFile()) throw new Refused(`${exclude} is no regular file`);
@@ -83,10 +83,11 @@ function excludeVerdicts(git: string) {
     } finally { closeSync(fd); }
   }
   const rule = `/${VERDICTS}`;
-  if (!listed.split(/\r?\n/).includes(rule)) {
+  if (listed.split(/\r?\n/).includes(rule)) return;
+  try {
     mkdirSync(dirname(exclude), { recursive: true });
     append(exclude, `${listed && !listed.endsWith('\n') ? '\n' : ''}${rule}\n`);
-  }
+  } catch (e) { throw new Refused(`${exclude}: ${(e as Error).message}`); }
 }
 
 // Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null.

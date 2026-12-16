@@ -2,7 +2,7 @@
 // flow. Its start records the run and its step; its end records the step's end, the worker's result file as an artifact, the verdicts of
 // the worker's reviews and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
-import { lstatSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { appendEvent, foldRunToIndexes, readJournal, recordArtifact, reduceRun, type StepOutcome } from '../core/journal.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
@@ -22,6 +22,7 @@ export const isTakeRun = (runId: string) => runId.endsWith('.take');
 // The most lines of a verdicts file the watcher reads, the most verdicts of this job it checks, and the time it gives them all: each takes
 // a few git calls.
 const MAX_LINES = 1000;
+const MAX_CONFIG_BYTES = 1 << 20;
 const MAX_VERDICTS = 50;
 const VERDICTS_MS = 30_000;
 
@@ -50,16 +51,15 @@ const stepOutcome = (outcome: Ended['outcome']): StepOutcome => (outcome === nul
 // itself. Any failure writes event to tasks.jsonl itself instead, unless a fold that failed late already wrote it, so the row is never
 // lost: strict throws when that write fails too. True once the row is written.
 export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
+  let replaces = false;
   try {
     const { events } = readJournal(job.job);
     const state = reduceRun(job.job, events);
     const before = events.findLast((e) => e.event === 'run.ended');
-    if (before && (before.taskEvent as { outcome?: unknown } | undefined)?.outcome !== event.outcome) {
+    replaces = before !== undefined && (before.taskEvent as { outcome?: unknown } | undefined)?.outcome !== event.outcome;
+    if (replaces) {
       foldRunToIndexes(job.job);
-      log(`${job.repo}: job ${job.job}: its end ${event.outcome ?? 'done'} replaces its run's end, written to tasks.jsonl itself`, 'debug');
-      return write(job, event, strict);
-    }
-    if (state.status !== 'ended') {
+    } else if (state.status !== 'ended') {
       const step = event.kind;
       if (!events.length) start(job, step, []);
       if (!events.length || state.steps.some((s) => s.step === step && s.status === 'running')) {
@@ -71,12 +71,12 @@ export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
       if (!has('verdicts')) verdicts(job, step);
       appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
     }
-    foldRunToIndexes(job.job);
-    return true;
+    if (!replaces) { foldRunToIndexes(job.job); return true; }
   } catch (e) {
     log(`${job.repo}: job ${job.job}: run journal not ended, its ended event written to tasks.jsonl itself: ${message(e)}`, 'warn');
+    if (written(event)) return true;
   }
-  if (written(event)) return true;
+  if (replaces) log(`${job.repo}: job ${job.job}: its end ${event.outcome ?? 'done'} replaces its run's end, written to tasks.jsonl itself`, 'debug');
   return write(job, event, strict);
 }
 
@@ -139,6 +139,23 @@ function unbound(git: (...args: string[]) => string, head: string, rules: Set<st
   return null;
 }
 
+// The gates of repo as the config loader resolves them for the worktree: the user config with repo's entry, then the worktree's
+// cedarloom.json, which may only tighten them. The file is the worker's: it is read without following a link or waiting on a FIFO, and
+// the repository is the job's, never the one the worktree's origin names.
+function gatesOf(repo: string, worktree: string) {
+  const path = join(worktree, 'cedarloom.json');
+  let fd: number;
+  try { fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    return resolveConfig({ project: null, repo, skipProject: true }).flow.gates;
+  }
+  try {
+    const found = fstatSync(fd);
+    if (!found.isFile() || found.size > MAX_CONFIG_BYTES) throw new Error(`${path} is no regular file of at most ${MAX_CONFIG_BYTES} bytes`);
+    return resolveConfig({ project: null, repo, repository: path, text: readFileSync(fd, 'utf8') }).flow.gates;
+  } finally { closeSync(fd); }
+}
+
 // The verdicts the worker's reviews wrote in its worktree during this job (core/verdict.mts), each as a verdict event of step. The file is
 // the worker's: the journal copies it as an artifact first, and each line of that copy written since the job started is checked against
 // the gates the config loader resolves in the worktree, which a project config may only tighten, and the job's head before it is
@@ -150,7 +167,7 @@ function verdicts(job: Job, step: string) {
     if (!copy || !job.worktree) return;
     const git = hookFreeGit(job.worktree, undefined, 10_000);
     const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
-    const gates = resolveConfig({ project: job.worktree }).flow.gates;
+    const gates = gatesOf(job.repo, job.worktree);
     const rules = new Set(RISKS.slice(RISKS.indexOf(riskOf(job))).map((r) => ruleHashOf(r, gates[r])));
     const asked = new Map<string, string>();
     const since = Date.parse(job.started);
