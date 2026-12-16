@@ -485,7 +485,7 @@ export function timesOf(job: Pick<Job, 'started' | 'begun' | 'waited'>, end: num
   return { active: minutes(activeOf(job, end)), waits: Object.fromEntries(CAUSES.map((c) => [c, minutes(c === 'limit' ? limit : within(of(c), runStart(job), end))])) as Record<WaitCause, number> };
 }
 // The owner waits of job's run up to end, each within its run's start and end, as its ended event carries them.
-export const ownerWaits = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number): Interval[] => (job.waited ?? []).flatMap((w) => {
+const ownerWaits = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number): Interval[] => (job.waited ?? []).flatMap((w) => {
   const from = Math.max(Date.parse(w.from), runStart(job));
   const to = Math.min(w.to === undefined ? end : Date.parse(w.to), end);
   return w.cause === 'owner' && to > from ? [{ from: new Date(from).toISOString(), to: new Date(to).toISOString() }] : [];
