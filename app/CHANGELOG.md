@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.13.0](https://github.com/CedarLoom/app/compare/v0.12.0...v0.13.0) (2026-12-16)
+
+
+### Features
+
+* **ui:** a fix button on every warning or row that has one ([#428](https://github.com/CedarLoom/app/issues/428)) ([5478748](https://github.com/CedarLoom/app/commit/54787480e2f7935846930bb8a0e81e5ecea6d273))
+* **ui:** add a factory map of every task on Home ([#431](https://github.com/CedarLoom/app/issues/431)) ([297e8d7](https://github.com/CedarLoom/app/commit/297e8d7041924358bbbf2cc7ce7b70e709698317))
+* **ui:** add tokens, error rate, sessions, last use and sort to usage calls table ([#417](https://github.com/CedarLoom/app/issues/417)) ([ef9175d](https://github.com/CedarLoom/app/commit/ef9175d0c8a0a3cb4ef52b3fb83624a6235695b2))
+* **ui:** compact feature switches with toggles on Settings Features tab ([#416](https://github.com/CedarLoom/app/issues/416)) ([6c26cf0](https://github.com/CedarLoom/app/commit/6c26cf02c0165aa57d97a1b675a943fe90990867))
+* **ui:** details pages for scored tasks, mishaps, held starts and tool rows ([#414](https://github.com/CedarLoom/app/issues/414)) ([8e65427](https://github.com/CedarLoom/app/commit/8e65427c4d2586f552da6fb7f0dd1b2c6ca90b12))
+* **ui:** editable Config tab with agent sub tabs and set recommended ([#426](https://github.com/CedarLoom/app/issues/426)) ([4fc1553](https://github.com/CedarLoom/app/commit/4fc1553c7b61c851b6c60cdfc0108c08da45f2ba))
+* **ui:** grouped home warnings with status pills ([#411](https://github.com/CedarLoom/app/issues/411)) ([9e59639](https://github.com/CedarLoom/app/commit/9e59639870306ccb23265d69c2bcac39e08af9b9))
+* **ui:** queue as a sortable, filterable table ([#419](https://github.com/CedarLoom/app/issues/419)) ([ff7da0b](https://github.com/CedarLoom/app/commit/ff7da0bdabdc710b29175d5b6dffe61453c300e7))
+* **ui:** render Board as a repository by state matrix ([#432](https://github.com/CedarLoom/app/issues/432)) ([4d823a4](https://github.com/CedarLoom/app/commit/4d823a4f3854bdfb426231d43310726a39b06ee4))
+* **ui:** render ownerAsk bypass notice as a compact header badge ([#415](https://github.com/CedarLoom/app/issues/415)) ([3cdd4bc](https://github.com/CedarLoom/app/commit/3cdd4bc018eb57b81059dfa6fde3954299e200f6))
+* **ui:** schema-driven form with typed inputs and search on All settings ([#430](https://github.com/CedarLoom/app/issues/430)) ([e8bca38](https://github.com/CedarLoom/app/commit/e8bca389928c44a13f7620a55b7b2c99412995e4))
+
+
+### Bug fixes
+
+* **core:** read tasks and measures rows when job agent is null or omitted ([#424](https://github.com/CedarLoom/app/issues/424)) ([2579be6](https://github.com/CedarLoom/app/commit/2579be62e5488bae27ec395cd4dda9f14d6ba57a))
+* **ui:** keep 24-hour resource history and mark gaps with start note ([#429](https://github.com/CedarLoom/app/issues/429)) ([40e7c12](https://github.com/CedarLoom/app/commit/40e7c1257bcbc5cf51f0594e3b0e0970ea6a4407))
+* **ui:** show each task once on Board, recent Done only, and one last read line ([#410](https://github.com/CedarLoom/app/issues/410)) ([5b1651b](https://github.com/CedarLoom/app/commit/5b1651b62581ada5bbd384c30281a0a69c904434))
+
+
+### Documentation
+
+* **readme:** add Acknowledgements section ([#425](https://github.com/CedarLoom/app/issues/425)) ([2247086](https://github.com/CedarLoom/app/commit/2247086815a6dc561f796f62c11b95f7a128d8db))
+
 ## [0.12.0](https://github.com/CedarLoom/app/compare/v0.11.0...v0.12.0) (2026-12-16)
 
 
