@@ -1,6 +1,8 @@
-// The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id and each
-// contribution point's entries. The JSON Schemas an entry names are checked where they are used (ext run, ext set).
+// The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id, each
+// contribution point's entries, and settings[].schema / actions[].input JSON Schemas (output schemas are checked at ext run).
 import { escaped } from '../watcher/policy.mjs';
+import { hasSecretSchema, isObject, schemaErrors } from './schema.mts';
+export { isObject };
 
 // An id is the extension's folder name in the store: 2 to 64 chars, one case, no leading dot, no trailing hyphen, never a Windows device name.
 export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
@@ -64,7 +66,10 @@ const POINTS = {
   checks: ['points', 'argv', 'output'],
 } as const;
 
-export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
+  actions: ['input'],
+};
+
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 export const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
 
@@ -102,6 +107,7 @@ const RULES: Record<string, [Rule, string]> = {
   description: [descriptionRule, 'must be one non-blank line of 1 to 300 characters with no control or format characters'],
   argv: [argvRule, 'must be a program in the extension folder (a relative path with no . or .. segment) and its arguments'],
   output: [isObject, 'must be a JSON Schema object'],
+  input: [isObject, 'must be a JSON Schema object'],
   schema: [isObject, 'must be a JSON Schema object'],
   kind: [(v) => typeof v === 'string' && (VIEW_KINDS as readonly string[]).includes(v), `must be one of ${VIEW_KINDS.join(', ')}`],
   command: [(v, m) => typeof v === 'string' && validNames(own(m, 'commands')).has(v), "must name one of the extension's commands"],
@@ -124,23 +130,43 @@ export function manifestErrors(manifest: unknown): string[] {
   const version = own(manifest, 'version');
   if (typeof version !== 'string' || !VERSION.test(version)) errors.push('version: must be 1 to 64 non-whitespace printable ASCII characters');
   if (!descriptionRule(own(manifest, 'description'))) errors.push('description: must be one non-blank line of 1 to 300 characters with no control or format characters');
-  for (const [point, keys] of Object.entries(POINTS)) {
+  const commandNames = validNames(own(manifest, 'commands'));
+  for (const [point, keys] of Object.entries(POINTS) as [keyof typeof POINTS, readonly string[]][]) {
     const list = own(manifest, point);
     if (list === undefined) continue;
     if (!Array.isArray(list)) { errors.push(`${point}: must be a list`); continue; }
+    const optKeys = OPTIONAL_POINTS[point] ?? [];
     const seen = new Set<string>();
     list.forEach((entry, i) => {
       const at = `${point}[${i}].`;
       if (!isObject(entry)) { errors.push(`${point}[${i}]: must be an object`); return; }
-      errors.push(...unknown(entry, ['name', ...keys], at));
+      errors.push(...unknown(entry, ['name', ...keys, ...optKeys], at));
       const name = own(entry, 'name');
       if (typeof name !== 'string' || !NAME.test(name)) errors.push(`${at}name: must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen`);
       else if (seen.has(name)) errors.push(`${at}name: ${name} comes twice in ${point}`);
-      else seen.add(name);
+      else {
+        seen.add(name);
+        if (point === 'actions' && commandNames.has(name)) errors.push(`${at}name: ${name} collides with a command of the same name`);
+      }
       for (const key of keys) {
         const [valid, rule] = RULES[key]!;
         const value = own(entry, key);
-        if (!valid(value, manifest)) errors.push(`${at}${key}: ${value === undefined ? 'missing' : rule}`);
+        if (!valid(value, manifest)) {
+          errors.push(`${at}${key}: ${value === undefined ? 'missing' : rule}`);
+        } else if (point === 'settings' && key === 'schema') {
+          if (hasSecretSchema(value)) errors.push(`${at}schema: secret settings are not allowed: tokens stay out of extensions`);
+          else for (const err of schemaErrors(value)) errors.push(`${at}schema: ${err}`);
+        }
+      }
+      for (const key of optKeys) {
+        const value = own(entry, key);
+        if (value === undefined) continue;
+        const [valid, rule] = RULES[key]!;
+        if (!valid(value, manifest)) {
+          errors.push(`${at}${key}: ${rule}`);
+        } else if (point === 'actions' && key === 'input') {
+          for (const err of schemaErrors(value)) errors.push(`${at}input: ${err}`);
+        }
       }
     });
   }

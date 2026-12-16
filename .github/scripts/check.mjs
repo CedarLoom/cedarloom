@@ -25,7 +25,7 @@ process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
 // The test files in the given folders; a step with none fails rather than passing with no test run.
 function tests(...dirs) {
-  const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
+  const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).map(f => `${d}/${f}`) : []));
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   return { argv: node(...testEnv, '--test-reporter=spec', ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
@@ -72,7 +72,7 @@ const GROUPS = {
   ],
   // The plugin's scripts and hooks, and bundled extensions, under Node.js alone: no app and no install.
   plugin: [['Plugin tests', [tests(
-    ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`),
+    ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
     ...(existsSync(join(root, 'extensions')) ? readdirSync(join(root, 'extensions')).map(e => `extensions/${e}/test`) : []),
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.

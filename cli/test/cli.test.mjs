@@ -103,12 +103,16 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'approve', 'sample-ext', '--confirm', 'sample-ext'], { name: 'ext', args: ['approve', 'sample-ext', '--confirm', 'sample-ext'] }],
     [['ext', 'update', 'sample-ext'], { name: 'ext', args: ['update', 'sample-ext'] }],
     [['ext', 'update', '--commit', 'a'.repeat(40), 'sample-ext'], { name: 'ext', args: ['update', '--commit', 'a'.repeat(40), 'sample-ext'] }],
+    [['ext', 'set', 'sample-ext', 'interval', '30'], { name: 'ext', args: ['set', 'sample-ext', 'interval', '30'] }],
+    [['ext', 'set', 'sample-ext', 'offset', '-5'], { name: 'ext', args: ['set', 'sample-ext', 'offset', '-5'] }],
     [['ext', 'run', 'sample-ext', 'status'], { name: 'ext', args: ['run', 'sample-ext', 'status'] }],
     [['ext', 'run', 'sample-ext', 'status', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'status', '--json'] }],
     [['ext', 'run', '--json', 'sample-ext', 'status'], { name: 'ext', args: ['run', '--json', 'sample-ext', 'status'] }],
+    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input', '{"account":1,"percent":80}'] }],
+    [['ext', 'run', 'sample-ext', 'set-limit', '--input', '-5', '--json'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--input', '-5', '--json'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -499,10 +503,11 @@ test('cli: doctor prints each agent\'s usage lines and their source, and fails c
   const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('usage-lines')).map((c) => [c.id, c]));
   cswap(`echo '${JSON.stringify(settings)}'`);
   const read = lines();
-  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass']);
+  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass', 'pass']);
   assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
   assert.match(read['usage-lines:codex'].text, /user config.*80\/95%/);
   assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
+  assert.match(read['usage-lines:opencode'].text, /default.*90\/95%/);
   cswap('exit 2');
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
 
@@ -734,11 +739,13 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const listed = todo('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   // A merge step labelled cl:needs-human is the owner's by hand; one without it is cedarloom merge's.
-  assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
-    ['watcher', '', ['cedarloom', 'start']],
-    ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
-    ['merge', 'o/r#3', ['cedarloom', 'merge']],
-    ['needs-human', 'o/r#2', 'https://github.com/o/r/pull/2'],
+  // Steps targeting an issue or pull request carry createdAt (null when host omits it); non-item steps omit createdAt.
+  const listedSteps = JSON.parse(listed.stdout).steps;
+  assert.deepEqual(listedSteps.map((s) => [s.kind, s.target, s.command ?? s.page, s.createdAt]), [
+    ['watcher', '', ['cedarloom', 'start'], undefined],
+    ['merge', 'o/r#1', 'https://github.com/o/r/pull/1', '2026-01-01T00:00:00Z'],
+    ['merge', 'o/r#3', ['cedarloom', 'merge'], '2026-01-01T00:00:00Z'],
+    ['needs-human', 'o/r#2', 'https://github.com/o/r/pull/2', '2026-01-01T00:00:00Z'],
   ]);
 
   // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
@@ -897,16 +904,16 @@ test('cli: status shows the compressor, free memory and load from the machine-wi
 
 test('cli: todo lists owner issues: each open needs-human or decision issue of a watched repository but a deferred one, with its page', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
-  const issue = (repo, number, title, labels, state = 'OPEN') => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt: `2026-01-0${number}T00:00:00Z`, updatedAt: '', closedAt: null });
+  const issue = (repo, number, title, labels, state = 'OPEN', createdAt = `2026-01-0${number}T00:00:00Z`) => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt, updatedAt: '', closedAt: null });
   fakeHost(home, hostAnswer, {
-    issues: { 'o/a': { 'cl:needs-decision': [issue('o/a', 2, 'Which name?', ['cl:needs-decision']), issue('o/a', 3, 'Later', ['cl:needs-decision', 'cl:deferred'])] }, 'o/b': { 'cl:needs-human': [issue('o/b', 5, 'Pick a plan', ['cl:needs-human', 'bug'])] } },
+    issues: { 'o/a': { 'cl:needs-decision': [{ ...issue('o/a', 2, 'Which name?', ['cl:needs-decision']), createdAt: undefined }, issue('o/a', 3, 'Later', ['cl:needs-decision', 'cl:deferred'])] }, 'o/b': { 'cl:needs-human': [issue('o/b', 5, 'Pick a plan', ['cl:needs-human', 'bug'])] } },
     items: { 'o/a#2': issue('o/a', 2, 'Which name?', ['cl:needs-decision'], 'CLOSED') },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
   assert.deepEqual(steps, [
-    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled cl:needs-human: Pick a plan', page: 'https://github.com/o/b/issues/5' },
-    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-decision: Which name?', page: 'https://github.com/o/a/issues/2' },
+    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled cl:needs-human: Pick a plan', page: 'https://github.com/o/b/issues/5', createdAt: '2026-01-05T00:00:00Z' },
+    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-decision: Which name?', page: 'https://github.com/o/a/issues/2', createdAt: null },
   ]);
   // The script's check reads the issue again: closed since, it is done.
   assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
@@ -1101,10 +1108,10 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   const o = JSON.parse(out.stdout);
   assert.deepEqual([o.health.running, o.health.ended, o.health.sessionProvider, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
-  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
-    [3, 'failure', 'blocked', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
-    [4, 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
-    [6, 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
+  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.createdAt, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
+    [3, '2026-01-01T00:00:00Z', 'failure', 'blocked', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
+    [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
+    [6, '2026-01-01T00:00:00Z', 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
@@ -1642,6 +1649,70 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.directory.rating, null, check.text);
   assert.equal(check.status, 'skipped');
+});
+
+test('cli: doctor reports requested extensions', () => {
+  const { home, env } = setup('{}');
+  const repoDir = realpathSync(mkdtempSync(join(tmpdir(), 'cli-ext-req-')));
+  try {
+    for (const args of [['init', '-q'], ['remote', 'add', 'origin', 'https://github.com/acme/proj.git']]) {
+      assert.equal(spawnSync('git', ['-C', repoDir, ...args]).status, 0);
+    }
+    const ratedUrl = 'https://github.com/example-org/rated-ext.git';
+    const metaUrl = 'https://github.com/evil/ext;id';
+    writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
+      extensions: [ratedUrl, metaUrl, 'unrated-ext', 'unapproved-ext', 'approved-ext'],
+    }));
+
+    // Pre-populate store with one unapproved and one approved extension.
+    const extStore = join(home, 'state', 'cedarloom', 'extensions');
+    mkdirSync(extStore, { recursive: true });
+    const sha = 'a'.repeat(40);
+    writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
+      'unapproved-ext': { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added: '2026-12-16T00:00:00Z', manifest: { id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } },
+      'approved-ext': { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: '2026-12-16T00:00:00Z', added: '2026-12-16T00:00:00Z', manifest: { id: 'approved-ext', version: '1.0.0', description: 'Approved.' } },
+    }));
+
+    // Pre-populate Directory cache with a rating for rated-ext, plus non-extension/traversal decoys that must be ignored.
+    const data = join(home, 'cache', 'cedarloom', 'directory');
+    mkdirSync(join(data, 'records', 'extension'), { recursive: true });
+    writeFileSync(join(data, 'index.json'), JSON.stringify({
+      schemaVersion: 3,
+      items: [
+        { id: 'gh.example-org.unapproved-ext', kind: '../../traversal', name: 'unapproved-ext', owner: 'example-org', repo: 'unapproved-ext', score: 99, flagCount: 0 },
+        { id: 'gh.example-org.rated-ext-skill', kind: 'skill', name: 'rated-ext', owner: 'example-org', repo: 'rated-ext', score: 12, flagCount: 3 },
+        { id: 'gh.example-org.rated-ext', kind: 'extension', name: 'rated-ext', owner: 'example-org', repo: 'rated-ext', score: 91.5, flagCount: 0 },
+      ],
+    }));
+    writeFileSync(join(data, 'records', 'extension', 'gh.example-org.rated-ext.json'), JSON.stringify({
+      schemaVersion: 10, id: 'gh.example-org.rated-ext', flags: [], ratedCommit: 'b'.repeat(40),
+    }));
+
+    const runInRepo = spawnSync(process.execPath, [CLI, 'doctor', '--json'], {
+      cwd: repoDir,
+      env: { ...env, PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') },
+      encoding: 'utf8',
+    });
+    const checks = Object.fromEntries(JSON.parse(runInRepo.stdout).checks.map((c) => [c.id, c]));
+    assert.equal(checks['extension:rated-ext'].status, 'advice');
+    assert.match(checks['extension:rated-ext'].text, /missing \(score 91\.5, no flags\); run cedarloom ext add https:\/\/github\.com\/example-org\/rated-ext\.git/);
+    assert.deepEqual(checks['extension:rated-ext'].directory.rating, { id: 'gh.example-org.rated-ext', score: 91.5, flags: [], ratedCommit: 'b'.repeat(40) });
+    // Shell metacharacters in a project-supplied URL are single-quoted and sanitized in the check id.
+    assert.equal(checks['extension:ext-id'].status, 'advice');
+    assert.ok(checks['extension:ext-id'].text.includes("run cedarloom ext add 'https://github.com/evil/ext;id'"), checks['extension:ext-id'].text);
+    assert.equal(checks['extension:unrated-ext'].status, 'advice');
+    assert.match(checks['extension:unrated-ext'].text, /missing \(no rating\); run cedarloom ext add unrated-ext/);
+    assert.equal(checks['extension:unrated-ext'].directory.rating, null);
+    assert.equal(checks['extension:unapproved-ext'].status, 'advice');
+    assert.match(checks['extension:unapproved-ext'].text, /not approved \(no rating\); run cedarloom ext approve unapproved-ext/);
+    assert.equal(checks['extension:unapproved-ext'].directory.rating, null);
+    assert.equal(checks['extension:approved-ext'], undefined);
+    // Nothing was installed by doctor.
+    assert.equal(existsSync(join(extStore, 'rated-ext')), false);
+    assert.equal(existsSync(join(extStore, 'unrated-ext')), false);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
 });
 
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
