@@ -108,7 +108,8 @@
   color: var(--cl-accent);
 }
 
-.shell a:focus-visible {
+.shell a:focus-visible,
+.bell-drawer a:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
@@ -272,6 +273,8 @@ main:focus {
 @media (max-width: 48em), (pointer: coarse) {
   .skip,
   .bypass-badge,
+  .inbox-header a,
+  .bell-drawer .mantine-Anchor-root,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .shell .mantine-Radio-label {
@@ -290,6 +293,13 @@ main:focus {
   .top-watcher,
   .top-usage,
   .top-bell,
+  .attention-chip,
+  .inbox-groups a,
+  .inbox-repos a,
+  .inbox-header a,
+  .inbox-fold,
+  .bell-drawer .mantine-Anchor-root,
+  .bell-drawer .mantine-Button-root,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,

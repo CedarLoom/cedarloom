@@ -8,6 +8,7 @@ const served = appServer();
 // In the order of the app's navigation (VIEWS in src/views.tsx).
 const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> }[] = [
   { name: 'home', path: '/' },
+  { name: 'inbox', path: '/inbox' },
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'changes', path: '/changes' },

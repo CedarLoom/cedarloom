@@ -1,12 +1,13 @@
 import './top-bar.css';
 import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
-import { Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
-import { Link } from '@tanstack/react-router';
+import { Anchor, Drawer, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
+import { Link, useLocation } from '@tanstack/react-router';
 import { Bell } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
-import { useAttentionCount } from './attention.tsx';
+import { AttentionSummary, useAttention, useAttentionCount } from './attention.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
+import { CountBadge } from './count-badge.tsx';
 import { type CheckList, checkList } from './health-measures.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -21,9 +22,6 @@ import { useNow, When } from './when.tsx';
 
 // The overview and the watcher's runs change with its poll, at least a minute apart.
 const REFRESH_MS = 60_000;
-
-// The bell's badge shows counts up to this, then this and a plus.
-const BELL_CAP = 99;
 
 // The agents whose best account shows its use in numbers; the others show whether they may run.
 const IN_NUMBERS = new Set(['claude']);
@@ -177,20 +175,68 @@ const UsageGauges = ({ client }: { client: Api }): ReactNode => {
   });
 };
 
-// The bell with the count of what waits for the owner, which leads to Home's list of it; a live line says each new
-// count, as a poll changes it on any view.
-const BellLink = ({ client }: { client: Api }): ReactNode => {
+// The Inbox at a glance: the verdict, the problems and a chip per group, then the link to the whole Inbox.
+const QuickView = ({ client, picked }: { client: Api; picked: () => void }): ReactNode => (
+  // Bubble-phase handler lets Link navigate before the drawer closes, and closes on same-URL clicks too.
+  <div
+    onClick={(event) => {
+      if (event.target instanceof Element && event.target.closest('a') !== null) picked();
+    }}
+  >
+    <Stack>
+      <AttentionSummary client={client} attention={useAttention(client, true)} />
+      <Anchor renderRoot={(props) => <Link to="/inbox" {...props} />}>{text('ui.inbox.open')}</Anchor>
+    </Stack>
+  </div>
+);
+
+// The bell with the count of what waits for the owner, which opens the Inbox at a glance; a manual close returns focus
+// to the bell, while a link closes it without stealing focus from main. A live line says each new count as a poll changes it.
+const BellDrawer = ({ client }: { client: Api }): ReactNode => {
   const { count, complete } = useAttentionCount(client);
   const said = text('ui.top.bell', { count, complete: String(complete) });
+  const [opened, setOpened] = useState(false);
+  const bell = useRef<HTMLButtonElement>(null);
+  const href = useLocation({ select: (location) => location.href });
+  useEffect(() => setOpened(false), [href]);
   return (
     <>
-      <Link to="/" className="top-bell" aria-label={said}>
+      <button
+        ref={bell}
+        type="button"
+        className="top-bell"
+        aria-label={said}
+        aria-haspopup="dialog"
+        aria-expanded={opened}
+        onClick={() => setOpened(true)}
+      >
         <Bell size={18} aria-hidden />
-        <span className="top-bell-count" data-empty={count === 0} aria-hidden>
-          {count > BELL_CAP ? `${String(BELL_CAP)}+` : String(count)}
-        </span>
-      </Link>
+        <CountBadge count={count} decorative />
+      </button>
       <VisuallyHidden aria-live="polite">{said}</VisuallyHidden>
+      <Drawer
+        opened={opened}
+        onClose={() => {
+          setOpened(false);
+          bell.current?.focus();
+        }}
+        position="right"
+        returnFocus={false}
+        classNames={{ content: 'bell-drawer' }}
+        closeButtonProps={{ 'aria-label': text('ui.inbox.close') }}
+        title={text('ui.view', { view: 'inbox' })}
+      >
+        {opened && (
+          <QuickView
+            client={client}
+            picked={() => {
+              setOpened(false);
+              // Focus main after Mantine releases the drawer's modal focus trap.
+              requestAnimationFrame(() => document.getElementById('main')?.focus());
+            }}
+          />
+        )}
+      </Drawer>
     </>
   );
 };
@@ -203,6 +249,6 @@ export const TopBar = ({ client, watched }: { client: Api; watched: WatchedRepos
     <div className="top-usages">
       <UsageGauges client={client} />
     </div>
-    <BellLink client={client} />
+    <BellDrawer client={client} />
   </section>
 );

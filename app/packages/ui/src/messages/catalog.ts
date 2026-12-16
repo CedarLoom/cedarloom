@@ -248,6 +248,14 @@ export const MESSAGE_IDS = [
   'ui.home.logs.none',
   'ui.home.tile',
   'ui.home.trend',
+  'ui.inbox.all',
+  'ui.inbox.close',
+  'ui.inbox.group',
+  'ui.inbox.groups',
+  'ui.inbox.keys',
+  'ui.inbox.none',
+  'ui.inbox.open',
+  'ui.inbox.owner',
   'ui.job.status',
   'ui.kaizen.chart',
   'ui.kaizen.dated',
@@ -377,6 +385,7 @@ export const MESSAGE_IDS = [
   'ui.shortcuts.state',
   'ui.shortcuts.watcher',
   'ui.show-all',
+  'ui.sidebar.link',
   'ui.skip',
   'ui.start.started',
   'ui.steps.empty',
@@ -695,6 +704,14 @@ export interface MessagePlaceholders {
   'ui.home.logs.none': 'filtered';
   'ui.home.tile': 'tile';
   'ui.home.trend': 'counts' | 'days';
+  'ui.inbox.all': never;
+  'ui.inbox.close': never;
+  'ui.inbox.group': 'group';
+  'ui.inbox.groups': never;
+  'ui.inbox.keys': never;
+  'ui.inbox.none': 'picked';
+  'ui.inbox.open': never;
+  'ui.inbox.owner': 'owner';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.dated': 'date' | 'status';
@@ -824,6 +841,7 @@ export interface MessagePlaceholders {
   'ui.shortcuts.state': 'paused';
   'ui.shortcuts.watcher': never;
   'ui.show-all': 'count';
+  'ui.sidebar.link': 'link';
   'ui.skip': never;
   'ui.start.started': never;
   'ui.steps.empty': never;

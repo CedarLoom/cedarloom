@@ -17,13 +17,13 @@ const AllLines = (): ReactNode => (
 );
 
 /**
- * Home's newest four warning and error lines of the last 24 hours, repeats folded, of the repositories the filter keeps
+ * The Inbox's newest four warning and error lines of the last 24 hours, repeats folded, of the repositories the filter keeps
  * and the watcher's own: the Logs tab's first answer, and a link to it.
  */
 export const LatestLogLines = ({ client }: { client: Api }): ReactNode => {
   const keep = useInScope();
   return (
-    <Section id="overview-logs" title={text('ui.home.logs')}>
+    <Section id="inbox-logs" title={text('ui.home.logs')}>
       <Shown {...useLogLines(client, '24h', 'warn')} reads="logs">
         {({ lines, cut }) => {
           const kept = lines.filter(({ ref }) => ref === null || keep(ref));

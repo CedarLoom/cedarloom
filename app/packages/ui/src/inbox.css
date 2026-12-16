@@ -1,0 +1,170 @@
+/* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
+.inbox {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--cl-space-lg);
+}
+
+.inbox-rail {
+  display: grid;
+  gap: var(--cl-space-lg);
+}
+
+.inbox-groups ul,
+.inbox-repos ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-groups a,
+.inbox-repos li a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  border-radius: var(--cl-radius-md);
+  color: var(--cl-ink);
+  font-size: var(--cl-type-ui-small-font-size);
+  text-decoration: none;
+}
+
+.inbox-groups a:hover,
+.inbox-groups a[aria-current="page"],
+.inbox-repos li a:hover {
+  background: var(--cl-raised);
+}
+
+.inbox-repos {
+  display: grid;
+  gap: var(--cl-space-sm);
+}
+
+.inbox-repo-owner {
+  display: grid;
+  gap: 2px;
+}
+
+.inbox-repo-owner > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0 var(--cl-space-sm);
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 600;
+}
+
+.inbox-repo-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-groups a[aria-current="page"] {
+  font-weight: 600;
+}
+
+.inbox-rows {
+  display: grid;
+  gap: var(--cl-space-lg);
+  min-width: 0;
+}
+
+.inbox-count {
+  display: inline-block;
+  min-width: 3ch;
+  color: var(--cl-ink-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  text-align: right;
+}
+
+/* Fixed columns, so each group's table lines up with the next and no row widens them. */
+.inbox-table {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-table thead th:nth-child(2) {
+  width: 12rem;
+}
+
+.inbox-table thead th:nth-child(3) {
+  width: 7.5rem;
+}
+
+.inbox-table thead th:nth-child(4),
+.inbox-table thead th:nth-child(5) {
+  width: 9rem;
+}
+
+.inbox-owner th,
+.inbox-repo th {
+  font-weight: 600;
+}
+
+.inbox-owner th {
+  background: var(--cl-surface);
+}
+
+.inbox-header {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-sm);
+}
+
+.inbox-owner .inbox-header {
+  justify-content: space-between;
+}
+
+/* Only the item and action output wrap; the reference, age and state keep one line. */
+.inbox-table td:nth-child(2),
+.inbox-table td:nth-child(3),
+.inbox-table td:nth-child(4) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-repo th {
+  padding-left: var(--cl-space-lg);
+}
+
+.inbox-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cl-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inbox-chevron {
+  color: var(--cl-ink-2);
+  transition: transform 120ms ease;
+}
+
+.inbox-fold[aria-expanded="true"] .inbox-chevron {
+  transform: rotate(90deg);
+}
+
+.inbox-fold:focus-visible,
+.inbox-groups a:focus-visible,
+.inbox-repos a:focus-visible,
+[data-inbox-row]:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: -2px;
+}
+
+@media (max-width: 48em) {
+  .inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Changes} steps {Owner steps} board {Board} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} settings {Settings} other {{view}}}"
+msgstr "{view, select, changes {Changes} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -661,7 +661,7 @@ msgstr "Close the views"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} other {Setup}}"
+msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} links {GitHub} other {Setup}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -1762,3 +1762,39 @@ msgstr "{count, plural, =0 {Nothing waits for you} one {# item waits for you} ot
 #. js-lingui-explicit-id
 msgid "ui.home.checks-more"
 msgstr "+{count} more"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.groups"
+msgstr "Groups"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.all"
+msgstr "Everything"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.group"
+msgstr "{group, select, problems {Problems} logs {Log warnings and errors} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.owner"
+msgstr "{owner} on GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.keys"
+msgstr "Press j and k to move between rows and Enter to open one."
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.none"
+msgstr "{picked, select, group {Nothing in this group right now.} other {Nothing waits for you. Enjoy the quiet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.open"
+msgstr "Open inbox"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.close"
+msgstr "Close inbox"
+
+#. js-lingui-explicit-id
+msgid "ui.sidebar.link"
+msgstr "{link, select, repo {CedarLoom/app} releases {What's new} bug {Report a bug} other {{link}}}"

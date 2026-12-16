@@ -1103,6 +1103,22 @@
       ]
     ],
     "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
+    "ui.inbox.all": ["Everything"],
+    "ui.inbox.close": ["Close inbox"],
+    "ui.inbox.group": [
+      ["group", "select", { "problems": ["Problems"], "logs": ["Log warnings and errors"], "other": [["group"]] }]
+    ],
+    "ui.inbox.groups": ["Groups"],
+    "ui.inbox.keys": ["Press j and k to move between rows and Enter to open one."],
+    "ui.inbox.none": [
+      [
+        "picked",
+        "select",
+        { "group": ["Nothing in this group right now."], "other": ["Nothing waits for you. Enjoy the quiet."] }
+      ]
+    ],
+    "ui.inbox.open": ["Open inbox"],
+    "ui.inbox.owner": [["owner"], " on GitHub"],
     "ui.job.status": [
       [
         "key",
@@ -1284,7 +1300,13 @@
       [
         "group",
         "select",
-        { "work": ["Work"], "monitor": ["Monitor"], "extensions": ["Extensions"], "other": ["Setup"] }
+        {
+          "work": ["Work"],
+          "monitor": ["Monitor"],
+          "extensions": ["Extensions"],
+          "links": ["GitHub"],
+          "other": ["Setup"]
+        }
       ]
     ],
     "ui.nav.open": ["Open the views"],
@@ -1673,6 +1695,13 @@
     "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
+    "ui.sidebar.link": [
+      [
+        "link",
+        "select",
+        { "repo": ["CedarLoom/app"], "releases": ["What's new"], "bug": ["Report a bug"], "other": [["link"]] }
+      ]
+    ],
     "ui.skip": ["Skip to the main content"],
     "ui.start.started": ["Started"],
     "ui.steps.empty": ["No open steps."],
@@ -1979,6 +2008,7 @@
           "changes": ["Changes"],
           "steps": ["Owner steps"],
           "board": ["Board"],
+          "inbox": ["Inbox"],
           "home": ["Home"],
           "queue": ["Queue"],
           "tasks": ["Tasks"],

@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -661,7 +661,7 @@ msgstr "Ansichten schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} other {Einrichtung}}"
+msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} links {GitHub} other {Einrichtung}}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.from"
@@ -1762,3 +1762,39 @@ msgstr "{count, plural, =0 {Nichts wartet auf Sie} one {# Eintrag wartet auf Sie
 #. js-lingui-explicit-id
 msgid "ui.home.checks-more"
 msgstr "+{count} weitere"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.groups"
+msgstr "Gruppen"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.all"
+msgstr "Alles"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.group"
+msgstr "{group, select, problems {Probleme} logs {Warnungen und Fehler im Log} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.owner"
+msgstr "{owner} auf GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.keys"
+msgstr "Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.none"
+msgstr "{picked, select, group {In dieser Gruppe ist gerade nichts.} other {Nichts wartet auf Sie. Genießen Sie die Ruhe.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.open"
+msgstr "Eingang öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.close"
+msgstr "Eingang schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.sidebar.link"
+msgstr "{link, select, repo {CedarLoom/app} releases {Neuigkeiten} bug {Fehler melden} other {{link}}}"

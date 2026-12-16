@@ -2,6 +2,7 @@ import { Button, Kbd, useComputedColorScheme, useMantineColorScheme } from '@man
 import { Moon, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent } from 'react';
 import { text } from './message.ts';
+import { typingIn } from './typing.ts';
 
 /** Switches to the other theme, also by the key t; until switched, the theme follows the system setting. */
 export const ThemeSwitch = ({ className }: { className: string }): ReactNode => {
@@ -15,11 +16,14 @@ export const ThemeSwitch = ({ className }: { className: string }): ReactNode => 
   const toggle = (): void => setColorScheme(other);
   // @mantine/hooks is only @mantine/core's peer, so the key t is listened for here.
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
-    const { target } = event;
-    const typing =
-      target instanceof HTMLElement &&
-      (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-    if (typing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 't') {
+    if (
+      typingIn(event.target) ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.key.toLowerCase() !== 't'
+    ) {
       return;
     }
     event.preventDefault();

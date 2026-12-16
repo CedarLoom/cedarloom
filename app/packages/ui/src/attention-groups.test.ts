@@ -38,14 +38,10 @@ const err = (code: Finding['code'], params: Finding['params'] = {}): Finding => 
 });
 
 const groupSummary = (items: readonly Finding[]) =>
-  attentionLayout(items, { overview: overview() }).groups.map(({ kind, rows, collapsed }) => ({
-    kind,
-    count: rows.length,
-    collapsed,
-  }));
+  attentionLayout(items, { overview: overview() }).groups.map(({ kind, rows }) => ({ kind, count: rows.length }));
 
 describe('home groups', () => {
-  it('groups warnings by kind with counts and collapses long lists', () => {
+  it('groups warnings by kind with counts', () => {
     const items: Finding[] = [
       ...[1, 2, 3, 4].map((n) => ownerIssue(n, `labeled needs-owner: Issue ${String(n)}`)),
       step('merge acme/site#12', 'green and clean'),
@@ -53,21 +49,10 @@ describe('home groups', () => {
       step('needs-owner acme/docs#7', 'labeled needs-owner: review threads'),
     ];
     expect(groupSummary(items)).toEqual([
-      { kind: 'merge', count: 1, collapsed: true },
-      { kind: 'pull-needs-owner', count: 2, collapsed: true },
-      { kind: 'owner-issue', count: 4, collapsed: true },
+      { kind: 'merge', count: 1 },
+      { kind: 'pull-needs-owner', count: 2 },
+      { kind: 'owner-issue', count: 4 },
     ]);
-  });
-
-  it('keeps small groups expanded when short, and collapses a group over three rows', () => {
-    expect(
-      groupSummary([step('merge acme/site#12', 'green and clean'), step('needs-owner acme/docs#7', 'review threads')]),
-    ).toEqual([
-      { kind: 'merge', count: 1, collapsed: false },
-      { kind: 'pull-needs-owner', count: 1, collapsed: false },
-    ]);
-    const four = [1, 2, 3, 4].map((n) => ownerIssue(n, `labeled needs-owner: Issue ${String(n)}`));
-    expect(groupSummary(four)).toEqual([{ kind: 'owner-issue', count: 4, collapsed: true }]);
   });
 });
 
@@ -111,7 +96,7 @@ describe('home pills', () => {
 });
 
 describe('home problems first', () => {
-  it('keeps all problems expanded above collapsed warning groups', () => {
+  it('puts every problem apart from the warning groups', () => {
     const items: Finding[] = [
       err('attention.watcher-stopped'),
       err('attention.check-failed', { check: 'disk', detail: 'free disk 12 GiB' }),
@@ -121,7 +106,6 @@ describe('home problems first', () => {
     expect(layout.problems.map(({ code }) => code)).toEqual(['attention.watcher-stopped', 'attention.check-failed']);
     expect(layout.groups).toHaveLength(1);
     expect(layout.groups[0]?.kind).toBe('owner-issue');
-    expect(layout.groups[0]?.collapsed).toBe(true);
     expect(layout.groups[0]?.rows).toHaveLength(6);
   });
 });

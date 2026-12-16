@@ -180,7 +180,7 @@ const ariaSortOf = (active: boolean, direction: 'asc' | 'desc' | undefined): 'as
   return direction === 'asc' ? 'ascending' : 'descending';
 };
 
-const HeaderCell = <C extends Column>({
+export const HeaderCell = <C extends Column>({
   column,
   align,
   sortable,

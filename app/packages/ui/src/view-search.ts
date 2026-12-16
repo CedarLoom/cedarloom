@@ -1,5 +1,6 @@
 import { ChoiceLevel, ChoiceQuery, ChoiceRisk, type CostWindow, MeasureWindow } from '@cedarloom/core';
 import { AXES, type Axis } from './bench-measures.ts';
+import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period, STATUS_NAMES, type Status } from './task-measures.ts';
 
 // A value the view knows, else none: a stale or edited link opens the view's default.
@@ -32,6 +33,12 @@ export const costSearch = (search: Record<string, unknown>): CostSearch => ({
   since: oneOf(MeasureWindow.options, search['since']),
   by: oneOf(['day', 'week'] as const, search['by']),
   tab: oneOf(['usage'] as const, search['tab']),
+});
+
+/** The group the Inbox shows alone, `?group=merge`; none shows every group. */
+export type InboxSearch = { group?: InboxPick | undefined };
+export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({
+  group: oneOf(INBOX_PICKS, search['group']),
 });
 
 /** The window of Flow. */

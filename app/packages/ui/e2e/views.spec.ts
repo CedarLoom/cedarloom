@@ -585,10 +585,8 @@ test('the home view states what needs you, shows the watcher and keeps it while 
     "ProblemThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.Poll now",
     'ProblemThe check disk failed: free disk 12 GiB, at or below the floor of 20 GiB',
   ]);
-  const groups = panel.locator('details.attention-group');
-  await expect(groups.locator('summary')).toHaveText(['Ready to merge1', 'Pull requests needing you1']);
-  await expect(groups.nth(0).getByRole('listitem')).toHaveText(['Merge readyacme/site#12Open to merge']);
-  await expect(groups.nth(1).getByRole('listitem')).toHaveText(['Needs owneracme/docs#7review threadsOpen on GitHub']);
+  await expect(panel.getByRole('link', { name: 'Ready to merge 1' })).toHaveAttribute('href', '/inbox?group=merge');
+  await expect(panel.getByRole('link', { name: 'Pull requests needing you 1' })).toHaveAttribute('href', /owner$/);
   await expect(panel).toContainText('4242');
   await expect(panel).toContainText('Running since4 days ago');
   await expectHomeTiles(panel);
@@ -659,51 +657,118 @@ test.describe('in UTC', () => {
     const codex = bar.getByRole('link', { name: /Codex.*7:30 AM/ });
     await expect(codex).toHaveAttribute('data-tone', 'bad');
     await expect(codex).toContainText(/97%.*95%/);
-    const bell = bar.getByRole('link', { name: /^5 / });
+    const bell = bar.getByRole('button', { name: /^5 / });
     await expect(bell).toHaveText('5');
-    await expect(bell).toHaveAttribute('href', '/');
+    await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
     await accessibleInBoth(page);
     await page.getByRole('link', { name: 'Settings' }).click();
-    await expect(bell).toHaveText('5');
+    // Without motion the drawer opens at once, so axe measures settled colors instead of a mid-fade frame.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // The bell opens the Inbox at a glance on any view, passes axe while open, and focuses main when navigating.
+    await bell.click();
+    const glance = page.getByRole('dialog', { name: 'Inbox' });
+    await expect(glance.getByRole('link', { name: 'Ready to merge 1' })).toBeVisible();
+    await accessibleInBoth(page);
+    await glance.getByRole('link', { name: 'Open inbox' }).click();
+    await expect(page).toHaveURL(new URL('/inbox', url).href);
+    await expect(glance).toBeHidden();
+    await expect(page.getByRole('main')).toBeFocused();
+    // Opening the drawer on /inbox and clicking Open inbox still closes it.
+    await bell.click();
+    await expect(glance).toBeVisible();
+    await glance.getByRole('link', { name: 'Open inbox' }).click();
+    await expect(glance).toBeHidden();
     await watcher.click();
     await expect(page).toHaveURL(new URL('/#overview-watcher', url).href);
   });
 });
 
-test('the home view keeps problems expanded above collapsed warning groups and shows titles with pills', async ({
+// Six issues that need the owner in one repository, the first a plan.
+const manySteps = {
+  steps: [
+    {
+      kind: 'owner-issue',
+      target: 'acme/app#1',
+      reason: 'labeled needs-owner: Plan: split the catalog',
+      page: 'https://github.com/acme/app/issues/1',
+    },
+    ...[2, 3, 4, 5, 6].map((n) => ({
+      kind: 'owner-issue',
+      target: `acme/app#${String(n)}`,
+      reason: `labeled needs-owner: Issue ${String(n)}`,
+      page: `https://github.com/acme/app/issues/${String(n)}`,
+    })),
+  ],
+  findings: [],
+};
+
+test('the inbox lists each group by owner and repository with counts as filters, and j and k move along its rows', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  const manySteps = {
-    steps: [
-      {
-        kind: 'owner-issue',
-        target: 'acme/app#1',
-        reason: 'labeled needs-owner: Plan: split the catalog',
-        page: 'https://github.com/acme/app/issues/1',
-      },
-      ...[2, 3, 4, 5, 6].map((n) => ({
-        kind: 'owner-issue',
-        target: `acme/app#${String(n)}`,
-        reason: `labeled needs-owner: Issue ${String(n)}`,
-        page: `https://github.com/acme/app/issues/${String(n)}`,
-      })),
-    ],
-    findings: [],
-  };
-  await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/');
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const panel = page.getByRole('main');
-  const problems = panel.getByRole('list').first().getByRole('listitem');
-  await expect(problems).toHaveCount(2);
-  const group = panel.locator('details.attention-group');
-  await expect(group).toHaveCount(1);
-  await expect(group).not.toHaveAttribute('open', '');
-  await expect(group.locator('summary')).toHaveText('Issues needing you6');
-  await group.locator('summary').click();
-  await expect(group).toHaveAttribute('open', '');
-  await expect(group.getByRole('listitem').first()).toHaveText('PlanPlan: split the catalogacme/app#1Open on GitHub');
-  await expect(group.getByRole('listitem').nth(1)).toHaveText('Needs ownerIssue 2acme/app#2Open on GitHub');
+  const groups = panel.getByRole('navigation', { name: 'Groups' }).getByRole('link');
+  await expect(groups).toHaveText(['Everything 8', 'Problems 2', 'Issues needing you 6', 'Log warnings and errors']);
+  await expect(groups.first()).toHaveAttribute('aria-current', 'page');
+  const repos = panel.getByRole('navigation', { name: 'Repositories' });
+  await expect(repos.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/acme',
+  );
+  await expect(repos.getByRole('link', { name: 'app 6' })).toHaveAttribute('href', 'https://github.com/acme/app');
+  await groups.nth(2).click();
+  await expect(page).toHaveURL(new URL('/inbox?group=owner-issue', url).href);
+  const table = panel.getByRole('table');
+  await expect(table.locator('tbody tr')).toHaveText([
+    'acme 6acme on GitHub',
+    'app6',
+    'Plan: split the catalogapp#1–nonePlanOpen on GitHub',
+    'Issue 2app#2–noneNeeds ownerOpen on GitHub',
+    'Issue 3app#3–noneNeeds ownerOpen on GitHub',
+    'Issue 4app#4–noneNeeds ownerOpen on GitHub',
+    'Issue 5app#5–noneNeeds ownerOpen on GitHub',
+    'Issue 6app#6–noneNeeds ownerOpen on GitHub',
+  ]);
+  await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app',
+  );
+  await expect(table.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(table.locator('[data-inbox-row]').nth(1)).toBeFocused();
+  await page.keyboard.press('k');
+  await expect(table.locator('[data-inbox-row]').first()).toBeFocused();
   await accessibleInBoth(page);
+  // The owner's header folds its rows.
+  await table.getByRole('button', { name: 'acme 6' }).click();
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+});
+
+test('the sidebar links to GitHub, releases and a prefilled bug report form', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await changesWith(page, { ...machine, ...dashboards }, '/');
+  // At 1440x900 Home shows the factory map above the fold.
+  const factoryBox = await page.getByRole('heading', { name: 'Factory' }).boundingBox();
+  expect(factoryBox?.y).toBeLessThan(900);
+  await page.goto(new URL('/inbox?repo=acme/site&group=merge', url).href);
+  await expect(
+    page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),
+  ).toHaveAttribute('aria-current', 'page');
+  const links = page.getByRole('navigation', { name: 'GitHub' });
+  await expect(links.getByRole('link', { name: 'CedarLoom/app' })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app',
+  );
+  await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app/releases',
+  );
+  await expect(links.getByRole('link', { name: 'Report a bug' })).toHaveAttribute(
+    'href',
+    /^https:\/\/github\.com\/CedarLoom\/app\/issues\/new\?labels=bug&body=.*View%3A\+%2Finbox/,
+  );
 });
 
 test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({
@@ -1328,11 +1393,11 @@ test('/logs leads to the Logs tab of Health, which charts, folds, searches and f
   await expect(panel.getByRole('row', { name: /^disk/ }).first()).toBeVisible();
 });
 
-test('Home shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({
+test('the inbox shows the newest four warning and error lines of the log and links to the Logs tab of Health', async ({
   page,
 }) => {
-  await withLogLines(page, '/');
-  const section = page.locator('#overview-logs');
+  await withLogLines(page, '/inbox?group=logs');
+  const section = page.locator('#inbox-logs');
   await expect(section.getByRole('heading')).toHaveText('Latest warnings and errors');
   await expect(section.locator('tbody tr')).toHaveText([
     /^39 minutes ago.*Error.*acme\/notes#7.*\(HTTP 503\)1$/,
@@ -3269,6 +3334,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
   await expect(drawer.getByRole('link')).toHaveText([
     'Home',
+    'Inbox',
     'Board',
     'Changes',
     'Tasks',
@@ -3278,6 +3344,9 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Health',
     'Kaizen',
     'Settings',
+    'CedarLoom/app',
+    "What's new",
+    'Report a bug',
   ]);
   await expect(drawer.getByRole('group', { name: 'Filter' })).toBeVisible();
   await accessible(page);
@@ -3464,6 +3533,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Home',
+    'Inbox 2',
     'Board',
     'Changes',
     'Tasks',

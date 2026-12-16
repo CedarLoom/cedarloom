@@ -14,11 +14,14 @@ export const CLI_COMPAT = {
   range: `>=${CLI_MIN} <${CLI_BELOW}`,
 } as const;
 
+/** Where CedarLoom/app lives on GitHub. */
+export const APP_REPO_URL = 'https://github.com/CedarLoom/app';
+
 /** Where newer releases of cedarloom-app live. */
-export const APP_RELEASES_URL = 'https://github.com/CedarLoom/app/releases';
+export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
 
 /** Where to report a parse failure when both the app and the CLI are in range. */
-export const APP_ISSUES_URL = 'https://github.com/CedarLoom/app/issues';
+export const APP_ISSUES_URL = `${APP_REPO_URL}/issues`;
 
 interface Semver {
   major: number;

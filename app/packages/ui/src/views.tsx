@@ -1,4 +1,5 @@
 import './views.css';
+import { APP_RELEASES_URL } from '@cedarloom/core';
 import { Burger, Drawer, Text, Title } from '@mantine/core';
 import {
   createLazyRoute,
@@ -14,15 +15,19 @@ import {
   useSearch,
 } from '@tanstack/react-router';
 import {
+  Bug,
   ChartColumn,
   Cog,
   Coins,
+  ExternalLink,
   FlaskConical,
   Gauge,
   HeartPulse,
   History,
   House,
+  Inbox,
   Puzzle,
+  Sparkles,
   SquareKanban,
   TrendingUp,
 } from 'lucide-react';
@@ -38,10 +43,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { type Api, api } from './api.ts';
+import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
+import { CountBadge } from './count-badge.tsx';
 import { ClientContext, useClient } from './client-context.ts';
+import { APP_REPO_URL, bugReportUrl } from './github-page.ts';
 import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { isSettingsTab, type SettingsTab } from './settings-tab.ts';
@@ -55,6 +64,7 @@ import {
   costSearch,
   flowSearch,
   heldSearch,
+  inboxSearch,
   scoredTaskSearch,
   tasksSearch,
   toolCallSearch,
@@ -68,6 +78,7 @@ import { Clock } from './when.tsx';
 // marked filtered, or to its tabs named so.
 const VIEWS = [
   { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
+  { to: '/inbox', view: 'inbox', group: 'work', filtered: true, icon: <Inbox size={16} aria-hidden /> },
   { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
   { to: '/changes', view: 'changes', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
@@ -85,6 +96,25 @@ const VIEWS = [
   { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
 ] as const;
 
+// The Inbox link with its count badge of fixed width.
+const InboxLink = ({
+  client,
+  icon,
+  picked,
+}: {
+  client: Api;
+  icon: ReactNode;
+  picked?: (() => void) | undefined;
+}): ReactNode => {
+  const { count } = useAttentionCount(client);
+  return (
+    <Link to="/inbox" onClick={picked}>
+      {icon}
+      {text('ui.view', { view: 'inbox' })} <CountBadge count={count} />
+    </Link>
+  );
+};
+
 /** A view of an approved extension, as the navigation links it. */
 interface ExtensionLink {
   id: string;
@@ -94,9 +124,11 @@ interface ExtensionLink {
 // The views by group, the extensions' views in their own; a link marks its view as the current page, Home's only on its
 // own path. `picked` runs on a click.
 const Nav = ({
+  client,
   extensions,
   picked,
 }: {
+  client: Api | null;
   extensions: readonly ExtensionLink[];
   picked?: (() => void) | undefined;
 }): ReactNode => {
@@ -112,10 +144,14 @@ const Nav = ({
         ))
       : VIEWS.filter((view) => view.group === group).map(({ to, view, icon }) => (
           <li key={to}>
-            <Link to={to} activeOptions={{ exact: to === '/' }} onClick={picked}>
-              {icon}
-              {text('ui.view', { view })}
-            </Link>
+            {view === 'inbox' && client !== null ? (
+              <InboxLink client={client} icon={icon} picked={picked} />
+            ) : (
+              <Link to={to} activeOptions={{ exact: to === '/' }} onClick={picked}>
+                {icon}
+                {text('ui.view', { view })}
+              </Link>
+            )}
           </li>
         ));
   const groups = (['work', 'monitor', 'extensions', 'setup'] as const).filter(
@@ -272,20 +308,62 @@ const PageHeader = ({ title }: { title: string | undefined }): ReactNode =>
     </div>
   );
 
-// After a view change, the focus moves to the main content, where the next Tab starts. The filter offers the watched
-// repositories on each view. On a phone a top bar holds the brand, the theme switch and the button that opens the
-// navigation and the filter in a drawer.
-const Shell = (): ReactNode => {
-  const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const top = `/${pathname.split('/')[1] ?? ''}`;
-  const active = VIEWS.find(({ to }) => to === top);
-  // An extension's view is named by its path; each is a view of its own.
-  const extensionView = useParams({ strict: false, select: (params) => params.view });
-  const shownView = extensionView === undefined ? top : pathname;
-  const filtered = useFiltered(active);
-  // What the current view offers the filter; null where none offers anything.
-  const [offer, setOffer] = useState<Offer | null>(null);
+// Sidebar links to GitHub: repository, releases (What's new), and a prefilled bug report form.
+const SideLinks = ({ pathname }: { pathname: string }): ReactNode => {
+  const compat = dataOf(useAnswer<components['schemas']['CliCompat']>(['cli-compat'], null).answered);
+  const items = [
+    { key: 'repo', href: APP_REPO_URL, icon: <ExternalLink size={16} aria-hidden /> },
+    { key: 'releases', href: APP_RELEASES_URL, icon: <Sparkles size={16} aria-hidden /> },
+    { key: 'bug', href: bugReportUrl(pathname, compat), icon: <Bug size={16} aria-hidden /> },
+  ] as const;
+  return (
+    <nav className="nav side-links" aria-labelledby="nav-links">
+      <div className="nav-group">
+        <span id="nav-links" className="nav-label">
+          {text('ui.nav.group', { group: 'links' })}
+        </span>
+        <ul>
+          {items.map(({ key, href, icon }) => (
+            <li key={key}>
+              <a href={href} target="_blank" rel="noreferrer">
+                {icon}
+                {text('ui.sidebar.link', { link: key })}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </nav>
+  );
+};
+
+// The views, filter and GitHub links shared by the desktop sidebar and the phone drawer.
+const SideContent = ({
+  client,
+  extensions,
+  offer,
+  repos,
+  filtered,
+  pathname,
+  picked,
+}: {
+  client: Api | null;
+  extensions: readonly ExtensionLink[];
+  offer: Offer | null;
+  repos: readonly string[];
+  filtered: boolean;
+  pathname: string;
+  picked?: (() => void) | undefined;
+}): ReactNode => (
+  <>
+    <Nav client={client} extensions={extensions} picked={picked} />
+    <RepoFilter offer={{ refs: offer?.refs ?? null, names: [...repos, ...(offer?.names ?? [])] }} applies={filtered} />
+    <SideLinks pathname={pathname} />
+  </>
+);
+
+// After a view change, moves focus to the main landmark so the next Tab starts there.
+const useMainFocus = (shownView: string): RefObject<HTMLElement | null> => {
   const main = useRef<HTMLElement>(null);
   const shown = useRef(shownView);
   useEffect(() => {
@@ -293,27 +371,44 @@ const Shell = (): ReactNode => {
     shown.current = shownView;
     main.current?.focus();
   }, [shownView]);
+  return main;
+};
+
+// The shell: the sidebar with views, filter and GitHub links, the top bar, and the active view.
+const Shell = (): ReactNode => {
+  const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const top = `/${pathname.split('/')[1] ?? ''}`;
+  const active = VIEWS.find(({ to }) => to === top);
+  // An extension's view is named by its path; each is a view of its own.
+  const extensionView = useParams({ strict: false, select: (params) => params.view });
+  const filtered = useFiltered(active);
+  // What the current view offers the filter; null where none offers anything.
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const main = useMainFocus(extensionView === undefined ? top : pathname);
   const narrow = useNarrow();
   const extensions = useExtensionLinks(opened.client);
   const side = (picked?: () => void): ReactNode => (
-    <>
-      <Nav extensions={extensions} picked={picked} />
-      <RepoFilter
-        offer={{ refs: offer?.refs ?? null, names: [...opened.repos, ...(offer?.names ?? [])] }}
-        applies={filtered}
-      />
-    </>
+    <SideContent
+      client={opened.client}
+      extensions={extensions}
+      offer={offer}
+      repos={opened.repos}
+      filtered={filtered}
+      pathname={pathname}
+      picked={picked}
+    />
   );
   return (
-    <div className="shell">
-      <Skip main={main} />
-      <header className="side">
-        <Brand />
-        {!narrow && side()}
-        <ThemeSwitch className="theme" />
-        {narrow && <PhoneMenu side={side} main={main} />}
-      </header>
-      <Clock now={Date.now}>
+    <Clock now={Date.now}>
+      <div className="shell">
+        <Skip main={main} />
+        <header className="side">
+          <Brand />
+          {!narrow && side()}
+          <ThemeSwitch className="theme" />
+          {narrow && <PhoneMenu side={side} main={main} />}
+        </header>
         <div className="column">
           {opened.client !== null && <TopBar client={opened.client} watched={opened.watched} />}
           <main id="main" tabIndex={-1} ref={main}>
@@ -323,8 +418,8 @@ const Shell = (): ReactNode => {
             </OfferContext>
           </main>
         </div>
-      </Clock>
-    </div>
+      </div>
+    </Clock>
   );
 };
 
@@ -472,6 +567,15 @@ const routeTree = root.addChildren([
       throw redirect({ to: '/health', search: { ...search, tab: 'logs' }, hash: true, replace: true });
     },
   }),
+  createRoute({ getParentRoute: () => root, path: '/inbox', validateSearch: inboxSearch }).lazy(() =>
+    import('./inbox.tsx').then(({ InboxView }) =>
+      createLazyRoute('/inbox')({
+        component: () => (
+          <InboxView client={useClient()} picked={useSearch({ from: '/inbox', select: ({ group }) => group })} />
+        ),
+      }),
+    ),
+  ),
   createRoute({
     getParentRoute: () => root,
     path: '/board',

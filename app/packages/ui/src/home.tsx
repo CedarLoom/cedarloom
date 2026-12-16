@@ -10,10 +10,9 @@ import { DayBars } from './day-bars.tsx';
 import { FactoryMap } from './factory-map.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
-import { LatestLogLines } from './home-logs.tsx';
 import { endedWithin, type Trends, trendsOf } from './home-trends.ts';
 import { Empty, Listing } from './listing.tsx';
-import { Attention, useAttentionAnswers } from './attention.tsx';
+import { AttentionSummary, useAttention } from './attention.tsx';
 import { dataOf, Shown } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
@@ -311,12 +310,13 @@ const overviewRefs = (overview: Watched): string[] => [
 ];
 
 /**
- * What needs the owner, from each read as it answers, and the latest warning and error lines of the log; then tiles that count and lead to the overview's sections, the
+ * What needs the owner, from each read as it answers, as chips that open the Inbox; then tiles that count and lead to the overview's sections, the
  * watcher's health with the setup checks, its work in progress, the owner's open and merged pull requests, the tasks
  * that ended per day by outcome, held and next starts.
  */
 export const Home = ({ client }: { client: Api }): ReactNode => {
-  const answers = useAttentionAnswers(client, true);
+  const attention = useAttention(client, true);
+  const { answers } = attention;
   const { overview } = answers;
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);
@@ -324,8 +324,9 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
   const ended = tasks === null ? null : endedWithin(tasks.tasks, now);
   return (
     <Stack>
-      <Attention client={client} answers={answers} />
-      <LatestLogLines client={client} />
+      <Paper withBorder radius="lg" p="md">
+        <AttentionSummary client={client} attention={attention} excludeOverview />
+      </Paper>
       <Shown {...overview} reads="pulls">
         {(answer) => (
           <Scoped refs={[...overviewRefs(answer), ...(ended ?? []).map(({ repo }) => repo)]}>

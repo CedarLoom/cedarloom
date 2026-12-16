@@ -36,14 +36,13 @@ export interface WarningRow {
   pill: AttentionPill;
 }
 
-/** A warning group: its kind, rows in order, and whether it starts collapsed. */
+/** A warning group: its kind and rows in order. */
 export interface WarningGroup {
   kind: WarningGroupKind;
   rows: readonly WarningRow[];
-  collapsed: boolean;
 }
 
-/** Home's attention items split into problems (always expanded above) and grouped warnings below. */
+/** Home's attention items split into problems and grouped warnings. */
 export interface AttentionLayout {
   problems: readonly Finding[];
   groups: readonly WarningGroup[];
@@ -51,8 +50,8 @@ export interface AttentionLayout {
 
 type Classified = { kind: WarningGroupKind; row: WarningRow };
 
-// Groups appear in this order, each omitted when empty.
-const GROUP_ORDER: readonly WarningGroupKind[] = [
+/** Groups appear in this order, each omitted when empty. */
+export const GROUP_ORDER: readonly WarningGroupKind[] = [
   'merge',
   'pull-needs-owner',
   'owner-issue',
@@ -65,10 +64,6 @@ const GROUP_ORDER: readonly WarningGroupKind[] = [
   'choices-made',
   'other',
 ];
-
-// A group starts collapsed when it holds more than three rows or the whole warning list holds more than five.
-const COLLAPSE_GROUP_AT = 3;
-const COLLAPSE_TOTAL_AT = 5;
 
 const LABELED_START = /^labell?ed\s+/i;
 const PLAN_TITLE = /^plan(?:\s*\([^)]*\))?:\s*/i;
@@ -202,7 +197,7 @@ const classifyWarning = (item: Finding, pullTitles: ReadonlyMap<string, string>)
 };
 
 /**
- * Splits Home's attention findings into problems (kept expanded at the top) and collapsible warning groups ordered by
+ * Splits Home's attention findings into problems and warning groups ordered by
  * kind, replacing repeated owner-step prefixes with issue or pull request titles and state pills.
  */
 export const attentionLayout = (
@@ -212,14 +207,12 @@ export const attentionLayout = (
   const problems: Finding[] = [];
   const buckets = new Map<WarningGroupKind, WarningRow[]>();
   const pullTitles = pullTitlesOf(reads.overview);
-  let warningCount = 0;
 
   for (const item of items) {
     if (item.severity === 'error') {
       problems.push(item);
       continue;
     }
-    warningCount += 1;
     const { kind, row } = classifyWarning(item, pullTitles);
     const existing = buckets.get(kind);
     if (existing === undefined) buckets.set(kind, [row]);
@@ -230,11 +223,7 @@ export const attentionLayout = (
   for (const kind of GROUP_ORDER) {
     const rows = buckets.get(kind);
     if (rows !== undefined && rows.length > 0) {
-      groups.push({
-        kind,
-        rows,
-        collapsed: rows.length > COLLAPSE_GROUP_AT || warningCount > COLLAPSE_TOTAL_AT,
-      });
+      groups.push({ kind, rows });
     }
   }
 

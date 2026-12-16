@@ -1152,6 +1152,22 @@
       ]
     ],
     "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
+    "ui.inbox.all": ["Alles"],
+    "ui.inbox.close": ["Eingang schließen"],
+    "ui.inbox.group": [
+      ["group", "select", { "problems": ["Probleme"], "logs": ["Warnungen und Fehler im Log"], "other": [["group"]] }]
+    ],
+    "ui.inbox.groups": ["Gruppen"],
+    "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."],
+    "ui.inbox.none": [
+      [
+        "picked",
+        "select",
+        { "group": ["In dieser Gruppe ist gerade nichts."], "other": ["Nichts wartet auf Sie. Genießen Sie die Ruhe."] }
+      ]
+    ],
+    "ui.inbox.open": ["Eingang öffnen"],
+    "ui.inbox.owner": [["owner"], " auf GitHub"],
     "ui.job.status": [
       [
         "key",
@@ -1361,7 +1377,13 @@
       [
         "group",
         "select",
-        { "work": ["Arbeit"], "monitor": ["Überwachung"], "extensions": ["Erweiterungen"], "other": ["Einrichtung"] }
+        {
+          "work": ["Arbeit"],
+          "monitor": ["Überwachung"],
+          "extensions": ["Erweiterungen"],
+          "links": ["GitHub"],
+          "other": ["Einrichtung"]
+        }
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
@@ -1788,6 +1810,13 @@
     "ui.shortcuts.state": [["paused", "select", { "true": ["Pausiert"], "other": ["Aktiv"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
+    "ui.sidebar.link": [
+      [
+        "link",
+        "select",
+        { "repo": ["CedarLoom/app"], "releases": ["Neuigkeiten"], "bug": ["Fehler melden"], "other": [["link"]] }
+      ]
+    ],
     "ui.skip": ["Zum Hauptinhalt springen"],
     "ui.start.started": ["Gestartet"],
     "ui.steps.empty": ["Keine offenen Schritte."],
@@ -2115,6 +2144,7 @@
           "changes": ["Änderungen"],
           "steps": ["Ihre Schritte"],
           "board": ["Board"],
+          "inbox": ["Eingang"],
           "home": ["Start"],
           "queue": ["Warteschlange"],
           "tasks": ["Aufgaben"],
