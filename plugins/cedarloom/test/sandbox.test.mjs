@@ -413,7 +413,7 @@ test('sandbox: app token per job: the start mints a GitHub App token for origin\
   }
   // srt lets the worker read the job's app folder, write none of it, and never read the App's key.
   const { allowRead, allowWrite } = JSON.parse(readFileSync(join(f.dir, 'srt.json'), 'utf8')).filesystem;
-  const under = (path, folder) => path === folder || path.startsWith(`${folder}/`), app = join(f.dir, 'app');
+  const under = (path, folder) => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`), app = join(f.dir, 'app');
   assert.deepEqual([allowRead.includes(app), allowWrite.some((p) => under(app, p) || under(p, app)), allowRead.some((p) => under(join(f.secrets, 'app.pem'), p))], [true, false, false]);
   // The token file goes with the run.
   assert.equal(existsSync(join(f.dir, 'app')), false);
@@ -462,7 +462,7 @@ test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origi
   const url = await f.plain(startArgs(f), { GH_HOST: 'github.example' });
   assert.equal(url.status, 3, url.stderr);
   assert.match(url.stderr, /^refused start: srt: workers\.tokens\.github: origin's ssh destination forge@github\.example goes to gitlab\.com, not to github\.example, the host gh asks/);
-  // One the check cannot read, as with an empty port, refuses too.
+  // One the check cannot read, as with a password, refuses; an empty port goes to ssh -G without -p.
   gitAt(f.clone)('remote', 'set-url', 'origin', 'ssh://forge:secret@github.example/acme/widgets.git');
   const unread = await f.plain(startArgs(f), { GH_HOST: 'github.example' });
   assert.equal(unread.status, 3, unread.stderr);
