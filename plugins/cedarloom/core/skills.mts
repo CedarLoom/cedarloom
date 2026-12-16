@@ -30,7 +30,7 @@ export type ResolveOptions = {
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PIN_PATH = new URL('./skills-version.json', import.meta.url);
-const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n*/;
 
 let cachedPin: SkillsPin | undefined;
@@ -137,14 +137,14 @@ function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.Pro
   return out;
 }
 
-// Candidate <realRoot>/skills directories for skillName across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and
+// Candidate real package roots for skillName across explicit skillsDir/CEDARLOOM_SKILLS_DIR, host plugin caches, and
 // node_modules/@cedarloom/skills, without reading SKILL.md. Resolves ONLY realpathSync(pkgRoot) so pnpm's symlinked package root
 // works while keeping any symlinked skills/ or <skill>/ subdirectory visible to the caller's lstatSync checks.
-export function externalSkillRoots(skillName: string, opts: ResolveOptions = {}): { pkgRoot: string; skillsDir: string }[] {
+export function externalSkillRoots(skillName: string, opts: ResolveOptions = {}): string[] {
   if (!SKILL_NAME.test(skillName)) return [];
   const env = opts.env ?? process.env;
   const seen = new Set<string>();
-  const out: { pkgRoot: string; skillsDir: string }[] = [];
+  const out: string[] = [];
   const pushRoot = (root: string) => {
     let realRoot: string;
     try {
@@ -154,7 +154,7 @@ export function externalSkillRoots(skillName: string, opts: ResolveOptions = {})
     }
     if (seen.has(realRoot)) return;
     seen.add(realRoot);
-    out.push({ pkgRoot: realRoot, skillsDir: join(realRoot, 'skills') });
+    out.push(realRoot);
   };
 
   const explicit = explicitSkillsRoot(opts);

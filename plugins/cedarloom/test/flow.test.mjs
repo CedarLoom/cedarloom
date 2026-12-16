@@ -23,6 +23,7 @@ import {
   FlowAccessError,
   FlowPlanHashMismatchError,
   FlowValidationError,
+  GATE_KINDS,
   loadFlowTemplate,
   nextStep,
   planHashOf,
@@ -31,9 +32,13 @@ import {
   saveFlowTemplate,
   STATIC_SCRIPT_IDS,
   STATIC_SCRIPTS,
+  STEP_KINDS,
+  TERMINAL_OUTCOMES,
+  TRANSITION_OUTCOMES,
   validateFlowTemplate,
   verifyTightenOnly,
   verifyWriteDominance,
+  WRITE_ACCESS_MODES,
 } from '../core/flow.mts';
 
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -84,19 +89,61 @@ function readOnlyTriageTemplate(overrides = {}) {
   };
 }
 
-test('flow: flow-template.schema.json aligns with core/flow.mts constants and every STATIC_SCRIPTS target exists', () => {
+test('flow: flow-template.schema.json aligns with hardcoded enums, ranges, and verified STATIC_SCRIPTS targets', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
+  const expectedScriptIds = [
+    'risk-classes',
+    'stale-check',
+    'wait-checks',
+    'threads-list',
+    'review-prep',
+    'backlog-fetch',
+    'backlog-propose',
+    'proposals-list',
+  ];
   assert.equal(schema.properties.schemaVersion.const, 1);
-  assert.deepEqual(schema.$defs.staticScriptId.enum, [...STATIC_SCRIPT_IDS]);
-  assert.equal(schema.$defs.partialGate.properties.review.minimum, FLOW_RANGES.review[0]);
-  assert.equal(schema.$defs.partialGate.properties.review.maximum, FLOW_RANGES.review[1]);
-  assert.equal(schema.$defs.partialGate.properties.fixRounds.minimum, FLOW_RANGES.fixRounds[0]);
-  assert.equal(schema.$defs.partialGate.properties.fixRounds.maximum, FLOW_RANGES.fixRounds[1]);
-  assert.equal(schema.properties.followUps.minimum, FLOW_RANGES.followUps[0]);
-  assert.equal(schema.properties.followUps.maximum, FLOW_RANGES.followUps[1]);
-  for (const id of STATIC_SCRIPT_IDS) {
+  assert.deepEqual(schema.$defs.staticScriptId.enum, expectedScriptIds);
+  assert.deepEqual([...STATIC_SCRIPT_IDS], expectedScriptIds);
+
+  assert.deepEqual(schema.$defs.writeAccess.enum, ['read-only', 'workspace']);
+  assert.deepEqual([...WRITE_ACCESS_MODES], ['read-only', 'workspace']);
+  assert.deepEqual([...STEP_KINDS], ['agent', 'script', 'gate', 'terminal']);
+  assert.deepEqual(schema.$defs.gateStep.properties.gateKind.enum, ['owner', 'checks', 'review', 'spec']);
+  assert.deepEqual([...GATE_KINDS], ['owner', 'checks', 'review', 'spec']);
+  assert.deepEqual(schema.$defs.terminalStep.properties.outcome.enum, ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only']);
+  assert.deepEqual([...TERMINAL_OUTCOMES], ['done', 'merged', 'stopped', 'failed', 'escalated', 'proposals-only']);
+  assert.deepEqual(Object.keys(schema.$defs.transitions.properties), ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry']);
+  assert.deepEqual([...TRANSITION_OUTCOMES], ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry']);
+  assert.deepEqual(schema.$defs.agentStep.properties.role.enum, ['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'triage', 'judge', 'analyze']);
+  assert.deepEqual(schema.$defs.scriptStep.properties.role.enum, ['triage', 'judge', 'analyze']);
+  assert.equal(schema.$defs.gateStep.properties.role.const, 'gate');
+  assert.deepEqual(schema.$defs.terminalStep.properties.role.enum, ['triage', 'judge', 'analyze']);
+
+  assert.equal(schema.$defs.partialGate.properties.review.minimum, 0);
+  assert.equal(schema.$defs.partialGate.properties.review.maximum, 1);
+  assert.deepEqual(FLOW_RANGES.review, [0, 1]);
+  assert.equal(schema.$defs.partialGate.properties.fixRounds.minimum, 0);
+  assert.equal(schema.$defs.partialGate.properties.fixRounds.maximum, 5);
+  assert.deepEqual(FLOW_RANGES.fixRounds, [0, 5]);
+  assert.equal(schema.properties.followUps.minimum, 0);
+  assert.equal(schema.properties.followUps.maximum, 10);
+  assert.deepEqual(FLOW_RANGES.followUps, [0, 10]);
+
+  const expectedScripts = {
+    'risk-classes': { fixedArgs: [], requiredWriteAccess: 'read-only' },
+    'stale-check': { fixedArgs: [], requiredWriteAccess: 'read-only' },
+    'wait-checks': { fixedArgs: [], requiredWriteAccess: 'read-only' },
+    'threads-list': { fixedArgs: ['list'], requiredWriteAccess: 'read-only' },
+    'review-prep': { fixedArgs: ['run'], requiredWriteAccess: 'read-only' },
+    'backlog-fetch': { fixedArgs: ['fetch'], requiredWriteAccess: 'workspace' },
+    'backlog-propose': { fixedArgs: ['propose'], requiredWriteAccess: 'read-only' },
+    'proposals-list': { fixedArgs: ['list'], requiredWriteAccess: 'read-only' },
+  };
+  for (const id of expectedScriptIds) {
     const desc = resolveStaticScript(id);
     assert.equal(desc, STATIC_SCRIPTS[id]);
+    assert.deepEqual([...desc.fixedArgs], expectedScripts[id].fixedArgs);
+    assert.equal(desc.requiredWriteAccess, expectedScripts[id].requiredWriteAccess);
     const target = join(PLUGIN_ROOT, desc.scriptPath);
     const fd = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
@@ -105,19 +152,24 @@ test('flow: flow-template.schema.json aligns with core/flow.mts constants and ev
       closeSync(fd);
     }
   }
+
+  // Arbitrary-command and mutation scripts must never be in STATIC_SCRIPTS.
+  assert.throws(() => resolveStaticScript('gate'), FlowValidationError);
+  assert.throws(() => resolveStaticScript('text-pr'), FlowValidationError);
 });
 
-test('flow: validates canonical templates, enforces static script allowlist, writeAccess, deferred-key bans and step transitions', () => {
+test('flow: validates canonical templates, enforces static script allowlist, args, writeAccess, per-step roles, deferred-key bans and graph invariants', () => {
   const def = validateFlowTemplate(canonicalDefaultTemplate(), { layer: 'builtin' });
   assert.equal(def.id, 'builtin/default');
 
   const ro = validateFlowTemplate(readOnlyTriageTemplate(), { layer: 'user' });
   assert.equal(ro.entry, 'list');
 
-  // Step transition evaluation and terminal refusal.
+  // Step transition evaluation, terminal refusal, and prototype-property refusal.
   const reviewStep = nextStep(def, 'build', 'ok');
   assert.equal(reviewStep.id, 'review');
   assert.throws(() => nextStep(def, 'build', 'approved'), FlowValidationError);
+  assert.throws(() => nextStep(def, 'build', 'toString'), FlowValidationError);
   assert.throws(() => nextStep(def, 'done', 'ok'), FlowValidationError);
 
   // Code-enforced writeAccess guard.
@@ -125,7 +177,7 @@ test('flow: validates canonical templates, enforces static script allowlist, wri
   assertStepWriteAccess(reviewStep, 'read-only');
   assert.throws(() => assertStepWriteAccess(reviewStep, 'workspace'), FlowAccessError);
 
-  // Deferred runner/session/sandbox keys rejected on every step kind.
+  // Deferred runner/session/sandbox keys rejected on ALL 4 step kinds (agent, script, gate, terminal).
   for (const forbiddenKey of ['runner', 'session', 'sandbox']) {
     const badAgent = canonicalDefaultTemplate();
     badAgent.steps[0] = { ...badAgent.steps[0], [forbiddenKey]: 'host' };
@@ -134,17 +186,82 @@ test('flow: validates canonical templates, enforces static script allowlist, wri
     const badScript = readOnlyTriageTemplate();
     badScript.steps[0] = { ...badScript.steps[0], [forbiddenKey]: 'host' };
     assert.throws(() => validateFlowTemplate(badScript, { layer: 'user' }), FlowValidationError);
+
+    const badGateKey = canonicalDefaultTemplate();
+    badGateKey.steps[5] = { ...badGateKey.steps[5], [forbiddenKey]: 'host' };
+    assert.throws(() => validateFlowTemplate(badGateKey, { layer: 'builtin' }), FlowValidationError);
+
+    const badTermKey = canonicalDefaultTemplate();
+    badTermKey.steps[6] = { ...badTermKey.steps[6], [forbiddenKey]: 'host' };
+    assert.throws(() => validateFlowTemplate(badTermKey, { layer: 'builtin' }), FlowValidationError);
   }
 
-  // Unknown static scriptId rejected.
-  const badScriptId = readOnlyTriageTemplate();
-  badScriptId.steps[0] = { ...badScriptId.steps[0], scriptId: 'rm-rf' };
-  assert.throws(() => validateFlowTemplate(badScriptId, { layer: 'user' }), FlowValidationError);
+  // Unknown and removed static scriptIds rejected.
+  for (const badId of ['rm-rf', 'gate', 'text-pr']) {
+    const badScriptId = readOnlyTriageTemplate();
+    badScriptId.steps[0] = { ...badScriptId.steps[0], scriptId: badId };
+    assert.throws(() => validateFlowTemplate(badScriptId, { layer: 'user' }), FlowValidationError);
+  }
 
-  // Static script requesting writeAccess=workspace when maxWriteAccess is read-only rejected.
+  // Exact requiredWriteAccess enforced for static scripts (cannot escalate read-only OR downgrade workspace).
   const escalatedScript = readOnlyTriageTemplate();
   escalatedScript.steps[0] = { ...escalatedScript.steps[0], writeAccess: 'workspace' };
   assert.throws(() => validateFlowTemplate(escalatedScript, { layer: 'user' }), FlowValidationError);
+
+  const downgradedBacklogFetch = readOnlyTriageTemplate({
+    steps: [
+      { id: 'fetch', kind: 'script', writeAccess: 'read-only', scriptId: 'backlog-fetch', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    ],
+    entry: 'fetch',
+  });
+  assert.throws(() => validateFlowTemplate(downgradedBacklogFetch, { layer: 'user' }), FlowValidationError);
+
+  const validBacklogFetch = readOnlyTriageTemplate({
+    steps: [
+      { id: 'fetch', kind: 'script', writeAccess: 'workspace', scriptId: 'backlog-fetch', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    ],
+    entry: 'fetch',
+  });
+  assert.equal(validateFlowTemplate(validBacklogFetch, { layer: 'user' }).entry, 'fetch');
+
+  // Per-script args validation.
+  const validProposalsArgs = readOnlyTriageTemplate();
+  validProposalsArgs.steps[0] = { ...validProposalsArgs.steps[0], args: ['--json', '--status', 'open', '--origin', 'backlog'] };
+  assert.equal(validateFlowTemplate(validProposalsArgs, { layer: 'user' }).entry, 'list');
+
+  for (const badArgs of [['--status', 'bogus'], ['--unknown'], ['--origin']]) {
+    const bad = readOnlyTriageTemplate();
+    bad.steps[0] = { ...bad.steps[0], args: badArgs };
+    assert.throws(() => validateFlowTemplate(bad, { layer: 'user' }), FlowValidationError);
+  }
+  const disallowedArgsOnNoArgScript = readOnlyTriageTemplate({
+    steps: [
+      { id: 'risk', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', args: ['--extra'], transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    ],
+    entry: 'risk',
+  });
+  assert.throws(() => validateFlowTemplate(disallowedArgsOnNoArgScript, { layer: 'user' }), FlowValidationError);
+
+  // Per-step role restrictions prevent spoofing review/securityReview/recheck/gate checkpoints.
+  for (const fakeRole of ['review', 'securityReview', 'recheck', 'gate', 'build', 'fix', 'spec']) {
+    const fakeScript = readOnlyTriageTemplate();
+    fakeScript.steps[0] = { ...fakeScript.steps[0], role: fakeRole };
+    assert.throws(() => validateFlowTemplate(fakeScript, { layer: 'user' }), FlowValidationError);
+  }
+  const fakeAgentGate = readOnlyTriageTemplate();
+  fakeAgentGate.steps[1] = { ...fakeAgentGate.steps[1], role: 'gate' };
+  assert.throws(() => validateFlowTemplate(fakeAgentGate, { layer: 'user' }), FlowValidationError);
+
+  const fakeGateRole = canonicalDefaultTemplate();
+  fakeGateRole.steps[5] = { ...fakeGateRole.steps[5], role: 'review' };
+  assert.throws(() => validateFlowTemplate(fakeGateRole, { layer: 'builtin' }), FlowValidationError);
+
+  const fakeTerminalRole = readOnlyTriageTemplate();
+  fakeTerminalRole.steps[2] = { ...fakeTerminalRole.steps[2], role: 'review' };
+  assert.throws(() => validateFlowTemplate(fakeTerminalRole, { layer: 'user' }), FlowValidationError);
 
   // Gate or terminal step with writeAccess=workspace rejected.
   const badGate = canonicalDefaultTemplate();
@@ -155,35 +272,61 @@ test('flow: validates canonical templates, enforces static script allowlist, wri
   badTerm.steps[6] = { ...badTerm.steps[6], writeAccess: 'workspace' };
   assert.throws(() => validateFlowTemplate(badTerm, { layer: 'builtin' }), FlowValidationError);
 
-  // Dangling transition, unreachable step, and dead-end loop rejected.
+  // Isolated dangling transition (all steps remain reachable via other edges).
   const dangling = readOnlyTriageTemplate();
-  dangling.steps[0] = { ...dangling.steps[0], transitions: { ok: 'missing-step' } };
+  dangling.steps[0] = { ...dangling.steps[0], transitions: { ok: 'triage', fail: 'failed', retry: 'missing-step' } };
   assert.throws(() => validateFlowTemplate(dangling, { layer: 'user' }), FlowValidationError);
 
+  // Isolated unreachable step.
   const unreachable = readOnlyTriageTemplate();
   unreachable.steps.push({ id: 'orphan', kind: 'terminal', writeAccess: 'read-only', outcome: 'stopped' });
   assert.throws(() => validateFlowTemplate(unreachable, { layer: 'user' }), FlowValidationError);
 
-  const deadEnd = readOnlyTriageTemplate();
-  deadEnd.steps[1] = { ...deadEnd.steps[1], transitions: { ok: 'list', fail: 'list' } };
+  // Isolated dead-end loop (done and failed remain reachable from list, while spin-a <-> spin-b cannot reach any terminal).
+  const deadEnd = readOnlyTriageTemplate({
+    steps: [
+      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'done', fail: 'failed', retry: 'spin-a' } },
+      { id: 'spin-a', kind: 'agent', writeAccess: 'read-only', role: 'triage', transitions: { ok: 'spin-b' } },
+      { id: 'spin-b', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'spin-a' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
   assert.throws(() => validateFlowTemplate(deadEnd, { layer: 'user' }), FlowValidationError);
 });
 
-test('flow: 0010 post-write dominance rejects review, securityReview, recheck, gate, entry->fix, empty-diff fix and tighter-floor bypasses', () => {
-  // 1. Direct build -> done bypasses review, securityReview and gate.
+test('flow: 0010 post-write dominance rejects review, securityReview, recheck, gate, merged, entry->fix, empty-diff fix and tighter-floor bypasses', () => {
+  // 1. Direct build -> done and build -> merged bypass review, securityReview and gate.
+  for (const outcome of ['done', 'merged']) {
+    assert.throws(() => validateFlowTemplate({
+      schemaVersion: 1,
+      id: `bypass-${outcome}`,
+      name: 'Bypass',
+      description: 'Bypasses review and gate',
+      entry: 'build',
+      steps: [
+        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'end' } },
+        { id: 'end', kind: 'terminal', writeAccess: 'read-only', outcome },
+      ],
+    }), FlowValidationError);
+  }
+
+  // 2. Isolated missing-gate bypass: has real review and securityReview, only omits gate before done.
   assert.throws(() => validateFlowTemplate({
     schemaVersion: 1,
-    id: 'bypass-all',
-    name: 'Bypass',
-    description: 'Bypasses review and gate',
+    id: 'missing-gate',
+    name: 'Missing gate',
+    description: 'Runs review and securityReview but omits gate step.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'done' } },
+      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review' } },
+      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+      { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'done' } },
       { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
     ],
   }), FlowValidationError);
 
-  // 2. entry -> fix -> recheck -> gate -> done bypasses initial review.
+  // 3. entry -> fix -> recheck -> gate -> done bypasses initial review.
   assert.throws(() => validateFlowTemplate({
     schemaVersion: 1,
     id: 'entry-fix-bypass',
@@ -198,7 +341,7 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     ],
   }), FlowValidationError);
 
-  // 3. Empty-diff pre-write review bypass: init (read-only) -> review -> security-review -> fix -> recheck -> gate -> done.
+  // 4. Empty-diff pre-write review bypass: init (read-only) -> review -> security-review -> fix -> recheck -> gate -> done.
   assert.throws(() => validateFlowTemplate({
     schemaVersion: 1,
     id: 'empty-diff-fix',
@@ -216,14 +359,13 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     ],
   }), FlowValidationError);
 
-  // 4. fix -> gate -> done skips recheck.
+  // 5. fix -> gate -> done skips recheck.
   const skipRecheck = canonicalDefaultTemplate({ id: 'skip-recheck' });
   skipRecheck.steps[3] = { ...skipRecheck.steps[3], transitions: { ok: 'gate', fail: 'failed' } };
-  // Drop now-unreachable recheck step.
   skipRecheck.steps = skipRecheck.steps.filter((s) => s.id !== 'recheck');
   assert.throws(() => validateFlowTemplate(skipRecheck, { layer: 'user' }), FlowValidationError);
 
-  // 5. Missing securityReview fails at critical (and default all-risks check) but passes when validated strictly for routine with default FLOW.
+  // 6. Missing securityReview fails at critical but passes at routine with default FLOW.
   const routineOnly = {
     schemaVersion: 1,
     id: 'routine-flow',
@@ -241,25 +383,40 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   const validRoutine = validateFlowTemplate(routineOnly, { risk: 'routine' });
   assert.equal(validRoutine.id, 'routine-flow');
 
-  // 6. Tighter user baseFloor (routine.securityReview = true) rejects routineOnly even when template omits gates.
+  // 7. User layer may customize followUps/gates even when baseFloor is supplied; project layer cannot.
+  const userCustom = canonicalDefaultTemplate({
+    id: 'user-custom',
+    followUps: 3,
+    gates: { routine: { fixRounds: 2 } },
+  });
+  assert.equal(validateFlowTemplate(userCustom, { layer: 'user', baseFloor: FLOW }).followUps, 3);
+  assert.throws(() => validateFlowTemplate(userCustom, { layer: 'project', baseFloor: FLOW }), FlowValidationError);
+
+  // 8. Tighter baseFloor enforces routine.securityReview=true even if template explicitly sets gates.routine.securityReview=false.
   const tighterFloor = {
-    followUps: FLOW.followUps,
+    followUps: 2,
     gates: {
-      ...FLOW.gates,
-      routine: { ...FLOW.gates.routine, securityReview: true },
+      routine: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: true },
+      elevated: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
+      critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
     },
   };
+  const routineWeakeningSelf = validateFlowTemplate(
+    { ...routineOnly, gates: { routine: { securityReview: false } } },
+    { risk: 'routine', layer: 'user' },
+  );
   assert.throws(() => verifyWriteDominance(validRoutine, { risk: 'routine', baseFloor: tighterFloor }), FlowValidationError);
+  assert.throws(() => verifyWriteDominance(routineWeakeningSelf, { risk: 'routine', baseFloor: tighterFloor }), FlowValidationError);
   assert.throws(() => validateFlowTemplate(routineOnly, { risk: 'routine', layer: 'project', baseFloor: tighterFloor }), FlowValidationError);
 
-  // 7. Tighten-only automatically runs on layer: 'project': rejects looser gates, higher followUps, builtin/ prefix, and watcher scripts/args.
+  // 9. Tighten-only automatically runs on layer: 'project': rejects looser gates, higher followUps, builtin/ prefix, and watcher scripts/args.
   const looseProject = canonicalDefaultTemplate({
     id: 'project-loose',
     gates: { critical: { securityReview: false } },
   });
   assert.throws(() => validateFlowTemplate(looseProject, { layer: 'project' }), FlowValidationError);
 
-  const highFollowUps = canonicalDefaultTemplate({ id: 'project-followups', followUps: FLOW.followUps + 1 });
+  const highFollowUps = canonicalDefaultTemplate({ id: 'project-followups', followUps: 3 });
   assert.throws(() => validateFlowTemplate(highFollowUps, { layer: 'project' }), FlowValidationError);
 
   const builtinInProject = canonicalDefaultTemplate({ id: 'builtin/override' });
@@ -284,7 +441,7 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   assert.throws(() => validateFlowTemplate(argsAtWatcher, { layer: 'project', watcherContext: true }), FlowValidationError);
 });
 
-test('flow: previewFlowTemplate and saveFlowTemplate enforce key-order-invariant planHash, atomic CAS, corrupt-target refusal, umask 0002 project dirs and symlink containment', (t) => {
+test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrades, size limits, directory modes, dangling lock symlinks and path containment', (t) => {
   const root = makeDir(t);
   const projectRoot = join(root, 'repo');
   const flowsDir = join(projectRoot, '.cedarloom', 'flows');
@@ -295,7 +452,7 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce key-order-invariant
 
   const target = join(flowsDir, 'triage-proposals.flow.json');
   const tplA = readOnlyTriageTemplate();
-  // Same template with reversed property insertion order must yield identical planHash.
+  // Reversed property order must yield identical planHash.
   const tplAReordered = {
     steps: tplA.steps,
     entry: tplA.entry,
@@ -311,6 +468,8 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce key-order-invariant
   assert.equal(prev1.previousPlanHash, null);
   assert.equal(prev1.changed, true);
   assert.deepEqual(prev1.stepsAdded, ['list', 'triage', 'done', 'failed']);
+  assert.deepEqual(prev1.stepsRemoved, []);
+  assert.deepEqual(prev1.stepsChanged, []);
   assert.throws(() => loadFlowTemplate(target, { rootDir: projectRoot, layer: 'project' }), FlowValidationError);
 
   // Stale non-null expectedPlanHash on new file is rejected.
@@ -332,21 +491,62 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce key-order-invariant
   const loaded = loadFlowTemplate(target, { rootDir: projectRoot, layer: 'project' });
   assert.equal(loaded.planHash, saved1.planHash);
 
-  // Update with stale expectedPlanHash (null or wrong hash) fails closed without modifying target.
-  const tplB = readOnlyTriageTemplate({ description: 'Updated triage description' });
+  // Update with stale expectedPlanHash fails closed without modifying target.
+  const tplB = readOnlyTriageTemplate({
+    description: 'Updated triage description',
+    steps: [
+      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', args: ['--json'], transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    ],
+  });
   assert.throws(
     () => saveFlowTemplate(target, tplB, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }),
     FlowPlanHashMismatchError,
   );
   assert.equal(loadFlowTemplate(target, { rootDir: projectRoot, layer: 'project' }).planHash, saved1.planHash);
 
-  // Matching expectedPlanHash updates atomically.
+  // Preview reports stepsRemoved and stepsChanged accurately; matching expectedPlanHash updates atomically.
   const prev2 = previewFlowTemplate(tplB, { file: target, rootDir: projectRoot, layer: 'project' });
   assert.equal(prev2.previousPlanHash, saved1.planHash);
   assert.equal(prev2.changed, true);
+  assert.deepEqual(prev2.stepsAdded, []);
+  assert.deepEqual(prev2.stepsRemoved, ['triage']);
+  assert.deepEqual(prev2.stepsChanged, ['list']);
   const saved2 = saveFlowTemplate(target, tplB, { expectedPlanHash: saved1.planHash, rootDir: projectRoot, layer: 'project' });
   assert.equal(saved2.planHash, prev2.nextPlanHash);
   assert.equal(loadFlowTemplate(target, { rootDir: projectRoot, layer: 'project' }).template.description, 'Updated triage description');
+
+  // Policy-tightening upgrade: existing file had followUps: 2, new user floor tightens followUps to 1;
+  // previewFlowTemplate and saveFlowTemplate must still upgrade it to a compliant template without deadlock.
+  const upgradeFile = join(flowsDir, 'upgrade.flow.json');
+  const oldCompliant = readOnlyTriageTemplate({ id: 'upgrade-flow', followUps: 2 });
+  const savedOld = saveFlowTemplate(upgradeFile, oldCompliant, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' });
+  const stricterFloor = { ...FLOW, followUps: 1 };
+  const newCompliant = readOnlyTriageTemplate({ id: 'upgrade-flow', followUps: 1 });
+  const upgradePreview = previewFlowTemplate(newCompliant, { file: upgradeFile, rootDir: projectRoot, layer: 'project', baseFloor: stricterFloor });
+  assert.equal(upgradePreview.previousPlanHash, savedOld.planHash);
+  const upgraded = saveFlowTemplate(upgradeFile, newCompliant, {
+    expectedPlanHash: savedOld.planHash,
+    rootDir: projectRoot,
+    layer: 'project',
+    baseFloor: stricterFloor,
+  });
+  assert.equal(upgraded.template.followUps, 1);
+
+  // Oversized serialized template (> 256 KiB) rejected by both preview and save before writing.
+  const hugePrompt = 'a'.repeat(260 * 1024);
+  const oversized = readOnlyTriageTemplate({
+    id: 'oversized-flow',
+    steps: [
+      { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', prompt: hugePrompt, transitions: { ok: 'done' } },
+      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    ],
+    entry: 'triage',
+  });
+  const oversizedTarget = join(flowsDir, 'oversized.flow.json');
+  assert.throws(() => previewFlowTemplate(oversized, { file: oversizedTarget, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
+  assert.throws(() => saveFlowTemplate(oversizedTarget, oversized, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
 
   // Corrupt existing target fails closed (never treated as missing/null).
   const corruptFile = join(flowsDir, 'corrupt.flow.json');
@@ -356,20 +556,43 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce key-order-invariant
     FlowValidationError,
   );
 
-  // Symlinked target file and symlinked parent directory (with and without rootDir) are refused.
+  // Live symlink target fails closed EVEN when expectedPlanHash matches the target's real planHash; dangling symlink also fails.
   const outside = join(root, 'outside');
   mkdirSync(outside, { recursive: true, mode: 0o700 });
   const outsideFile = join(outside, 'target.flow.json');
   writeFileSync(outsideFile, JSON.stringify(tplA));
+  const matchingHash = planHashOf(validateFlowTemplate(tplA));
   const symFile = join(flowsDir, 'sym.flow.json');
   symlinkSync(outsideFile, symFile);
   assert.throws(() => loadFlowTemplate(symFile, { rootDir: projectRoot, layer: 'project' }));
-  assert.throws(() => saveFlowTemplate(symFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }));
+  assert.throws(() => saveFlowTemplate(symFile, tplA, { expectedPlanHash: matchingHash, rootDir: projectRoot, layer: 'project' }));
 
+  const danglingSymFile = join(flowsDir, 'dangling.flow.json');
+  symlinkSync(join(outside, 'does-not-exist.flow.json'), danglingSymFile);
+  assert.throws(() => saveFlowTemplate(danglingSymFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }));
+
+  // Dangling .lock symlink fails closed without hanging.
+  const lockedFile = join(flowsDir, 'dangling-lock.flow.json');
+  symlinkSync(join(outside, 'nonexistent.lock'), `${lockedFile}.lock`);
+  assert.throws(() => saveFlowTemplate(lockedFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project', lockWaitMs: 500 }));
+
+  // Symlinked parent directory without rootDir fails closed.
   const symDir = join(root, 'sym-flows');
   symlinkSync(outside, symDir);
   assert.throws(() => saveFlowTemplate(join(symDir, 'x.flow.json'), tplA, { expectedPlanHash: null, layer: 'user' }));
 
-  // Path escape outside rootDir is refused.
-  assert.throws(() => saveFlowTemplate(outsideFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }));
+  // User-layer group-writable directory (0o775) is refused, unlike project-layer checkout directories.
+  const groupWritableUserDir = join(root, 'user-flows');
+  mkdirSync(groupWritableUserDir, { recursive: true, mode: 0o775 });
+  chmodSync(groupWritableUserDir, 0o775);
+  assert.throws(
+    () => saveFlowTemplate(join(groupWritableUserDir, 'u.flow.json'), tplA, { expectedPlanHash: null, layer: 'user' }),
+    FlowValidationError,
+  );
+
+  // Raw parent-segment traversal and path escape outside rootDir are refused.
+  const rawTraversalPath = [flowsDir, 'sub', '..', 'escape.flow.json'].join('/');
+  assert.throws(() => loadFlowTemplate(rawTraversalPath, { rootDir: projectRoot, layer: 'project' }), FlowValidationError);
+  assert.throws(() => saveFlowTemplate(rawTraversalPath, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
+  assert.throws(() => saveFlowTemplate(outsideFile, tplA, { expectedPlanHash: null, rootDir: projectRoot, layer: 'project' }), FlowValidationError);
 });

@@ -17,12 +17,13 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 120,
-      "pattern": "^[^\\r\\n]+$"
+      "pattern": "^(?=.*\\S)[^\\r\\n]+$"
     },
     "description": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 500
+      "maxLength": 500,
+      "pattern": "\\S"
     },
     "entry": {
       "$ref": "#/$defs/stepId"
@@ -64,10 +65,6 @@
       "type": "string",
       "enum": ["read-only", "workspace"]
     },
-    "role": {
-      "type": "string",
-      "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "gate", "triage", "judge", "analyze"]
-    },
     "staticScriptId": {
       "type": "string",
       "enum": [
@@ -75,9 +72,7 @@
         "stale-check",
         "wait-checks",
         "threads-list",
-        "gate",
         "review-prep",
-        "text-pr",
         "backlog-fetch",
         "backlog-propose",
         "proposals-list"
@@ -116,12 +111,15 @@
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "agent" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
-        "role": { "$ref": "#/$defs/role" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+        },
         "skill": {
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
-        "prompt": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },
@@ -133,7 +131,10 @@
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "script" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
-        "role": { "$ref": "#/$defs/role" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
         "scriptId": { "$ref": "#/$defs/staticScriptId" },
         "args": {
           "type": "array",
@@ -153,7 +154,7 @@
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "gate" },
         "writeAccess": { "const": "read-only" },
-        "role": { "$ref": "#/$defs/role" },
+        "role": { "const": "gate" },
         "gateKind": {
           "type": "string",
           "enum": ["owner", "checks", "review", "spec"]
@@ -169,7 +170,10 @@
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "terminal" },
         "writeAccess": { "const": "read-only" },
-        "role": { "$ref": "#/$defs/role" },
+        "role": {
+          "type": "string",
+          "enum": ["triage", "judge", "analyze"]
+        },
         "outcome": {
           "type": "string",
           "enum": ["done", "merged", "stopped", "failed", "escalated", "proposals-only"]

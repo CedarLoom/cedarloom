@@ -5,12 +5,12 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, type Stats } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { externalSkillRoots } from './skills.mts';
+import { externalSkillRoots, SKILL_NAME } from './skills.mts';
 import { userFolder } from './state.mts';
 
 export const DEFAULT_STEP_SKILL = 'workflow';
 export const MAX_SKILL_BYTES = 256 * 1024;
-export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export { SKILL_NAME };
 
 export type SkillLayer = 'project' | 'user' | 'external' | 'core';
 
@@ -171,7 +171,7 @@ export function resolveStepSkill(stepSkill: string | undefined, opts: SkillResol
     ...(opts.startDir !== undefined ? { startDir: opts.startDir } : {}),
     env,
   });
-  for (const { pkgRoot } of extRoots) {
+  for (const pkgRoot of extRoots) {
     const extDir = checkParentDirs(pkgRoot, ['skills', skill], 'external');
     if (extDir !== null) {
       const found = readSkillFileStrict(extDir, skill, 'external');

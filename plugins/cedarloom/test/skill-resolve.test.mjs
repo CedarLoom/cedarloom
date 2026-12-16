@@ -5,9 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  DEFAULT_STEP_SKILL,
   formatStepSkillBrief,
-  MAX_SKILL_BYTES,
   resolveStepSkill,
   SkillNotFoundError,
   SkillResolutionError,
@@ -32,7 +30,7 @@ test('skill-resolve: defaults omitted step.skill to workflow and resolves exact 
 
   // 1. Default omitted skill resolves core workflow/SKILL.md.
   const def = resolveStepSkill(undefined, { env: isolatedEnv, skillsDir: join(root, 'no-ext') });
-  assert.equal(def.skill, DEFAULT_STEP_SKILL);
+  assert.equal(def.skill, 'workflow');
   assert.equal(def.layer, 'core');
   assert.match(def.sha256, /^[0-9a-f]{64}$/);
   assert.ok(def.content.length > 0);
@@ -213,7 +211,7 @@ test('skill-resolve: rejects invalid names, missing skills, directories, FIFOs a
 
   // Oversized SKILL.md (> 256 KiB) fails closed.
   const bigProj = join(root, 'big-proj');
-  writeSkill(join(bigProj, '.cedarloom', 'skills'), 'too-big', 'x'.repeat(MAX_SKILL_BYTES + 1));
+  writeSkill(join(bigProj, '.cedarloom', 'skills'), 'too-big', 'x'.repeat(256 * 1024 + 1));
   assert.throws(
     () => resolveStepSkill('too-big', { projectRoot: bigProj, userSkillsDir: join(root, 'u'), skillsDir: join(root, 'e'), coreSkillsDir: coreSkills, env: isolatedEnv }),
     SkillResolutionError,

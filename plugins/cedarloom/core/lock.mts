@@ -2,8 +2,12 @@
 // command edits too (queue.json, caps.json).
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { linkSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, linkSync, openSync, readFileSync, readSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { executable } from './git.mts';
+
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
+const MAX_LOCK_BYTES = 4096;
 
 // The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
@@ -33,7 +37,29 @@ export const startTime = (pid: number, { excludeExited = false } = {}): string |
 const pause = new Int32Array(new SharedArrayBuffer(4));
 
 const readLock = (lock: string): string | null => {
-  try { return readFileSync(lock, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  let fd: number;
+  try {
+    fd = openSync(lock, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new Error(`${lock}: not a regular file`);
+    if (st.size > MAX_LOCK_BYTES) throw new Error(`${lock}: invalid lock holder record`);
+    const buf = Buffer.allocUnsafe(MAX_LOCK_BYTES + 1);
+    let total = 0;
+    for (;;) {
+      const n = readSync(fd, buf, total, buf.length - total, null);
+      if (n === 0) break;
+      total += n;
+      if (total > MAX_LOCK_BYTES) throw new Error(`${lock}: invalid lock holder record`);
+    }
+    return buf.subarray(0, total).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
 };
 
 // Runs fn holding lock, a file that names its holder's process id, start time and a token of its own, published in one exclusive link,
@@ -58,7 +84,11 @@ function held<T>(lock: string, staged: string, until: number, fn: () => T): T {
     try { linkSync(staged, lock); } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       const owner = readLock(lock);
-      if (owner === null) continue;
+      if (owner === null) {
+        if (Date.now() >= until) throw new Error(`${lock}: could not acquire lock before timeout`);
+        Atomics.wait(pause, 0, 0, 5);
+        continue;
+      }
       const [pidText, started] = owner.split('\n');
       const pid = Number(pidText);
       if (!Number.isSafeInteger(pid) || pid <= 0 || !started) throw new Error(`${lock}: invalid lock holder record`);
