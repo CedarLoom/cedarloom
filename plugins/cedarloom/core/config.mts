@@ -4,7 +4,7 @@
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
-// --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
+// --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, labels.ready; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
 // SessionStart hook's JSON, its context holding the active capability line, the model roles line, the gates line of each risk class and the agent notes: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
 // --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
@@ -61,8 +61,32 @@ const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { version: string }).version;
 const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
+// The label of each role by default (docs/watcher/config.md#labels): ready marks an issue a build worker may start, session an item a
+// worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
+// filed through the issue template, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
+// one the owner parked, followUp one found during other work, removalOk the owner's consent to a removal, fromBacklog, fromMaintain
+// and fromImprove a plan's source, and uncapped the lift of a task's usage caps.
+export const LABELS = {
+  ready: 'cl:ready-for-agent',
+  session: 'cl:session',
+  needsHuman: 'cl:needs-human',
+  decision: 'cl:needs-decision',
+  triage: 'cl:needs-triage',
+  plan: 'cl:plan',
+  planAccepted: 'cl:plan-accepted',
+  deferred: 'cl:deferred',
+  followUp: 'cl:follow-up',
+  removalOk: 'cl:removal-ok',
+  fromBacklog: 'cl:from-backlog',
+  fromMaintain: 'cl:from-maintain',
+  fromImprove: 'cl:from-improve',
+  uncapped: 'cl:uncapped',
+} as const;
+export type LabelRole = keyof typeof LABELS;
+export type Labels = Record<LabelRole, string>;
+const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
 // a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -73,8 +97,9 @@ const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
-// features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers'];
+// features.bench does. providers picks the host the watcher merges on and the tracker whose labels it trusts, and labels the names
+// the guard and the watcher trust as the owner's.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench', 'providers', 'labels'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
@@ -115,13 +140,13 @@ const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent
 // they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
 // files only is regenerated and gated by, only there too: they run only in the repository's dev container.
 const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
+// The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
-  'providers.repository', 'providers.issues', 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -144,7 +169,7 @@ const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
-// The default maxNeedsOwner: the watcher's open pull requests labelled needs-owner at which no ready issue starts.
+// The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
 const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
@@ -163,7 +188,6 @@ const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-const READY_LABEL = 'cl:ready';
 // The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
 // switches it on.
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
@@ -179,8 +203,15 @@ const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
-// read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
-const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
+// read an option), no control or format character.
+const LABEL = /^(?![\s-])(?!.*\s$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/u;
+const LABEL_RULE = 'must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end';
+// The roles of labels that share a name, case aside, in pairs.
+// A name that is no string is the label rule's to refuse.
+const sharedLabels = (labels: Partial<Record<LabelRole, unknown>>) => LABEL_ROLES.flatMap((a, i) => LABEL_ROLES.slice(i + 1).flatMap((b) => {
+  const [x, y] = [labels[a], labels[b]];
+  return typeof x === 'string' && typeof y === 'string' && x.toLowerCase() === y.toLowerCase() ? [`${a} and ${b}`] : [];
+}));
 
 type ListRole = (typeof LIST_ROLES)[number];
 // A model on an agent; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
@@ -262,7 +293,9 @@ type Resolved = {
   scheduleHours: number;
   sessionHours: number;
   resumeOnReply: boolean;
-  readyIssues: { enabled: boolean; label: string };
+  readyIssues: { enabled: boolean };
+  // The name of each label role (LABELS), each from the last layer that sets it.
+  labels: Labels;
   priority: Priority | null;
   // bypass where the user config sets it, else the repository's ownerAsk level, null where no repository is named.
   ownerAsk: OwnerAsk | null;
@@ -627,11 +660,17 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const inProject = layer === 'project';
   const ready = section['readyIssues'];
   if (ready !== undefined) {
-    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label'], ignored);
+    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled'], ignored);
     if (bad.length || !isObject(ready)) found.push(...bad);
+    else found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, inProject));
+  }
+  const labels = section['labels'];
+  if (labels !== undefined && !inProject) {
+    const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
+    if (bad.length || !isObject(labels)) found.push(...bad);
     else {
-      found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, inProject), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, inProject));
-      if (ready['label'] !== undefined && !(typeof ready['label'] === 'string' && LABEL.test(ready['label']))) found.push(`${prefix}readyIssues.label: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
+      for (const r of LABEL_ROLES) if (labels[r] !== undefined && !(typeof labels[r] === 'string' && LABEL.test(labels[r]))) found.push(`${prefix}labels.${r}: ${LABEL_RULE}`);
+      for (const pair of sharedLabels(labels)) found.push(`${prefix}labels: ${pair} share a name: each role needs its own`);
     }
   }
   if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, inProject, ignored));
@@ -1403,7 +1442,10 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   const refused = [...sooner, ...loosened];
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
+  const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false) };
+  const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
+  const shared = sharedLabels(labels);
+  if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
   const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null) };
@@ -1513,6 +1555,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
     readyIssues,
+    labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
     extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
@@ -1679,15 +1722,35 @@ function leftOut(project: string, env: Env = process.env, listAgents = false): {
   }
 }
 
-// The features, the monitor's switches, mode, dispatchWorkflows and allowRemovals a hook in project reads before anything else. A refused file is
-// left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow, no
-// removal and the error.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; error?: string } {
+// The owner's labels by role, in lower case: each name the defaults, the user config or any of its repos sections give the role, so a
+// session cannot add one in any repository whatever folder it runs in.
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped', string[]>;
+function ownersOf(env: Env): OwnerLabels {
+  const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; repos?: Record<string, { labels?: Partial<Labels> } | undefined> };
+  const sections = [doc.labels, ...Object.values(doc.repos ?? {}).map((entry) => entry?.labels)];
+  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped') };
+}
+
+// The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.
+export function removalOkFor(repo: string, env: Env = process.env): string | null {
   try {
-    const { features, monitor, mode, dispatchWorkflows, allowRemovals } = leftOut(project, env).result;
-    return { features, monitor, mode, dispatchWorkflows, allowRemovals };
+    return resolveConfig({ project: '.', repo, skipProject: true, env }).labels.removalOk.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+// The features, the monitor's switches, mode, dispatchWorkflows, allowRemovals and the owner's labels a hook in project reads before
+// anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all
+// gives the defaults, no workflow, no removal and the error. owners is null where the user config is left out or not read, as its
+// names are then unknown: the guard counts every label as the owner's.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; owners: OwnerLabels | null; error?: string } {
+  try {
+    const { result: { features, monitor, mode, dispatchWorkflows, allowRemovals }, warnings } = leftOut(project, env);
+    return { features, monitor, mode, dispatchWorkflows, allowRemovals, owners: warnings.some((w) => w.layer === 'user') ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, owners: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -1753,7 +1816,7 @@ function main() {
     options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
   });
   const { repository, repo, repos, schema, capabilities, json, get, hook, agent: name } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or labels.ready\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema(), null, 2));
@@ -1850,7 +1913,8 @@ function main() {
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
-  console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
+  console.log(`readyIssues: ${on(result.readyIssues.enabled)}`);
+  console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   console.log(`regenerate, the project config's: ${result.regenerate ? `${result.regenerate.commands.map(shown).join(', ')}, gate ${shown(result.regenerate.gate)}` : 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
@@ -1891,6 +1955,7 @@ const EFFECTS: Record<string, Effect[]> = {
   allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
   providers: ['security', 'merging'],
+  labels: ['security'],
   preGate: ['security'],
   regenerate: ['security'],
   extensions: ['security'],
@@ -1982,7 +2047,8 @@ function configSchema(): Schema {
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
-    readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready.', d.readyIssues.enabled), label: { ...pattern(LABEL, 'The label that marks an issue ready.'), default: d.readyIssues.label } }, 'The issues the watcher builds on its own.'),
+    readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready (labels.ready).', d.readyIssues.enabled) }, 'The issues the watcher builds on its own.'),
+    labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
     schedules: fields({
       enabled: bool('false switches every scheduled run off.', d.schedules.enabled),
       minRoom: whole(RANGE.minRoom, 'The usage room in percent a scheduled run needs.', d.schedules.minRoom),
@@ -2014,7 +2080,7 @@ function configSchema(): Schema {
     }, 'The usage caps that stop a job.'),
     maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
-    maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers labelled needs-owner at which no ready issue starts.', d.maxNeedsOwner),
+    maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers with the needs-human label at which no ready issue starts.', d.maxNeedsOwner),
     mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({

@@ -3,8 +3,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { removalOkFor, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, CONSENT, FILLED, LABEL, MERGE, PLAN_ACCEPTED, RELEASE, REMOVAL, TOKEN, UNCAPPED, UNREAD } from './categories.mts';
+import { ADMIN, BODY, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -162,9 +163,19 @@ export function optionValues(args: string[], short: string, long: string, bools 
   }
   return out;
 }
-// Whether label values (each a comma-separated list) name an owner's label: PLAN_ACCEPTED, UNCAPPED, or CONSENT unless allow
-// (allowRemovals) holds.
-export const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || name.trim() === UNCAPPED || (!allow && name.trim() === CONSENT)));
+// The owner's labels (core/config.mts hookSettings), as ownerLabels set them from the config the guard loaded; null while it loaded
+// none, so every label a call names counts as one.
+let owners: OwnerLabels | null = null;
+export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
+// The owner's label names a session may not set: planAccepted, uncapped, and removalOk unless allow (allowRemovals) holds.
+const refused = (o: OwnerLabels, allow: boolean) => [...o.planAccepted, ...o.uncapped, ...(allow ? [] : o.removalOk)];
+// Whether label values (each a comma-separated list) name an owner's label.
+export const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
+  const n = name.trim();
+  return owners === null ? n !== '' : refused(owners, allow).includes(n);
+}));
+// Whether a text holds an owner's label name anywhere, ignoring case; any text does while no config was loaded.
+export const holdsOwnerLabel = (text: string, allow: boolean) => owners === null || refused(owners, allow).some((name) => text.toLowerCase().includes(name));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
 
@@ -256,7 +267,7 @@ const PLAIN_OPTIONS: Record<string, Record<string, string>> = {
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 // Whether the owner consented to the removal command makes: the command is one plain gh issue close or edit of one issue with -R, and
-// gh shows that issue with the label CONSENT; a close as a duplicate whose canonical issue (--duplicate-of, of the same repository)
+// gh shows that issue with the removalOk label; a close as a duplicate whose canonical issue (--duplicate-of, of the same repository)
 // holds each Done when item of the issue, else its whole body, else its title; or an edit by --body-file of an absolute path whose body
 // has at least as many Done when items as the issue's. gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
 // cannot read or a file that does not exist, shows no consent.
@@ -286,7 +297,8 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   if (numbers.length !== 1 || !n || !REPO.test(given['repo'] ?? '')) return false;
   const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
   const issue = view(n);
-  if (issue.labels.some((l) => l.name.toLowerCase() === CONSENT)) return true;
+  const consent = owners === null ? null : removalOkFor(given['repo']!);
+  if (consent !== null && issue.labels.some((l) => l.name.toLowerCase() === consent)) return true;
   const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   if (form === 'close') {

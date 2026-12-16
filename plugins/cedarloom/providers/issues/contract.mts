@@ -124,7 +124,7 @@ export type IssueProvider = {
   comment(repo: string, n: number, body: string): string;
   commentPullRequest(repo: string, n: number, body: string): string;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
-  // repository that holds it now, label's last addition and removal as needsOwner, its newest 100 comments and label events, older
+  // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
   // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.
   questionRead(repo: string, n: number, label: string): QuestionRead;
   // The events and the timeline events of an issue or pull request, oldest first.

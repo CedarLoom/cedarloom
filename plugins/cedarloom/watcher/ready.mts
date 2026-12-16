@@ -5,7 +5,8 @@ import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
 import { SHARED, type Area } from './order.mts';
-import { fnmatch, NEEDS_OWNER, SESSION } from './watch.mts';
+import type { Labels } from '../core/config.mts';
+import { fnmatch } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.
@@ -63,7 +64,7 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // item of its Starts after line (text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, areas = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
@@ -83,9 +84,10 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ar
     const untrusted = issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
-    const problems = labels.includes(SESSION) || labels.includes(NEEDS_OWNER) || untrusted ? [] : ready(issue.body);
-    const reason = labels.includes(SESSION) ? `a worker holds it (${SESSION})`
-      : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
+    const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase());
+    const problems = session || owner || untrusted ? [] : ready(issue.body);
+    const reason = session ? `a worker holds it (${names.session})`
+      : owner ? `it waits for the owner (${names.needsHuman})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
       : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : picked.length >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });

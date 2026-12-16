@@ -158,7 +158,7 @@ test('watcher: late counts active time: a scheduled run is out of time after sch
     // A worker has its minutes cap instead.
     [{ followUp: true, pr: 7 }, '23:00:00', false],
     [{ alerts: ['dependabot-1'] }, '23:00:00', false],
-    [{ issue: 3, ready: 'cl:ready' }, '23:00:00', false],
+    [{ issue: 3, ready: 'cl:ready-for-agent' }, '23:00:00', false],
   ]) assert.equal(late({ started, ...job }, at(time), 2), out, JSON.stringify({ job, time }));
 });
 

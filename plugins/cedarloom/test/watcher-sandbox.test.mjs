@@ -106,7 +106,7 @@ test('watcher sandbox: the plain provider gets the configured --sandbox on a sta
   const capped = { job: 'k5', sessionProvider: 'plain', repo: 'o/a', pr: 5, branch: 'feat/5-x', started: '2026-12-08T23:00:00Z', agent: 'claude', handled: true, outOfTime: true, capped: { metric: 'tokens', cap: 1000 }, caps: { tokens: 1000 }, used: { tokens: 1500 }, outcome: true };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([capped]));
   writeFileSync(join(root, 'comments-5'), `${JSON.stringify(capStop)}\n`);
-  writeFileSync(join(root, 'events-5'), `${JSON.stringify({ event: 'labeled', label: 'needs-owner', at: '2026-12-09T00:00:01Z' })}\n`);
+  writeFileSync(join(root, 'events-5'), `${JSON.stringify({ event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T00:00:01Z' })}\n`);
   assert.equal(spawnSync(process.execPath, [WATCHER, 'cap', 'o/a#5', '3000'], { encoding: 'utf8', env: process.env }).status, 0);
   writeFileSync(prs, JSON.stringify([{ number: 5, url: 'https://github.com/o/a/pull/5', title: 'x', author: { login: 'me' }, headRefName: 'feat/5-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' }]));
   const [continued, ...others] = poll(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')));

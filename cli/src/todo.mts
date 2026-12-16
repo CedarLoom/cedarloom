@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { gate } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
-import { below, configIn, configsOf, enabledOf, entryNames, host, hostEach, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
+import { below, configIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -60,12 +60,12 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
-// A pull request that may be a needs-owner step, or a merge step whatever merge says (ownersMerge): no session on it, and labelled
-// needs-owner, or no draft (as mergeable needs) from a fork or release-please.
-const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) =>
-  !labelled(pr, 'cl:session') && (labelled(pr, 'needs-owner') || (!pr.isDraft && (pr.isCrossRepository || pr.headRefName.startsWith('release-please--'))));
-// Any other pull request without a session and no draft is a merge step only where merge is off.
-const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>) => !labelled(pr, 'cl:session') && !pr.isDraft;
+// A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
+// needs-human label, or no draft (as mergeable needs) from a fork or release-please.
+const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, l: Labels) =>
+  !labelled(pr, l.session) && (labelled(pr, l.needsHuman) || (!pr.isDraft && (pr.isCrossRepository || pr.headRefName.startsWith('release-please--'))));
+// Any other pull request without a session label and no draft is a merge step only where merge is off.
+const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>, l: Labels) => !labelled(pr, l.session) && !pr.isDraft;
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
@@ -165,16 +165,25 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const userCfg = await resolving();
   const cached = refresh ? null : readPolledPulls();
   const repos = await watchedRepos(userCfg, cached);
+  const resolvedLabels = await labelsOf(repos);
+  const names = new Map<string, Labels>();
   const freshRepos: [string, PolledBucket][] = [];
   const staleRepos: string[] = [];
   for (const repo of repos) {
+    const own = resolvedLabels.get(repo);
+    if (!own || own instanceof Error) {
+      notRead(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+      continue;
+    }
+    names.set(repo, own);
     const bucket = cached?.fresh.get(repo.toLowerCase());
     if (bucket) freshRepos.push([repo, bucket]);
     else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
+  const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
   // Repositories from pulls.json: populate repoConfigs without calling the host, then keep ownersStep and, where merge is off, mergeStep.
-  const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => isOwnersStep(pr) || isMergeStep(pr))]).filter(([, , list]) => list.length);
+  const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);
   for (const [repo, bucket] of freshWithSteps) {
     repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerAsk: bucket.ownerAsk! }));
   }
@@ -183,7 +192,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     const off = !bucket.merge;
     const targets: string[] = [];
     for (const pr of list) {
-      if (!isOwnersStep(pr) && !off) continue;
+      if (!isOwnersStep(pr, names.get(repo)!) && !off) continue;
       const target = `${repo}#${pr.number}`;
       prs.set(target, pr);
       targets.push(target);
@@ -201,7 +210,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
       }
       // shortcut: the newest 100 open pull requests only; read on once a repository has more.
       if ((answer instanceof Error ? 0 : answer?.[0]?.count ?? 0) > 100) warn(`${repo}: only the newest 100 open pull requests are read`);
-      return page.filter((pr) => isOwnersStep(pr) || isMergeStep(pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: 0 }]);
+      return page.filter((pr) => step(repo, pr)).map((pr) => [`${repo}#${pr.number}`, repo, { ...pr, state: 'OPEN', files: [], changedFiles: 0 }]);
     });
     const withSteps = [...new Set(possible.map(([, repo]) => repo))];
     const files = await cedarloomFiles(withSteps);
@@ -215,7 +224,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
     }
     // A repository whose config is not read keeps its other pull requests too, so each merge step names the failure.
     const off = new Set((await Promise.all(withSteps.map(async (repo) => ((await mergeOff(repo)) ? [repo] : [])))).flat());
-    const steps = possible.filter(([, repo, pr]) => isOwnersStep(pr) || off.has(repo));
+    const steps = possible.filter(([, repo, pr]) => isOwnersStep(pr, names.get(repo)!) || off.has(repo));
     const changed = await hostEach<string[]>('repository', 'pullRequestFiles', steps.map(([, repo, pr]) => ({ repo, args: [repo, pr.number] })));
     steps.forEach(([target, repo, pr], i) => {
       const paths = changed[i];
@@ -300,7 +309,7 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
   if (!pr.isCrossRepository) pr = { ...pr, checks: await ownChecks(repo, pr.checks) };
   return [repo, n, pr];
 }
-const labelled = (pr: Pick<Pr, 'labels'>, name: string) => pr.labels.some((l) => l.name.toLowerCase() === name);
+export const labelled = (item: Pick<Pr, 'labels'>, name: string) => item.labels.some((l) => l.name.toLowerCase() === name.toLowerCase());
 // Green as the watcher reads checks (checkStates in the plugin's watcher/merge.mjs): only the newest run of each check counts, a commit
 // status by its name and any other check by its name and workflow, and of runs that started in the same second one that is not green.
 export const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
@@ -315,10 +324,10 @@ export function allGreen(checks: PrCheck[]) {
   }
   return newest.size > 0 && [...newest.values()].every(green);
 }
-// As the watcher merges: open, no draft, no session on it, every check green (a head with none passes) and the host's merge state CLEAN.
-const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && (!pr.checks.length || allGreen(pr.checks));
+// As the watcher merges: open, no draft, no session label on it, every check green (a head with none passes) and the host's merge state CLEAN.
+const mergeable = (pr: Pr, l: Labels) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, l.session) && pr.mergeStateStatus === 'CLEAN' && (!pr.checks.length || allGreen(pr.checks));
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
-const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
+const ownersMerge = (pr: Pr, l: Labels) => (labelled(pr, l.needsHuman) ? `labelled ${l.needsHuman}` : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
 // The cedarloom.json of each repository's default branch, as the watcher reads it: null where it has none or the repository has no
 // commits; an Error where it is not read, or the host gives no whole text of it.
 export async function cedarloomFiles(repos: string[]): Promise<Map<string, string | null | Error>> {
@@ -345,7 +354,7 @@ function repoConfig(repo: string): Promise<Resolved> {
   return cfg;
 }
 const mergeOn = async (repo: string) => (await repoConfig(repo)).merge;
-// The changed files that bring a removed needs-owner back: the watcher's merge gate labels a pull request again while it changes one
+// The changed files that bring a removed needs-human label back: the watcher's merge gate labels a pull request again while it changes one
 // (ownerFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
 // release-please, or merge off.
 // shortcut: the changed files by path, and no links of the base followed; read them as the watcher does (the comparison and the base's
@@ -354,7 +363,7 @@ const heldFiles = new Map<Pr, Promise<string[] | null>>();
 function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   let files = heldFiles.get(pr);
   if (!files) heldFiles.set(pr, files = (async () => {
-    if (!labelled(pr, 'needs-owner') || pr.isCrossRepository || pr.headRefName.startsWith('release-please--')) return null;
+    if (!labelled(pr, (await labelsFor(repo)).needsHuman) || pr.isCrossRepository || pr.headRefName.startsWith('release-please--')) return null;
     const { merge, sensitivePaths, ownerAsk } = await repoConfig(repo);
     return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths, ownerAsk: ownerAsk ?? 'strict' }))) : []) : null;
   })());
@@ -428,24 +437,26 @@ const TODO_KINDS: Kind[] = [
     open: async () => ((await watcherAsync('status'))['running'] === true ? null : 'the watcher is not running'),
   },
   {
-    // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, labelled needs-owner, the owner by hand.
+    // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, with the needs-human label, the owner by hand.
     id: 'merge', targets: openPrs,
     open: async (t) => {
       const [repo, , pr] = await prOf(t);
-      const why = !mergeable(pr) ? null : ownersMerge(pr) ?? ((await mergeOn(repo)) ? null : 'merge is off');
+      const l = await labelsFor(repo);
+      const why = !mergeable(pr, l) ? null : ownersMerge(pr, l) ?? ((await mergeOn(repo)) ? null : 'merge is off');
       return why && printable(`${pr.checks.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${pr.url}`);
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
-    command: async (t) => { const [, , pr] = await prOf(t); return labelled(pr, 'needs-owner') ? null : ['cedarloom', 'merge']; },
-    page: async (t) => { const [, , pr] = await prOf(t); return labelled(pr, 'needs-owner') ? pr.url : null; },
+    command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
+    page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
     createdAt: async (t) => { const [, , pr] = await prOf(t); return typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null; },
   },
   {
-    id: 'needs-owner', targets: openPrs,
+    id: 'needs-human', targets: openPrs,
     open: async (t) => {
       const [repo, n, pr] = await prOf(t);
-      if (pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr)) return null;
-      return `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(await backText(repo, pr))}`;
+      const l = await labelsFor(repo);
+      if (pr.state !== 'OPEN' || !labelled(pr, l.needsHuman) || labelled(pr, l.session) || mergeable(pr, l)) return null;
+      return `labelled ${printable(l.needsHuman)}: ${pr.mergeStateStatus === 'BLOCKED' ? await blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}${printable(await backText(repo, pr))}`;
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },
@@ -459,33 +470,41 @@ const TODO_KINDS: Kind[] = [
     page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
   },
   {
-    // An open issue that waits for the owner's answer, with its page; one labelled cl:deferred the owner put off.
+    // An open issue that waits for the owner's answer, with its page; one with the deferred label the owner put off.
     id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
     open: async (t) => {
-      const [, , issue] = await issueOf(t);
-      const on = OWNER_ISSUE_LABELS.filter((l) => issue.labels.includes(l));
-      return issue.state === 'OPEN' && on.length && !issue.labels.includes('cl:deferred') ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
+      const [repo, , issue] = await issueOf(t);
+      const l = await labelsFor(repo);
+      const on = ownerIssueLabels(l).filter((name) => issue.labels.includes(name.toLowerCase()));
+      return issue.state === 'OPEN' && on.length && !issue.labels.includes(l.deferred.toLowerCase()) ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
     },
     page: async (t) => { const [, , issue] = await issueOf(t); return issue.url; },
     createdAt: async (t) => { const [, , issue] = await issueOf(t); return issue.createdAt; },
   },
 ];
 // The labels of an issue that waits for the owner.
-const OWNER_ISSUE_LABELS = ['needs-owner', 'cl:needs-human'];
+const ownerIssueLabels = (l: Labels) => [l.needsHuman, l.decision];
 type Issue = { title: string; state: string; labels: string[]; url: string; createdAt: string | null };
 type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null };
 // Issues by owner/repo#number: the listing's, read once per run.
 const issues = new Map<string, Issue>();
 let listedIssues: Promise<string[]> | undefined;
-// The open issues of the watched repositories labelled with one of OWNER_ISSUE_LABELS, newest first, in the repositories' order: one
+// The open issues of the watched repositories labelled with one of ownerIssueLabels, newest first, in the repositories' order: one
 // read per repository and label, the reads at once. A repository not read is named to notRead and left out.
 // shortcut: the newest 100 issues of a repository with each label; page when one holds more.
 async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
   const repos = await watchedRepos(await resolving(), readPolledPulls());
-  const asks = repos.flatMap((repo) => OWNER_ISSUE_LABELS.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
+  const resolvedLabels = await labelsOf(repos);
+  const ok: [string, string[]][] = [];
+  for (const repo of repos) {
+    const own = resolvedLabels.get(repo);
+    if (!own || own instanceof Error) notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+    else ok.push([repo, ownerIssueLabels(own)]);
+  }
+  const asks = ok.flatMap(([repo, labels]) => labels.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
   const read = await hostEach<ListedIssue[]>('issues', 'list', asks);
-  return repos.flatMap((repo, r) => {
-    const lists = OWNER_ISSUE_LABELS.map((_, l) => read[r * OWNER_ISSUE_LABELS.length + l]);
+  return ok.flatMap(([repo, labels], r) => {
+    const lists = labels.map((_, l) => read[r * labels.length + l]);
     const failed = lists.find((list) => list instanceof Error || list === undefined);
     if (failed !== undefined) {
       notRead(`${repo}: owner issues not read: ${(failed as Error | undefined)?.message ?? 'no answer'}`);
@@ -542,7 +561,7 @@ async function byUnblocked(steps: Step[], notRead: (text: string) => void): Prom
   const items = new Map<string, { repo: string; n: number; pr: boolean }>();
   for (const s of steps) {
     const m = /^(.+)#(\d+)$/.exec(s.target);
-    if (m?.[1] && REPO.test(m[1])) items.set(s.target, { repo: m[1], n: Number(m[2]), pr: s.kind === 'merge' || s.kind === 'needs-owner' });
+    if (m?.[1] && REPO.test(m[1])) items.set(s.target, { repo: m[1], n: Number(m[2]), pr: s.kind === 'merge' || s.kind === 'needs-human' });
   }
   const prs = [...items].filter(([, i]) => i.pr);
   const closing = await hostEach<{ repo: string; number: number }[]>('repository', 'closingIssues', prs.map(([, i]) => ({ repo: i.repo, args: [i.repo, i.n] })));
@@ -575,7 +594,7 @@ const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefin
 const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
-// reports a failure without stopping the run; the merge steps without needs-owner are left to cedarloom merge, and the steps no script
+// reports a failure without stopping the run; the merge steps without the needs-human label are left to cedarloom merge, and the steps no script
 // can take follow at its end, each checked again the same way.
 function script(steps: Step[]): string {
   const self = [process.execPath, realpathSync(process.argv[1] ?? '')].map(quoted).join(' ');
@@ -675,7 +694,7 @@ export async function mergeRun(listed: MergeStep[], answer: string, io: { reread
   }
   return true;
 }
-// cedarloom merge: in a terminal only, before any read, lists the merge steps without needs-owner, the watcher's own code last, asks
+// cedarloom merge: in a terminal only, before any read, lists the merge steps without the needs-human label, the watcher's own code last, asks
 // once which to merge and merges them by mergeRun, each pinned to its listed head.
 export async function mergeSteps() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -699,8 +718,8 @@ export async function mergeSteps() {
     reread: async (target) => {
       prs.delete(target);
       prReads.delete(target);
-      const [, , pr] = await prOf(target);
-      return { head: pr.headRefOid, base: pr.baseRefName, why: labelled(pr, 'needs-owner') ? null : await kind.open(target), unknown: pr.mergeStateStatus === 'UNKNOWN' };
+      const [repo, , pr] = await prOf(target);
+      return { head: pr.headRefOid, base: pr.baseRefName, why: labelled(pr, (await labelsFor(repo)).needsHuman) ? null : await kind.open(target), unknown: pr.mergeStateStatus === 'UNKNOWN' };
     },
     merge: async (step) => {
       const [repo, n, pr] = await prOf(step.target);

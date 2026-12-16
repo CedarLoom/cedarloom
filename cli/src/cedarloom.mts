@@ -11,8 +11,8 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { run } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
-import { allGreen, cedarloomFile, cedarloomFiles, GOOD, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
+import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, type HostSkills, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): HostSkills {
   const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
@@ -212,7 +212,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     for (const check of extChecks) steps.push(check.text);
   }
 
-  const missing = run(process.execPath, [script('labels.mts'), 'missing'], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
+  const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   const labels = missing.stdout.split('\n').filter(Boolean);
 
@@ -496,7 +496,7 @@ function list(json: boolean) {
 function cap(task: string, value: string) {
   const out = watcher<{ task: string; job: string; metrics: Metrics; needsOwner?: string }>('cap', task, value);
   for (const [m, u] of Object.entries(out.metrics)) console.log(`${task}: usage cap of ${NAMES[m] ?? m} ${u.cap === null ? 'unlimited' : u.cap}${u.used === null ? '' : `, ${u.used} used by job ${out.job} at the last poll`}`);
-  if (out.needsOwner) console.log(`needs-owner: ${out.needsOwner}`);
+  if (out.needsOwner) console.log(`needs-human: ${out.needsOwner}`);
   wake();
 }
 
@@ -508,10 +508,9 @@ function take(verb: 'take' | 'release', task: string) {
   wake();
 }
 
-// Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
-// without cl:session or needs-owner, readyIssues on, the repository watched and the host login able to push there, since the watcher
-// starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
-// to remove an issue that the guard keeps from every session, it never adds.
+// Adds the ready label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
+// without the session or needs-human label, readyIssues on, the repository watched and the host login able to push there, since the
+// watcher starts only on a label set with write access. Else it prints each failed check and adds nothing.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
   const owner = repo.split('/')[0] ?? '';
@@ -524,16 +523,14 @@ async function ready(issue: string) {
   // An owner's listing tells whether its discovery watches the repository (watched), and names it as the host does.
   const listing = Object.keys(cfg.watch.owners).some((o) => same(o, owner)) ? (await ownerRepositories(owner)).find((l) => same(l.nameWithOwner, repo)) : undefined;
   const r: Listed = listing ?? { nameWithOwner: repo, isArchived: false, isFork: false, viewerPermission: permission || null };
-  const labels = item.labels.map((l) => l.name.toLowerCase());
-  const { enabled, label } = cfg.readyIssues;
+  const { ready: label, session, needsHuman } = cfg.labels;
   const failed = [
     item.state !== 'OPEN' && `${issue} is not open`,
-    labels.includes('cl:session') && `${issue} has cl:session: work on it runs`,
-    labels.includes('needs-owner') && `${issue} has needs-owner: it waits for you to remove the label`,
-    !enabled && `readyIssues is off for ${r.nameWithOwner}`,
+    labelled(item, session) && `${issue} has ${session}: work on it runs`,
+    labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
+    !cfg.readyIssues.enabled && `readyIssues is off for ${r.nameWithOwner}`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
     !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
-    same(label, 'cl:removal-ok') && 'readyIssues.label is cl:removal-ok, the owner\'s consent to remove an issue, which only the owner adds',
   ].filter((f) => typeof f === 'string');
   if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
   await host('issues', 'addLabel', r.nameWithOwner, r.nameWithOwner, Number(n), label);
@@ -547,7 +544,8 @@ async function ready(issue: string) {
 async function answer(c: Extract<Command, { name: 'answer' }>) {
   const script = join(pluginFolder(), 'core', 'question.mts');
   const [target = '', n = ''] = c.target.split('#');
-  const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), 'needs-owner');
+  const { needsHuman } = await labelsFor(target);
+  const { repo, ...read } = await host<{ repo: string; kind: 'Issue' | 'PullRequest' }>('issues', 'questionRead', target, target, Number(n), needsHuman);
   if (!REPO.test(repo)) throw new Error(`${c.target}: unexpected repository name from the host: ${printable(repo)}`);
   const payload = { ...read, letter: c.letter, ...(c.text === undefined ? {} : { text: c.text }), ...(c.question === undefined ? {} : { question: c.question }) };
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
@@ -772,7 +770,7 @@ async function watchList(json: boolean) {
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
-// owner.json, which the watcher writes as it labels a pull request needs-owner (ownerLabel in the plugin's watcher/common.mts): by
+// owner.json, which the watcher writes as it labels a pull request needs-human (ownerLabel in the plugin's watcher/common.mts): by
 // owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.
 type Owned = { reason: string; cap: string | null };
 function ownerReasons(): Map<string, Owned> {
@@ -780,7 +778,7 @@ function ownerReasons(): Map<string, Owned> {
   let owned: unknown = {};
   try { owned = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
   const entries = isObject(owned) ? Object.entries(owned) : null;
-  if (!entries?.every(([, o]) => isObject(o) && typeof o['reason'] === 'string' && (o['cap'] === null || typeof o['cap'] === 'string'))) throw new Error(`${file}: not the watcher's needs-owner reasons`);
+  if (!entries?.every(([, o]) => isObject(o) && typeof o['reason'] === 'string' && (o['cap'] === null || typeof o['cap'] === 'string'))) throw new Error(`${file}: not the watcher's needs-human reasons`);
   return new Map(entries.map(([k, o]) => [k.toLowerCase(), o as Owned]));
 }
 
@@ -935,7 +933,18 @@ async function overview(since: number) {
   const ask = (list: Ref[]) => list.map((i) => ({ repo: i.repo, args: [i.repo, i.number] }));
   let login = '';
   let repos: string[] = [];
-  try { [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, readPolledPulls())]); } catch (e) { warn(`pull requests not read: ${(e as Error).message}`); }
+  let names = new Map<string, Labels | Error>();
+  try {
+    [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, readPolledPulls())]);
+    names = await labelsOf(repos);
+    const good: string[] = [];
+    for (const repo of repos) {
+      const own = names.get(repo);
+      if (!own || own instanceof Error) warn(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+      else good.push(repo);
+    }
+    repos = good;
+  } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
   type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string };
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
   const [openRead, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
@@ -957,7 +966,7 @@ async function overview(since: number) {
   const comments = await hostEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
 
   const pullRequests = mine.map(({ repo, p }, k) => {
-    const reason = p.labels.some((l) => l.name.toLowerCase() === 'needs-owner') ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-owner, reason not logged', cap: null } : null;
+    const reason = labelled(p, (names.get(repo) as Labels).needsHuman) ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null;
     const read = value(comments[k], `${repo}#${p.number}: comments`);
     return {
       repo, number: p.number, title: p.title, url: p.url,
@@ -967,7 +976,7 @@ async function overview(since: number) {
       // null where the comments were not read.
       followUps: read ? read.filter((c) => c.author === login && FOLLOW_UP.test(c.body)).length : null,
       needsOwner: reason?.reason ?? null,
-      // Its needs-owner came from the stop of its worker past its usage cap of metric cap, which `cap` lifts.
+      // Its needs-human label came from the stop of its worker past its usage cap of metric cap, which `cap` lifts.
       capped: (reason?.cap ?? null) !== null,
       cap: reason?.cap ?? null,
     };

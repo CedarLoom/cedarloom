@@ -189,7 +189,7 @@ function questionRead(gh: (...args: string[]) => string, repo: string, n: number
     kind: item.kind,
     state: item.state,
     labels,
-    needsOwner: { labelled, unlabelled },
+    needsHuman: { label, labelled, unlabelled },
     issue: {
       id: item.id,
       databaseId: item.fullDatabaseId ?? null,

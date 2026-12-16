@@ -35,12 +35,12 @@ export const USAGE = `usage: cedarloom <command>
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
-  ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
-                                   readyIssues on that you can push to, and wake the watcher; else print why and add none
+  ready <owner/repo#n>             add the ready label to an open issue without the session or needs-human label, in a watched
+                                   repository with readyIssues on that you can push to, and wake the watcher; else print why and add none
   answer <owner/repo#n> <letter> [<text>] [--question <id>]
                                    post your option letter (and text) on an open pull request or issue after reading its newest
                                    CedarLoom question again; refuses when the letter is not an option, a newer question or answer
-                                   exists, or needs-owner is no longer on
+                                   exists, or the needs-human label is no longer on
   ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
                                    at least one Check: command fails on origin/HEAD
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
@@ -58,7 +58,7 @@ export const USAGE = `usage: cedarloom <command>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
   merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, those without
-                                   needs-owner, the watcher's own code last; each read again first, the first failure stops it
+                                   the needs-human label, the watcher's own code last; each read again first, the first failure stops it
   update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running
   config show [--json]             the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds
   config compare                   each agent's config against CedarLoom's suggestions, as JSON
@@ -719,7 +719,7 @@ function configSet(args: string[]): Command {
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'labels', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
