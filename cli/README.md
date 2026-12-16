@@ -244,6 +244,13 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
 - Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), with its mode, replacing an older backup, and prints its path; a new file gets none, and a refused change writes none.
 
+### `cedarloom capabilities --json`
+
+Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and prints its resolved capabilities for the current folder as JSON, with zero network or model calls.
+
+- Prints `{"active": true, "version", "features", "providers", "skills"}`: `version` is the installed plugin version, `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
+- Exits 0 when a matching plugin is installed and readable and the config resolves; exits non-zero otherwise.
+
 ### `cedarloom doctor [--json]`
 
 Checks the plugin's install, its setup on this machine and each agent's hooks, then adds advice.
