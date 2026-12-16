@@ -26,6 +26,8 @@ The required checks:
 
 `plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job that sets up Node.js runs 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code.
 
+The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on a Mac with the pinned srt on `PATH`. Install it outside the repository, as with `npm install -g @anthropic-ai/sandbox-runtime@0.0.83`. Then run the plugin tests with `CEDARLOOM_SRT_LIVE=1`: a missing or other srt then fails them instead of skipping. Before a push that changes the sandbox, check that their TAP lines hold no `# SKIP`.
+
 `checks-core` runs:
 
 - `actionlint`, REUSE and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).

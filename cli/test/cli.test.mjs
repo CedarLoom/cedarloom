@@ -167,16 +167,20 @@ test('cli: config schema matches config set: each key and feature takes a value 
     return { object: Object.fromEntries((form.required ?? []).map((k) => [k, sample(form.properties[k])])), array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
   };
   const SCOPES = ['user', 'local', 'project'];
+  // sandboxDomains holds only a worker under sandbox srt, which the loader takes on macOS alone: its user case runs there, with srt set.
+  // The local and project cases run everywhere with no user config, refused as user-only.
+  const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' } };
   const cases = [
-    ...Object.entries(schema.properties).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
+    ...Object.entries(schema.properties).filter(([key]) => !NEEDS[key]).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
     ...Object.entries(schema.properties.features.properties).flatMap(([name, form]) => [
       ...SCOPES.map((scope) => ({ key: `features.${name}`, scope, value: true, ok: form['x-scopes'].includes(scope) })),
       ...(form['x-on-only'] ? [{ key: `features.${name}`, scope: 'project', value: false, ok: false }] : []),
     ]),
+    ...Object.entries(NEEDS).flatMap(([key, { value, user }]) => SCOPES.filter((scope) => scope !== 'user' || process.platform === 'darwin').map((scope) => ({ key, scope, value, ...(scope === 'user' ? { user } : {}), ok: schema.properties[key]['x-scopes'].includes(scope) }))),
   ];
   // Each call in a fresh user config and repository: a write would change what the next one is checked against.
-  const run = ({ key, scope, value }) => {
-    const { env } = setup('{}');
+  const run = ({ key, scope, value, user = '{}' }) => {
+    const { env } = setup(user);
     const { folder } = inRepository(env);
     return new Promise((done) => {
       const child = spawn(process.execPath, [CLI, 'config', 'set', '--scope', scope, key, JSON.stringify(value)], { cwd: folder, env });
@@ -1231,7 +1235,7 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
-test('cli: start warns while unattended workers run without a sandbox, and not in an attended mode or under seatbelt', () => {
+test('cli: start prints no sandbox warning in an attended mode or under srt', () => {
   const started = (user) => {
     const { home, cli } = setup(user);
     const bin = join(home, 'bin');
@@ -1244,9 +1248,8 @@ test('cli: start warns while unattended workers run without a sandbox, and not i
     process.kill(Number(/process (\d+)/.exec(out.stdout)[1]), 'SIGTERM');
     return out.stderr;
   };
-  assert.equal(started('{}\n'), 'warning: sandbox is none and workerPermissionMode is auto: unattended workers reach your whole account (home folder, SSH keys, other repositories)\n');
   assert.equal(started('{"workerPermissionMode":"acceptEdits"}\n'), '');
-  if (process.platform === 'darwin') assert.equal(started('{"sandbox":"seatbelt"}\n'), '');
+  if (process.platform === 'darwin') assert.equal(started('{"sandbox":"srt"}\n'), '');
 });
 
 // A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.

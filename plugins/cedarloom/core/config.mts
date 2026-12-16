@@ -19,6 +19,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
+import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, refusal, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
@@ -56,13 +57,13 @@ const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
-// workerPermissionMode, workers, session, sandbox and terminalCommand are user-only: a project config must not raise what a worker may do,
-// take it out of its sandbox or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
+// workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
+// a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -239,8 +240,10 @@ type Resolved = {
   // tokens holds the set ones by provider name.
   workers: { plugins: string[]; tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
-  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or seatbelt.
+  // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
+  // reaches, none for its open network.
   sandbox: string;
+  sandboxDomains: string[];
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
@@ -734,14 +737,18 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
-  // A sandbox wraps the plain session provider's workers only; Seatbelt is macOS's.
+  // A sandbox wraps the plain session provider's workers only; srt runs on macOS until CedarLoom/cedarloom#1440.
   const box = doc['sandbox'];
   const unknownBox = box === undefined ? null : refusal('sandbox', box);
   if (unknownBox) found.push(unknownBox);
   else if (box !== undefined && box !== 'none') {
     if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
-    if (box === 'seatbelt' && process.platform !== 'darwin') found.push(`sandbox: seatbelt runs on macOS only, and this machine runs ${process.platform}`);
+    if (box === 'srt' && process.platform !== 'darwin') found.push(`sandbox: srt runs on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`);
   }
+  const domains = doc['sandboxDomains'];
+  // An empty list would read as no hosts and open the network: only a missing key means open.
+  if (domains !== undefined && !(Array.isArray(domains) && domains.length > 0 && domains.every((d) => typeof d === 'string' && HOST_NAME.test(d)))) found.push('sandboxDomains: must be a non-empty list of host names, as api.example.com or *.example.com, with no scheme, port or path; leave it out for the open network');
+  else if (domains !== undefined && box !== 'srt') found.push('sandboxDomains: only a worker with sandbox "srt" is held to these hosts; set sandbox to "srt" or remove the list');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
@@ -1108,8 +1115,8 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
-// Inside a sandbox (CEDARLOOM_SANDBOX, which the seatbelt provider sets) Codex and Antigravity cannot review: each starts a sandbox of its
-// own, which Seatbelt cannot nest.
+// Inside a sandbox (CEDARLOOM_SANDBOX, which the srt provider sets) Codex and Antigravity cannot review: each starts a sandbox of its
+// own, which srt cannot nest.
 const NESTED: string[] = ['codex', 'antigravity'];
 export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Antigravity start a sandbox of their own';
 
@@ -1384,6 +1391,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
+    sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
@@ -1626,6 +1634,7 @@ function main() {
   for (const [name, source] of tokens) console.log(`workers.tokens.${name}: ${form(source)}`);
   console.log(`session: ${shown(result.session)}`);
   console.log(`sandbox: ${result.sandbox}`);
+  console.log(`sandboxDomains: ${result.sandboxDomains.length ? list(result.sandboxDomains) : 'open network'}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
@@ -1668,6 +1677,7 @@ const EFFECTS: Record<string, Effect[]> = {
   workers: ['security'],
   session: ['security'],
   sandbox: ['security'],
+  sandboxDomains: ['security'],
   terminalCommand: ['security'],
   notify: ['security'],
   rules: ['security'],
@@ -1786,7 +1796,8 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or seatbelt (macOS, Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS, Claude workers only).' },
+    sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),

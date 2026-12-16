@@ -2,8 +2,8 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--brief-file <path>]
+// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -20,6 +20,7 @@ import { githubLinks } from '../repository/github.mts';
 import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
+import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
@@ -243,8 +244,8 @@ export const CEDARLOOM = 'cedarloom@cedarloom';
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
 // and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
 // Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-export function workerSettings(worktree: string, plugins: string[]) {
-  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+export function workerSettings(worktree: string, plugins: string[], ms = 60_000) {
+  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true }));
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
@@ -474,8 +475,9 @@ function pluginFolder(id: string, box: string) {
   return folder;
 }
 
-// A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity.
-type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']> };
+// A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
+// them from the user config: the hosts its sandboxDomains adds, and the real folders a worker writes (workerFolders).
+type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; writable: string[] };
 // The most bytes a secret's file or command gives.
 const SECRET_MAX = 64 << 10;
 // A token as a worker gets it: printable ASCII without spaces, which no environment or error text mangles.
@@ -609,7 +611,7 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
   known = [tokens.claude, ...Object.values(tokens.providers)];
-  return { tokens, key, git: { gh, name, email } };
+  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, writable };
 }
 
 // The tokens this process resolved, which no error it prints holds (main).
@@ -617,11 +619,12 @@ let known: string[] = [];
 // text with each of tokens replaced.
 const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) => t.replaceAll(token, '[token]'), text);
 
-// The sandbox a start or continue names, which it must name, with the worker's credentials and the install folder of each of its other
-// plugins, refused before any worktree is made or moved: a sandbox runs Claude Code workers only (Codex and Antigravity start a sandbox
-// of their own, which Seatbelt cannot nest) on the credentials the user config names (credentialsOf), as it reaches no other, each
-// plugin needs its install folder, and the sandbox must start here. The none sandbox refuses nothing and reads no credential.
-function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null } {
+// The sandbox a start or continue names, which it must name, with the worker's credentials, the install folder of each of its other
+// plugins and the sandbox's own program, refused before any worktree is made or moved: a sandbox runs Claude Code workers only (Codex
+// and Antigravity start a sandbox of their own, which srt cannot nest) on the credentials the user config names (credentialsOf), as
+// it reaches no other, each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach.
+// The none sandbox refuses nothing and reads no credential.
+function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: [], credentials: null };
@@ -629,9 +632,9 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   const dirs = plugins.map((id) => pluginFolder(id, box.name));
   const cli = executable(agent(worker.agent).program);
   const credentials = credentialsOf(box, repo, cli ? [cli] : [], dirs);
-  const why = box.check();
-  if (why) throw refusal(`refused start: ${box.name}: ${why}`);
-  return { box, dirs, credentials };
+  const checked = box.check(credentials.writable);
+  if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
+  return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
 }
 
 // The signing key, written once before run starts to signing/key in the job folder: outside the folders the sandbox writes, read-only,
@@ -642,6 +645,47 @@ function stageKey(dir: string, key: Buffer) {
   try { writeFileSync(fd, key); } finally { closeSync(fd); }
 }
 
+// The watcher kills a start or continue at 120 s (watcher/cedarloom.mts exec). The timed calls of a sandboxed one: the credentials, 20 s
+// together (COMMANDS_MS); srt's version, 10 s; claude --version, VERSION_MS; claude plugin list, PLUGINS_MS; and the probe, 15 s twice,
+// so 90 s at most. The probe also stops at START_MS from this process's start, so its rollback runs before the kill, with git's own
+// calls in the rest. Under none, which runs none of the others, both Claude calls keep their own timeouts.
+const VERSION_MS = 10_000;
+const PLUGINS_MS = 20_000;
+const BEGUN = Date.now();
+const START_MS = 100_000;
+const PROBE_MS = 15_000;
+// A sandbox's run of /usr/bin/true for job, with run's environment and the worker's folder, before the worker starts: srt's exit code
+// tells none of its own failures from the worker's. A proxied job's probe gets a proxy of its own for that time, in a thread that
+// serves while spawnSync blocks. One retry, as srt may abort once at startup. A wrap that throws or a run that does not exit 0 throws
+// a refusal with srt's output, each token replaced. The caller's catch rolls the worktree back: prepareJob removes it with the job
+// folder, and continueJob puts the old run's brief and result back. First the CLI itself is wrapped, so a CLI whose real file no rule
+// may open (one in the home folder) refuses here, before a job id is out.
+function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tokens: Tokens, env: NodeJS.ProcessEnv) {
+  let proxy: ReturnType<typeof proxyThread> | null = null;
+  try { proxy = box.proxied?.(boxJob) ? proxyThread() : null; } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
+  try {
+    const job = proxy ? { ...boxJob, port: proxy.port } : boxJob;
+    try { box.wrap({ file: cli, args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
+    probeWith(box, job, tokens, env);
+  } finally { proxy?.close(); }
+}
+function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
+  const hidden = [tokens.claude, ...Object.values(tokens.providers)];
+  let why = '';
+  for (let tries = 0; tries < 2; tries++) {
+    const left = BEGUN + START_MS - Date.now();
+    if (left < 1_000) { why ||= 'no time was left for it before the watcher\'s limit'; break; }
+    let c: ReturnType<SandboxProvider['wrap']>;
+    try { c = box.wrap({ file: '/usr/bin/true', args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
+    const ran = spawnSync(c.file, c.args, { cwd: job.worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: Math.min(PROBE_MS, left), killSignal: 'SIGKILL', windowsHide: true });
+    if (ran.status === 0) return;
+    // Scrubbed before the cut, which could split a token and leave its end unmatched.
+    const out = scrubbed(`${ran.stderr ?? ''}${ran.stdout ?? ''}`.trim(), hidden);
+    why = `${ran.error ? ran.error.message : ran.signal ? `signal ${ran.signal}` : `exit code ${ran.status}`}${out ? `: ${out.slice(-1000)}` : ''}`;
+  }
+  throw refusal(scrubbed(`refused start: ${box.name}: the sandbox did not start for this job, ${why}`, hidden));
+}
+
 // The time a process the sandboxed CLI left behind may still write its stderr after the CLI ended.
 const STDERR_GRACE_MS = 2_000;
 // The time processes the CLI left in the job's group get after its end with the result file (endLingering): 60 seconds, or
@@ -649,7 +693,7 @@ const STDERR_GRACE_MS = 2_000;
 const LINGER_MS = Number(process.env['CEDARLOOM_LINGER_MS']) > 0 ? Number(process.env['CEDARLOOM_LINGER_MS']) : 60_000;
 // The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
 const GRACE = 'grace';
-// The variables a sandboxed job's run gets, which its sandbox picks from (seatbelt.mts sandboxEnv): these, and each repository and
+// The variables a sandboxed job's run gets, which its sandbox picks from (srt.mts srtEnv): these, and each repository and
 // issue provider's host variable, and none that changes how Node.js starts, as NODE_OPTIONS does.
 const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
@@ -657,13 +701,13 @@ const runEnv = (k: string) => RUN_VARS.test(k) || PROVIDER_HOSTS.has(k);
 
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
-function refuseOldClaude(cli: string, worker: Worker, dir: string) {
+function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) {
   if (worker.agent !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
   const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
   const min = version(String(manifest.engines?.['claude-code'] ?? ''));
   if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
-  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const have = probe.status === 0 ? version(probe.stdout) : undefined;
   const below = !have || ((have[0] ?? 0) - (min[0] ?? 0) || (have[1] ?? 0) - (min[1] ?? 0) || (have[2] ?? 0) - (min[2] ?? 0)) < 0;
@@ -689,18 +733,25 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // process's stdin, which launch writes and closes and run reads first; its CLI's stderr reaches worker.log without them.
 async function run(output: string, cli: string, json: string, name: string, boxJob: string) {
   const worker = JSON.parse(json) as Worker;
-  const box = sandbox(name), job = JSON.parse(boxJob) as SandboxJob;
+  const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
   let tokens: Tokens | undefined;
   if (box.name !== 'none') {
     // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
-    const given = ((): { claude?: unknown; providers?: unknown } | null => {
+    const read = ((): { claude?: unknown; providers?: unknown } | null => {
       try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as { claude?: unknown; providers?: unknown } | null; } catch { return null; }
     })();
     closeSync(0);
-    const providers = given?.providers;
+    const providers = read?.providers;
     const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
-    tokens = typeof given?.claude === 'string' && strings ? { claude: given.claude, providers: providers as Record<string, string> } : undefined;
+    tokens = typeof read?.claude === 'string' && strings ? { claude: read.claude, providers: providers as Record<string, string> } : undefined;
   }
+  // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
+  // dies takes it along.
+  const proxy = box.proxied?.(given) ? await startProxy() : null;
+  const job = proxy ? { ...given, port: proxy.port } : given;
+  try { await runs(output, cli, worker, box, job, tokens); } finally { proxy?.close(); }
+}
+async function runs(output: string, cli: string, worker: Worker, box: SandboxProvider, job: SandboxJob, tokens: Tokens | undefined) {
   const hidden = tokens ? [tokens.claude, ...Object.values(tokens.providers)] : [];
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   let signalled = false;
@@ -783,23 +834,24 @@ async function endLingering(dir: string, hidden: string[]) {
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens on
-// its stdin, never in its argv or env. A sandbox that cannot wrap the CLI for this job refuses the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials }: ReturnType<typeof sandboxOf>) {
+// its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses the start.
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>) {
   const cli = program(agent(worker.agent).program);
-  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
+  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
   // The shared git folder from the repository, never from the worktree's .git pointer.
-  const boxJob: SandboxJob = { dir, worktree, commonDir: git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), ...(credentials ? { git: credentials.git } : {}) };
-  try { box.wrap({ file: cli, args: [], env: process.env }, boxJob, credentials?.tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
+  const boxJob: SandboxJob = { dir, worktree, commonDir: git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
+  mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
+  const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
+  const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
+  if (credentials) probe(box, boxJob, cli, credentials.tokens, boxEnv);
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a', 0o600);
   // The CLI's JSON output, with the run's token usage.
   const output = openSync(join(dir, 'output.jsonl'), 'a', 0o600);
-  mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
-  const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const args = [fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker), box.name, JSON.stringify(boxJob)];
   const child = credentials
-    ? spawn(process.execPath, args, { cwd: dir, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))), detached: true, stdio: ['pipe', output, log], windowsHide: true })
+    ? spawn(process.execPath, args, { cwd: dir, env: boxEnv, detached: true, stdio: ['pipe', output, log], windowsHide: true })
     : spawn(process.execPath, [...process.execArgv, ...args], { cwd: worktree, env, detached: true, stdio: ['ignore', output, log], windowsHide: true });
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});
@@ -823,7 +875,7 @@ function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
-    refuseOldClaude(program(agent(worker.agent).program), worker, dir);
+    refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), worker, dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
@@ -923,7 +975,7 @@ function continueJob(id: string, argv: string[]) {
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
-  refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id));
+  refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
   refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   // The old job's folder goes below, with anything in it.
