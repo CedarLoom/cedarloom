@@ -30,7 +30,14 @@ function fixture(overrides = {}) {
     'package.json': JSON.stringify({
       devDependencies: { '@cedarloom/skills': '0.1.0' },
     }),
-    'cli/src/cedarloom.mts': "const SKILLS_VERSION_DEFAULT = '0.1.0';\n",
+    'cli/src/cedarloom.mts': [
+      "const SKILLS_REPO = 'CedarLoom/skills';",
+      "const SKILLS_MARKETPLACE = 'cedarloom-skills';",
+      "const SKILLS_BUNDLE = 'cedarloom-skills';",
+      "const SKILLS_VERSION_DEFAULT = '0.1.0';",
+      "const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'spec'] as const;",
+      '',
+    ].join('\n'),
     ...overrides,
   };
   for (const [rel, content] of Object.entries(files)) {
@@ -62,16 +69,25 @@ test('skillsVersionIssues reports drift in plugin.json, marketplace.json, packag
     'package.json': JSON.stringify({
       devDependencies: { '@cedarloom/skills': '0.2.0' },
     }),
-    'cli/src/cedarloom.mts': "const SKILLS_VERSION_DEFAULT = '0.2.0';\n",
+    'cli/src/cedarloom.mts': [
+      "const SKILLS_REPO = 'CedarLoom/other';",
+      "const SKILLS_MARKETPLACE = 'cedarloom-skills';",
+      "const SKILLS_BUNDLE = 'cedarloom-skills';",
+      "const SKILLS_VERSION_DEFAULT = '0.2.0';",
+      "const SKILLS_NAMES = ['audit'] as const;",
+      '',
+    ].join('\n'),
   });
   try {
     const issues = skillsVersionIssues(dir);
-    assert.equal(issues.length, 5);
+    assert.equal(issues.length, 7);
     assert.ok(issues.some((i) => i.includes('plugin.json')));
     assert.ok(issues.some((i) => i.includes('marketplace.json')));
     assert.ok(issues.some((i) => i.includes('plugins/cedarloom/package.json')));
     assert.ok(issues.some((i) => i.startsWith('package.json:')));
+    assert.ok(issues.some((i) => i.includes('SKILLS_REPO')));
     assert.ok(issues.some((i) => i.includes('SKILLS_VERSION_DEFAULT')));
+    assert.ok(issues.some((i) => i.includes('SKILLS_NAMES')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

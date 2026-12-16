@@ -35,7 +35,7 @@ type PluginAgent = 'claude' | 'codex' | 'antigravity';
 const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
     name: 'Claude Code', program: 'claude',
-    install: `claude plugin marketplace add ${SKILLS_REPO}#stable && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
+    install: `claude plugin marketplace add ${SKILLS_REPO}#v${SKILLS_VERSION_DEFAULT} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
     update: (tag) => [
       { cmd: ['claude', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`] },
       { cmd: ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
@@ -43,7 +43,7 @@ const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; instal
   },
   codex: {
     name: 'Codex', program: 'codex',
-    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@stable && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
+    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@v${SKILLS_VERSION_DEFAULT} && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
     update: (tag) => [
       { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
       { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
@@ -51,8 +51,8 @@ const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; instal
     ],
   },
   antigravity: {
-    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall('stable')}`,
-    update: (tag) => [{ cmd: agyInstall(tag).split(' ') }],
+    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`,
+    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/${PLUGIN}`] }],
     inPlace: true,
   },
 };
@@ -74,26 +74,38 @@ const copilotHome = () => process.env['COPILOT_HOME'] || join(homedir(), '.copil
 // Codex's plugin cache of the plugin, one folder per version.
 const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
 type SkillsPin = { package: string; version: string; constraint: string; repo: string; marketplace: string; bundle: string; skills: string[] };
-// Reads core/skills-version.json from an installed plugin folder, falling back to the built-in pin before first install.
+const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Reads and validates core/skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
 function readSkillsPin(folder?: string): SkillsPin {
   const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE, skills: [...SKILLS_NAMES] };
   if (!folder) return fallback;
+  const file = join(folder, 'core', 'skills-version.json');
+  let raw: Partial<SkillsPin>;
   try {
-    const raw = JSON.parse(readFileSync(join(folder, 'core', 'skills-version.json'), 'utf8')) as Partial<SkillsPin>;
-    if (typeof raw.version !== 'string' || !raw.version) return fallback;
-    return {
-      package: typeof raw.package === 'string' && raw.package ? raw.package : fallback.package,
-      version: raw.version,
-      constraint: typeof raw.constraint === 'string' && raw.constraint ? raw.constraint : `~${raw.version}`,
-      repo: typeof raw.repo === 'string' && raw.repo ? raw.repo : fallback.repo,
-      marketplace: typeof raw.marketplace === 'string' && raw.marketplace ? raw.marketplace : fallback.marketplace,
-      bundle: typeof raw.bundle === 'string' && raw.bundle ? raw.bundle : fallback.bundle,
-      skills: Array.isArray(raw.skills) && raw.skills.every((s): s is string => typeof s === 'string') ? raw.skills : fallback.skills,
-    };
+    raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<SkillsPin>;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fallback;
-    return fallback;
+    throw new Error(`${file}: could not read skills pin: ${(error as Error).message}`);
   }
+  if (
+    typeof raw.package !== 'string' || !/^@[a-z0-9-]+\/[a-z0-9-]+$/.test(raw.package)
+    || typeof raw.version !== 'string' || !SKILLS_SEMVER.test(raw.version)
+    || typeof raw.constraint !== 'string' || !raw.constraint
+    || typeof raw.repo !== 'string' || !GITHUB_REPO.test(raw.repo)
+    || typeof raw.marketplace !== 'string' || !SKILLS_SLUG.test(raw.marketplace)
+    || typeof raw.bundle !== 'string' || !SKILLS_SLUG.test(raw.bundle)
+    || !Array.isArray(raw.skills) || !raw.skills.length || !raw.skills.every((s): s is string => typeof s === 'string' && SKILLS_SLUG.test(s))
+  ) {
+    throw new Error(`${file}: invalid skills-version.json`);
+  }
+  return { package: raw.package, version: raw.version, constraint: raw.constraint, repo: raw.repo, marketplace: raw.marketplace, bundle: raw.bundle, skills: raw.skills };
+}
+// Install folder of a Claude Code marketplace from known_marketplaces.json, when registered.
+function claudeMarketplaceLocation(market: string): string | undefined {
+  const markets = readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { installLocation?: string }> | undefined;
+  const loc = markets?.[market]?.installLocation;
+  return typeof loc === 'string' && isAbsolute(loc) ? loc : undefined;
 }
 // All Antigravity plugins reported by agy plugin list --json.
 function agyPlugins(): Doc[] {
@@ -875,49 +887,63 @@ async function update() {
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   for (const host of hosts) {
     const bin = bins.get(host)!;
-    const prePin = readSkillsPin(installOf(host)?.folder);
     if (host === 'claude') {
-      const addSkills = run(bin, ['plugin', 'marketplace', 'add', `${prePin.repo}#v${prePin.version}`], { stdio: 'inherit', ...NPM_LIMITS });
-      if (addSkills.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin marketplace add ${prePin.repo}#v${prePin.version} failed`);
+      // Refresh the cedarloom marketplace first so we can read the target tag's skills-version.json before updating cedarloom@cedarloom.
+      const addOwn = run(bin, ['plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`], { stdio: 'inherit', ...NPM_LIMITS });
+      if (addOwn.status !== 0) throw new Error(`claude plugin marketplace add ${REPO_SOURCE}#${tag} failed`);
+      const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
+      const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
+      const cmds: { args: string[]; optional?: true }[] = [
+        { args: ['plugin', 'marketplace', 'add', `${targetPin.repo}#v${targetPin.version}`] },
+        { args: ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+        { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
+      ];
+      for (const { args, optional } of cmds) {
+        const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+        if (out.status !== 0 && !optional) throw new Error(`claude ${args.join(' ')} failed`);
+      }
+      continue;
     }
     for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
       const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
     }
     const postPin = readSkillsPin(installOf(host)?.folder);
-    if (host === 'claude' && postPin.version !== prePin.version) {
-      for (const args of [['plugin', 'marketplace', 'add', `${postPin.repo}#v${postPin.version}`], ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user']]) {
-        const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
-        if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
-      }
-    } else if (host === 'codex') {
+    if (host === 'codex') {
+      const cx = codexSkillsInstalled(postPin);
+      const targets = !cx.bundle && cx.individuals.length ? cx.individuals : [postPin.bundle];
       const cmds: { args: string[]; optional?: true }[] = [
         { args: ['plugin', 'marketplace', 'remove', postPin.marketplace], optional: true },
         { args: ['plugin', 'marketplace', 'add', `${postPin.repo}@v${postPin.version}`] },
-        { args: ['plugin', 'add', `${postPin.bundle}@${postPin.marketplace}`] },
+        ...targets.map((name) => ({ args: ['plugin', 'add', `${name}@${postPin.marketplace}`] })),
       ];
       for (const { args, optional } of cmds) {
         const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
       }
     } else if (host === 'antigravity') {
-      const args = agySkillsInstall(`v${postPin.version}`, postPin.repo).split(' ').slice(1);
-      const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
-      if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
+      const ag = agySkillsInstalled(postPin);
+      const urls = !ag.bundle && ag.individuals.length
+        ? ag.individuals.map((name) => `https://github.com/${postPin.repo}/tree/v${postPin.version}/plugins/${name}`)
+        : [`https://github.com/${postPin.repo}/tree/v${postPin.version}`];
+      for (const url of urls) {
+        const out = run(bin, ['plugin', 'install', url], { stdio: 'inherit', ...NPM_LIMITS });
+        if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
+      }
     }
   }
+  updateCommand(npm, version);
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
     const copilotSkills = copilotSkillsInstalled(activePin);
-    if (copilotSkills.bundle || copilotSkills.individuals.length) {
+    if (copilotSkills.bundle) {
       for (const args of [['plugin', 'marketplace', 'add', activePin.repo], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
         const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);
       }
     }
   }
-  updateCommand(npm, version);
   if (newerWaiting) console.log(`v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
   if (!running) return;
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.

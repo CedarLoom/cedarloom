@@ -1,13 +1,10 @@
 #!/usr/bin/env node
-// Prints the canonical risk-class rules from @cedarloom/skills for the workflow skill.
+// Prints the canonical risk-class rules from @cedarloom/skills (spec/references/risk-classes.md) for the workflow skill.
 // Usage: node risk-classes.mts [--help]
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { help } from '../../../core/help.mts';
 import { loadRiskClasses, skillsVersion } from '../../../core/skills.mts';
-
-const USAGE = `Usage: node risk-classes.mts
-  Prints the canonical risk-class rules from @cedarloom/skills (spec/references/risk-classes.md).`;
 
 function isMain(url: string): boolean {
   if (!process.argv[1]) return false;
@@ -18,7 +15,7 @@ function isMain(url: string): boolean {
   }
 }
 
-if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2), USAGE)) {
+if (isMain(import.meta.url) && !help(import.meta.url, process.argv.slice(2))) {
   const loaded = loadRiskClasses();
   if (!loaded) {
     const pin = skillsVersion();

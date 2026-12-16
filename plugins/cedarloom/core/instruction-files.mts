@@ -1,6 +1,6 @@
 // Instruction-file discovery, Markdown link/prose parsing, and dead-reference checks shared by lint.mts and repo checks.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 
 const CONFIG = '.github/token-budget.json';
@@ -64,7 +64,11 @@ export function loadConfig(root: string) {
     if (realpathSync(file) !== join(realpathSync(root), CONFIG)) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
     raw = JSON.parse(readFileSync(file, 'utf8')) as RawConfig;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+      if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
+    } else {
+      throw e;
+    }
   }
   return { include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, ignoreRefs: raw.ignoreRefs ?? [] };
 }
@@ -242,8 +246,22 @@ export const links = (text: string) => {
 // Dead references: links, heading anchors and CLAUDE.md imports are errors; a backticked path is a warning, as that match is a heuristic.
 export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
   const out: Ref[] = [];
-  const anchors = new Map<string, Set<string>>();
-  const anchorsIn = (abs: string) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs)!;
+  const anchors = new Map<string, Set<string> | null>();
+  const anchorsIn = (abs: string) => {
+    if (anchors.has(abs)) return anchors.get(abs)!;
+    try {
+      const parsed = anchorsOf(readFileSync(abs, 'utf8'));
+      anchors.set(abs, parsed);
+      return parsed;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
+        anchors.set(abs, null);
+        return null;
+      }
+      throw e;
+    }
+  };
   for (const file of paths) {
     const abs = join(root, file);
     const dir = dirname(abs);
@@ -258,17 +276,22 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
         const clean = decode(path!.split('?')[0]!);
         const plugin = clean.startsWith(PLUGIN_ROOT) && pluginFolder(root, dir);
         const to = !clean ? abs : plugin ? join(plugin, clean.slice(PLUGIN_ROOT.length)) : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
-        if (!existsSync(to)) dead('link', target);
-        else if (fragment && to.endsWith('.md') && inRepo(root, relative(root, to)) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
+        if (fragment && to.endsWith('.md')) {
+          const found = anchorsIn(to);
+          if (found === null) dead('link', target);
+          else if (inRepo(root, relative(root, to)) && !found.has(decode(fragment).toLowerCase())) dead('anchor', target);
+        } else if (!statSync(to, { throwIfNoEntry: false })) {
+          dead('link', target);
+        }
       }
-      if (imports) for (const [, , target] of plain.matchAll(IMPORT)) if (!existsSync(join(dir, target!))) dead('import', `@${target}`);
+      if (imports) for (const [, , target] of plain.matchAll(IMPORT)) if (!statSync(join(dir, target!), { throwIfNoEntry: false })) dead('import', `@${target}`);
       for (const [, token] of raw.matchAll(/`([^`\s]+)`/g)) {
         const path = pathOf(token!);
         if (!/^(\.{1,2}\/)?[\w@.-]+(\/[\w@.-]+)+\/?$/.test(path)) continue;
-        if ([dir, root].some((base) => existsSync(join(base, path)))) continue;
+        if ([dir, root].some((base) => statSync(join(base, path), { throwIfNoEntry: false }))) continue;
         const first = path.split('/')[0]!;
         if (first === '.git' || first === '.cedarloom') continue;
-        if (first.startsWith('.') ? /^\.{1,2}$/.test(first) || existsSync(join(root, first)) : [dir, root].some((base) => existsSync(join(base, first)))) dead('path', token!, 'warning');
+        if (first.startsWith('.') ? /^\.{1,2}$/.test(first) || statSync(join(root, first), { throwIfNoEntry: false }) : [dir, root].some((base) => statSync(join(base, first), { throwIfNoEntry: false }))) dead('path', token!, 'warning');
       }
     }
   }

@@ -9,7 +9,7 @@ metadata:
 # Workflow
 
 1. **Classify.** Before the first edit or command, write `Risk: <routine|elevated|critical> (<reason>)` by the risk-class rules in `@cedarloom/skills` (`node <this skill's folder>/scripts/risk-classes.mts`) and Classify the risk in the working rules.
-   - A file under `sensitivePaths` (`cedarloom.json`) also makes the change critical: `gate.mts` refuses a lower class.
+   - Changes to authentication, permissions, secrets, input validation, production data, deploy config or `sensitivePaths` (`cedarloom.json`) are always critical: `gate.mts` refuses a lower class. Unsure whether critical: critical.
    - Routine and elevated run the default flow below; critical runs the [critical flow](references/critical.md).
    - **Gates**: what each class's gates do and where they are: [critical.md](references/critical.md).
    - Research: the `research` skill from `@cedarloom/skills`. A docs pass over several documents: [docs.md](references/docs.md). A bug of unknown cause: [diagnose.md](references/diagnose.md) first. A request that reads two ways: [settle.md](references/settle.md) first.

@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { program as programOf } from '../../../core/git.mts';
+import { program } from '../../../core/git.mts';
 import type { RepositoryProvider, Ruleset } from '../../../providers/repository/contract.mts';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
@@ -103,15 +103,15 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       providers = config.providers;
       hosts.push(...providerWarnings(config));
     } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
-    const program = hostProgram('repository', providers.repository);
-    if (!program) {
+    const bin = hostProgram('repository', providers.repository);
+    if (!bin) {
       console.error(`${providers.repository} CLI is not in an absolute folder of PATH`);
       process.exitCode = 2;
     } else {
-      const { facts, failed } = gather(repo, hosted(providers, runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })).repository);
+      const { facts, failed } = gather(repo, hosted(providers, runner({ program: bin, timeout: 60_000, maxBuffer: 1 << 20 })).repository);
       const machine: string[] = [];
       // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
-      const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
+      const podman = process.platform === 'darwin' && process.arch === 'arm64' ? program('podman') : undefined;
       if (podman) {
         const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
         try {

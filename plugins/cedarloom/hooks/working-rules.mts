@@ -45,7 +45,7 @@ function withSharedRiskClasses(rules: string): string {
   const trimmed = shared.text.replace(/^# .*\r?\n+/, '').split(/^## Care by class\b/m)[0]?.trim();
   if (!trimmed) return rules;
   const body = trimmed.replace(/^## /gm, '### ');
-  return rules.replace(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m, `## Classify the risk\n\n${body}\n`);
+  return rules.replace(/^## Classify the risk\r?\n[\s\S]*?(?=\r?\n## )/m, () => `## Classify the risk\n\n${body}\n`);
 }
 
 // The rules as context, and a warning shown to the user when the config or the rules file cannot be read, so the session still starts.

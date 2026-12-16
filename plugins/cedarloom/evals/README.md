@@ -82,8 +82,8 @@ The `skill-setup` suite runs on small scaffolded repositories and needs `--scaff
 The trigger suites test the skill descriptions, the only text an agent sees before it starts a skill ([Optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)). Tune a description on `split:dev`, then confirm it on `split:heldout`, which the tuning never saw:
 
 ```sh
-claude plugin eval plugins/cedarloom --tag split:dev --case 'trigger-spec-*' --ablation none --no-publish --runs 3
-claude plugin eval plugins/cedarloom --tag split:heldout --case 'trigger-spec-*' --ablation none --no-publish --runs 3
+claude plugin eval plugins/cedarloom --tag split:dev --case 'trigger-workflow-*' --ablation none --no-publish --runs 3
+claude plugin eval plugins/cedarloom --tag split:heldout --case 'trigger-workflow-*' --ablation none --no-publish --runs 3
 ```
 
 - `--ablation none` makes the `tool_used: Skill` grader count: by default a run adds a no-plugin arm and reports that grader only as whether the plugin fired.
@@ -139,13 +139,9 @@ claude plugin eval plugins/cedarloom --case 'trigger-*' --ablation none --no-pub
 
 | Suite | Passing runs |
 |---|---|
-| `trigger-audit` | 59/60 |
-| `trigger-research` | 58/60 |
-| `trigger-scout` | 60/60 |
-| `trigger-spec` | 60/60 |
 | `trigger-workflow` | 37/60 |
 
-All 100 cases ran 3 times each (`partial: false`), at an estimated 38.05 USD. A run that ends with `Reached maximum number of turns (3)` is the cases' own stop: it is graded like any other.
+The 20 workflow trigger cases ran 3 times each (`partial: false`). A run that ends with `Reached maximum number of turns (3)` is the cases' own stop: it is graded like any other.
 
 A later run compares against it:
 

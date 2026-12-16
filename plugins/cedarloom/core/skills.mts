@@ -40,6 +40,12 @@ export function skillsVersion(): SkillsPin {
   return cachedPin;
 }
 
+// Only accept absolute paths from environment variables so a relative override cannot resolve inside an untrusted workspace.
+function absEnv(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const value = env[key];
+  return typeof value === 'string' && value.length > 0 && isAbsolute(value) ? value : undefined;
+}
+
 function readText(path: string): string | null {
   try {
     return readFileSync(path, 'utf8');
@@ -60,16 +66,23 @@ function listDirs(dir: string): string[] {
   }
 }
 
-// Package root of @cedarloom/skills: explicit option, absolute CEDARLOOM_SKILLS_DIR, or nearest node_modules/@cedarloom/skills walking upward via dirname().
-export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | null {
+// Explicit override root when skillsDir or an absolute CEDARLOOM_SKILLS_DIR is set.
+function explicitSkillsRoot(opts: ResolveOptions = {}): string | null | undefined {
   const env = opts.env ?? process.env;
   if (opts.skillsDir) {
-    return readText(join(opts.skillsDir, 'package.json')) !== null ? opts.skillsDir : null;
+    return isAbsolute(opts.skillsDir) && readText(join(opts.skillsDir, 'package.json')) !== null ? opts.skillsDir : null;
   }
-  const envDir = env['CEDARLOOM_SKILLS_DIR'];
-  if (envDir && isAbsolute(envDir)) {
+  const envDir = absEnv(env, 'CEDARLOOM_SKILLS_DIR');
+  if (envDir !== undefined) {
     return readText(join(envDir, 'package.json')) !== null ? envDir : null;
   }
+  return undefined;
+}
+
+// Package root of @cedarloom/skills: explicit option, absolute CEDARLOOM_SKILLS_DIR, or nearest node_modules/@cedarloom/skills walking upward via dirname().
+export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | null {
+  const explicit = explicitSkillsRoot(opts);
+  if (explicit !== undefined) return explicit;
   const pkgParts = skillsVersion().package.split('/');
   let dir = opts.startDir ?? PLUGIN_ROOT;
   for (;;) {
@@ -82,54 +95,59 @@ export function resolveSkillsPackageRoot(opts: ResolveOptions = {}): string | nu
 }
 
 function claudeSkillPaths(skillName: string, marketplace: string, env: NodeJS.ProcessEnv, home: string): string[] {
-  const configDir = env['CLAUDE_CONFIG_DIR'] || join(home, '.claude');
-  const raw = readText(join(configDir, 'plugins', 'installed_plugins.json'));
+  const pluginsDir = absEnv(env, 'CLAUDE_CODE_PLUGIN_CACHE_DIR') ?? join(absEnv(env, 'CLAUDE_CONFIG_DIR') ?? join(home, '.claude'), 'plugins');
+  const raw = readText(join(pluginsDir, 'installed_plugins.json'));
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw) as { plugins?: Record<string, { installPath?: string }[]> };
     const entries = parsed.plugins?.[`cedarloom-${skillName}@${marketplace}`] ?? [];
-    return entries.map((e) => e.installPath).filter((p): p is string => typeof p === 'string' && p.length > 0).map((p) => join(p, 'skills', skillName, 'SKILL.md'));
+    return entries
+      .map((e) => e.installPath)
+      .filter((p): p is string => typeof p === 'string' && p.length > 0 && isAbsolute(p))
+      .map((p) => join(p, 'skills', skillName, 'SKILL.md'));
   } catch {
     return [];
   }
 }
 
 function codexSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
-  const codexHome = env['CODEX_HOME'] || join(home, '.codex');
+  const codexHome = absEnv(env, 'CODEX_HOME') ?? join(home, '.codex');
   const cache = join(codexHome, 'plugins', 'cache', pin.marketplace);
   const out: string[] = [];
   for (const pluginName of [pin.bundle, `cedarloom-${skillName}`]) {
-    const versions = listDirs(join(cache, pluginName)).sort().toReversed();
+    const versions = listDirs(join(cache, pluginName)).toSorted((a, b) => b.localeCompare(a, 'en', { numeric: true }));
     for (const ver of versions) out.push(join(cache, pluginName, ver, 'skills', skillName, 'SKILL.md'));
   }
   return out;
 }
 
 function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.ProcessEnv, home: string): string[] {
+  const agyHome = absEnv(env, 'ANTIGRAVITY_HOME');
   const agyBases = [
-    env['ANTIGRAVITY_HOME'] ? join(env['ANTIGRAVITY_HOME'], 'plugins') : join(home, '.gemini', 'antigravity', 'plugins'),
+    agyHome ? join(agyHome, 'plugins') : join(home, '.gemini', 'antigravity', 'plugins'),
     join(home, '.gemini', 'config', 'plugins'),
   ];
-  const copilotBase = join(env['COPILOT_HOME'] || join(home, '.copilot'), 'installed-plugins', pin.marketplace);
+  const copilotPlugins = join(absEnv(env, 'COPILOT_HOME') ?? join(home, '.copilot'), 'installed-plugins');
+  const copilotBases = [join(copilotPlugins, pin.marketplace), join(copilotPlugins, '_direct')];
   const out: string[] = [];
-  for (const base of [...agyBases, copilotBase]) {
+  for (const base of [...agyBases, ...copilotBases]) {
     out.push(join(base, pin.bundle, 'skills', skillName, 'SKILL.md'));
     out.push(join(base, `cedarloom-${skillName}`, 'skills', skillName, 'SKILL.md'));
   }
   return out;
 }
 
-// Resolves <skill>/SKILL.md from @cedarloom/skills in node_modules or from Claude Code, Codex, Antigravity or Copilot CLI installs.
+// Resolves <skill>/SKILL.md. Explicit skillsDir/CEDARLOOM_SKILLS_DIR wins; otherwise host plugin installs outside node_modules are preferred over node_modules so Node can run .mts scripts directly.
 export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): string | null {
   if (!SKILL_NAME.test(skillName)) return null;
   const env = opts.env ?? process.env;
-  const pkgRoot = resolveSkillsPackageRoot(opts);
-  if (pkgRoot) {
-    const direct = join(pkgRoot, 'skills', skillName, 'SKILL.md');
+  const explicit = explicitSkillsRoot(opts);
+  if (explicit) {
+    const direct = join(explicit, 'skills', skillName, 'SKILL.md');
     if (readText(direct) !== null) return direct;
   }
   const pin = skillsVersion();
-  const home = env['HOME'] || homedir();
+  const home = absEnv(env, 'HOME') ?? homedir();
   const candidates = [
     ...claudeSkillPaths(skillName, pin.marketplace, env, home),
     ...codexSkillPaths(skillName, pin, env, home),
@@ -137,6 +155,13 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
   ];
   for (const candidate of candidates) {
     if (readText(candidate) !== null) return candidate;
+  }
+  if (explicit === undefined) {
+    const pkgRoot = resolveSkillsPackageRoot(opts);
+    if (pkgRoot) {
+      const direct = join(pkgRoot, 'skills', skillName, 'SKILL.md');
+      if (readText(direct) !== null) return direct;
+    }
   }
   return null;
 }
@@ -183,11 +208,11 @@ export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | 
   return { root: pkgRoot, skills };
 }
 
-// Loads the canonical risk-classes.md reference from @cedarloom/skills (npm package or host-installed cedarloom-spec plugin).
+// Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cedarloom-spec plugin, or node_modules).
 export function loadRiskClasses(opts: ResolveOptions = {}): { path: string; text: string } | null {
-  const pkgRoot = resolveSkillsPackageRoot(opts);
-  if (pkgRoot) {
-    const direct = join(pkgRoot, 'skills', 'spec', 'references', 'risk-classes.md');
+  const explicit = explicitSkillsRoot(opts);
+  if (explicit) {
+    const direct = join(explicit, 'skills', 'spec', 'references', 'risk-classes.md');
     const text = readText(direct);
     if (text !== null) return { path: direct, text };
   }
