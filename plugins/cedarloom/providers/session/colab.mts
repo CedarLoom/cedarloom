@@ -18,9 +18,14 @@ import { gitProgram, hookFreeGit, program } from '../../core/git.mts';
 import { help } from '../../core/help.mts';
 import { stateFolder } from '../../core/state.mts';
 import { AGENTS } from '../agent/contract.mts';
+import { assertSafeUrl } from '../issues/http.mts';
 import { githubLinks } from '../repository/github.mts';
+import { watcherEnv } from '../../watcher/policy.mjs';
 import { git, mergeArg, readJob, readResult, RESULT, running, startTime } from './plain.mts';
 import type { Capabilities } from './run.mts';
+
+const HTTP_HELPER = fileURLToPath(new URL('../issues/http.mts', import.meta.url));
+const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 export const DEFAULT_MODEL = 'Qwen/Qwen3.6-27B-FP8';
 export const OPENCODE_VERSION = '1.19.6';
@@ -37,7 +42,7 @@ const QUIET_SECONDS = 1800;
 const AGENT_MS = 180 * MINUTE;
 const STEP_MS = 10 * MINUTE;
 const INSTALL_MS = 30 * MINUTE;
-const MINT_CALL_MS = 10_000;
+const MINT_CALL_MS = 15_000;
 const SECRET_MAX = 64 << 10;
 const STDOUT_MAX = 256 << 10;
 const STDERR_MAX = 64 << 10;
@@ -292,29 +297,41 @@ async function githubApiRequest(
   body?: object,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const timeoutSignal = AbortSignal.timeout(MINT_CALL_MS);
-  const combined = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
-  let res: Response;
+  const url = `${api}${path}`;
+  assertSafeUrl(url);
+  const payload = JSON.stringify({
+    method,
+    url,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      Authorization: `Bearer ${token}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let out: { stdout: string; stderr: string };
   try {
-    res = await fetch(`${api}${path}`, {
-      method,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        Authorization: `Bearer ${token}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-      redirect: 'error',
-      signal: combined,
+    out = await execAsync(process.execPath, [HTTP_HELPER], {
+      env: watcherEnv(),
+      input: payload,
+      timeout: MINT_CALL_MS,
+      maxStdout: 4 << 20,
+      ...(signal ? { signal } : {}),
     });
   } catch (e) {
-    const cause = (e as { cause?: { code?: unknown } }).cause?.code;
-    throw new Error(`colab: ${step} at ${api} failed (${typeof cause === 'string' ? cause : (e as Error).name})`);
+    const code = (e as { code?: unknown }).code;
+    throw new Error(`colab: ${step} at ${api} failed (${typeof code === 'string' ? code : (e as Error).name})`);
+  }
+  let res: { status: number; body?: string };
+  try {
+    res = JSON.parse(out.stdout) as { status: number; body?: string };
+  } catch {
+    throw new Error(`colab: ${step} answered no JSON`);
   }
   if (res.status !== expected) throw new Error(`colab: ${step} answered HTTP ${res.status}`);
   try {
-    return await res.json();
+    return JSON.parse(res.body ?? '');
   } catch {
     throw new Error(`colab: ${step} answered no JSON`);
   }
@@ -742,6 +759,16 @@ export async function pushBundleAndOpenPr({
   const query = new URLSearchParams(queryParams).toString();
   const existing = await githubApiRequest(writeToken, api, 'pull request lookup', 'GET', `/repos/${ownerRepo}/pulls?${query}`, 200, undefined, signal);
 
+  const formatPositiveInt = (n: number): string => {
+    let v = n;
+    let out = '';
+    while (v > 0) {
+      out = `${DIGITS[v % 10]}${out}`;
+      v = Math.floor(v / 10);
+    }
+    return out;
+  };
+
   const parseCanonicalPrUrl = (raw: unknown): string => {
     if (typeof raw !== 'string') throw new Error('colab: pull request API answered no html_url');
     const m = /^https:\/\/([a-z0-9.-]+(?::\d+)?)\/([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/pull\/(\d+)$/i.exec(raw.trim());
@@ -749,7 +776,7 @@ export async function pushBundleAndOpenPr({
     if (!m || normalizeHost(m[1]) !== normHost || (m[2] ?? '').toLowerCase() !== ownerRepo.toLowerCase() || !Number.isSafeInteger(num) || num <= 0) {
       throw new Error('colab: pull request API answered an unexpected html_url');
     }
-    return `https://${normHost}/${ownerRepo}/pull/${num}`;
+    return `https://${normHost}/${ownerRepo}/pull/${formatPositiveInt(num)}`;
   };
 
   let prUrl = '';
@@ -900,7 +927,7 @@ function stopColabSession(session: string, colabConfig: string | null, env: Node
 export async function runColabJob(
   jobId: string,
   env: NodeJS.ProcessEnv = process.env,
-  opts: { remoteUrl?: string } = {},
+  opts: { remoteUrl?: string; apiUrl?: string } = {},
 ): Promise<void> {
   const root = jobsRoot(env);
   const jobDir = join(root, jobId);
@@ -963,7 +990,7 @@ export async function runColabJob(
     const appSource = resolveGitHubApp(env);
     const privateKeyPem = readSecretSource(appSource.app.key, env);
     secrets.push(privateKeyPem);
-    const api = apiBase(job.host);
+    const api = opts.apiUrl ?? apiBase(job.host);
 
     // Step 1a (host-side, read-only token): clone/fetch on host into a git bundle so ZERO GitHub tokens ever reach the VM.
     const readMint = await mintAppToken({ client: appSource.app.client, privateKeyPem, api, ownerRepo: job.ownerRepo, permissions: { contents: 'read' }, signal: abort.signal });
