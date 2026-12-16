@@ -8,7 +8,7 @@
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_MERGE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -34,11 +34,14 @@ const WRAPPERS = new Map(Object.entries({
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a']),
 }));
-// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES).
+// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILE = 'call.mts';
+const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
+// npm/npx boolean flags that take no following value word when npm strips its own options before --.
+const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -408,11 +411,11 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again;
-// [] for any other program. A RUNNERS call reads as cedarloom from its first word that names the cedarloom command (CLI_FILES, or the
-// package @cedarloom/cli), the runner's own options skipped whatever values they take. A credential helper run as
-// git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every here-document body as commands, since its
-// output may run.
+// The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
+// npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
+// @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
+// before --). A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every
+// here-document body as commands, since its output may run.
 function guarded(words: string[], depth: number): string[][] {
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
@@ -431,22 +434,72 @@ function guarded(words: string[], depth: number): string[][] {
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
+  if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
-    // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts> ...,
-    // node --import <call.mts> cedarloom.mts merge): each reading is judged.
-    const calls = rest.flatMap((w, k) => (k > 0 && program(w) === CALL_FILE ? [rest.slice(k)] : []));
-    let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
-    if (at < 1) return calls;
-    // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
-    // that names the cedarloom command, as in npx -p @cedarloom/cli --loglevel silent cedarloom merge. A package given as the
-    // command, as in npx @cedarloom/cli merge, runs with the words after it.
-    if (/^(-p|--package)$/.test(rest[at - 1] ?? '')) {
-      const dash = rest.indexOf('--', at + 1);
-      at = rest.findIndex((w, k) => k > (dash > 0 ? dash : at) && CLI_FILES.has(program(w)));
-      if (at < 0) return calls;
+    const out: string[][] = [];
+    const npmLike = name === 'npm' || name === 'npx';
+    const dash = npmLike ? rest.indexOf('--') : -1;
+    const npmEnd = npmLike ? (dash > 0 ? dash : rest.length) : 0;
+    const pushWithNpmVariants = (prefix: string[], tail: string[], beforeDash: number) => {
+      out.push([...prefix, ...tail]);
+      if (!npmLike || beforeDash < 0) return;
+      const head = tail.slice(0, beforeDash);
+      const hasDash = tail[beforeDash] === '--';
+      if (!hasDash && !head.some((w) => w.startsWith('-'))) return;
+      const after = hasDash ? tail.slice(beforeDash + 1) : tail.slice(beforeDash);
+      let variants: string[][] = [[]];
+      for (let j = 0; j < head.length; j++) {
+        const w = head[j]!;
+        if (!w.startsWith('-')) {
+          variants = variants.map((v) => [...v, w]);
+          continue;
+        }
+        const unambiguousBool = w.includes('=') || w.startsWith('--no-') || NPM_BOOL.has(w) || /^-[ysqdvgl]+$/.test(w);
+        if (unambiguousBool || j + 1 >= head.length || head[j + 1]!.startsWith('-')) continue;
+        // Ambiguous npm flag without '=': emit both 0-arg (keep next word) and 1-arg (consume next word), capped at 16.
+        const nextWord = head[j + 1]!;
+        const expanded: string[][] = [];
+        for (const v of variants) {
+          expanded.push(v);
+          if (expanded.length < 16) expanded.push([...v, nextWord]);
+        }
+        variants = expanded;
+        j += 1;
+      }
+      for (const v of variants) out.push([...prefix, ...v, ...after]);
+    };
+    if (npmLike) {
+      for (let k = 1; k < npmEnd; k++) {
+        const w = rest[k]!;
+        if ((w === '--call' || /^-[A-Za-z]*c$/.test(w)) && rest[k + 1] !== undefined) {
+          out.push(...guardLine(rest[k + 1]!, depth + 1, false));
+        } else if (/^(?:--call|-[A-Za-z]*c)=/.test(w)) {
+          out.push(...guardLine(w.slice(w.indexOf('=') + 1), depth + 1, false));
+        }
+      }
     }
-    while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
-    return [...calls, ['cedarloom', ...rest.slice(at + 1)]];
+    for (let k = 1; k < rest.length; k++) {
+      const w = rest[k]!;
+      // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
+      // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
+      if (program(w) === CALL_FILE) out.push(rest.slice(k));
+      // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
+      // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
+      const isPkg = /^@cedarloom\/cli(@|$)/i.test(w) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
+      if (CLI_FILES.has(program(w)) || isPkg) {
+        let next = k + 1;
+        while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
+        pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
+      }
+      if (EXT_FILES.has(program(w))) {
+        let next = k + 1;
+        while (rest[next]?.startsWith('-')) next += 1;
+        pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(k + 1), npmEnd - (k + 1));
+      }
+    }
+    return out;
   }
   return Object.hasOwn(JUDGES, name) ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
@@ -524,10 +577,11 @@ function gitCategory(args: string[]) {
   return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
 }
 
-// The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config;
-// issue edit and issue split cannot set owner-only labels.
+// The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config);
+// cedarloom ext approve approves outside extension code (always the owner's step); issue edit and issue split cannot set owner-only labels.
 function cliCategory(args: string[], _command: string, allow: boolean) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
+  if (args[0] === 'ext' && args[1] === 'approve') return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));

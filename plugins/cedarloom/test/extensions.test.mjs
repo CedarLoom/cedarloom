@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runExt as runExtDirect } from '../extensions/ext.mts';
 
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 
@@ -292,6 +294,10 @@ test('ext list json', (t) => {
   assert.equal(runExt(env, 'add', urlB).status, 0);
   assert.equal(runExt(env, 'add', urlA).status, 0);
 
+  const emptyCatalog = runExt(env, 'list', '--catalog', '--json');
+  assert.equal(emptyCatalog.status, 0, emptyCatalog.stderr);
+  assert.deepEqual(JSON.parse(emptyCatalog.stdout), []);
+
   const listed = runExt(env, 'list', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout), [
@@ -301,6 +307,7 @@ test('ext list json', (t) => {
       source: urlA,
       commit: commitA,
       approved: false,
+      catalog: 'unlisted',
       contributions: { commands: ['fetch'], views: ['board'] },
     },
     {
@@ -309,6 +316,7 @@ test('ext list json', (t) => {
       source: urlB,
       commit: commitB,
       approved: false,
+      catalog: 'unlisted',
       contributions: { commands: ['run'] },
     },
   ]);
@@ -348,4 +356,280 @@ test('ext remove', (t) => {
   const rmOrphan = runExt(env, 'remove', 'orphan-ext');
   assert.equal(rmOrphan.status, 0, rmOrphan.stderr);
   assert.equal(existsSync(join(store, 'orphan-ext')), false);
+});
+
+async function invokeExt(argv, opts = {}) {
+  let stdout = '';
+  let stderr = '';
+  const status = await runExtDirect(argv, {
+    ...opts,
+    stdout: (s) => { stdout += s; },
+    stderr: (s) => { stderr += s; },
+  });
+  return { status, stdout, stderr };
+}
+
+test('ext approve needs the typed id', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-approve-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const repo = join(root, 'repo-unlisted');
+  initRepo(repo);
+  const manifest = validManifest({
+    commands: [
+      {
+        name: 'status',
+        description: 'Prints status JSON.',
+        argv: ['bin/run.mjs', '--flag=\x1b[31mred\u202e'],
+        output: { type: 'object' },
+      },
+    ],
+  });
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(manifest, null, 2));
+  const commit = commitAll(repo, 'v1');
+  const repoUrl = pathToFileURL(repo).href;
+
+  const { env, store } = makeEnv(root);
+  assert.equal(runExt(env, 'add', repoUrl).status, 0);
+
+  // 1. --yes is refused for an unlisted extension, and the summary escapes control and bidi chars in argv.
+  const yesRes = await invokeExt(['approve', 'sample-ext', '--yes'], { env, isTTY: false });
+  assert.equal(yesRes.status, 2);
+  assert.match(yesRes.stderr, /not in the approved catalog/);
+  assert.match(yesRes.stdout, new RegExp(`Source: .*repo-unlisted`));
+  assert.match(yesRes.stdout, new RegExp(`Commit: ${commit}`));
+  assert.match(yesRes.stdout, /Catalog: NOT in approved catalog/);
+  assert.match(yesRes.stdout, /WARNING:/);
+  assert.match(yesRes.stdout, /commands: status/);
+  assert.match(yesRes.stdout, /views: overview/);
+  assert.match(yesRes.stdout, /agentPlugins: helper-plugin/);
+  assert.equal(yesRes.stdout.includes('\x1b'), false);
+  assert.equal(yesRes.stdout.includes('\u202e'), false);
+  assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].approved, false);
+
+  // 2. Non-TTY without flags, wrong --confirm, wrong typed text, and EOF all exit 1 without approving.
+  const nonTty = await invokeExt(['approve', 'sample-ext'], { env, isTTY: false, stdin: Readable.from(['sample-ext\n']) });
+  assert.equal(nonTty.status, 1);
+  assert.match(nonTty.stderr, /interactive terminal/);
+
+  const badConfirm = await invokeExt(['approve', 'sample-ext', '--confirm', 'other-ext'], { env, isTTY: false });
+  assert.equal(badConfirm.status, 1);
+  assert.match(badConfirm.stderr, /confirmation did not match sample-ext/);
+
+  const wrongTyped = await invokeExt(['approve', 'sample-ext'], { env, isTTY: true, stdin: Readable.from(['yes\n']) });
+  assert.equal(wrongTyped.status, 1);
+  assert.match(wrongTyped.stderr, /Approval cancelled/);
+
+  const eofTyped = await invokeExt(['approve', 'sample-ext'], { env, isTTY: true, stdin: Readable.from([]) });
+  assert.equal(eofTyped.status, 1);
+  assert.match(eofTyped.stderr, /Approval cancelled/);
+  assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].approved, false);
+
+  // 3. TOCTOU: if extensions.json changes while waiting for confirmation, approval is refused.
+  const toctouStream = new PassThrough();
+  const toctouPromise = invokeExt(['approve', 'sample-ext'], { env, isTTY: true, stdin: toctouStream });
+  const recordsFile = join(store, 'extensions.json');
+  const original = readFileSync(recordsFile, 'utf8');
+  const mutated = JSON.parse(original);
+  mutated['sample-ext'].commit = 'f'.repeat(40);
+  writeFileSync(recordsFile, JSON.stringify(mutated, null, 2));
+  toctouStream.end('sample-ext\n');
+  const toctouRes = await toctouPromise;
+  assert.equal(toctouRes.status, 1);
+  assert.match(toctouRes.stderr, /changed while waiting for approval/);
+  assert.equal(JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'].approved, false);
+  writeFileSync(recordsFile, original);
+
+  // 4. Typing the exact id on a TTY approves it and sets approvedCommit and approvedAt.
+  const typedOk = await invokeExt(['approve', 'sample-ext'], { env, isTTY: true, stdin: Readable.from(['sample-ext\n']) });
+  assert.equal(typedOk.status, 0, typedOk.stderr);
+  assert.match(typedOk.stdout, new RegExp(`Approved sample-ext at ${commit}\\.`));
+  const afterTyped = JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'];
+  assert.equal(afterTyped.approved, true);
+  assert.equal(afterTyped.approvedCommit, commit);
+  assert.equal(typeof afterTyped.approvedAt, 'string');
+
+  const listed = await invokeExt(['list', '--json'], { env });
+  assert.equal(listed.status, 0);
+  assert.equal(JSON.parse(listed.stdout)[0].approved, true);
+  assert.equal(JSON.parse(listed.stdout)[0].catalog, 'unlisted');
+
+  // 5. Missing/mismatched approvedCommit fails closed in ext list.
+  const forged = JSON.parse(readFileSync(recordsFile, 'utf8'));
+  forged['sample-ext'].approvedCommit = '0'.repeat(40);
+  writeFileSync(recordsFile, JSON.stringify(forged, null, 2));
+  const listedForged = await invokeExt(['list', '--json'], { env });
+  assert.equal(JSON.parse(listedForged.stdout)[0].approved, false);
+
+  // 6. --confirm <id> approves an unlisted extension, and a catalog entry with a different repo URL is treated as unlisted.
+  const { env: env2, store: store2 } = makeEnv(join(root, 'state-confirm'));
+  assert.equal(runExt(env2, 'add', repoUrl).status, 0);
+  const diffRepoCatalog = join(root, 'diff-repo-catalog.json');
+  writeFileSync(diffRepoCatalog, JSON.stringify({
+    extensions: [{ id: 'sample-ext', repository: 'https://other.invalid/repo.git', commit }],
+  }));
+  const diffRepoYes = await invokeExt(['approve', 'sample-ext', '--yes'], { env: env2, catalogFile: diffRepoCatalog });
+  assert.equal(diffRepoYes.status, 2);
+  const confirmOk = await invokeExt(['approve', '--confirm', 'sample-ext', 'sample-ext'], { env: env2, catalogFile: diffRepoCatalog });
+  assert.equal(confirmOk.status, 0, confirmOk.stderr);
+  assert.equal(JSON.parse(readFileSync(join(store2, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
+});
+
+test('ext approve catalog entry', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-catalog-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const repo = join(root, 'repo-cat');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '1.0.0' }), null, 2));
+  const v1 = commitAll(repo, 'v1');
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '2.0.0' }), null, 2));
+  const v2 = commitAll(repo, 'v2');
+  const repoUrl = pathToFileURL(repo).href;
+
+  const catalogFile = join(root, 'catalog.json');
+  writeFileSync(catalogFile, JSON.stringify({
+    '//': 'test catalog',
+    extensions: [
+      { id: 'sample-ext', repository: repoUrl, commit: v1, description: 'Approved sample extension.' },
+    ],
+  }, null, 2));
+
+  // 1. ext list --catalog --json and text read the catalog.
+  const { env, store } = makeEnv(join(root, 's1'));
+  const catJson = await invokeExt(['list', '--catalog', '--json'], { env, catalogFile });
+  assert.equal(catJson.status, 0, catJson.stderr);
+  assert.deepEqual(JSON.parse(catJson.stdout), [
+    { id: 'sample-ext', repository: repoUrl, commit: v1, description: 'Approved sample extension.' },
+  ]);
+  const catText = await invokeExt(['list', '--catalog'], { env, catalogFile });
+  assert.equal(catText.status, 0, catText.stderr);
+  assert.match(catText.stdout, new RegExp(`sample-ext ${v1} `));
+  assert.match(catText.stdout, /Approved sample extension\./);
+
+  // 2. ext add <catalog id> pins the catalog commit (v1, not HEAD v2) and approves with --yes.
+  const added = await invokeExt(['add', 'sample-ext'], { env, catalogFile });
+  assert.equal(added.status, 0, added.stderr);
+  const listed = await invokeExt(['list', '--json'], { env, catalogFile });
+  assert.equal(listed.status, 0);
+  const row = JSON.parse(listed.stdout)[0];
+  assert.equal(row.commit, v1);
+  assert.equal(row.approved, false);
+  assert.equal(row.catalog, 'match');
+
+  const yesOk = await invokeExt(['approve', 'sample-ext', '--yes'], { env, catalogFile, isTTY: false });
+  assert.equal(yesOk.status, 0, yesOk.stderr);
+  assert.match(yesOk.stdout, /Catalog: approved catalog match/);
+  assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
+
+  // 3. Interactive y approves a catalog match on a TTY; EOF cancels.
+  const { env: envTty, store: storeTty } = makeEnv(join(root, 's2'));
+  assert.equal((await invokeExt(['add', 'sample-ext'], { env: envTty, catalogFile })).status, 0);
+  assert.equal((await invokeExt(['approve', 'sample-ext'], { env: envTty, catalogFile, isTTY: true, stdin: Readable.from([]) })).status, 1);
+  const yOk = await invokeExt(['approve', 'sample-ext'], { env: envTty, catalogFile, isTTY: true, stdin: Readable.from(['y\n']) });
+  assert.equal(yOk.status, 0, yOk.stderr);
+  assert.equal(JSON.parse(readFileSync(join(storeTty, 'extensions.json'), 'utf8'))['sample-ext'].approved, true);
+
+  // 4. Same catalog repo at a different commit (v2) is 'different-commit' and refuses --yes.
+  const { env: envV2 } = makeEnv(join(root, 's3'));
+  assert.equal((await invokeExt(['add', 'sample-ext', '--commit', v2], { env: envV2, catalogFile })).status, 0);
+  const v2List = JSON.parse((await invokeExt(['list', '--json'], { env: envV2, catalogFile })).stdout);
+  assert.equal(v2List[0].catalog, 'different-commit');
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--yes'], { env: envV2, catalogFile })).status, 2);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env: envV2, catalogFile })).status, 0);
+
+  // 5. Catalog entry whose id does not match manifest.id is refused at add.
+  const mismatchCatalog = join(root, 'mismatch-catalog.json');
+  writeFileSync(mismatchCatalog, JSON.stringify({
+    extensions: [{ id: 'other-id', repository: repoUrl, commit: v1 }],
+  }));
+  const { env: envMismatch, store: storeMismatch } = makeEnv(join(root, 's4'));
+  const misRes = await invokeExt(['add', 'other-id'], { env: envMismatch, catalogFile: mismatchCatalog });
+  assert.equal(misRes.status, 1);
+  assert.match(misRes.stderr, /does not match expected other-id/);
+  assert.equal(existsSync(join(storeMismatch, 'sample-ext')), false);
+
+  // 6. Corrupt / invalid catalog fails closed on list, add, and approve.
+  for (const [label, body] of [
+    ['bad-json', '{bad'],
+    ['unknown-key', JSON.stringify({ extensions: [], extra: true })],
+    ['bad-sha', JSON.stringify({ extensions: [{ id: 'sample-ext', repository: repoUrl, commit: 'abc' }] })],
+    ['dup-id', JSON.stringify({ extensions: [{ id: 'sample-ext', repository: repoUrl, commit: v1 }, { id: 'sample-ext', repository: repoUrl, commit: v2 }] })],
+  ]) {
+    const badFile = join(root, `bad-${label}.json`);
+    writeFileSync(badFile, body);
+    assert.equal((await invokeExt(['list', '--catalog'], { env, catalogFile: badFile })).status, 1, label);
+    assert.equal((await invokeExt(['approve', 'sample-ext', '--yes'], { env, catalogFile: badFile })).status, 1, label);
+  }
+});
+
+test('ext update needs approval again', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-update-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+
+  // 1. Updating a missing extension exits 1 without creating the store folder.
+  const missing = await invokeExt(['update', 'sample-ext'], { env });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /sample-ext is not in the store/);
+  assert.equal(existsSync(store), false);
+
+  const repo = join(root, 'repo-upd');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '1.0.0' }), null, 2));
+  writeFileSync(join(repo, 'marker.txt'), 'v1\n');
+  const v1 = commitAll(repo, 'v1');
+  const repoUrl = pathToFileURL(repo).href;
+
+  assert.equal((await invokeExt(['add', repoUrl], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
+
+  // 2. Updating when already at remote HEAD leaves approval intact.
+  const sameRes = await invokeExt(['update', 'sample-ext'], { env });
+  assert.equal(sameRes.status, 0, sameRes.stderr);
+  assert.match(sameRes.stdout, new RegExp(`sample-ext is already at ${v1}\\.`));
+  const recordsFile = join(store, 'extensions.json');
+  const afterSame = JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'];
+  assert.equal(afterSame.approved, true);
+  assert.equal(afterSame.approvedCommit, v1);
+
+  // 3. Updating to a new commit swaps the folder atomically and clears approval.
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '2.0.0' }), null, 2));
+  writeFileSync(join(repo, 'marker.txt'), 'v2\n');
+  const v2 = commitAll(repo, 'v2');
+
+  const updRes = await invokeExt(['update', 'sample-ext'], { env });
+  assert.equal(updRes.status, 0, updRes.stderr);
+  assert.match(updRes.stdout, new RegExp(`sample-ext 2\\.0\\.0 updated to ${v2}: not approved`));
+  const afterUpd = JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'];
+  assert.equal(afterUpd.commit, v2);
+  assert.equal(afterUpd.approved, false);
+  assert.equal('approvedCommit' in afterUpd, false);
+  assert.equal('approvedAt' in afterUpd, false);
+  assert.equal(afterUpd.manifest.version, '2.0.0');
+  assert.equal(readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8'), 'v2\n');
+  assert.equal(readdirSync(store).some((e) => e.startsWith('.add-') || e.startsWith('.old-')), false);
+
+  // 4. Updating with explicit --commit pins back to v1 cleanly.
+  const pinRes = await invokeExt(['update', 'sample-ext', '--commit', v1], { env });
+  assert.equal(pinRes.status, 0, pinRes.stderr);
+  assert.equal(readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8'), 'v1\n');
+  assert.equal(JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'].commit, v1);
+
+  // 5. Updating to a commit that changes manifest.id is refused and leaves the previous folder intact.
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ id: 'renamed-ext', version: '3.0.0' }), null, 2));
+  commitAll(repo, 'v3-renamed');
+  const badIdRes = await invokeExt(['update', 'sample-ext'], { env });
+  assert.equal(badIdRes.status, 1);
+  assert.match(badIdRes.stderr, /does not match expected sample-ext/);
+  assert.equal(readFileSync(join(store, 'sample-ext', 'marker.txt'), 'utf8'), 'v1\n');
+  assert.equal(readdirSync(store).some((e) => e.startsWith('.add-') || e.startsWith('.old-')), false);
+
+  // 6. Tampered source URL in extensions.json is refused before spawning git.
+  const tampered = JSON.parse(readFileSync(recordsFile, 'utf8'));
+  tampered['sample-ext'].source = 'ext::sh -c evil@host:repo';
+  writeFileSync(recordsFile, JSON.stringify(tampered, null, 2));
+  const badUrlRes = await invokeExt(['update', 'sample-ext'], { env });
+  assert.equal(badUrlRes.status, 1);
+  assert.match(badUrlRes.stderr, /invalid source URL/);
 });
