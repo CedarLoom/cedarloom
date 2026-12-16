@@ -4,178 +4,18 @@
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
 import { spawn, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { call, calls, type Capability } from './host.mts';
 import { gate, run, started } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, HOUR, isObject, keyOf, LOGIN, parse, REPO, same, Usage, USAGE } from './command.mts';
-
-const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
-const MARKETPLACE = 'cedarloom';
-const PLUGIN = 'cedarloom';
-const REPO_SOURCE = 'CedarLoom/cedarloom';
-// The marketplace source the README installs from, as owner/repo#branch.
-const SOURCE = `${REPO_SOURCE}#stable`;
-// Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.
-const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/${PLUGIN}`;
-const AGY_INSTALL = agyInstall('stable');
-// The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
-// command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
-// command: installing again replaces its copy.
-type PluginAgent = 'claude' | 'codex' | 'antigravity';
-const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
-  claude: {
-    name: 'Claude Code', program: 'claude',
-    install: `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
-    update: (tag) => [
-      { cmd: ['claude', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`] },
-      { cmd: ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
-    ],
-  },
-  codex: {
-    name: 'Codex', program: 'codex',
-    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`,
-    update: (tag) => [
-      { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
-      { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
-      { cmd: ['codex', 'plugin', 'add', `${PLUGIN}@${MARKETPLACE}`] },
-    ],
-  },
-  antigravity: {
-    name: 'Antigravity', program: 'agy', install: AGY_INSTALL,
-    update: (tag) => [{ cmd: agyInstall(tag).split(' ') }],
-    inPlace: true,
-  },
-};
+import { agentIn, agentLine, allowMismatch, AGY_INSTALL, agyPlugin, below, claudeInstall, codexCache, codexHome, configIn, configsOf, enabledOf, entries, entryNames, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolved, resolving, SOURCE, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-
-// Claude Code's list of installed plugins.
-const installedList = () => join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
-
-type Install = { folder: string; version: string };
-// Claude Code's user-scope install of the plugin.
-function claudeInstall(): Install | undefined {
-  let list: { plugins?: Record<string, { scope?: string; installPath?: string; version?: string }[]> };
-  try { list = JSON.parse(readFileSync(installedList(), 'utf8')); } catch { return undefined; }
-  const user = list.plugins?.[`${PLUGIN}@${MARKETPLACE}`]?.find((i) => i.scope === 'user');
-  return user?.installPath ? { folder: user.installPath, version: user.version ?? 'unknown' } : undefined;
-}
-const codexHome = () => process.env['CODEX_HOME'] || join(homedir(), '.codex');
-// Codex's plugin cache of the plugin, one folder per version.
-const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
-// Antigravity's entry of the plugin, as agy plugin list --json names it.
-function agyPlugin(): Doc | undefined {
-  const agy = onPath('agy');
-  const listed = agy ? run(agy, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
-  let plugins: unknown;
-  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not installed */ }
-  return (Array.isArray(plugins) ? plugins : []).find((p): p is Doc => isObject(p) && p['name'] === PLUGIN);
-}
-// The plugin's install on agent, read at each call: an update moves it.
-function installOf(agent: PluginAgent): Install | undefined {
-  if (agent === 'claude') return claudeInstall();
-  if (agent === 'codex') {
-    const version = newest(codexCache());
-    return version ? { folder: join(codexCache(), version), version } : undefined;
-  }
-  const agy = agyPlugin();
-  return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
-}
-
-// The agent whose install this command runs: the user config's pluginAgent, read here since the loader is the plugin's own, claude
-// without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
-function pluginAgent(): PluginAgent {
-  const file = userFile();
-  let doc: unknown;
-  try { doc = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'claude';
-    throw new Error(`${file}: not read, fix it first: ${(e as Error).message}`);
-  }
-  return agentIn(doc, file);
-}
-// The agent a user config document names, read from file.
-function agentIn(doc: unknown, file: string): PluginAgent {
-  if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
-  if ('pluginHost' in doc) throw new Error(`pluginHost in ${file}: unknown key, set pluginAgent instead`);
-  const agent = doc['pluginAgent'];
-  if (agent === undefined) return 'claude';
-  if (typeof agent === 'string' && Object.hasOwn(PLUGIN_AGENTS, agent)) return agent as PluginAgent;
-  throw new Error(`pluginAgent in ${file}: must be one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
-}
-const pluginInstall = () => installOf(pluginAgent());
-// Help prints it in place of the agent when the user config cannot name one.
-const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
-
-// What brings the command and agent's plugin at version to one version. cedarloom update brings the command and every installed
-// host plugin to the version npm serves; for a newer plugin outside npm or another agent, name the direct command.
-function versionFix(agent: PluginAgent, version: string): string {
-  let current = false;
-  try { current = agent === pluginAgent(); } catch { /* an invalid pluginAgent is no current agent */ }
-  if (current) return 'cedarloom update';
-  // npm installs a release version only (updateCommand): any other version takes cedarloom update.
-  const older = !/^\d+\.\d+\.\d+$/.test(version) || version.localeCompare(VERSION, 'en', { numeric: true }) < 0;
-  return older ? 'cedarloom update' : `npm install --global ${PACKAGE}@${version}`;
-}
-// update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
-let mismatchAllowed = false;
-// The install folder of the plugin agent's plugin. Throws when it is not installed there, or when its version differs from this
-// command's: the command runs the plugin's scripts by path, and those paths move between versions.
-function pluginFolder(agent = pluginAgent()): string {
-  const install = installOf(agent);
-  if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_AGENTS[agent].name}, the plugin agent (pluginAgent in ${userFile()}): ${PLUGIN_AGENTS[agent].install}`);
-  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(agent, install.version)}`);
-  return install.folder;
-}
-
-const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
-// A host call of the installed plugin (host.mts): one operation on the providers repo's config names, the user config's for null; and
-// several calls of one operation at once.
-const host = <T,>(capability: Capability, operation: string, repo: string | null, ...args: unknown[]) => call<T>(join(pluginFolder(), 'providers', 'call.mts'), capability, operation, repo, ...args);
-const hostEach = <T,>(capability: Capability, operation: string, list: { repo: string | null; args: unknown[] }[]) => calls<T>(join(pluginFolder(), 'providers', 'call.mts'), capability, operation, list);
 // A repository an owner owns, as the repository provider lists it.
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 const ownerRepositories = (owner: string) => host<Listed[]>('repository', 'ownerRepositories', null, owner);
-// A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
-// of any version names its own; undefined when the file names none in the plugin folder.
-const loaderOf = (plugin: string) => {
-  const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
-  let groups: unknown;
-  try { groups = (JSON.parse(readFileSync(join(plugin, 'hooks', 'claude-code.json'), 'utf8')) as { hooks?: { SessionStart?: unknown } } | null)?.hooks?.SessionStart; } catch { return undefined; }
-  for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
-    for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
-      const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
-      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
-      const path = script.slice(ROOT.length);
-      if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
-    }
-  }
-  return undefined;
-};
-
-// The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
-// end while the watcher still polls.
-function watcher<T = Record<string, unknown>>(...args: string[]): T {
-  return watcherAnswer<T>(args, run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]));
-}
-// watcher, without waiting for the script, so other reads run meanwhile.
-async function watcherAsync<T = Record<string, unknown>>(...args: string[]): Promise<T> {
-  return watcherAnswer<T>(args, await started(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]));
-}
-function watcherAnswer<T>(args: string[], out: ReturnType<typeof run>): T {
-  if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
-  if (out.stderr) console.error(out.stderr);
-  if (out.status !== 0) process.exitCode = 1;
-  return JSON.parse(out.stdout);
-}
-
-// The user config, as the loader finds it: $XDG_CONFIG_HOME when absolute, else ~/.config.
-const userFile = () => {
-  const xdg = process.env['XDG_CONFIG_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
-};
 
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
@@ -807,8 +647,6 @@ function ended(message: string) {
   console.error(message);
   return false;
 }
-
-const PACKAGE = '@cedarloom/cli';
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 
 // Installs this command at the published npm version when it came from npm's global folder, else names the command to run.
@@ -828,20 +666,10 @@ function updateCommand(npm: string, version: string) {
   if (/\bETARGET\b/.test(out.stderr)) return warn(`the cedarloom command stays at ${VERSION}: npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release; then run: cedarloom update`);
   warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
 }
-
-// The watcher's state folder, as the watcher finds it: $XDG_STATE_HOME when absolute, else ~/.local/state.
-const stateFolder = () => {
-  const xdg = process.env['XDG_STATE_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
-};
-// A user tool as the watcher's capacity check finds it: a file in PATH's absolute folders.
-const onPath = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
 // The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/cedarloom.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
 // The cswap usage states that need a login, as the plugin's watcher/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
-const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 // A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };
@@ -1020,11 +848,7 @@ async function doctor(json: boolean) {
   else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
   return checks.some((c) => c.status === 'fail');
 }
-
-const entries = (folder: string) => { try { return readdirSync(folder); } catch { return []; } };
 const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
-// The newest version folder in folder, as Codex's plugin cache holds them.
-const newest = (folder: string) => entries(folder).filter((v) => versionOf(v)).sort((a, b) => (below(versionOf(a) ?? [], versionOf(b) ?? []) ? -1 : 1)).at(-1);
 const UNUSED_DAYS = 30;
 // The name front matter of a skill's or subagent's file, else fallback.
 const nameIn = (file: string, fallback: string) => {
@@ -1380,44 +1204,6 @@ type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: b
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 // The plugin's scripts run at most 4 at once: each is a Node process.
 const scriptGate = gate(4);
-function loaded(out: ReturnType<typeof run>) {
-  if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
-  return JSON.parse(out.stdout) as Resolved;
-}
-// The user config as the loader resolves it outside any project folder.
-const resolved = () => loaded(run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() }));
-// resolved, without waiting for the loader, so other reads run meanwhile.
-const resolving = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
-// The config of each repository as the watcher reads it, the user config with the cedarloom.json text of its default branch (null
-// where it has none): one loader process for all of them, which reads each agent's model list once. A repository whose config the
-// loader refuses gets the refusal.
-async function configsOf(files: Map<string, string | null>): Promise<Map<string, Resolved | Error>> {
-  const out = await started(process.execPath, [loaderPath(), '--repos'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input: JSON.stringify(Object.fromEntries(files)) });
-  if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
-  const printed = JSON.parse(out.stdout) as Record<string, Resolved | { error: string }>;
-  return new Map([...files.keys()].map((repo) => {
-    const cfg = printed[repo];
-    return [repo, cfg === undefined ? new Error(`${repo}: no config printed`) : 'error' in cfg ? new Error(`${repo}: ${cfg.error}`) : cfg];
-  }));
-}
-// repo's config of configsOf, or its refusal thrown.
-function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolved {
-  const own = configs.get(repo) ?? new Error(`${repo}: no config printed`);
-  if (own instanceof Error) throw own;
-  return own;
-}
-// The config of one repository (configsOf).
-const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
-type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
-// Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
-function enabledOf({ watch }: Resolved, repo: string): boolean {
-  const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
-  const own = (repos: Record<string, WatchEntry> | undefined) => Object.entries(repos ?? {}).find(([k]) => same(k, repo))?.[1]?.enabled;
-  return own(owner?.repos) ?? own(watch.repos) ?? owner?.enabled ?? true;
-}
-// The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
-const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg, r));
 
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
@@ -2726,7 +2512,7 @@ async function main(c: Command) {
     case 'help': return console.log(`${USAGE}\n\n${agentLine()}`);
     case 'version': return console.log(VERSION);
     case 'start': return start(c.debug);
-    case 'stop': mismatchAllowed = true; return stop();
+    case 'stop': allowMismatch(); return stop();
     case 'status': return status(c.json);
     // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
     case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
@@ -2762,8 +2548,8 @@ async function main(c: Command) {
       return console.log(JSON.stringify(JSON.parse(out.stdout), null, 2));
     }
     case 'poll': return console.log(`watcher: ${String(watcher('poll')['watcher'])}`);
-    case 'update': mismatchAllowed = true; return update();
-    case 'doctor': mismatchAllowed = true; if (await doctor(c.json)) process.exitCode = 1; return;
+    case 'update': allowMismatch(); return update();
+    case 'doctor': allowMismatch(); if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
     case 'clean': {
       const out = await watcherAsync<{ rows?: CleanRow[]; watcher?: string }>('clean', ...(c.dryRun ? ['--dry-run'] : []));
