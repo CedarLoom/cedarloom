@@ -183,10 +183,16 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SECRETS = ['signingKey', 'claudeToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
+type AppSource = { app: { client: string; key: Secret } };
+type TokenSource = Secret | AppSource;
+const APP_CLIENT = /^Iv[0-9A-Za-z.]{2,64}$/;
 const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
+const GITHUB_TOKEN_RULE = `${SECRET_RULE}, or { "app": { "client": "<GitHub App client ID>", "key": <file or command> } }`;
 // Whether v names a secret by a file or a command, each by an absolute path. The error for it never shows v, which may be the secret.
-const isSecret = (v: unknown) => isObject(v) && Object.keys(v).length === 1
+const isSecret = (v: unknown): v is Secret => isObject(v) && Object.keys(v).length === 1
   && ((typeof v['file'] === 'string' && v['file'].startsWith('/')) || (isStrings(v['command']) && (v['command'] as string[])[0]?.startsWith('/') === true));
+const isAppSource = (v: unknown): v is AppSource => isObject(v) && Object.keys(v).length === 1 && isObject(v['app'])
+  && Object.keys(v['app']).length === 2 && typeof v['app']['client'] === 'string' && APP_CLIENT.test(v['app']['client']) && isSecret(v['app']['key']);
 // Whether v is notify.command: a program by its absolute path and its arguments, run with no shell. The error for it never shows v,
 // which may hold a webhook's secret.
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
@@ -290,7 +296,7 @@ type Resolved = {
   workerPermissionMode: string;
   // The source of each credential of a sandboxed worker, null when unset:
   // tokens holds the set ones by provider name.
-  workers: { tokens: Record<string, Secret> } & Record<typeof SECRETS[number], Secret | null>;
+  workers: { tokens: Record<string, TokenSource> } & Record<typeof SECRETS[number], Secret | null>;
   session: string;
   // The sandbox a plain session worker's agent CLI runs in (providers/sandbox): none or srt; and the only hosts an srt worker
   // reaches, none for its open network.
@@ -906,7 +912,7 @@ function userErrors(doc: unknown): string[] {
       if (tokens !== undefined) {
         const badTokens = unknownKeys(tokens, 'workers.tokens', TOKEN_PROVIDERS);
         if (badTokens.length || !isObject(tokens)) found.push(...badTokens);
-        else for (const [name, source] of entries(tokens)) if (!isSecret(source)) found.push(`workers.tokens.${name}: ${SECRET_RULE}`);
+        else for (const [name, source] of entries(tokens)) if (!(isSecret(source) || (name === 'github' && isAppSource(source)))) found.push(`workers.tokens.${name}: ${name === 'github' ? GITHUB_TOKEN_RULE : SECRET_RULE}`);
       }
     }
   }
@@ -1684,7 +1690,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
     mergeHours: (user['mergeHours'] as string | undefined) ?? MERGE_HOURS,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
-    workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
+    workers: { tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, TokenSource> } | undefined)?.tokens ?? {})) as Record<string, TokenSource>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     sandboxDomains: (user['sandboxDomains'] as string[] | undefined) ?? [],
@@ -1923,8 +1929,9 @@ function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
   // A credential's command shows its program alone: its arguments stay out, as in the text.
-  const shownSource = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
-  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSource(result.workers[key])])) };
+  const shownSecret = (source: Secret | null) => (source && 'command' in source ? { command: source.command[0] ?? '' } : source);
+  const shownSource = (source: TokenSource | null) => (source && 'app' in source ? { app: { client: source.app.client, key: shownSecret(source.app.key) } } : shownSecret(source));
+  const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSecret(result.workers[key])])) };
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
   return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, repo: repo ?? null };
@@ -2039,7 +2046,7 @@ function main() {
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   // The form and its path or program only: a command's arguments stay out.
-  const form = (source: Secret | null) => (!source ? 'not set' : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
+  const form = (source: TokenSource | null): string => (!source ? 'not set' : 'app' in source ? `app ${shown(source.app.client)} (${form(source.app.key)})` : 'file' in source ? `file ${shown(source.file)}` : `command ${shown(source.command[0] ?? '')}`);
   for (const key of SECRETS) console.log(`workers.${key}: ${form(result.workers[key])}`);
   const tokens = Object.entries(result.workers.tokens);
   if (!tokens.length) console.log('workers.tokens: none');
@@ -2232,7 +2239,9 @@ function configSchema(): Schema {
     mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({
-      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
+      tokens: fields(Object.fromEntries(TOKEN_PROVIDERS.map((name) => [name, name === 'github'
+        ? { anyOf: [secretSchema('A sandboxed worker\'s token for the github provider, narrowed to the watched repositories.'), { ...fields({ app: { ...fields({ client: pattern(APP_CLIENT, 'The GitHub App client ID.'), key: secretSchema('The GitHub App RSA private key.') }, 'A GitHub App that mints short-lived repository-scoped tokens.'), required: ['client', 'key'] } }, 'A GitHub App credential.'), required: ['app'] }], description: 'A sandboxed or Colab worker\'s GitHub token source: a secret file/command or a GitHub App { app: { client, key } }.' }
+        : secretSchema(`A sandboxed worker's token for the ${name} provider, narrowed to the watched repositories.`)])), 'A sandboxed worker\'s token for each repository and issue provider of its repository, by provider name.'),
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
