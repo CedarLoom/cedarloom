@@ -124,16 +124,8 @@ test('ext add pins and validates', (t) => {
   const headAdd = runExt(env, 'add', repoUrl);
   assert.equal(headAdd.status, 0, headAdd.stderr);
   assert.match(headAdd.stdout, new RegExp(`sample-ext 2\\.0\\.0 at ${secondCommit} from `));
-  assert.equal(statSync(store).mode & 0o777, 0o700);
   const recordsFile = join(store, 'extensions.json');
-  const fd = openSync(recordsFile, 'r');
-  let records;
-  try {
-    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
-    records = JSON.parse(readFileSync(fd, 'utf8'));
-  } finally {
-    closeSync(fd);
-  }
+  const records = JSON.parse(readFileSync(recordsFile, 'utf8'));
   assert.equal(records['sample-ext'].commit, secondCommit);
   assert.equal(records['sample-ext'].approved, false);
   assert.equal(records['sample-ext'].source, repoUrl);
@@ -143,6 +135,13 @@ test('ext add pins and validates', (t) => {
   assert.equal(dup.status, 1);
   assert.match(dup.stderr, /sample-ext is in the store already/);
   assert.equal(JSON.parse(readFileSync(recordsFile, 'utf8'))['sample-ext'].commit, secondCommit);
+  assert.equal(statSync(store).mode & 0o777, 0o700);
+  const fd = openSync(recordsFile, 'r');
+  try {
+    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+  } finally {
+    closeSync(fd);
+  }
 
   // 4. With --commit pointing to earlier non-tip commit (uppercase hex accepted & lower-cased).
   const rootOld = join(root, 'state-old');
