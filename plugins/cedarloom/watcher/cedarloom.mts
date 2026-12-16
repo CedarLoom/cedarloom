@@ -1200,7 +1200,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       return false;
     }
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', appBot: poll.appBot ?? null, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
+  const adopted = adoptRed(prs, { base, self: poll.self ?? '', appBot: namesOf(repo).repository === 'github' ? poll.appBot ?? null : null, codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.checks) });
   if (adopted) {
     mark.adopted = adopted.number;
     noteHeld(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`, 'merges');
@@ -1793,7 +1793,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // A full list may leave out some of the workers' own: the watcher's (and its configured GitHub App bot's) are read on their own, up to
   // 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll
   // changes on it counts.
-  const appSlug = poll.appBot?.endsWith('[bot]') ? poll.appBot.slice(0, -5) : null;
+  const earlyAppBot = namesOf(repo).repository === 'github' ? poll.appBot ?? null : null;
+  const appSlug = earlyAppBot?.endsWith('[bot]') ? earlyAppBot.slice(0, -5) : null;
   const ownOpen = () => {
     const by = [
       ...repositoryOf(repo).pullRequests(repo, { state: 'open', author: '@me', limit: 1000 }),
@@ -1853,9 +1854,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     poll.labelled.add(repo.toLowerCase());
   }
   const writes = writers((login) => repositoryOf(repo).permission(repo, login));
-  // Follow-ups and merges only for the watcher's login, its configured GitHub App's bot, a trustedAuthors login or a code owner (watch.mts outsider).
+  // Follow-ups and merges only for the watcher's login, its configured GitHub App's bot (on GitHub repositories), a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
-  const mergers = [poll.self ?? '', ...(poll.appBot ? [poll.appBot] : []), ...cfg.trustedAuthors, ...owners];
+  const repoBot = cfg.providers.repository === 'github' ? poll.appBot ?? null : null;
+  const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
   // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed), first in the start
   // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
@@ -1960,7 +1962,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
-      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, poll.appBot ?? null]);
+      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
       const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
@@ -1985,13 +1987,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
         if (job?.issue !== undefined) {
-          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', poll.appBot);
+          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: poll.appBot ?? null, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -2102,7 +2104,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
           // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
           const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
-          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', poll.appBot) : null;
+          const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {
             line = `not merged, labelled ${NEEDS_OWNER}: ${hold.owner}`;
