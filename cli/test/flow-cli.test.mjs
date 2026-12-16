@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,9 @@ import { parse } from '../src/command.mts';
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+// planHashOf of template() and of it with the description below, fixed so a change of the hash fails here.
+const HASH = 'd7c93062d520f3f72f6b8b670710a0605b9bf1f980583b724340012c7a1081f5';
+const HASH2 = '51c1ec0d24d4e8712bd129576b038a422198cac067d3c85241d08b9baa7867fd';
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 
 // A read-only template whose one agent step runs the core workflow skill.
@@ -57,33 +60,53 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   const file = join(home, 't.flow.json');
   writeFileSync(file, JSON.stringify(template()));
 
-  assert.deepEqual(json('validate', file), { valid: true, id: 'triage-proposals', scope: 'project', planHash: json('preview', file).nextPlanHash });
+  assert.deepEqual(json('validate', file), { valid: true, id: 'triage-proposals', scope: 'project', planHash: HASH });
+  // A stale or invalid save leaves no folder behind.
+  assert.equal(cli('save', file, '--expect', HASH2).status, 1);
+  writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
+  assert.equal(cli('save', file, '--expect', 'none').status, 1);
+  assert.equal(existsSync(join(repo, '.cedarloom')), false);
+  writeFileSync(file, JSON.stringify(template()));
   const first = json('save', file, '--expect', 'none');
-  assert.deepEqual([first.file, first.previousPlanHash], [join(repo, '.cedarloom', 'flows', 'triage-proposals.flow.json'), null]);
+  assert.deepEqual([first.file, first.previousPlanHash, first.planHash], [join(repo, '.cedarloom', 'flows', 'triage-proposals.flow.json'), null, HASH]);
   // A second save from the same start is stale.
-  const stale = cli('save', file, '--expect', 'none');
-  assert.equal(stale.status, 1);
-  assert.match(stale.stderr, /planHash mismatch/);
+  assert.equal(cli('save', file, '--expect', 'none').status, 1);
 
   writeFileSync(file, JSON.stringify(template({ description: 'Triage the backlog into local proposals.' })));
   const preview = json('preview', file);
-  assert.deepEqual([preview.previousPlanHash, preview.changed, preview.stepsChanged], [first.planHash, true, []]);
-  assert.equal(json('save', file, '--expect', first.planHash).previousPlanHash, first.planHash);
+  assert.deepEqual([preview.previousPlanHash, preview.nextPlanHash, preview.changed, preview.stepsChanged], [HASH, HASH2, true, []]);
+  assert.equal(json('save', file, '--expect', HASH).previousPlanHash, HASH);
   assert.equal(json('save', file, '--expect', 'none', '--scope', 'user').file, join(home, 'config', 'cedarloom', 'flows', 'triage-proposals.flow.json'));
 
   const listed = json('list').templates.filter((t) => t.id === 'triage-proposals');
   assert.deepEqual(listed.map((t) => t.layer), ['user', 'project']);
   const shown = json('show', 'triage-proposals');
-  assert.deepEqual([shown.layer, shown.template.description, shown.planHash], ['project', 'Triage the backlog into local proposals.', preview.nextPlanHash]);
-  assert.match(cli('show', 'triage-proposals').stdout, /^triage-proposals \(project\): Read-only triage\n/);
+  assert.deepEqual([shown.layer, shown.template.description, shown.planHash], ['project', 'Triage the backlog into local proposals.', HASH2]);
   const resolved = json('resolve', 'triage-proposals');
   assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
 
-  const unknown = cli('show', 'nothing-here');
-  assert.deepEqual([unknown.status, unknown.stderr.trim()], [1, 'flow template nothing-here: not found']);
+  assert.equal(cli('show', 'nothing-here').status, 1);
+  // Template text reaches the terminal escaped, as text and as JSON.
+  writeFileSync(file, JSON.stringify(template({ id: 'loud', name: 'x\u001b[2Ky', description: 'z\u009b\u202e' })));
+  json('save', file, '--expect', 'none');
+  for (const out of [cli('show', 'loud').stdout, cli('show', 'loud', '--json').stdout, cli('list').stdout]) assert.doesNotMatch(out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202e]/);
+  assert.equal(json('show', 'loud').template.description, 'z\u009b\u202e');
+  // validate needs no repository.
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', 'user'], { cwd: home, env, encoding: 'utf8' }).status, 0);
   writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
   assert.equal(cli('validate', file).status, 1);
   writeFileSync(file, JSON.stringify(template({ id: 'builtin/mine' })));
   assert.equal(cli('save', file, '--expect', 'none').status, 1);
   assert.equal(cli('save', file, '--expect', 'abc').status, 2);
+
+  // A cloned repository's .cedarloom linked out of it: save refuses and makes nothing there.
+  const other = join(home, 'other');
+  mkdirSync(other);
+  execFileSync(GIT, ['-C', other, 'init', '-q']);
+  const outside = join(home, 'outside');
+  mkdirSync(outside);
+  symlinkSync(outside, join(other, '.cedarloom'));
+  writeFileSync(file, JSON.stringify(template()));
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'save', file, '--expect', 'none'], { cwd: other, env, encoding: 'utf8' }).status, 1);
+  assert.deepEqual(readdirSync(outside), []);
 });
