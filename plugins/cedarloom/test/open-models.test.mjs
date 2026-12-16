@@ -60,6 +60,8 @@ test('a route sends credentials only over https or loopback http, rejects non-ht
     { OPENAI_COMPATIBLE_BASE_URL: 'http://user:pass@example.com/v1' },
     { OPENAI_COMPATIBLE_BASE_URL: 'ftp://example.com/v1' },
     { OPENAI_COMPATIBLE_BASE_URL: 'file:///tmp/v1' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'https://', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://' },
   ];
   for (const env of refused) assert.deepEqual(await routes([model], env, [openaiCompatible], okFetcher), { [model]: null });
   const allowed = [

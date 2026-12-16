@@ -39,9 +39,10 @@ const idOf = (p: ModelProvider, model: string) => (p.ids === 'any' ? model : p.i
 // https:// or loopback http://, and follows no redirect. Never throws.
 async function takes(p: ModelProvider, endpoint: { baseUrl: string; key?: string }, fetcher: typeof fetch): Promise<boolean | Set<unknown>> {
   try {
-    const target = new URL(`${endpoint.baseUrl.replace(/\/+$/, '')}${p.listed ? '/models' : (p.probe ?? '/models')}`);
+    const target = new URL(endpoint.baseUrl);
     if (target.protocol !== 'https:' && target.protocol !== 'http:') return false;
     if ((endpoint.key || target.username || target.password) && target.protocol !== 'https:' && !LOOPBACK.has(target.hostname)) return false;
+    target.pathname = `${target.pathname.replace(/\/+$/, '')}${p.listed ? '/models' : (p.probe ?? '/models')}`;
     const answer = await fetcher(target.href, { headers: endpoint.key ? { authorization: `Bearer ${endpoint.key}` } : {}, redirect: 'error', signal: AbortSignal.timeout(PROBE_MS) });
     if (!answer.ok) return false;
     if (!p.listed) return true;
