@@ -712,6 +712,8 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
   const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
+  // A container runs the pinned CLI the host's names.
+  if (box.engine && !cli) throw refusal(`refused start: ${box.name}: ${agent(worker.agent).program} is in no absolute folder of PATH, and it names the CLI the container runs`);
   // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
   const own = agent(worker.agent).token;
   if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
@@ -799,6 +801,10 @@ function refuseOldClaude(cli: string, worker: Worker, dir: string, ms = 20_000) 
   if (below) throw refusal(`refused start: claude --version prints ${have ? have.join('.') : 'no version'}, and a worker needs Claude Code ${min.join('.')} or later: run claude update, then restart the watcher`);
 }
 
+// Codex's and Antigravity's own sandboxes do not start in a container, which holds the worker instead: there each runs without one,
+// in auto too, so no probe of the host's agy holds it.
+const inBox = (worker: Worker, box: SandboxProvider | undefined): Worker => box?.engine && worker.agent !== 'claude' ? { ...worker, mode: 'bypassPermissions' } : worker;
+
 // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
 export function refuseFallback(cli: string, worker: Worker, dir: string) {
@@ -818,9 +824,7 @@ export function refuseFallback(cli: string, worker: Worker, dir: string) {
 // process's stdin, which launch writes and closes and run reads first; its CLI's stderr reaches worker.log without them.
 async function run(output: string, cli: string, json: string, name: string, boxJob: string, accountArg = '') {
   const box = sandbox(name), given = JSON.parse(boxJob) as SandboxJob;
-  // Codex's own sandbox does not start in a container, which holds the worker instead: there it runs without one in auto too.
-  const asked = JSON.parse(json) as Worker;
-  const worker: Worker = box.engine && asked.agent === 'codex' ? { ...asked, mode: 'bypassPermissions' } : asked;
+  const worker = inBox(JSON.parse(json) as Worker, box);
   const account = accountArg ? cswapAccount(accountArg) : undefined;
   let tokens: Tokens | undefined;
   if (box.name !== 'none') {
@@ -974,7 +978,7 @@ function start(argv: string[]) {
   const excluded = [RESULT, BRIEF];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
-    refuseFallback(program(agent(worker.agent).program), worker, dir);
+    refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
@@ -1090,7 +1094,7 @@ function continueJob(id: string, argv: string[]) {
   if (clone && credentialed(git(old.worktree, 'remote', 'get-url', 'origin'))) throw refusal('refused start: the origin URL of the job\'s clone carries a user name or password, which the sandboxed worker would read: start a new worker');
   if (clone !== cloned({ sandbox: boxed.box.name })) throw new Error(`the job's worktree is ${clone ? 'a clone of its own' : 'a linked worktree of the clone'}, and sandbox ${boxed.box.name} runs in ${clone ? 'a linked worktree' : 'a clone of its own'}: continue it with its own sandbox, or start a new worker`);
   refuseOldClaude(program(agent(worker.agent).program), worker, join(jobsDir(), id), boxed.credentials ? VERSION_MS : undefined);
-  refuseFallback(program(agent(worker.agent).program), worker, join(jobsDir(), id));
+  refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed.box), join(jobsDir(), id));
   const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   // The old job's folder goes below, with anything in it.
   if (inside(resolve(old.worktree), join(jobsDir(), id))) throw new Error('the job\'s worktree lies in its job folder, which continue removes: start a new worker');

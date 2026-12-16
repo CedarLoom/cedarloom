@@ -180,7 +180,7 @@ const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: 
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
-export const SECRETS = ['signingKey', 'claudeToken', 'codexToken'] as const;
+export const SECRETS = ['signingKey', 'claudeToken', 'codexToken', 'antigravityToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
 type AppSource = { app: { client: string; key: Secret } };
@@ -2172,6 +2172,7 @@ const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
   claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
   codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
+  antigravityToken: 'A container-sandboxed Antigravity worker\'s Gemini API key, billed at API rates.',
 };
 // A credential's source: a file or a command that prints it.
 const secretSchema = (description: string): Schema => ({ anyOf: [
@@ -2296,7 +2297,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude or Codex workers).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or Antigravity workers).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
