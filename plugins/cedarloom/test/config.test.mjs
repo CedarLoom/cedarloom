@@ -320,7 +320,7 @@ test('config: providers come field by field from the user and local config, gith
   const at = setup({ user: { providers: { issues: 'github' }, repos: { 'owner/repo': { providers: { repository: 'github' } } } } });
   assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).providers, { repository: 'github', issues: 'github' });
   assert.throws(() => resolveConfig(setup({ project: { providers: { repository: 'github' } } })), /cedarloom\.json: providers:/);
-  assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'gitlab' } } })), /providers\.repository: must be one of github/);
+  assert.throws(() => resolveConfig(setup({ user: { providers: { repository: 'bitbucket' } } })), /providers\.repository: must be one of github/);
   assert.throws(() => resolveConfig(setup({ user: { providers: { tracker: 'github' } } })), /providers\.tracker: unknown key/);
 });
 
