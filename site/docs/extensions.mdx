@@ -6,7 +6,7 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list` and `ext remove` ship now; approval, update, catalog status and `ext run` follow in CedarLoom/cedarloom#1569 and CedarLoom/cedarloom#1570.
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list`, `ext approve`, `ext update` and `ext remove` ship now; `ext run` follows in CedarLoom/cedarloom#1570.
 
 ## The manifest
 
@@ -33,19 +33,22 @@ An extension is a package you approve that adds to CedarLoom: CLI commands, app 
 
 ## The store
 
-- `cedarloom ext add <git url> [--commit <sha>]` installs an extension in user scope only, in `$XDG_STATE_HOME/cedarloom/extensions/` (`~/.local/state/cedarloom/extensions/`, mode `0700`), one folder per `id`. It reads `cedarloom-extension.json` directly from git's object database (never through a symbolic link, capped at 64 KiB), fetches with hooks, submodules and filters off, and runs nothing from the extension.
-- Records live in `$XDG_STATE_HOME/cedarloom/extensions/extensions.json` (mode `0600`), storing each extension's `source`, pinned `commit`, `approved` state (`false` on `add`), `added` timestamp and validated `manifest`.
-- Each extension is pinned to one full 40- or 64-character commit id (the remote `HEAD` without `--commit`). It never follows a branch.
-- `cedarloom ext list [--json]` prints each extension's `id`, `version`, `commit`, approval state, `source` and contributions from `extensions.json`.
+- `cedarloom ext add <git url | catalog id> [--commit <sha>]` installs an extension in user scope only, in `$XDG_STATE_HOME/cedarloom/extensions/` (`~/.local/state/cedarloom/extensions/`, mode `0700`), one folder per `id`. It reads `cedarloom-extension.json` directly from git's object database (never through a symbolic link, capped at 64 KiB), fetches with hooks, submodules and filters off, and runs nothing from the extension.
+- Records live in `$XDG_STATE_HOME/cedarloom/extensions/extensions.json` (mode `0600`), storing each extension's `source`, pinned `commit`, `approved` state (`false` on `add` and `update`), `approvedAt`/`approvedCommit` once approved, `added` timestamp and validated `manifest`.
+- Each extension is pinned to one full 40- or 64-character commit id (the catalog entry's commit for a catalog id, or the remote `HEAD` without `--commit`). It never follows a branch.
+- `cedarloom ext list [--json] [--catalog]` prints each extension's `id`, `version`, `commit`, approval state, catalog status (`match`, `different-commit`, `unlisted`), `source` and contributions from `extensions.json`, or the approved catalog entries with `--catalog`.
+- `cedarloom ext update <id> [--commit <sha>]` fetches the remote `HEAD` (or given commit) from the stored `source`, validates the manifest, swaps the store folder atomically when changed, and clears approval so you approve the new commit again before use.
 - `cedarloom ext remove <id>` removes the extension's record and folder from the store.
 - A new commit or a changed manifest needs your approval again before it runs.
 - A project `cedarloom.json` may only request extensions: `doctor` and `setup` name the missing ones. It never installs or approves one.
 
 ## Approval
 
-- An extension in the approved catalog installs with one confirm (CedarLoom/cedarloom#1569).
-- Any other shows a warning that it is not reviewed, and installs only once you type its `id` back, a typed confirm no script answers by accident.
-- Once the catalog lands (CedarLoom/cedarloom#1569), `cedarloom ext list` will also show whether the catalog lists each extension.
+- The approved catalog lives in `plugins/cedarloom/core/extension-catalog.json` (owner-protected; starts empty).
+- `cedarloom ext approve <id> [--yes | --confirm <id>]` prints the extension's source, commit, catalog status, description and every contribution, then marks that commit approved.
+- An extension whose `id`, `repository` and `commit` match the approved catalog approves with one confirm (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
+- Any other extension (unlisted, different repository URL or different commit) shows a warning that it is not reviewed, refuses `--yes`, and approves only once you type its `id` back (or pass `--confirm <id>`), a typed confirm no script answers by accident.
+- The guard refuses `cedarloom ext approve` in agent sessions so an agent cannot approve outside code for itself.
 
 ## The limits of an extension process
 

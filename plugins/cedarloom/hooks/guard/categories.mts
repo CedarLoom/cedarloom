@@ -13,6 +13,7 @@ export const REMOVAL = "a removal of an issue without the owner's consent (a clo
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
 export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
+export const CLI_EXT_APPROVE = "cedarloom ext approve, the owner's approval of outside extension code";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs allowRemovals. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
@@ -50,6 +51,7 @@ export const NEXT: Record<string, string> = {
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
   [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}.`,
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
+  [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` themselves after reviewing the extension.',
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',
   [GL_BODY]: 'Ask the owner: they edit it on GitLab, or set allowRemovals in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
