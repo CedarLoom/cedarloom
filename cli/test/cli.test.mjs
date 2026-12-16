@@ -27,6 +27,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['watch', 'list', '--json'], { name: 'watch list', json: true }],
     [['config', 'show'], { name: 'config show', json: false }],
     [['config', 'show', '--json'], { name: 'config show', json: true }],
+    [['capabilities', '--json'], { name: 'capabilities' }],
+    [['capabilities', '--help'], { name: 'help' }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
     [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false, json: false }],
@@ -76,7 +78,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'list', '--json'], { name: 'ext', args: ['list', '--json'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -2087,4 +2089,32 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   const missing = cli('ext', 'remove', 'no-such-ext');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no-such-ext is not in the store/);
+});
+
+test('cli: capabilities --json prints active plugin version, features, providers and skills with zero network or model calls, and exits non-zero without an installed plugin', () => {
+  const { home, env } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));
+  // Empty PATH and isolated cwd prove zero external CLI, network, model or repo-config calls are needed.
+  const runCaps = () => spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '' }, encoding: 'utf8' });
+  const ok = runCaps();
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout), {
+    active: true,
+    version: VERSION,
+    features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true },
+    providers: { repository: 'github', issues: 'linear' },
+    skills: ['assistant', 'audit', 'backlog', 'kaizen', 'maintain', 'research', 'scout', 'setup', 'spec', 'workflow'],
+  });
+  // Uninstalled plugin exits non-zero with no JSON on stdout.
+  rmSync(join(home, 'claude', 'plugins', 'installed_plugins.json'));
+  const missing = runCaps();
+  assert.notEqual(missing.status, 0);
+  assert.equal(missing.stdout, '');
+  // Stale install path (folder missing on disk) also exits non-zero.
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(home, 'missing-plugin'), version: VERSION }] },
+  }));
+  const stale = runCaps();
+  assert.notEqual(stale.status, 0);
+  assert.equal(stale.stdout, '');
 });
