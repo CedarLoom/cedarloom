@@ -199,6 +199,25 @@ test('the judge role: unset, the judge comes from models.light; set, from models
   assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ agent: 'claude', model: 'haiku', effort: 'medium' }]);
 });
 
+test('a Colab judge grades every due prompt of a scoring pass in one batch, and a prompt it gave no answer stays ungraded', () => {
+  const COLAB = { agent: 'opencode', model: 'colab/Qwen/Qwen3.6-27B-FP8' };
+  const m = machine({ models: { judge: [COLAB] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency', 'verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-clean'])]);
+  const batches = [];
+  const batch = (c, prompts) => {
+    batches.push([c, prompts.length]);
+    return prompts.map((p, i) => (i === 3 ? { error: 'the batch gave no answer' } : { text: first(null, p).text, tokens: { input: 7, output: 3, cacheWrite: 0 } }));
+  };
+  const logged = [];
+  const rows = score({ env: m.env, since: SINCE, judge: () => assert.fail('no single judge call'), batch, now, log: (l) => logged.push(l) });
+  assert.deepEqual(batches, [[COLAB, 4]]);
+  assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.judge, r.tokens]), [
+    ['job-a', 'efficiency', 'efficient', COLAB, { input: 7, output: 3, cacheWrite: 0 }],
+    ['job-a', 'verbosity', 'concise', COLAB, { input: 7, output: 3, cacheWrite: 0 }],
+    ['job-b', 'efficiency', 'efficient', COLAB, { input: 7, output: 3, cacheWrite: 0 }],
+  ]);
+  assert.deepEqual(logged, ['job-b: verbosity not graded: the batch gave no answer']);
+});
+
 test('judge records tokens: a Claude Code or Codex judge\'s input, output and cache write tokens go on its row', () => {
   const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
   const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));

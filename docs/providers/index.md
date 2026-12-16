@@ -30,6 +30,7 @@ The other capabilities:
 | session | `plain`, `terminal`, `orca` or a command of your own | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt` | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
+| batch | `colab` (experimental) | a `models.judge` candidate `{ "agent": "opencode", "model": "colab/<repo id>" }` ([Colab](colab.md)) |
 
 ## Pick the Git host and the tracker
 
