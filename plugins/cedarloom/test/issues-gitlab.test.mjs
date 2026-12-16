@@ -46,7 +46,7 @@ test('gitlab registry and reads', () => withEnv(
     assert.equal(status('issues', 'gitlab').experimental, true);
     assert.equal(status('issues', 'gitlab').guarded, true);
     const { run, calls } = replay(['list', 'list', 'issue', 'issue', 'issue', 'closed-by', 'not-found', 'issue', 'closed-by', 'not-found', 'issue', 'label-events', 'not-found', 'issue', 'notes']);
-    const p = hosted({ repository: 'github', issues: 'gitlab' }, run).issues;
+    const p = hosted({ repository: 'github', issues: 'gitlab' }, { issues: run }).issues;
     const listed = p.list('example/project', { state: 'open', label: 'bug', search: 'login', limit: 20 });
     assert.match(calls[0].url, /^https:\/\/gitlab\.example\.com\/api\/v4\/projects\/example%2Fproject\/issues\?/);
     assert.equal(calls[0].headers['PRIVATE-TOKEN'], 'glpat-test');
@@ -163,5 +163,8 @@ test('gitlab writes, quick actions, events and blockers', () => withEnv(
     p.removeBlocker('example/project', 1, '4:14');
     assert.equal(calls[25].method, 'DELETE');
     assert.match(calls[25].url, /\/issues\/1\/links\/1$/);
+    // Reject cross-origin Link: rel="next" headers so tokens never leave the configured GitLab host.
+    const badLink = replay([JSON.stringify({ status: 200, headers: { link: '<https://evil.example/api/v4/issues?page=2>; rel="next"' }, body: '[]' })]);
+    assert.throws(() => gitlabIssues(badLink.run).list('example/project', { state: 'open', limit: 20 }), /origin mismatch/);
   },
 ));

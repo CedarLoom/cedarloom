@@ -51,10 +51,10 @@ test('azure registry and Services reads', () => withEnv(
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'updates', 'not-found', 'work-item', 'comments',
     ]);
-    const p = hosted({ repository: 'github', issues: 'azure' }, run).issues;
+    const p = hosted({ repository: 'github', issues: 'azure' }, { issues: run }).issues;
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
     const listed = p.list(repo, { state: 'open', label: 'cl:ready', search: 'auth', limit: 20 });
-    assert.match(calls[0].url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?/);
+    assert.match(calls[0].url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?api-version=7\.1&timePrecision=true&/);
     assert.equal(calls[0].headers.Authorization, `Basic ${Buffer.from(':az-pat').toString('base64')}`);
     assert.match(calls[0].body.query, /\[System\.Tags\] CONTAINS 'cl:ready'/);
     assert.deepEqual(listed[0], {
@@ -150,7 +150,7 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     p.close(repo, 294, { duplicateOf: 100, comment: 'Duplicate of 100' });
     assert.deepEqual(calls[4].body, [
       { op: 'add', path: '/fields/System.State', value: 'Closed' },
-      { op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Duplicate-Forward', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/100' } },
+      { op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Duplicate-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/100' } },
     ]);
     p.reopen(repo, 294);
     assert.deepEqual(calls[5].body, [{ op: 'add', path: '/fields/System.State', value: 'Active' }]);

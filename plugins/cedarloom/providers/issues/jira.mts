@@ -143,7 +143,8 @@ export function markdownToAdf(markdown: string): AdfNode {
       i++;
       while (i < lines.length && !/^```\s*$/.test(lines[i] ?? '')) body.push(lines[i++] ?? '');
       if (i < lines.length) i++;
-      content.push({ type: 'codeBlock', ...(lang ? { attrs: { language: lang } } : {}), content: [{ type: 'text', text: body.join('\n') }] });
+      const text = body.join('\n');
+      content.push({ type: 'codeBlock', ...(lang ? { attrs: { language: lang } } : {}), content: text ? [{ type: 'text', text }] : [] });
       continue;
     }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
@@ -227,8 +228,10 @@ function changelogEvents(histories: JiraHistory[]): IssueEvent[] {
   return events;
 }
 
+// Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
+const etagCache = new Map<string, { etag: string; body: string }>();
+
 export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
-  const etagCache = new Map<string, { etag: string; body: string }>();
   const config = () => {
     const raw = (process.env['JIRA_URL'] || 'https://jira.atlassian.net').replace(/\/+$/, '');
     const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -246,11 +249,47 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
   };
   const encodeBody = (text: string, cloud: boolean) => (cloud ? markdownToAdf(text) : text);
 
-  const getJson = <T,>(path: string, cached = false): T => {
+  const getJson = <T,>(path: string, cached = false, cacheable?: (data: T) => boolean): T => {
     const { api, headers } = config();
     const url = `${api}${path}`;
-    if (cached) return JSON.parse(conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache).body) as T;
+    if (cached) {
+      const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache, cacheable ? (r) => cacheable(JSON.parse(r.body) as T) : undefined);
+      return JSON.parse(res.body) as T;
+    }
     return json<T>(run, 'GET', url, { headers }).data;
+  };
+
+  // Searches issues via /rest/api/3/search/jql (nextPageToken) on Cloud and /rest/api/2/search (startAt) on Data Center.
+  const searchIssues = (jql: string, fields: string[], limit: number): JiraIssue[] => {
+    const { cloud, api, headers } = config();
+    const out: JiraIssue[] = [];
+    if (cloud) {
+      let nextPageToken: string | undefined;
+      while (out.length < limit) {
+        const maxResults = Math.min(100, limit - out.length);
+        const { data } = json<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(run, 'POST', `${api}/search/jql`, {
+          headers,
+          body: { jql, maxResults, fields, ...(nextPageToken ? { nextPageToken } : {}) },
+        });
+        out.push(...(data.issues ?? []));
+        if (data.isLast || !data.nextPageToken || !data.issues?.length) break;
+        nextPageToken = data.nextPageToken;
+      }
+      return out.slice(0, limit);
+    }
+    let startAt = 0;
+    while (out.length < limit) {
+      const maxResults = Math.min(100, limit - out.length);
+      const { data } = json<{ issues: JiraIssue[]; total?: number }>(run, 'POST', `${api}/search`, {
+        headers,
+        body: { jql, startAt, maxResults, fields },
+      });
+      const batch = data.issues ?? [];
+      out.push(...batch);
+      startAt += batch.length;
+      if (!batch.length || (data.total !== undefined && out.length >= data.total)) break;
+    }
+    return out.slice(0, limit);
   };
 
   const readChangelog = (repo: string, n: number, cached: boolean): IssueEvent[] => {
@@ -260,18 +299,15 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
 
   return {
     list: (repo, { state, label, search, limit }) => {
-      const { base, api, headers } = config();
+      const { base } = config();
       const parts = [`project = "${escapeJql(repo)}"`];
       if (state === 'open') parts.push('statusCategory != Done');
       else if (state === 'closed') parts.push('statusCategory = Done');
       if (label !== undefined) parts.push(`labels = "${escapeJql(label)}"`);
       if (search !== undefined) parts.push(`text ~ "${escapeJql(search)}"`);
       const jql = `${parts.join(' AND ')} ORDER BY created DESC`;
-      const { data } = json<{ issues: JiraIssue[] }>(run, 'POST', `${api}/search`, {
-        headers,
-        body: { jql, maxResults: limit, fields: ['summary', 'description', 'status', 'labels', 'created', 'updated', 'resolutiondate'] },
-      });
-      return data.issues.map((i): ListedIssue => {
+      const issues = searchIssues(jql, ['summary', 'description', 'status', 'labels', 'created', 'updated', 'resolutiondate'], limit);
+      return issues.map((i): ListedIssue => {
         const parsed = parseKey(i.key);
         return {
           number: parsed?.number ?? Number(i.id),
@@ -288,13 +324,8 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     updatedSince: (repo, since, limit) => {
-      const { api, headers } = config();
-      const jql = `project = "${escapeJql(repo)}" AND updated >= "${jqlDate(since)}" ORDER BY updated DESC`;
-      const { data } = json<{ issues: JiraIssue[] }>(run, 'POST', `${api}/search`, {
-        headers,
-        body: { jql, maxResults: limit, fields: ['summary', 'reporter', 'creator', 'labels'] },
-      });
-      return data.issues.map((i) => ({
+      const jql = `project = "${escapeJql(repo)}" AND updated >= "${escapeJql(jqlDate(since))}" ORDER BY updated DESC`;
+      return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels'], limit).map((i) => ({
         title: i.fields.summary ?? '',
         user: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
         labels: i.fields.labels ?? [],
@@ -384,8 +415,16 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     id: (repo, n) => getJson<{ id: string }>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=id`).id,
 
     lastComment: (repo, n) => {
-      const data = getJson<{ comments: JiraComment[] }>(`/issue/${encodeURIComponent(issueKey(repo, n))}/comment`);
-      return adfToMarkdown(data.comments.at(-1)?.body);
+      const { cloud } = config();
+      const encoded = encodeURIComponent(issueKey(repo, n));
+      if (cloud) {
+        const data = getJson<{ comments: JiraComment[] }>(`/issue/${encoded}/comment?orderBy=-created&maxResults=1`);
+        return adfToMarkdown(data.comments[0]?.body);
+      }
+      const first = getJson<{ total: number; comments: JiraComment[] }>(`/issue/${encoded}/comment?startAt=0&maxResults=1`);
+      if (first.total <= 1) return adfToMarkdown(first.comments[0]?.body);
+      const last = getJson<{ comments: JiraComment[] }>(`/issue/${encoded}/comment?startAt=${first.total - 1}&maxResults=1`);
+      return adfToMarkdown(last.comments.at(-1)?.body);
     },
 
     create: (repo, title, labels, body) => {
@@ -435,7 +474,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       const done = transitions.filter((t) => t.to.statusCategory?.key === 'done' || DONE_STATUS_RE.test(t.to.name));
       const target = done[0];
       if (!target) throw new Error(`Jira: no closing transition available for ${key}`);
-      const resolutionName = duplicateOf !== undefined ? 'Duplicate' : reason?.toLowerCase() === 'not_planned' ? "Won't Do" : 'Done';
+      const resolutionName = duplicateOf !== undefined ? 'Duplicate' : /^not[_ ]planned$/i.test(reason ?? '') ? "Won't Do" : 'Done';
       const hasResolution = target.fields !== undefined && Object.hasOwn(target.fields, 'resolution');
       json(run, 'POST', `${api}/issue/${encodeURIComponent(key)}/transitions`, {
         headers,
@@ -481,6 +520,7 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         const page = getJson<{ startAt: number; maxResults: number; total: number; comments: JiraComment[] }>(
           `/issue/${encodeURIComponent(key)}/comment?startAt=${startAt}&maxResults=100`,
           cached && startAt === 0,
+          (p) => p.total < 100 && p.comments.length >= p.total,
         );
         all.push(...page.comments);
         if (all.length >= page.total || !page.comments.length) break;

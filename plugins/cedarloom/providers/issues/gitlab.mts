@@ -50,8 +50,10 @@ function repoFromUrl(webUrl: string | undefined, fallback: string): string {
   }
 }
 
+// Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
+const etagCache = new Map<string, { etag: string; body: string }>();
+
 export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
-  const etagCache = new Map<string, { etag: string; body: string }>();
   const config = () => {
     const raw = (process.env['GITLAB_HOST'] || 'https://gitlab.com').replace(/\/+$/, '');
     const base = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -75,15 +77,16 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
     let first = true;
     while (url) {
       if (cached && first) {
-        const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache);
+        const currentUrl = url;
+        const res = conditionalGet(run, currentUrl, { Accept: 'application/json', ...headers }, etagCache, (r) => nextLink(r.headers['link'], currentUrl, api) === null);
         const page = JSON.parse(res.body) as T[];
         out.push(...page);
-        url = nextLink(res.headers['link']);
+        url = nextLink(res.headers['link'], currentUrl, api);
         first = false;
       } else {
         const res = json<T[]>(run, 'GET', url, { headers });
         out.push(...res.data);
-        url = nextLink(res.headers['link']);
+        url = nextLink(res.headers['link'], url, api);
         first = false;
       }
       if (limit !== undefined && out.length >= limit) return out.slice(0, limit);

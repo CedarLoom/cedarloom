@@ -88,7 +88,7 @@ cedarloom config set --scope local providers.issues forgejo
 
 The `azure` issue provider (`experimental`, guarded) talks to Azure Boards over the REST API (`_apis/wit`, `api-version=7.1`) on Azure DevOps Services (`dev.azure.com`) or an Azure DevOps Server collection URL set in `AZURE_DEVOPS_ORG_URL`. Set `AZURE_DEVOPS_EXT_PAT` to a personal access token with Work Items (and Code for pull request comments) scope, or configure `workers.tokens.azure` for sandboxed workers.
 
-Use `org/project/repo` (or `project/repo` / `project` when `AZURE_DEVOPS_ORG_URL` names the organization or collection) as the repository identifier. Lists run WIQL queries followed by `workitemsbatch`, labels map to `System.Tags` (`createLabel` is a no-op since tags are created on assignment), blockers use `Predecessor` (`System.LinkTypes.Dependency-Reverse`) relations, duplicates add a `System.LinkTypes.Duplicate-Forward` relation and close the work item, events come from `/updates`, and closing pull requests come from `ArtifactLink` pull request links.
+Use `org/project/repo` (or `project/repo` / `project` when `AZURE_DEVOPS_ORG_URL` names the organization or collection) as the repository identifier. Lists run WIQL queries followed by `workitemsbatch`, labels map to `System.Tags` (`createLabel` is a no-op since tags are created on assignment), blockers use `Predecessor` (`System.LinkTypes.Dependency-Reverse`) relations, duplicates add a `System.LinkTypes.Duplicate-Reverse` (`Duplicate Of`) relation and close the work item, events come from `/updates`, and closing pull requests come from `ArtifactLink` pull request links.
 
 ```sh
 cedarloom config set --scope local providers.issues azure

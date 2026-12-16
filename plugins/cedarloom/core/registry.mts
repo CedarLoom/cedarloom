@@ -70,8 +70,17 @@ const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, 
   return make(run);
 };
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
-// runner (the watcher's API budget for GitHub), a script's own runner or a test's otherwise. Throws on a name the capability does not know.
-export const hosted = (names: Record<Hosted, string>, run?: Run) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
+// runner (the watcher's API budget for GitHub), a script's own runner or a test's otherwise. A single Run function is shared only
+// when both capabilities use the same provider name; mixed pairs take { repository?, issues? } or default each other capability.
+// Throws on a name the capability does not know.
+export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record<Hosted, Run>>) => {
+  const repoRun = typeof run === 'function' ? run : run?.repository;
+  const issueRun = typeof run === 'function' ? (names.issues === names.repository ? run : undefined) : run?.issues;
+  return {
+    repository: made('repository', HOSTS.repository, names.repository, repoRun),
+    issues: made('issues', HOSTS.issues, names.issues, issueRun),
+  };
+};
 // The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; REPO_NAME, the repository name they take (owner/repo); standalone, the runner of a script run on its own.

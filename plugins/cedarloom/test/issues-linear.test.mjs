@@ -28,7 +28,7 @@ const replay = (steps) => {
 test('linear registry: registered experimental and guarded, constructed through hosted', () => {
   assert.deepEqual(status('issues', 'linear'), { experimental: true, guarded: true, env: status('issues', 'linear').env });
   const { run } = replay(['id']);
-  const p = hosted({ repository: 'github', issues: 'linear' }, run).issues;
+  const p = hosted({ repository: 'github', issues: 'linear' }, { issues: run }).issues;
   assert.equal(p.id('ENG', 42), '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d');
 });
 
@@ -147,12 +147,14 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     });
   }
   {
-    const { run, calls } = replay(['comment', 'add-blocker', 'team', 'edit']);
+    const { run, calls } = replay(['comment', 'add-blocker', 'team', 'edit', 'team', 'edit']);
     const p = linearIssues(run);
     assert.equal(p.canCloseAsDuplicate(), true);
     p.close('ENG', 42, { duplicateOf: 10, comment: 'Duplicate of ENG-10' });
     assert.deepEqual(calls[1].body.variables.input, { issueId: 'ENG-42', relatedIssueId: 'ENG-10', type: 'duplicate' });
     assert.deepEqual(calls[3].body.variables.input, { stateId: 'st-dup' });
+    p.close('ENG', 42, { reason: 'not planned' });
+    assert.deepEqual(calls[5].body.variables.input, { stateId: 'st-canceled' });
   }
   {
     const { run, calls } = replay(['team', 'edit']);

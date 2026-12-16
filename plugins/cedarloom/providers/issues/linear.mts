@@ -60,9 +60,9 @@ const authHeaders = (): Record<string, string> => {
 // Converts a GitHub pull request attachment into a ClosingPullRequest, or null for non-PR attachments.
 function closingPr(attachment: LinearAttachment): ClosingPullRequest | null {
   const match = /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/pull\/(\d+)(?:[/?#]|$)/.exec(attachment.url);
-  if (attachment.sourceType !== 'github' && !match) return null;
+  if (!match) return null;
   const meta = attachment.metadata ?? {};
-  const number = typeof meta['number'] === 'number' ? meta['number'] : match ? Number(match[1]) : NaN;
+  const number = typeof meta['number'] === 'number' ? meta['number'] : Number(match[1]);
   if (!Number.isSafeInteger(number) || number < 1) return null;
   const rawStatus = String(meta['status'] ?? 'open').toLowerCase();
   const state = rawStatus === 'merged' ? 'MERGED' : rawStatus === 'closed' ? 'CLOSED' : 'OPEN';
@@ -93,14 +93,14 @@ function historyEvents(nodes: LinearHistory[]): IssueEvent[] {
   return out;
 }
 
-const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!) { issues(filter: $filter, first: $first, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } labels(first: 50) { nodes { id name } } } } }';
-const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!) { issues(filter: $filter, first: $first, orderBy: updatedAt) { nodes { title creator { displayName name email } labels(first: 50) { nodes { name } } } } }';
+const LIST_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: createdAt) { nodes { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } labels(first: 50) { nodes { id name } } } pageInfo { hasNextPage endCursor } } }';
+const UPDATED_QUERY = 'query($filter: IssueFilter, $first: Int!, $after: String) { issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt) { nodes { title creator { displayName name email } labels(first: 50) { nodes { name } } } pageInfo { hasNextPage endCursor } } }';
 const VIEW_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt updatedAt completedAt canceledAt state { id name type } projectMilestone { id name } labels(first: 50) { nodes { id name } } } }';
 const READ_QUERY = 'query($id: String!) { issue(id: $id) { id number title description url createdAt state { id name type } creator { displayName name email admin } team { id key } labels(first: 50) { nodes { id name } } } }';
 const CLOSING_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ISSUE_QUERY = 'query($id: String!) { issue(id: $id) { state { id name type } title description createdAt updatedAt labels(first: 100) { nodes { id name } } attachments(first: 50) { nodes { sourceType url metadata } } } }';
 const ID_QUERY = 'query($id: String!) { issue(id: $id) { id } }';
-const LAST_COMMENT_QUERY = 'query($id: String!) { issue(id: $id) { comments(last: 1) { nodes { body } } } }';
+const LAST_COMMENT_QUERY = 'query($id: String!) { issue(id: $id) { comments(first: 1) { nodes { body } } } }';
 const COMMENTS_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) { nodes { body createdAt url user { displayName name email admin } } pageInfo { hasNextPage endCursor } } } }';
 const HISTORY_QUERY = 'query($id: String!, $after: String) { issue(id: $id) { history(first: 100, after: $after) { nodes { createdAt actor { displayName name email } fromState { type } toState { type } addedLabels { name } removedLabels { name } } pageInfo { hasNextPage endCursor } } } }';
 const BLOCKERS_QUERY = 'query($id: String!) { issue(id: $id) { id inverseRelations(first: 100) { nodes { id type issue { id number state { type } team { key } } } } } }';
@@ -189,30 +189,54 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       else if (state === 'closed') filter['state'] = { type: { in: ['completed', 'canceled'] } };
       if (label !== undefined) filter['labels'] = { some: { name: { eqIgnoreCase: label } } };
       if (search !== undefined) filter['or'] = [{ title: { containsIgnoreCase: search } }, { description: { containsIgnoreCase: search } }];
-      const data = gql<{ issues: { nodes: LinearIssue[] } }>(LIST_QUERY, { filter, first: limit });
-      return (data?.issues.nodes ?? []).map((i): ListedIssue => ({
-        number: i.number,
-        title: i.title,
-        state: stateOf(i.state.type),
-        body: i.description ?? '',
-        url: i.url,
-        labels: (i.labels?.nodes ?? []).map((l) => ({ name: l.name })),
-        createdAt: i.createdAt,
-        updatedAt: i.updatedAt,
-        closedAt: i.completedAt ?? i.canceledAt ?? null,
-      }));
+      const out: ListedIssue[] = [];
+      let after: string | undefined;
+      while (out.length < limit) {
+        const pageSize = Math.min(100, limit - out.length);
+        const data = gql<{ issues: { nodes: LinearIssue[]; pageInfo?: { hasNextPage: boolean; endCursor?: string | null } } }>(
+          LIST_QUERY,
+          after ? { filter, first: pageSize, after } : { filter, first: pageSize },
+        );
+        const nodes = data?.issues.nodes ?? [];
+        for (const i of nodes) {
+          out.push({
+            number: i.number,
+            title: i.title,
+            state: stateOf(i.state.type),
+            body: i.description ?? '',
+            url: i.url,
+            labels: (i.labels?.nodes ?? []).map((l) => ({ name: l.name })),
+            createdAt: i.createdAt,
+            updatedAt: i.updatedAt,
+            closedAt: i.completedAt ?? i.canceledAt ?? null,
+          });
+        }
+        const page = data?.issues.pageInfo;
+        if (!page?.hasNextPage || !page.endCursor || !nodes.length) break;
+        after = page.endCursor;
+      }
+      return out.slice(0, limit);
     },
 
     updatedSince: (repo, since, limit) => {
-      const data = gql<{ issues: { nodes: { title: string; creator?: LinearUser; labels?: { nodes: { name: string }[] } }[] } }>(
-        UPDATED_QUERY,
-        { filter: { team: { key: { eq: repo } }, updatedAt: { gt: since } }, first: limit },
-      );
-      return (data?.issues.nodes ?? []).map((i) => ({
-        title: i.title,
-        user: { login: userLogin(i.creator) },
-        labels: (i.labels?.nodes ?? []).map((l) => l.name),
-      }));
+      const filter = { team: { key: { eq: repo } }, updatedAt: { gt: since } };
+      const out: { title: string; user: { login: string | null }; labels: string[] }[] = [];
+      let after: string | undefined;
+      while (out.length < limit) {
+        const pageSize = Math.min(100, limit - out.length);
+        const data = gql<{ issues: { nodes: { title: string; creator?: LinearUser; labels?: { nodes: { name: string }[] } }[]; pageInfo?: { hasNextPage: boolean; endCursor?: string | null } } }>(
+          UPDATED_QUERY,
+          after ? { filter, first: pageSize, after } : { filter, first: pageSize },
+        );
+        const nodes = data?.issues.nodes ?? [];
+        for (const i of nodes) {
+          out.push({ title: i.title, user: { login: userLogin(i.creator) }, labels: (i.labels?.nodes ?? []).map((l) => l.name) });
+        }
+        const page = data?.issues.pageInfo;
+        if (!page?.hasNextPage || !page.endCursor || !nodes.length) break;
+        after = page.endCursor;
+      }
+      return out.slice(0, limit);
     },
 
     view: (repo, n) => {
@@ -308,7 +332,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
 
     lastComment: (repo, n) => {
       const data = gql<{ issue: { comments: { nodes: { body: string }[] } } | null }>(LAST_COMMENT_QUERY, { id: issueKey(repo, n) });
-      return data?.issue?.comments.nodes.at(-1)?.body ?? '';
+      return data?.issue?.comments.nodes[0]?.body ?? '';
     },
 
     create: (repo, title, labels, body) => {
@@ -353,7 +377,7 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
         gql(CREATE_RELATION, { input: { issueId: key, relatedIssueId: issueKey(repo, duplicateOf), type: 'duplicate' } });
       }
       const { states } = teamInfo(repo);
-      const wantCanceled = duplicateOf !== undefined || reason?.toLowerCase() === 'not_planned';
+      const wantCanceled = duplicateOf !== undefined || /^not[_ ]planned$/i.test(reason ?? '');
       const target = wantCanceled
         ? (duplicateOf !== undefined ? states.find((s) => s.type === 'canceled' && /duplicate/i.test(s.name)) : undefined) ?? states.find((s) => s.type === 'canceled')
         : states.find((s) => s.type === 'completed');

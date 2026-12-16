@@ -47,7 +47,7 @@ test('gitea and forgejo registry and host/token selection', () => {
   assert.equal(status('issues', 'forgejo').guarded, true);
   withEnv({ FORGEJO_HOST: 'https://forgejo.example.org', FORGEJO_TOKEN: 'fj-tok' }, () => {
     const { run, calls } = replay(['issue']);
-    const p = hosted({ repository: 'github', issues: 'forgejo' }, run).issues;
+    const p = hosted({ repository: 'github', issues: 'forgejo' }, { issues: run }).issues;
     assert.equal(p.id('octocat/Hello-World', 42), 'octocat/Hello-World#42');
     assert.equal(calls[0].url, 'https://forgejo.example.org/api/v1/repos/octocat/Hello-World/issues/42');
     assert.equal(calls[0].headers.Authorization, 'token fj-tok');
@@ -68,7 +68,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
       'issue', 'timeline', 'pull-open', 'pull-closed', 'not-found',
       'issue', 'timeline', 'not-found', 'comments',
     ]);
-    const p = hosted({ repository: 'github', issues: 'gitea' }, run).issues;
+    const p = hosted({ repository: 'github', issues: 'gitea' }, { issues: run }).issues;
     const listed = p.list('octocat/Hello-World', { state: 'open', label: 'cl:ready', search: 'memory', limit: 20 });
     assert.equal(calls[0].headers.Authorization, 'token gt-tok');
     assert.deepEqual(listed[0], {
@@ -188,5 +188,10 @@ test('gitea writes: create, edit, duplicate close, label by id, timeline and dep
     p.removeBlocker('octocat/Hello-World', 42, 'octocat/Hello-World#10');
     assert.equal(calls[30].method, 'DELETE');
     assert.deepEqual(calls[30].body, { owner: 'octocat', repo: 'Hello-World', index: 10 });
+    // Instance admin (is_admin: true) who does not own the repository must not get association OWNER.
+    const adminBody = JSON.parse(readFileSync(join(FIXTURES, 'issue.json'), 'utf8')).body;
+    const nonOwnerAdmin = replay([JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ ...adminBody, user: { login: 'site-admin', is_admin: true }, repository: { full_name: 'other/Hello-World' } }) })]);
+    assert.equal(giteaIssues(nonOwnerAdmin.run).read('other/Hello-World', 42).association, 'MEMBER');
+    assert.throws(() => giteaIssues(replay([]).run).view('bad/repo?x=1/extra', 1), /Invalid Gitea\/Forgejo repository/);
   },
 ));

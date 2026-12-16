@@ -44,9 +44,10 @@ type AzurePr = {
 };
 
 const API_VERSION = '7.1';
+const COMMENTS_API_VERSION = '7.1-preview.4';
 const PATCH_TYPE = 'application/json-patch+json';
 const PREDECESSOR_REL = 'System.LinkTypes.Dependency-Reverse';
-const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Forward';
+const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Reverse';
 const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
 const CLOSED_STATES = new Set(['closed', 'done', 'resolved', 'completed', 'removed']);
 
@@ -118,16 +119,21 @@ function updatesToEvents(updates: AzureUpdate[]): IssueEvent[] {
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
+// Module-level ETag cache so repeated hosted() calls share conditional GET state across watcher polls.
+const etagCache = new Map<string, { etag: string; body: string }>();
+
 export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
-  const etagCache = new Map<string, { etag: string; body: string }>();
   const authHeaders = (): Record<string, string> => {
     const pat = process.env['AZURE_DEVOPS_EXT_PAT'];
     return pat ? { Authorization: `Basic ${Buffer.from(`:${pat}`).toString('base64')}` } : {};
   };
 
-  const getJson = <T,>(url: string, cached = false): T => {
+  const getJson = <T,>(url: string, cached = false, cacheable?: (data: T) => boolean): T => {
     const headers = authHeaders();
-    if (cached) return JSON.parse(conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache).body) as T;
+    if (cached) {
+      const res = conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache, cacheable ? (r) => cacheable(JSON.parse(r.body) as T) : undefined);
+      return JSON.parse(res.body) as T;
+    }
     return json<T>(run, 'GET', url, { headers }).data;
   };
 
@@ -155,7 +161,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     const { data } = json<{ workItems: { id: number }[] }>(
       run,
       'POST',
-      `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=${API_VERSION}&$top=${limit}`,
+      `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=${API_VERSION}&timePrecision=true&$top=${limit}`,
       { headers: authHeaders(), body: { query } },
     );
     return (data.workItems ?? []).map((w) => w.id).slice(0, limit);
@@ -315,8 +321,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     lastComment: (repo, n) => {
       const { base, project } = targetOf(repo);
-      const data = getJson<{ comments: AzureComment[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`);
-      return (data.comments ?? []).at(-1)?.text ?? '';
+      const data = getJson<{ comments: AzureComment[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?order=desc&$top=1&api-version=${COMMENTS_API_VERSION}`);
+      return (data.comments ?? [])[0]?.text ?? '';
     },
 
     create: (repo, title, labels, body) => {
@@ -349,10 +355,10 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       if (ops.length) patchItem(base, project, n, ops);
     },
 
-    close: (repo, n, { duplicateOf, comment }) => {
+    close: (repo, n, { reason, duplicateOf, comment }) => {
       const { base, project } = targetOf(repo);
       if (comment !== undefined) {
-        json(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`, {
+        json(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
           headers: authHeaders(),
           body: { text: comment },
         });
@@ -360,6 +366,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       const ops: Record<string, unknown>[] = [{ op: 'add', path: '/fields/System.State', value: 'Closed' }];
       if (duplicateOf !== undefined) {
         ops.push({ op: 'add', path: '/relations/-', value: { rel: DUPLICATE_REL, url: `${base}/${encodeURIComponent(project)}/_apis/wit/workItems/${duplicateOf}` } });
+      } else if (/^not[_ ]planned$/i.test(reason ?? '')) {
+        ops.push({ op: 'add', path: '/fields/System.Reason', value: 'Obsolete' });
       }
       patchItem(base, project, n, ops);
     },
@@ -393,8 +401,21 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     comments: (repo, n, cached) => {
       const { base, project } = targetOf(repo);
-      const data = getJson<{ comments: AzureComment[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`, cached);
-      return (data.comments ?? [])
+      const all: AzureComment[] = [];
+      let token: string | undefined;
+      for (;;) {
+        const q = `api-version=${COMMENTS_API_VERSION}${token ? `&continuationToken=${encodeURIComponent(token)}` : ''}`;
+        const url = `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?${q}`;
+        const page = getJson<{ comments?: AzureComment[]; continuationToken?: string }>(
+          url,
+          cached && token === undefined,
+          (p) => !p.continuationToken,
+        );
+        all.push(...(page.comments ?? []));
+        if (!page.continuationToken) break;
+        token = page.continuationToken;
+      }
+      return all
         .sort((a, b) => a.createdDate.localeCompare(b.createdDate))
         .map((c): Post => {
           const author = identityLogin(c.createdBy);
@@ -404,7 +425,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     comment: (repo, n, body) => {
       const { base, project } = targetOf(repo);
-      const { data } = json<AzureComment>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`, {
+      const { data } = json<AzureComment>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${COMMENTS_API_VERSION}`, {
         headers: authHeaders(),
         body: { text: body },
       });

@@ -44,7 +44,7 @@ const lowerHeaders = (headers: Record<string, string> | undefined): Record<strin
   Object.fromEntries(Object.entries(headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
 
 // Runs one HTTP request through run and throws on non-2xx unless ok lists the status.
-export function request(
+function request(
   run: Run,
   method: string,
   url: string,
@@ -80,11 +80,13 @@ export function json<T>(
 }
 
 // Conditional GET with ETag caching: sends If-None-Match when cached and reuses the cached body on 304.
+// Only responses accepted by cacheable are retained, so multi-page lists are never truncated by a stale page-1 304.
 export function conditionalGet(
   run: Run,
   url: string,
   headers: Record<string, string>,
   cache: Map<string, { etag: string; body: string }>,
+  cacheable: (res: HttpResponse) => boolean = () => true,
 ): HttpResponse {
   const known = cache.get(url);
   const reqHeaders = known ? { ...headers, 'If-None-Match': known.etag } : headers;
@@ -94,17 +96,31 @@ export function conditionalGet(
     return { status: 200, headers: res.headers, body: known.body };
   }
   const etag = res.headers['etag'];
-  if (etag) keep(cache, url, { etag, body: res.body });
+  if (etag && cacheable(res)) keep(cache, url, { etag, body: res.body });
   else cache.delete(url);
   return res;
 }
 
-// Parses the RFC 8288 Link header for rel="next".
-export function nextLink(link: string | undefined): string | null {
+// Parses the RFC 8288 Link header for an exact rel="next" parameter, resolves relative URLs against currentUrl,
+// and refuses any next URL whose origin differs from apiUrl so credentials never cross hosts or downgrade schemes.
+export function nextLink(link: string | undefined, currentUrl: string, apiUrl: string): string | null {
   if (!link) return null;
+  const expectedOrigin = new URL(apiUrl).origin;
   for (const part of link.split(',')) {
-    const match = /<([^>]+)>[^;]*;\s*rel="?next"?/i.exec(part);
-    if (match?.[1]) return match[1];
+    const m = /^\s*<([^>]+)>\s*(.*)$/.exec(part);
+    if (!m?.[1]) continue;
+    const params = (m[2] ?? '').split(';').map((p) => p.trim()).filter(Boolean);
+    const isNext = params.some((p) => /^rel=(?:"([^"]*)"|([^\s;]+))$/i.test(p) && (() => {
+      const rm = /^rel=(?:"([^"]*)"|([^\s;]+))$/i.exec(p);
+      const val = (rm?.[1] ?? rm?.[2] ?? '').trim();
+      return val.split(/\s+/).some((tok) => tok.toLowerCase() === 'next');
+    })());
+    if (!isNext) continue;
+    const resolved = new URL(m[1], currentUrl);
+    if (resolved.origin !== expectedOrigin) {
+      throw new Error(`Pagination link origin mismatch: ${resolved.origin} !== ${expectedOrigin}`);
+    }
+    return resolved.href;
   }
   return null;
 }

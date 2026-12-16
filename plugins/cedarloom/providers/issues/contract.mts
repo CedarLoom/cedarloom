@@ -1,10 +1,9 @@
 // The issue providers (docs/decisions/0009-providers-by-capability.md): issues, their labels and comments, their events and timelines,
-// and the issues that block one. GitHub, in github.mts beside this file, is the one implementation, which ISSUE_PROVIDERS lists for
-// the registry. A repository is the repository provider's path (providers/repository/contract.mts). GitHub serves a pull request's
-// comments and labels as its issue's: the label, comment, event and timeline operations take a pull request's number too. A GraphQL
-// query of the caller's own shape, issues among its fields, goes through the repository provider's graphql. With cached, a read goes
-// by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's error, with gh's
-// stderr, on a failed call. A state is OPEN or CLOSED.
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
+// gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
+// org/project/repo). GitHub, GitLab, Gitea/Forgejo and Azure DevOps also support commentPullRequest; Linear and Jira throw on it. With
+// cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
+// missing labels or resources. A state is OPEN or CLOSED.
 import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
 import { GH_ENV } from '../repository/contract.mts';
 

@@ -49,6 +49,7 @@ test('jira registry and ADF round-trip conversion', () => {
   assert.equal(adf.version, 1);
   assert.equal(adfToMarkdown(adf), md);
   assert.equal(adfToMarkdown('plain text'), 'plain text');
+  assert.deepEqual(markdownToAdf('```\n```').content, [{ type: 'codeBlock', content: [] }]);
 });
 
 test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv(
@@ -56,9 +57,9 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
   () => {
     {
       const { run, calls } = replay(['search']);
-      const p = hosted({ repository: 'github', issues: 'jira' }, run).issues;
+      const p = hosted({ repository: 'github', issues: 'jira' }, { issues: run }).issues;
       const list = p.list('PROJ', { state: 'closed', label: 'urgent', search: 'Example', limit: 25 });
-      assert.equal(calls[0].url, 'https://your-domain.atlassian.net/rest/api/3/search');
+      assert.equal(calls[0].url, 'https://your-domain.atlassian.net/rest/api/3/search/jql');
       assert.ok(calls[0].headers.Authorization.startsWith('Basic '));
       assert.match(calls[0].body.jql, /project = "PROJ" AND statusCategory = Done AND labels = "urgent" AND text ~ "Example"/);
       assert.deepEqual(list[0], {
@@ -129,7 +130,7 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.equal(p.lastComment('PROJ', 123), 'This is a new comment added via the REST API v3.');
     }
     {
-      const { run, calls } = replay(['create', 'no-content', 'comment-create', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content']);
+      const { run, calls } = replay(['create', 'no-content', 'comment-create', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content', 'transitions', 'no-content']);
       const p = jiraIssues(run);
       assert.equal(p.create('PROJ', 'New task', ['cl:ready'], 'Body text'), 'https://your-domain.atlassian.net/browse/PROJ-124');
       assert.equal(calls[0].body.fields.description.type, 'doc');
@@ -139,8 +140,10 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       p.close('PROJ', 123, { duplicateOf: 100, comment: 'Dup of PROJ-100' });
       assert.deepEqual(calls[3].body, { type: { name: 'Duplicate' }, outwardIssue: { key: 'PROJ-123' }, inwardIssue: { key: 'PROJ-100' } });
       assert.deepEqual(calls[5].body, { transition: { id: '31' }, fields: { resolution: { name: 'Duplicate' } } });
+      p.close('PROJ', 123, { reason: 'not planned' });
+      assert.deepEqual(calls[7].body, { transition: { id: '31' }, fields: { resolution: { name: "Won't Do" } } });
       p.reopen('PROJ', 123);
-      assert.deepEqual(calls[7].body, { transition: { id: '11' } });
+      assert.deepEqual(calls[9].body, { transition: { id: '11' } });
     }
     {
       const { run, calls } = replay(['no-content', 'issue', 'no-content', 'issue', 'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', 'issue', 'issue', 'issue', 'no-content', 'issue', 'no-content']);
