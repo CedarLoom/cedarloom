@@ -17,6 +17,18 @@ const config = (features) => {
   return { XDG_CONFIG_HOME: home };
 };
 const SESSION = { hook_event_name: 'SessionStart', source: 'startup' };
+const CONFIG = fileURLToPath(new URL('../core/config.mts', import.meta.url));
+
+test('working rules hook: the session start prints the gates line of flow.gates beside the model line', () => {
+  const home = mkdtempSync(join(tmpdir(), 'working-rules-config-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: { fixRounds: 3, recheck: 'never' } } } }));
+  const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
+  const r = spawnSync(process.execPath, [CONFIG, project, '--hook'], { env: { ...ENV, XDG_CONFIG_HOME: home, HOME: home }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = JSON.parse(r.stdout).hookSpecificOutput.additionalContext.split('\n');
+  assert.ok(lines.includes('CedarLoom gates: routine review 1, fixRounds 3, recheck never; elevated review 1, fixRounds 1, recheck blocking; critical review 1, fixRounds 2, recheck always, spec, securityReview.'), lines.join('\n'));
+});
 const run = (input, { env = {}, args = [] } = {}) => {
   const r = spawnSync(process.execPath, [HOOK, ...args], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

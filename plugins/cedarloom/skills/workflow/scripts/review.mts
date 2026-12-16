@@ -1,13 +1,14 @@
 // Usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
-// which FLOW.gates (core/flow.mts) allows per risk class: a round past its fixRounds, or a recheck its recheck rule leaves out (one
-// after a round that fixed no Blocking finding, which --blocking-fixed says it did), is refused with exit 2 before anything runs. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
+// which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
+// leaves out (at blocking, one after a round that fixed no Blocking finding, which --blocking-fixed says it did), is refused with exit 2
+// before anything runs. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates
 // out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
-// error, a round FLOW.gates refuses, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
+// error, a round flow.gates refuse, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
 // pickReviewer). The reviewers run in the call's process group: stopping the group
 // stops them.
 import { execFileSync, spawn } from 'node:child_process';
@@ -18,17 +19,19 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
 import { AGENTS, type Agent } from '../../../providers/agent/contract.mts';
-import { FLOW, RISKS, type Risk } from '../../../core/flow.mts';
+import { RISKS, type Gate, type Risk } from '../../../core/flow.mts';
 import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...';
 
-// Why FLOW.gates refuses the review run of round (0: the review; n: the recheck of fix round n) of a change of risk, or null.
-function refusal(risk: Risk, round: number, blockingFixed: boolean): string | null {
-  const gate = FLOW.gates[risk];
-  if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (FLOW.gates in core/flow.mts): the findings left go to the owner`;
-  if (round > 0 && gate.recheck === 'blocking' && !blockingFixed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding (FLOW.gates in core/flow.mts); --blocking-fixed says it did`;
+// Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null.
+function refusal(risk: Risk, gate: Gate, round: number, blockingFixed: boolean): string | null {
+  const key = `flow.gates.${risk}`;
+  if (gate.review === 0) return `a ${risk} change gets no review (${key}.review is 0)`;
+  if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (${key}.fixRounds): the findings left go to the owner`;
+  if (round > 0 && gate.recheck === 'never') return `a ${risk} change gets no recheck (${key}.recheck is never)`;
+  if (round > 0 && gate.recheck === 'blocking' && !blockingFixed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding (${key}.recheck is blocking); --blocking-fixed says it did`;
   return null;
 }
 
@@ -83,7 +86,8 @@ async function main(): Promise<number> {
   const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
   if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round) || !values.skip.every((a) => (AGENTS as readonly string[]).includes(a))) throw new Refused(USAGE);
-  const refused = refusal(risk, Number(values.round), values['blocking-fixed']);
+  const config = resolveConfig({ project: '.', listAgents: true });
+  const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed']);
   if (refused) throw new Refused(refused);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
@@ -95,7 +99,6 @@ async function main(): Promise<number> {
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  const config = resolveConfig({ project: '.', listAgents: true });
   const { runs, agents } = plan(config.models.review, agent, config.grades, values.skip);
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
