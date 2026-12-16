@@ -38,3 +38,9 @@ Every view but Changes and Bench reads the output of the [`cedarloom` command](h
 - [Web UI](https://cedarloom.github.io/cedarloom/app/web-ui): each view, in the order of the app's navigation, with its screenshot
 - Development: [AGENTS.md](AGENTS.md) lists the commands and rules, with area guides in [docs/agents](docs/agents)
 - Licenses: [REUSE.toml](REUSE.toml)
+
+## Acknowledgements
+
+- [ccusage](https://github.com/ccusage/ccusage): CedarLoom tracks tokens without keeping a price table and points users to ccusage for session cost reporting.
+
+Full list: [Acknowledgements on the CedarLoom site](https://cedarloom.github.io/#acknowledgements).
