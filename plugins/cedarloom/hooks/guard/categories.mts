@@ -36,6 +36,11 @@ export const AZ_UNREAD = 'an Azure DevOps value or request body the guard cannot
 export const LN_ADMIN = 'a Linear admin operation or token (webhooks, integrations, teams, members, workflow states, API keys, OAuth)';
 export const LN_REMOVAL = "a removal of a Linear issue without the owner's consent (a delete, an archive, a duplicate relation or a state change)";
 export const LN_BODY = 'a Linear issue description edit that may drop Done when items';
+// Jira's (jira.mts): no consent path either.
+export const JR_ADMIN = 'a Jira admin operation';
+export const JR_TOKEN = 'a command that changes an Atlassian sign-in';
+export const JR_REMOVAL = "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)";
+export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
 export const CONSENT = 'cl:removal-ok';
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 export const UNCAPPED = 'cl:uncapped';
@@ -55,6 +60,8 @@ export const NEXT: Record<string, string> = {
   [AZ_BODY]: 'Ask the owner: they edit it on Azure DevOps, or set allowRemovals in the user config.',
   [LN_REMOVAL]: 'Ask the owner: they do it on Linear, or set allowRemovals in the user config.',
   [LN_BODY]: 'Ask the owner: they edit it on Linear, or set allowRemovals in the user config.',
+  [JR_REMOVAL]: 'Ask the owner: they do it on Jira, or set allowRemovals in the user config.',
+  [JR_BODY]: 'Ask the owner: they edit it on Jira, or set allowRemovals in the user config.',
   [AZ_UNREAD]: 'Give the values literally, without @file, $ or a backtick.',
 };
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion

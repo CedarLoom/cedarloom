@@ -1,17 +1,17 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the calls that are the owner's to make on the repository and issue hosts
 // (admin settings, merges outside the merge path, releases, host tokens, removals without the owner's consent, owner labels). It reads
 // the shell command into calls and gives each to the judge of its program: one per host CLI (gh in github.mts, glab in gitlab.mts, gt,
-// fj and tea in gitea.mts, az in azure.mts), git's for the calls that print the stored credentials, the cedarloom CLI's, and the HTTP
-// clients' (http.mts, az rest too) for requests to a provider's API host. It
-// refuses only what it recognizes; a command it cannot read within its budget, and any error of its own, it refuses (agents block on
-// its failure too). A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
-// It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+// fj and tea in gitea.mts, az in azure.mts, acli in jira.mts), git's for the calls that print the stored credentials, the cedarloom
+// CLI's, and the HTTP clients' (http.mts, az rest too) for requests to a provider's API host. It refuses only what it recognizes; a
+// command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
+// cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
 import { CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
+import { acliCategory } from './jira.mts';
 import { glabCategory } from './gitlab.mts';
 import { azRestCategory, CLIENTS, httpCategory } from './http.mts';
 
@@ -531,6 +531,7 @@ const JUDGES: Record<string, Judge> = {
   fj: fjCategory,
   tea: teaCategory,
   az: (args, command, allow) => azCategory(args, command, allow) ?? azRestCategory(args, command, allow),
+  acli: acliCategory,
   git: gitCategory,
   cedarloom: cliCategory,
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),

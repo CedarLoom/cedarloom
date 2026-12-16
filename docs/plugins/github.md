@@ -4,7 +4,7 @@ This page of [the plugin](index.md) states the guard, GitHub texts, review threa
 
 ## Guard
 
-The guard keeps the owner's steps on the repository and issue hosts out of every session with `features.guard` on, subagents included, on each [agent](index.md#agents). Its `PreToolUse` hook for the shell tools gives each call to the judge of its program: one per host CLI (`gh` for GitHub, `glab` for [GitLab](#gitlab), `gt`, `fj` and `tea` for [Gitea and Forgejo](#gitea-and-forgejo), `az` for [Azure DevOps](#azure-devops)), one for `git`, one for the `cedarloom` CLI, and one for the HTTP clients `curl`, `wget` and HTTPie (`http`, `https`), which judges a request to a provider's API host as that provider's CLI judge judges the same API call, and [Linear](#linear)'s API, which has no CLI. It refuses these calls and names what it refused:
+The guard keeps the owner's steps on the repository and issue hosts out of every session with `features.guard` on, subagents included, on each [agent](index.md#agents). Its `PreToolUse` hook for the shell tools gives each call to the judge of its program: one per host CLI (`gh` for GitHub, `glab` for [GitLab](#gitlab), `gt`, `fj` and `tea` for [Gitea and Forgejo](#gitea-and-forgejo), `az` for [Azure DevOps](#azure-devops), `acli` for [Jira](#jira)), one for `git`, one for the `cedarloom` CLI, and one for the HTTP clients `curl`, `wget` and HTTPie (`http`, `https`), which judges a request to a provider's API host as that provider's CLI judge judges the same API call, and [Linear](#linear)'s API, which has no CLI. It refuses these calls and names what it refused:
 
 - Merges outside the merge path: `gh pr merge`; a `gh api` write to `pulls/<n>/merge`, `merges` or a review's `dismissals`; the GraphQL mutations `mergePullRequest`, `mergeBranch`, `enablePullRequestAutoMerge`, `enqueuePullRequest` and `dismissPullRequestReview`, wherever the tool command holds both the word `mutation` and the mutation's name. A GraphQL query the guard cannot read is refused too: one gh reads from a file or stdin (`--input`, `-F query=@<file>`), one the shell fills in (`-f query="$(cat q.graphql)"`, `-f query="$Q"`), or a `-F query=` value with a placeholder gh fills in (`:branch`, `{owner}`). `cedarloom merge` without `on` or `off` is refused too, also through a runner such as `node`, `npx` or `pnpm` (`node cli/src/cedarloom.mts merge`, `npx @cedarloom/cli merge`): it merges pull requests, and only you answer its question. The [watcher](../watcher/index.md) merges through its own merge step; no hook sees its `gh` child processes.
 - Releases: `gh release create` (also `new`), `edit`, `delete`, `upload` and `delete-asset`; `gh workflow run`; a `gh api` write to `releases` or a `dispatches` endpoint.
@@ -89,6 +89,18 @@ Linear has no CLI, so the guard judges `curl`, `wget` and HTTPie requests to `ap
 - A query from a file, stdin or a word the shell fills in, as for gh.
 
 Queries pass, and so do mutations it does not name, such as `commentCreate` and `issueCreate` without labels. Linear has no consent label: the owner removes there, or turns on `allowRemovals`.
+
+### Jira
+
+The guard refuses the same owner steps on Jira Cloud and Data Center, for Atlassian's `acli` and for a `curl`, `wget` or HTTPie request to Jira's REST API: a path below `/rest/api/3`, `/rest/api/2` or `/rest/api/latest` on any host and under any context path, so `*.atlassian.net` and a Data Center base URL are both read.
+
+- Removals, unless `allowRemovals` is on: `acli jira workitem delete` and `archive`, `transition` to Won't Do or Duplicate (read without case, spaces or punctuation) or to a status the shell fills in, and `link create` with a Duplicate type or links from a file; a DELETE of a work item, a write to `issue/archive`, any transition (the guard cannot resolve a transition id), and an `issueLink` naming a duplicate or from a file.
+- Description edits, unless `allowRemovals` is on: `acli jira workitem edit` with `--description` or `--description-file`; a work item PUT whose body sets `description`.
+- Owner labels: `acli jira workitem create --label` and `edit --labels` naming `cl:removal-ok`, `cl:plan-accepted` or `cl:uncapped` or a value the shell fills in, and `edit --from-json`; a work item create, bulk create or edit whose body names one or comes from a file.
+- Sign-ins: `acli` `jira`, `admin` and `rovodev` `auth` other than `status`.
+- Jira admin operations: `acli jira project` `create`, `update`, `delete`, `archive` and `restore`, `jira field` `create`, `delete` and `cancel-delete`, `jira filter change-owner` and `acli admin user`; a write to projects, schemes, workflows, roles, groups, users, webhooks, fields, screens, issue types, statuses, resolutions, priorities and the site's settings.
+
+Comments pass, even when they name an owner label. Jira has no consent label: the owner removes there, or turns on `allowRemovals`.
 
 ## GitHub texts
 

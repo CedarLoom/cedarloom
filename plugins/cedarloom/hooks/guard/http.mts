@@ -6,12 +6,13 @@ import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
 import { apiCategory, githubEndpoint, positionals } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
 import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
+import { jiraApiCategory, jiraEndpoint } from './jira.mts';
 import { linearApiCategory, linearEndpoint } from './linear.mts';
 
 // The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
 // category of a request there. alone: a URL the provider claims is judged by its rules alone (GitHub names its API hosts); the
 // others claim paths on any host, so each that claims a URL judges it.
-const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }, { endpoint: azureEndpoint, category: azureApiCategory, alone: false }, { endpoint: linearEndpoint, category: linearApiCategory, alone: false }];
+const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }, { endpoint: azureEndpoint, category: azureApiCategory, alone: false }, { endpoint: linearEndpoint, category: linearApiCategory, alone: false }, { endpoint: jiraEndpoint, category: jiraApiCategory, alone: false }];
 
 // A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
 // part stays unread, its GraphQL query where the body names one, and the body's raw texts.
