@@ -200,7 +200,7 @@ A Codex worker signs in with an OpenAI API key, which OpenAI bills per use at AP
 
 ### Install
 
-Install the engine and start it: Podman (on macOS, `podman machine init` and `podman machine start`) or Docker. Install the dev container CLI too, as for any worker with a dev container. The repository's default branch must hold a dev container config, `.devcontainer/devcontainer.json` or `.devcontainer.json`, and your clone must name that branch in `origin/HEAD` (`git remote set-head origin --auto`). Its image must hold `git` and `ssh-keygen` (Debian's `openssh-client`) and glibc, as a Debian or Ubuntu base does.
+Install the engine and start it: Podman (on macOS, `podman machine init` and `podman machine start`) or Docker. Install the dev container CLI too, as for any worker with a dev container. The repository's default branch must hold a dev container config, `.devcontainer/devcontainer.json` or `.devcontainer.json`, and your clone must name that branch in `origin/HEAD` (`git remote set-head origin --auto`). Its image must hold `git` and `ssh-keygen` (Debian's `openssh-client`) and glibc, as a Debian or Ubuntu base does. A Codex worker also needs Codex on this host with the CedarLoom plugin's hooks on, which every Codex worker's start checks, though the container runs its own pinned Codex.
 
 Before any worktree is made, `start` and `continue` check that the engine, `podman` or `docker`, is on `PATH`, outside each folder a worker writes, and that its `info` answers within 10 seconds; and that `devcontainer` and `tar` are on `PATH`. Each failed check refuses the start with exit 3. No probe runs: the image can take minutes to build, so the container starts in the worker's own run.
 
