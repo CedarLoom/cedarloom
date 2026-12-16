@@ -162,7 +162,7 @@ case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
 ${issues.map((i) => `  "api repos/o/r/issues/${i.number} --jq"*) echo '${JSON.stringify(i)}' ;;`).join('\n')}
@@ -176,11 +176,11 @@ esac
   try { poll([], events); } finally { writeFileSync(join(bin, 'gh'), gh); process.env.HOME = home; }
   return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
 };
-const readyIssue = (n, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+const readyIssue = (n, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
 
 test('watcher: two picked ready issues start one build worker per issue, each with its own issue in its brief', () => {
   const { jobs, starts } = readyPoll([readyIssue(1), readyIssue(2)]);
-  assert.deepEqual(jobs.map((j) => [j.job, j.issue, j.branch, j.ready]), [['job-1', 1, 'feat/1-issue-1', 'cl:ready'], ['job-2', 2, 'feat/2-issue-2', 'cl:ready']]);
+  assert.deepEqual(jobs.map((j) => [j.job, j.issue, j.branch, j.ready]), [['job-1', 1, 'feat/1-issue-1', 'cl:ready-for-agent'], ['job-2', 2, 'feat/2-issue-2', 'cl:ready-for-agent']]);
   // Neither branch is on origin yet, so each starts from the default branch.
   assert.deepEqual(starts.map((b) => [b.branch, b.base]), [['feat/1-issue-1', 'main'], ['feat/2-issue-2', 'main']]);
   assert.match(starts[0].brief, /^Issue: o\/r#1: Issue 1$/m);
@@ -193,7 +193,7 @@ test('watcher: a ready issue whose body is by an author without write access sta
   const { jobs, starts, calls } = readyPoll([readyIssue(3, 'stranger', 'NONE')]);
   assert.deepEqual([jobs, starts], [[], []]);
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
-  assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
+  assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=cl:needs-human/);
   assert.match(calls, /issue comment 3 -R o\/r --body-file -/);
 });
 
@@ -201,7 +201,7 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   const { jobs, starts, calls } = readyPoll([readyIssue(3, 'stranger', 'NONE')], '');
   assert.deepEqual([jobs, starts], [[], []]);
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
-  assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
+  assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=cl:needs-human/);
 });
 
 test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop but for a scheduled run, and the problem route', () => {
@@ -293,7 +293,7 @@ case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   "api repos/o/r/issues/7 --jq"*) echo '${JSON.stringify(issue)}' ;;
@@ -357,7 +357,7 @@ if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringi
 console.log(JSON.stringify(args[0] === 'continue' || args[0] === 'start' ? { job: 'cont-9' } : { job: args[1] ?? 'j', status: 'done', result: null }));
 `, { id: 'ext-capped', provider: 'p' });
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: cappedProvider, maxWorkers: 2, watch: { repos: { 'o/r': { path: cappedClone } } } }));
-    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:05:00Z' };
+    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:05:00Z' };
     const headJson = `{"target":{"oid":"${mainOid}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
     const qComment = JSON.stringify({ author: 'me', association: 'OWNER', body: 'CedarLoom follow-up question:\n\nWhich port?\n\n<!-- cedarloom: agent -->', at: '2026-12-09T00:01:00Z' });
     const replyComment = JSON.stringify({ author: 'me', association: 'OWNER', body: 'Use port 8080.', at: '2026-12-09T00:05:00Z' });
@@ -372,7 +372,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${headJson.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/r"*) printf '%s\\n' '${JSON.stringify([prObj])}' ;;
   "api repos/o/r/commits/${headOid} "*) echo 2026-12-08T00:00:00Z ;;
-  "api -i repos/o/r/issues/9/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n{"event":"labeled","label":"needs-owner","actor":"me","at":"2026-12-09T00:02:00Z"}\\n' ;;
+  "api -i repos/o/r/issues/9/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n{"event":"labeled","label":"cl:needs-human","actor":"me","at":"2026-12-09T00:02:00Z"}\\n' ;;
   "api -i repos/o/r/issues/9/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${commentsFile}' ;;
   "api -i repos/o/r/pulls/9/"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;

@@ -35,8 +35,8 @@ type View = Issue & { comments: Post[]; blockedBy?: string[] };
 const BASE = '.cedarloom/backlog';
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
-// The label cedarloom setup creates for an issue the owner parked; the question queue skips it.
-const DEFERRED = 'cl:deferred';
+// The label of an issue the owner parked (labels.deferred); the question queue skips it.
+const deferredOf = (repo: string) => resolveConfig({ project: null, repo }).labels.deferred;
 const REF = /^((?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?#)[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
@@ -165,7 +165,7 @@ function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
     case 'comment': return void issues.comment(repo, n, markedText(plan, a, a.body ?? ''));
     case 'edit': return issues.edit(repo, n, { ...(a.title !== undefined ? { title: a.title } : {}), ...(a.body !== undefined ? { body: a.body } : {}) });
     case 'labels': return issues.edit(repo, n, { addLabels: a.add ?? [], removeLabels: a.remove ?? [] });
-    case 'defer': return issues.edit(repo, n, { addLabels: [DEFERRED] });
+    case 'defer': return issues.edit(repo, n, { addLabels: [deferredOf(repo)] });
     case 'milestone': return issues.edit(repo, n, { milestone: a.milestone ?? null });
     case 'close': return issues.close(repo, n, a.reason === 'duplicate' ? { duplicateOf: a.duplicateOf as number } : { reason: a.reason ?? '' });
     case 'reopen': return issues.reopen(repo, n);
@@ -179,7 +179,7 @@ function shows(view: View, plan: Plan, a: Action, me: string, issueProvider: str
     case 'comment': return posted(view, plan, a, me);
     case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
-    case 'defer': return labels.some((n) => same(n, DEFERRED));
+    case 'defer': return labels.some((n) => same(n, deferredOf(plan.repo)));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone === a.milestone;
     case 'close': return view.state === 'CLOSED' && (issueProvider !== 'github' || view.stateReason === STATE_REASON[a.reason ?? 'completed']);
     case 'reopen': return view.state === 'OPEN';
