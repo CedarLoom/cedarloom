@@ -16,7 +16,7 @@ import { initRepo } from './git-repo.mjs';
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/container-engine.test.mjs';
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const IMAGE = 'docker.io/library/buildpack-deps:bookworm-scm';
+const IMAGE = 'mirror.gcr.io/library/buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d';
 
 // A job as plain.mts launch leaves it, in root: an origin whose default branch holds the config, the user's clone of it, the job's
 // worktree with its brief, and the private job folder with the settings and the staged key; the sandbox and the job it wraps.
@@ -115,6 +115,32 @@ test('container sandbox on a real engine: the pinned Codex runs in the job\'s co
     const hooks = listed.stdout.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((m) => m?.id === 2)?.result?.data?.[0]?.hooks ?? [];
     const ours = hooks.filter((h) => h.pluginId === 'cedarloom@cedarloom');
     assert.ok(ours.some((h) => h.eventName === 'preToolUse') && ours.every((h) => h.enabled), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
+  } finally {
+    const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
+    rmSync(root, { recursive: true, force: true });
+    assert.deepEqual(left.kept, []);
+  }
+});
+
+test('container sandbox on a real engine: the pinned Antigravity CLI runs in the job\'s container from the tools volume, with CedarLoom read-only as its global plugin', { skip, timeout: 900_000 }, () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'container-')));
+  const worktree = join(root, 'worktree'), dir = join(root, 'job');
+  try {
+    const { box, job, program: engine } = jobIn(root);
+    const tokens = { agent: { env: 'GEMINI_API_KEY', value: 'test-gemini-key' }, providers: { github: 'test-gh-token' } };
+    const c = box.wrap({ file: '/usr/local/bin/agy', args: ['--version'], env: process.env }, job, tokens);
+    const ran = spawnSync(c.file, c.args, { env: c.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    assert.equal(ran.status, 0, ran.stderr.slice(-4000));
+    assert.match(ran.stdout, /\b1\.5\.32\b/);
+    const plugin = join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom');
+    const files = inside(engine, dir, `test -f '${plugin}/hooks.json' && test -f '${plugin}/.antigravity-plugin/plugin.json' && echo ok`);
+    assert.equal(files.stdout, 'ok\n', files.stderr);
+    assert.notEqual(inside(engine, dir, `echo x >> '${plugin}/planted'`).status, 0);
+    // The pinned agy itself loads it there, enabled, with its hooks.
+    const { arch } = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+    const listed = inside(engine, dir, `HOME='${join(dir, 'home')}' AGY_CLI_DISABLE_AUTO_UPDATE=true /cedarloom-tools/antigravity-1.5.32-${arch}/antigravity plugin list --json`);
+    const ours = (() => { try { return JSON.parse(listed.stdout); } catch { return []; } })().find((p) => p.name === 'cedarloom');
+    assert.ok(ours?.enabled && ours.path === plugin && ours.hooks?.includes('cedarloom'), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
   } finally {
     const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
     rmSync(root, { recursive: true, force: true });

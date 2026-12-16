@@ -39,7 +39,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, RECHECKS, RISKS, type Flow, type Risk } from './flow.mts';
+import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -141,10 +141,8 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The keys the user config refuses, each with the key to set instead; the loader never reads them.
 const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
-// config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
-// they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
-// files only is regenerated and gated by, only there too: they run only in the repository's dev container.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+// config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues, labels and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -181,7 +179,7 @@ const RANGE = { ...FLOW_RANGES, minRoom: [0, 100], spacing: [0, 1440], merges: [
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
-export const SECRETS = ['signingKey', 'claudeToken', 'codexToken'] as const;
+export const SECRETS = ['signingKey', 'claudeToken', 'codexToken', 'antigravityToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
 type AppSource = { app: { client: string; key: Secret } };
@@ -276,7 +274,8 @@ type Resolved = {
   // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
   reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
   dispatchWorkflows: string[];
-  // The review gates per risk class and the follow-up cap (core/flow.mts), field by field from the last layer that sets it.
+  // The review gates per risk class and the follow-up cap (core/flow.mts), field by field from the last layer that sets it; the steps
+  // of each wired point, each with its layer: gate.before's from every layer in order, followUp.conflict's from the project config alone.
   flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
@@ -321,8 +320,6 @@ type Resolved = {
   limits: Limits | null;
   // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
   extensions: string[];
-  // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
-  regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
@@ -670,10 +667,11 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
 
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
-function flowErrors(flow: unknown, path: string, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps'], ignored);
+function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'points'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
+  if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
   const gates = flow['gates'];
   if (gates === undefined) return found;
   const badGates = unknownKeys(gates, `${path}.gates`, [...RISKS], ignored);
@@ -688,6 +686,78 @@ function flowErrors(flow: unknown, path: string, ignored?: string[]): string[] {
     found.push(...oneOf(gate['recheck'], RECHECKS, `${at}.recheck`));
   }
   return found;
+}
+
+// The errors of flow.points at path from layer: each point a list of at most MAX_STEPS steps of the kinds POINTS lets that layer set,
+// followUp.conflict { steps, gate } instead. A valid step at a point this version does not run is the project config's ignored key (a
+// newer version's), and refused elsewhere; a step of a kind its layer may not set there is refused at every point.
+function pointsErrors(points: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
+  const steps = [...new Set(POINT_NAMES.map((n) => n.split('.')[0] as string))];
+  const bad = unknownKeys(points, path, steps, ignored);
+  if (bad.length || !isObject(points)) return bad;
+  const found: string[] = [];
+  for (const [step, value] of entries(points)) {
+    if (!steps.includes(step)) continue;
+    const names = POINT_NAMES.filter((n) => n.startsWith(`${step}.`));
+    const badStep = unknownKeys(value, `${path}.${step}`, names.map((n) => n.split('.')[1] as string), ignored);
+    if (badStep.length || !isObject(value)) { found.push(...badStep); continue; }
+    for (const [point, set] of entries(value)) {
+      const name = `${step}.${point}` as PointName;
+      if (!Object.hasOwn(POINTS, name)) continue;
+      const at = `${path}.${name}`;
+      if (name === 'followUp.conflict') { found.push(...conflictErrors(set, at, layer, ignored)); continue; }
+      if (!Array.isArray(set) || set.length > MAX_STEPS) { found.push(`${at}: must be a list of at most ${MAX_STEPS} steps`); continue; }
+      const errors = set.flatMap((s: unknown, i) => stepErrors(name, s, `${at}[${i}]`, layer, ignored));
+      if (errors.length || POINTS[name].wired) found.push(...errors);
+      else if (ignored) ignored.push(at);
+      else found.push(`${at}: this version runs no step at ${name}`);
+    }
+  }
+  return found;
+}
+
+// The errors of one step of point at path from layer: exactly one kind, one POINTS lets layer set there.
+function stepErrors(point: PointName, step: unknown, at: string, layer: PointLayer, ignored?: string[]): string[] {
+  if (!isObject(step)) return [`${at}: must be an object`];
+  const kinds = POINT_STEP_KINDS.filter((k) => step[k] !== undefined);
+  if (kinds.length !== 1) return [`${at}: must set one of ${POINT_STEP_KINDS.join(', ')}`];
+  const kind = kinds[0]!;
+  const rule: Partial<Record<string, readonly PointLayer[]>> = POINTS[point].kinds;
+  if (!rule[kind]?.includes(layer)) return [`${at}.${kind}: ${point} takes no ${kind} step from the ${layer} config${kind === 'run' && layer === 'project' && POINTS[point].runner.startsWith('the watcher') ? '; a cloned repository must not choose a command the watcher runs on this machine' : ''}`];
+  if (kind === 'container') return [...unknownKeys(step, at, ['container'], ignored), ...(containerLine(step['container']) ? [] : [`${at}.container: must be ${CONTAINER_RULE}`])];
+  if (kind === 'ext') return [...unknownKeys(step, at, ['ext'], ignored), ...(typeof step['ext'] === 'string' && EXTENSION_PROVIDER.test(step['ext']) ? [] : [`${at}.ext: must be an approved extension's check, <extension id>/<check>`])];
+  const bad = unknownKeys(step, at, ['run', 'files'], ignored);
+  if (bad.length) return bad;
+  const { run, files } = step;
+  return [
+    ...(Array.isArray(run) && typeof run[0] === 'string' && PROGRAM.test(run[0]) && run.every((a) => typeof a === 'string') ? [] : [`${at}.run: must be a list of strings, the first a program's name on PATH`]),
+    ...(files === undefined || (isStrings(files) && (files as string[]).length > 0) ? [] : [`${at}.files: must be a non-empty list of git pathspecs`]),
+  ];
+}
+// A container step's command line, which the plain provider's regenerate command checks again.
+const CONTAINER_LENGTH = 500;
+export const containerLine = (v: unknown) => typeof v === 'string' && v.length <= CONTAINER_LENGTH && COMMAND.test(v);
+const CONTAINER_RULE = `a command line of 1 to ${CONTAINER_LENGTH} characters, not only spaces, without a control character`;
+
+// The errors of followUp.conflict at path: { steps, gate }, 1 to MAX_STEPS container steps that regenerate the files, and the gate's.
+function conflictErrors(value: unknown, at: string, layer: PointLayer, ignored?: string[]): string[] {
+  const bad = unknownKeys(value, at, ['steps', 'gate'], ignored);
+  if (bad.length || !isObject(value)) return bad;
+  const { steps, gate } = value;
+  const found = Array.isArray(steps) && steps.length >= 1 && steps.length <= MAX_STEPS ? steps.flatMap((s: unknown, i) => stepErrors('followUp.conflict', s, `${at}.steps[${i}]`, layer, ignored)) : [`${at}.steps: must be a list of 1 to ${MAX_STEPS} container steps`];
+  return [...found, ...(gate === undefined ? [`${at}.gate: must be a container step`] : stepErrors('followUp.conflict', gate, `${at}.gate`, layer, ignored))];
+}
+
+// The steps of the wired points over the checked layers, each with its fields alone (a comment key goes) and its layer.
+function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]): Points {
+  const at = (settings: Record<string, unknown>, step: string, point: string): unknown => {
+    const flow = settings['flow'], points = isObject(flow) ? flow['points'] : undefined, steps = isObject(points) ? points[step] : undefined;
+    return isObject(steps) ? steps[point] : undefined;
+  };
+  const before = found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, 'gate', 'before') as RunStep[] | undefined) ?? [])
+    .map(({ run, files }) => ({ run, ...(files ? { files } : {}), layer: layer as PointLayer })));
+  const conflict = at(found.find(({ layer }) => layer === 'project')?.settings ?? {}, 'followUp', 'conflict') as Conflict | undefined;
+  return { gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null } };
 }
 
 // A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
@@ -733,7 +803,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       }
     }
   }
-  if (section['flow'] !== undefined) found.push(...flowErrors(section['flow'], `${prefix}flow`, ignored));
+  if (section['flow'] !== undefined) found.push(...flowErrors(section['flow'], `${prefix}flow`, layer as PointLayer, ignored));
   const providers = section['providers'];
   if (providers !== undefined) {
     const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
@@ -1122,7 +1192,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
@@ -1153,52 +1223,6 @@ function extensionsErrors(value: unknown): string[] {
     else seen.add(norm);
   });
   return errors;
-}
-
-// The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
-// it takes, all of them without files.
-function preGateErrors(value: unknown, ignored: string[]): string[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value)) return ['preGate: must be a list of { run, files }'];
-  return value.flatMap((entry: unknown, i) => {
-    const at = `preGate[${i}]`;
-    const bad = unknownKeys(entry, at, ['run', 'files'], ignored);
-    if (bad.length || !isObject(entry)) return bad;
-    const { run, files } = entry;
-    return [
-      ...(Array.isArray(run) && typeof run[0] === 'string' && PROGRAM.test(run[0]) && run.every((a) => typeof a === 'string') ? [] : [`${at}.run: must be a list of strings, the first a program's name on PATH`]),
-      ...(files === undefined || (isStrings(files) && (files as string[]).length > 0) ? [] : [`${at}.files: must be a non-empty list of git pathspecs`]),
-    ];
-  });
-}
-
-type PreGate = { run: string[]; files?: string[] }[];
-
-// A command line of regenerate, which the plain provider's regenerate command checks again.
-const REGENERATE_LENGTH = 500;
-export const regenerateLine = (v: unknown) => typeof v === 'string' && v.length <= REGENERATE_LENGTH && COMMAND.test(v);
-// The errors of regenerate: { commands, gate }, 1 to 10 command lines and one.
-function regenerateErrors(value: unknown, ignored: string[]): string[] {
-  if (value === undefined) return [];
-  const bad = unknownKeys(value, 'regenerate', ['commands', 'gate'], ignored);
-  if (bad.length || !isObject(value)) return bad;
-  const rule = `a command line of 1 to ${REGENERATE_LENGTH} characters, not only spaces, without a control character`;
-  const { commands, gate } = value;
-  return [
-    ...(Array.isArray(commands) && commands.length >= 1 && commands.length <= 10 && commands.every(regenerateLine) ? [] : [`regenerate.commands: must be a list of 1 to 10 items, each ${rule}`]),
-    ...(regenerateLine(gate) ? [] : [`regenerate.gate: must be ${rule}`]),
-  ];
-}
-
-// The preGate of the project config in project, checked alone, none without the file: a refusal of another key, which a session only
-// warns of, leaves the repository's gate to run.
-export function preGateOf(project: string): PreGate {
-  const path = join(resolve(project), 'cedarloom.json');
-  const doc = readJson(path);
-  if (!isObject(doc)) return [];
-  const errors = preGateErrors(doc['preGate'], []);
-  if (errors.length) throw new Refused(errors.map((e) => `${path}: ${e}`).join('\n'), 'project');
-  return (doc['preGate'] as PreGate | undefined) ?? [];
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
@@ -1404,7 +1428,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1609,6 +1633,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
+    points: pointsOf(found),
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
@@ -1689,8 +1714,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
   const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource]);
-  // Its two fields alone: a comment key goes.
-  const regenerate = repoFile?.settings['regenerate'] as Partial<NonNullable<Resolved['regenerate']>> | undefined;
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
@@ -1750,7 +1773,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
     extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
-    regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
     bench,
@@ -2076,6 +2098,12 @@ function main() {
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')})`);
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
+  const { before } = result.flow.points.gate, { conflict } = result.flow.points.followUp;
+  for (const name of POINT_NAMES) {
+    const steps = name === 'gate.before' ? before.map((s) => `run ${s.run.map(shown).join(' ')}${s.files ? ` on ${s.files.map(shown).join(' ')}` : ''} (${s.layer})`)
+      : name === 'followUp.conflict' && conflict ? [...conflict.steps.map((s) => `container ${shown(s.container)} (project)`), `gate container ${shown(conflict.gate.container)} (project)`] : [];
+    console.log(`flow.points.${name}: ${POINTS[name].wired ? (steps.length ? steps.join('; ') : 'none') : 'not run in this version'}`);
+  }
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
@@ -2111,7 +2139,6 @@ function main() {
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}`);
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
-  console.log(`regenerate, the project config's: ${result.regenerate ? `${result.regenerate.commands.map(shown).join(', ')}, gate ${shown(result.regenerate.gate)}` : 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
@@ -2152,12 +2179,10 @@ const EFFECTS: Record<string, Effect[]> = {
   dispatchWorkflows: ['security'],
   providers: ['security', 'merging'],
   labels: ['security'],
-  preGate: ['security'],
-  regenerate: ['security'],
   extensions: ['security'],
   trustedAuthors: ['security', 'merging'],
   reviewBots: ['merging'],
-  flow: ['merging'],
+  flow: ['security', 'merging'],
   merge: ['merging'],
   ownerAsk: ['merging'],
   resumeOnReply: ['merging'],
@@ -2170,6 +2195,7 @@ const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
   claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
   codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
+  antigravityToken: 'A container-sandboxed Antigravity worker\'s Gemini API key, billed at API rates.',
 };
 // A credential's source: a file or a command that prints it.
 const secretSchema = (description: string): Schema => ({ anyOf: [
@@ -2245,7 +2271,12 @@ function configSchema(): Schema {
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
-    }, 'The review gates per risk class and the follow-up cap; a project config may only tighten them.'),
+      points: fields({
+        gate: fields({
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout} minutes and a failure fails the gate.` },
+        }, 'The gate step\'s points.'),
+      }, 'Steps at the flow\'s hook points (core/flow.mts POINTS); followUp.conflict is the project config\'s alone.'),
+    }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
@@ -2294,7 +2325,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'The credentials of a sandboxed worker.'),
     session: { ...sessionSchema, default: d.session },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude or Codex workers).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, srt (macOS and Linux, Claude workers only), or podman or docker, a container of the repository\'s shared dev container image (Claude, Codex or Antigravity workers).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },

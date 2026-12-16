@@ -1134,10 +1134,6 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   const refused = start();
   assert.equal(refused.status, 3, refused.stderr);
   assert.match(refused.stderr, /^refused start: podman: workers\.codexToken is not set in the user config/);
-  // An agent without a key of its own is refused before any credential is read.
-  const other = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'auto', '--sandbox', 'podman']);
-  assert.equal(other.status, 3, other.stderr);
-  assert.match(other.stderr, /^refused start: podman: runs no antigravity worker/);
 
   const key = 'test-codex-key-XYZ';
   writeFileSync(join(secrets, 'codex'), `${key}\n`, { mode: 0o600 });
@@ -1173,4 +1169,74 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   for (let i = 0; i < 100 && (status = JSON.parse(plain(['status', job]).stdout)).status === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
   assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').includes('thread.started'));
   assert.equal(status.session, null);
+});
+
+test('sandbox: container sandbox antigravity: an Antigravity worker is refused without workers.antigravityToken, and with it runs its pinned CLI on the Gemini API by its key by name, without its own sandbox, with CedarLoom as its global plugin, and commits', async (t) => {
+  const { root, clone, bin, brief, plain, path, secrets, sources, configHome } = setup();
+  t.after(() => removeRoot(root));
+  const log = join(root, 'engine.log');
+  fakeEngine(bin, log, 'podman');
+  const git = gitAt(clone);
+  git('config', 'user.name', 'Owner Name');
+  git('config', 'user.email', 'owner@example.com');
+  mkdirSync(join(clone, '.devcontainer'));
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), '{ "image": "docker.io/library/debian:bookworm" }\n');
+  git('add', '-A');
+  git('commit', '-qm', 'dev container');
+  git('push', '-q', 'origin', 'HEAD:main');
+  // Without agy on the host, which names the CLI the container runs, the start is refused.
+  const noAgy = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'auto', '--sandbox', 'podman'], { PATH: path.split(delimiter).filter((folder) => !existsSync(join(folder, 'agy'))).join(delimiter) });
+  assert.equal(noAgy.status, 3, noAgy.stderr);
+  assert.match(noAgy.stderr, /^refused start: podman: agy is in no absolute folder of PATH/);
+  // The host's agy, which the start finds, and the pinned CLI the container runs by its program name: both record their arguments and
+  // env, commit, push a branch and write the result.
+  // The host's agy warns, as for an account without auto mode, at the probe a host worker in auto gets: a container worker gets none.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+case "$1" in --print-timeout) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2; exit 0 ;; esac
+printf '%s\\n' "$@" > "$HOME/args.txt"
+env > "$HOME/env.txt"
+echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
+mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+`, { mode: 0o755 });
+  symlinkSync(join(bin, 'agy'), join(bin, 'antigravity'));
+  const start = () => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'auto', '--sandbox', 'podman']);
+
+  const refused = start();
+  assert.equal(refused.status, 3, refused.stderr);
+  assert.match(refused.stderr, /^refused start: podman: workers\.antigravityToken is not set in the user config/);
+  // An agent without a key of its own, OpenCode, is refused before any credential is read.
+  writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  mkdirSync(join(configHome, 'opencode'), { recursive: true });
+  writeFileSync(join(configHome, 'opencode', 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('..', import.meta.url))] }));
+  const openCode = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'opencode', '--permission-mode', 'auto', '--sandbox', 'podman']);
+  assert.equal(openCode.status, 3, openCode.stderr);
+  assert.match(openCode.stderr, /^refused start: podman: runs no opencode worker/);
+
+  const key = 'test-gemini-key-XYZ';
+  writeFileSync(join(secrets, 'gemini'), `${key}\n`, { mode: 0o600 });
+  writeUser(configHome, { ...sources, antigravityToken: { file: join(secrets, 'gemini') } });
+  const started = start();
+  assert.equal(started.status, 0, started.stderr);
+  const { job, worktree } = JSON.parse(started.stdout);
+  const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
+  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+  assert.equal(gitAt(join(root, 'origin.git'))('log', '-1', '--format=%an <%ae>', 'feature').toString().trim(), 'Owner Name <owner@example.com>');
+
+  const args = readFileSync(join(dir, 'home', 'args.txt'), 'utf8').split('\n');
+  assert.ok(args.includes('--dangerously-skip-permissions') && !args.includes('--mode'), args.join(' '));
+  assert.equal(args[args.indexOf('--settings') + 1], '{"modelProvider":"gemini"}');
+  const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
+  assert.match(vars, new RegExp(`^GEMINI_API_KEY=${key}$`, 'm'));
+  assert.match(vars, /^AGY_CLI_DISABLE_AUTO_UPDATE=true$/m);
+  assert.doesNotMatch(vars, /^(CLAUDE_CODE_OAUTH_TOKEN|CODEX_API_KEY)=/m);
+  assert.match(vars, /^PATH=\/cedarloom-tools\/antigravity-1\.5\.32-x64:/m);
+  assert.equal(readFileSync(log, 'utf8').includes(key), false, 'the key reached an engine argument');
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
+  assert.ok(exec.includes('GEMINI_API_KEY'), JSON.stringify(exec));
+  const [, override] = calls.find(([what]) => what === 'override');
+  const plugin = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${join(dir, 'home')}/.gemini/config/plugins/cedarloom,readonly`), JSON.stringify(override.mounts));
+  // Its mount point in the home is the host user's, made before the container: an engine would make it as root.
+  assert.ok(lstatSync(join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom')).isDirectory());
 });

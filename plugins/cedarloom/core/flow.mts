@@ -25,7 +25,7 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-export type Flow = { followUps: number; gates: Record<Risk, Gate> };
+export type Flow = { followUps: number; gates: Record<Risk, Gate>; points: Points };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   conflictFollowUps: 3,
@@ -34,6 +34,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     elevated: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
+  points: { gate: { before: [] }, followUp: { conflict: null } },
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
@@ -179,9 +180,11 @@ export type FlowTemplate = {
   steps: FlowStep[];
 };
 
+export type FlowFloor = Pick<Flow, 'followUps' | 'gates'>;
+
 export type ValidateFlowOptions = {
   risk?: Risk | undefined;
-  baseFloor?: Flow | undefined;
+  baseFloor?: FlowFloor | undefined;
   layer?: FlowLayer | undefined;
   watcherContext?: boolean | undefined;
 };
@@ -541,7 +544,7 @@ function tighterRecheck(a: Gate['recheck'], b: Gate['recheck']): Gate['recheck']
   return RECHECKS.indexOf(a) >= RECHECKS.indexOf(b) ? a : b;
 }
 
-function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: Flow, enforceFloor: boolean): Gate {
+function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
   const base = baseFloor.gates[risk];
   const over = template.gates?.[risk];
   if (!over) return { ...base };
@@ -559,7 +562,7 @@ function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: Flow, e
 // read-only agent review, recheck (after fix), securityReview (at critical / when effectiveGate.securityReview), or a real gate step.
 export function verifyWriteDominance(
   template: FlowTemplate,
-  opts: { risk?: Risk | undefined; baseFloor?: Flow | undefined; enforceFloor?: boolean | undefined } = {},
+  opts: { risk?: Risk | undefined; baseFloor?: FlowFloor | undefined; enforceFloor?: boolean | undefined } = {},
 ): void {
   const byId = new Map(template.steps.map((s) => [s.id, s]));
   const baseFloor = opts.baseFloor ?? FLOW;
@@ -620,7 +623,7 @@ export function verifyWriteDominance(
 // run non-watcherSafe commands/args at watcher points.
 export function verifyTightenOnly(
   template: FlowTemplate,
-  baseFloor: Flow = FLOW,
+  baseFloor: FlowFloor = FLOW,
   opts: { layer?: FlowLayer | undefined; watcherContext?: boolean | undefined } = {},
 ): void {
   const layer = opts.layer ?? 'project';
@@ -1083,3 +1086,37 @@ export function saveFlowTemplate(
     return { file: verified.file, template, previousPlanHash: currentPlanHash, planHash: nextPlanHash };
   }, opts.lockWaitMs ?? DEFAULT_FLOW_LOCK_WAIT_MS);
 }
+
+// The hook points (docs/decisions/0010-flow-as-code.md), each set as flow.points.<step>.<point>. Per point: runner, where its steps run;
+// kinds, the step kinds it takes and the config layers each kind may come from (run: a program and its arguments, container: a command
+// line in the repository's dev container, ext: an extension's check); effects, what a step may do; timeout, each step's in minutes;
+// fails, whether a failed step stops the step it guards (closed) or is only logged (open); wired, whether this version runs its steps.
+// A project config takes no run step at a watcher point: a cloned repository must not choose a command the watcher runs on this machine.
+// Each layer sets at most MAX_STEPS steps per point.
+export const POINT_STEP_KINDS = ['run', 'container', 'ext'] as const;
+type PointStepKind = (typeof POINT_STEP_KINDS)[number];
+export type PointLayer = 'user' | 'local' | 'project';
+type Point = { runner: string; kinds: Partial<Record<PointStepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step'; wired: boolean };
+export const MAX_STEPS = 5;
+const EVERY: PointLayer[] = ['user', 'local', 'project'];
+const OWNERS: PointLayer[] = ['user', 'local'];
+export const POINTS = {
+  'ready.before': { runner: 'the watcher, before a start', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'a hold', timeout: 5, fails: 'closed', wired: false },
+  'gate.before': { runner: 'gate.mts, before the gate command', kinds: { run: EVERY }, effects: 'a failed gate; files it rewrites are named to be committed', timeout: 5, fails: 'closed', wired: true },
+  'review.before': { runner: 'review.mts, before the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'context for the reviewers', timeout: 5, fails: 'open, closed at critical', wired: false },
+  'review.findings': { runner: 'review.mts, after the reviewers', kinds: { run: EVERY, ext: EVERY }, effects: 'findings', timeout: 5, fails: 'open, closed at critical', wired: false },
+  'pr.before': { runner: 'text.mts pr', kinds: { run: EVERY, ext: EVERY }, effects: 'a hold', timeout: 5, fails: 'closed', wired: false },
+  'followUp.redCi': { runner: 'the watcher, on a red check', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'context for the follow-up', timeout: 5, fails: 'open', wired: false },
+  'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 30, fails: 'open', wired: true },
+  'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, container: EVERY, ext: EVERY }, effects: 'a hold', timeout: 5, fails: 'closed, bypass per step', wired: false },
+} as const satisfies Record<string, Point>;
+export type PointName = keyof typeof POINTS;
+export const POINT_NAMES = Object.keys(POINTS) as PointName[];
+// A gate.before step: run, a program on PATH and its arguments, gets the changed files its files pathspecs match (all without files).
+export type RunStep = { run: string[]; files?: string[] };
+// followUp.conflict: steps regenerate the conflicting generated files and may rewrite only them; then gate checks the result and may
+// change no tracked file.
+type ContainerStep = { container: string };
+export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
+// The points as resolved: each step with the layer that set it, the layers in order user, local, project.
+export type Points = { gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null } };
