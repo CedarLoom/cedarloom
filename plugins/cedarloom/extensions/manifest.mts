@@ -33,8 +33,9 @@ export function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
     let parsed: URL;
     try { parsed = new URL(raw); } catch { return null; }
     if (parsed.protocol === 'https:') {
-      // A rewrite to ssh hands git's ssh the text up to the first /, so ? and # would move the host past the one checked here.
-      if (raw.includes('?') || raw.includes('#')) return null;
+      // A rewrite to ssh hands git's ssh the text up to the first / undecoded, so ? and # would move the host past the one checked
+      // here, and % would differ from it.
+      if (raw.includes('?') || raw.includes('#') || (raw.slice('https://'.length).split('/')[0] ?? '').includes('%')) return null;
       if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username || parsed.password) return null;
       return { url: raw, scheme: 'https' };
     }

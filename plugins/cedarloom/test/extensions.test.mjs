@@ -117,6 +117,7 @@ test('ext add pins and validates', (t) => {
     ['add', 'ssh://example.com#@-oProxyCommand=evil/repo'],
     ['add', 'https://example.com?@evil.example/repo'],
     ['add', 'https://example.com#@evil.example/repo'],
+    ['add', 'https://example.com%2e.evil.example/repo'],
     ['add', 'https://token@example.com/repo.git'],
     ['add', 'file://'],
   ]) {
