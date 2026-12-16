@@ -103,6 +103,7 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
+  capabilities --json              verify an installed CedarLoom plugin and print its version, active features, providers and active skills as JSON, with zero network or model calls
   setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
@@ -160,6 +161,11 @@ export const USAGE = `usage: cedarloom <command>
   bench report [<suite>] [--since <t>]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date)
+  ext add <git url> [--commit <sha>]
+                                   fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
+                                   and record it as not approved; nothing from the extension runs
+  ext list [--json]                each installed extension's id, version, commit, approval, source and contributions
+  ext remove <id>                  delete an extension's folder and record from the user-scope store
   --help | --version`;
 
 export type Command =
@@ -174,6 +180,7 @@ export type Command =
   | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
   | { name: 'config schema' }
+  | { name: 'capabilities' }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
@@ -197,6 +204,7 @@ export type Command =
   | { name: 'bench run'; suite?: string; k?: number; split?: string; compare?: string }
   | { name: 'setup'; path: string; yes: boolean; agents?: string[]; plan?: string; apply?: string }
   | { name: 'bench'; args: string[] }
+  | { name: 'ext'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -231,6 +239,7 @@ export function parse(argv: string[]): Command {
   if (first === 'measures') return measures(argv.slice(1));
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
+  if (first === 'ext') return ext(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
@@ -367,6 +376,10 @@ export function parse(argv: string[]): Command {
         return { name: 'config schema' };
       }
       throw new Usage('config show | compare | schema --json | set [--scope user|project|local] <key> <value>');
+    case 'capabilities':
+      if (argv.length === 2 && (second === '--help' || second === '-h')) return { name: 'help' };
+      if (argv.length !== 2 || second !== '--json') throw new Usage('capabilities --json');
+      return { name: 'capabilities' };
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
@@ -497,6 +510,31 @@ function bench(args: string[]): Command {
     else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --split dev, heldout or all, --compare one version`);
   }
   return c;
+}
+
+// ext's arguments: add <git url> [--commit <sha>], list [--json], remove <id>. ext.mts checks the URL, commit and id values.
+function ext(args: string[]): Command {
+  const [sub, ...rest] = args;
+  if (sub === 'add') {
+    let url = false, commit = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--commit' && !commit && value && !value.startsWith('-')) { commit = true; i++; }
+      else if (!url && arg && !arg.startsWith('-')) url = true;
+      else throw new Usage('ext add <git url> [--commit <sha>]');
+    }
+    if (!url) throw new Usage('ext add <git url> [--commit <sha>]');
+    return { name: 'ext', args };
+  }
+  if (sub === 'list') {
+    if (rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage('ext list [--json]');
+    return { name: 'ext', args };
+  }
+  if (sub === 'remove') {
+    if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
+    return { name: 'ext', args };
+  }
+  throw new Usage('ext add <git url> [--commit <sha>], ext list [--json] or ext remove <id>');
 }
 
 // config set's arguments: [--scope <scope>] <key> <value>.
@@ -3256,7 +3294,8 @@ function hooksOf(agent: AgentName, folder: string): { event: string; argv: strin
 async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules: boolean): Promise<string[]> {
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
   try {
-    const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
+    const env: NodeJS.ProcessEnv = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
+    delete env['CLAUDE_ENV_FILE'];
     const problems: string[] = [];
     let refused = false, context = '';
     const hooks = hooksOf(agent, folder);
@@ -3386,6 +3425,11 @@ async function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
+    case 'ext': {
+      const out = run(process.execPath, [join(pluginFolder(), 'extensions', 'ext.mts'), ...c.args], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
     case 'tasks': case 'choices': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', `${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || `the watcher's ${c.name} failed`);
@@ -3431,6 +3475,12 @@ async function main(c: Command) {
     }
     case 'config schema': {
       const out = run(process.execPath, [loaderPath(), '--schema'], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'capabilities': {
+      const out = run(process.execPath, [loaderPath(), process.cwd(), '--capabilities'], { stdio: 'inherit', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
