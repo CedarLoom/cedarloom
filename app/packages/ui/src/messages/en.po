@@ -217,11 +217,67 @@ msgstr "{copied, select, true {Copied} other {Copy}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.intro"
-msgstr "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
+msgstr "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
 
 #. js-lingui-explicit-id
 msgid "ui.config.state"
 msgstr "{state, select, match {Matches} differs {Differs} missing {Missing} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.agents"
+msgstr "Agents"
+
+#. js-lingui-explicit-id
+msgid "ui.config.summary"
+msgstr "{differs, plural, =0 {All {total} settings match.} one {# of {total} settings differs.} other {# of {total} settings differ.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.suggested"
+msgstr "Suggested: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.actual"
+msgstr "Actual: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.compare"
+msgstr "Actual: {actual}, suggested: {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-one"
+msgstr "Set recommended"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-one-label"
+msgstr "Set recommended for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all"
+msgstr "Set all recommended"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-ask"
+msgstr "Apply {count, plural, one {# recommended change} other {# recommended changes}} for {agent}?"
+
+#. js-lingui-explicit-id
+msgid "ui.config.change-line"
+msgstr "{actual} -> {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-confirm"
+msgstr "Apply all ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-done"
+msgstr "Applied {count, plural, one {# recommended setting} other {# recommended settings}} for {agent}."
+
+#. js-lingui-explicit-id
+msgid "ui.config.confirm-one"
+msgstr "Set {key} to {value} in your user config? It affects security."
+
+#. js-lingui-explicit-id
+msgid "ui.config.saved"
+msgstr "Set {key} to {value}."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.tile"

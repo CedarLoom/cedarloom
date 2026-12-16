@@ -1541,11 +1541,13 @@ test('in tables numbers align right, an empty cell reads none and references lin
     ],
   };
   await changesWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/config');
-  const version = page.getByRole('row', { name: /latest release not read/ });
+  await expect(
+    page.getByRole('group', { name: 'features.monitor' }).getByRole('button', { name: /Set recommended/ }),
+  ).toBeVisible();
+  await page.getByRole('tablist', { name: 'Agents' }).getByRole('tab', { name: /codex/ }).click();
+  const version = page.getByRole('group', { name: 'version' });
+  await expect(version).toContainText('latest release not read: HTTP 403');
   await expect(version.getByRole('button', { name: 'Copy' })).toHaveCount(0);
-  const command = page.getByRole('row', { name: /features\.monitor/ }).locator('code');
-  await expect(command).toHaveCSS('word-break', 'normal');
-  await expect(page.getByRole('row', { name: /^version/ }).getByRole('cell', { name: 'none' })).toHaveCount(1);
   await accessibleInBoth(page);
 
   await opened(page, '/board?tab=queue', 'Board');
@@ -2119,8 +2121,8 @@ test('settings: /config and /agents lead to their tabs of Settings', async ({ pa
     '/config',
   );
   await expect(page).toHaveURL(/\/settings\?tab=config/);
-  await expect(page.getByRole('tab', { selected: true })).toHaveText('Config');
-  await expect(page.getByRole('main').getByRole('table').first()).toBeVisible();
+  await expect(page.getByRole('tablist').first().getByRole('tab', { selected: true })).toHaveText('Config');
+  await expect(page.getByRole('tablist', { name: 'Agents' })).toBeVisible();
   await accessibleInBoth(page);
   await page.goto(new URL('/agents', url).href);
   await expect(page).toHaveURL(/\/settings\?tab=agents/);
@@ -2508,17 +2510,139 @@ test('Cost and Flow ask the server for the chosen repositories and say what thei
   await accessible(page);
 });
 
-test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {
+test('the Config and Owner steps views show what cedarloom prints, with editable settings and copyable commands', async ({
+  page,
+}) => {
   await changesWith(page, machine, '/config');
-  const monitor = page.getByRole('row', { name: /features\.monitor/ });
-  await expect(monitor.getByText('cedarloom config set features.monitor false')).toBeVisible();
-  await expect(monitor.getByRole('button', { name: 'Copy' })).toBeVisible();
+  const monitor = page.getByRole('group', { name: 'features.monitor' });
+  await expect(monitor.getByRole('switch', { name: 'features.monitor' })).toBeChecked();
+  await expect(monitor.getByRole('button', { name: 'Set recommended for features.monitor' })).toBeVisible();
   await accessible(page);
   await opened(page, '/board?tab=steps', 'Board');
   await expect(page.getByText('gh pr merge 12')).toBeVisible();
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toBeVisible();
   await expect(page.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
   await inBothSchemes(page, 'steps');
+});
+
+const editableCompare = {
+  rows: [
+    { agent: 'claude-code', key: 'version', suggested: '0.41.0', actual: '0.41.0', state: 'match' },
+    { agent: 'claude-code', key: 'features.judge', suggested: false, actual: true, state: 'differs' },
+    { agent: 'claude-code', key: 'features.kaizen', suggested: false, actual: true, state: 'differs' },
+    { agent: 'claude-code', key: 'mode', suggested: 'here', actual: 'away', state: 'differs' },
+    { agent: 'claude-code', key: 'daysKept', suggested: 7, actual: 14, state: 'differs' },
+    { agent: 'codex', key: 'hooks', suggested: true, actual: false, state: 'differs', fix: 'trust hooks in Codex' },
+    {
+      agent: 'opencode',
+      key: 'installed',
+      suggested: true,
+      actual: false,
+      state: 'missing',
+      fix: 'opencode plugin add cedarloom',
+    },
+  ],
+};
+
+const appliedChange = (path: string, body: unknown): [string, unknown] | null => {
+  if (typeof body !== 'object' || body === null) return null;
+  if (path === '/api/features/switch' && 'feature' in body && 'on' in body) {
+    return [`features.${String(body.feature)}`, body.on];
+  }
+  if (path === '/api/settings' && 'path' in body && Array.isArray(body.path) && 'value' in body) {
+    return [body.path.map(String).join('.'), body.value];
+  }
+  return null;
+};
+
+// Opens the Config tab with editable settings, mocked write routes, and recorded POST requests.
+const editableConfig = async (page: Page): Promise<{ path: string; body: unknown }[]> => {
+  const sent: { path: string; body: unknown }[] = [];
+  const rows: { agent: string; key: string; suggested: unknown; actual: unknown; state: string; fix?: string }[] =
+    structuredClone(editableCompare.rows);
+  await changesWith(
+    page,
+    {
+      'GET /api/config': () => [200, { rows }],
+      'GET /api/settings': () => [200, settingsRead],
+      'POST /api/features/switch': () => [200, { ...featuresOf(false, 'default'), findings: [] }],
+      'POST /api/settings': () => [200, settingsRead],
+    },
+    '/settings?tab=config',
+  );
+  page.on('request', (request) => {
+    if (request.method() !== 'POST') return;
+    const path = new URL(request.url()).pathname;
+    const body: unknown = request.postDataJSON();
+    sent.push({ path, body });
+    const change = appliedChange(path, body);
+    if (change === null) return;
+    const [key, value] = change;
+    for (const row of rows) {
+      if (row.key !== key) continue;
+      row.actual = value;
+      row.state = value === row.suggested ? 'match' : 'differs';
+    }
+  });
+  return sent;
+};
+
+test('the Config tab picks agents via sub-tabs with differing counts, edits inputs in place, and confirms security writes', async ({
+  page,
+}) => {
+  const sent = await editableConfig(page);
+  const agentsList = page.getByRole('tablist', { name: 'Agents' });
+  await expect(agentsList.getByRole('tab')).toHaveText(['claude-code4', 'codex1', 'opencode1']);
+  await accessibleInBoth(page);
+  await page
+    .getByRole('group', { name: 'features.judge' })
+    .getByRole('button', { name: 'Set recommended for features.judge' })
+    .click();
+  await expect(page.getByRole('group', { name: 'features.judge' }).getByRole('switch')).not.toBeChecked();
+  await page.getByRole('group', { name: 'mode' }).getByRole('combobox').selectOption('"here"');
+  const days = page.getByRole('group', { name: 'daysKept' });
+  await days.getByRole('textbox').fill('7');
+  await days.getByRole('button', { name: 'Save' }).click();
+  const kaizen = page.getByRole('group', { name: 'features.kaizen' });
+  await kaizen.getByRole('button', { name: 'Set recommended for features.kaizen' }).click();
+  const confirm = kaizen.getByRole('group', { name: 'Confirm the change' });
+  await expect(confirm).toContainText('cedarloom config set --scope user features.kaizen false');
+  await accessibleInBoth(page);
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await kaizen.getByRole('switch').click();
+  await kaizen.getByRole('button', { name: 'Make the change' }).click();
+  await expect(agentsList.getByRole('tab', { name: /claude-code/ })).toHaveText('claude-code0');
+  await agentsList.getByRole('tab', { name: /opencode/ }).click();
+  await expect(page.getByRole('group', { name: 'installed' }).getByRole('button', { name: 'Copy' })).toBeVisible();
+  expect(sent).toEqual([
+    { path: '/api/features/switch', body: { feature: 'judge', scope: 'user', on: false } },
+    { path: '/api/settings', body: { path: ['mode'], scope: 'user', value: 'here' } },
+    { path: '/api/settings', body: { path: ['daysKept'], scope: 'user', value: 7 } },
+    { path: '/api/features/switch', body: { feature: 'kaizen', scope: 'user', on: false } },
+  ]);
+});
+
+test('the Config tab Set all recommended lists every change for the agent and applies them once confirmed', async ({
+  page,
+}) => {
+  const sent = await editableConfig(page);
+  await page.getByRole('button', { name: 'Set all recommended' }).click();
+  const confirm = page.getByRole('group', { name: 'Set all recommended' });
+  await expect(confirm).toContainText('Apply 4 recommended changes for claude-code?');
+  await expect(confirm).toContainText('cedarloom config set --scope user features.kaizen false');
+  await expect(confirm.getByText('Affects security')).toBeVisible();
+  expect(sent).toEqual([]);
+  await accessibleInBoth(page);
+  await confirm.getByRole('button', { name: 'Apply all (4)' }).click();
+  await expect(page.getByText('Applied 4 recommended settings for claude-code.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Set all recommended' })).toHaveCount(0);
+  expect(sent).toEqual([
+    { path: '/api/features/switch', body: { feature: 'judge', scope: 'user', on: false } },
+    { path: '/api/features/switch', body: { feature: 'kaizen', scope: 'user', on: false } },
+    { path: '/api/settings', body: { path: ['mode'], scope: 'user', value: 'here' } },
+    { path: '/api/settings', body: { path: ['daysKept'], scope: 'user', value: 7 } },
+  ]);
 });
 
 // Model roles with a command reviewer and derived verifier, and two scheduled runs.
@@ -2911,7 +3035,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 375, height: 740 });
   await changesWith(page, machine, '/config');
-  await expect(page.getByRole('row', { name: /features\.monitor/ })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
   // One band: the views and the filter wait in the drawer.
   await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Filter' })).toHaveCount(0);

@@ -1,0 +1,75 @@
+/* Agent sub-tabs use the brand accent fill and contrast text on the active pill. */
+.config-agent-tabs {
+  --tabs-color: var(--cl-accent);
+  --tabs-text-color: var(--cl-on-accent);
+}
+
+.config-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 600;
+  line-height: 1;
+  background: var(--cl-raised);
+  color: var(--cl-ink-2);
+}
+
+.config-tab-count[data-differs="true"] {
+  background: var(--cl-warn-fill);
+  color: var(--cl-warn-text);
+  border: 1px solid color-mix(in oklab, var(--cl-warn-line) 45%, transparent);
+}
+
+[data-active] .config-tab-count,
+[data-active] .config-tab-count[data-differs="true"] {
+  background: color-mix(in srgb, var(--cl-on-accent) 18%, transparent);
+  color: var(--cl-on-accent);
+  border-color: transparent;
+}
+
+/* Compact setting rows separated by hairline rules inside the agent's card. */
+.config-row {
+  padding: var(--cl-space-sm-md) var(--cl-space-md);
+}
+
+.config-row + .config-row {
+  border-top: 1px solid var(--cl-line);
+}
+
+.config-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-sm-md) var(--cl-space-md);
+}
+
+.config-row-info {
+  min-width: 0;
+  flex: 1 1 16rem;
+}
+
+.config-row-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  flex: none;
+}
+
+.config-input {
+  width: 11rem;
+}
+
+.config-batch-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
+}

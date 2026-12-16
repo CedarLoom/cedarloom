@@ -107,8 +107,22 @@ export const MESSAGE_IDS = [
   'ui.choices.risk',
   'ui.choices.since',
   'ui.column',
+  'ui.config.actual',
+  'ui.config.agents',
+  'ui.config.change-line',
+  'ui.config.compare',
+  'ui.config.confirm-one',
   'ui.config.intro',
+  'ui.config.saved',
+  'ui.config.set-all',
+  'ui.config.set-all-ask',
+  'ui.config.set-all-confirm',
+  'ui.config.set-all-done',
+  'ui.config.set-one',
+  'ui.config.set-one-label',
   'ui.config.state',
+  'ui.config.suggested',
+  'ui.config.summary',
   'ui.copy',
   'ui.cost.by',
   'ui.cost.chart',
@@ -505,8 +519,22 @@ export interface MessagePlaceholders {
   'ui.choices.risk': 'risk';
   'ui.choices.since': 'since';
   'ui.column': 'column';
+  'ui.config.actual': 'value';
+  'ui.config.agents': never;
+  'ui.config.change-line': 'actual' | 'suggested';
+  'ui.config.compare': 'actual' | 'suggested';
+  'ui.config.confirm-one': 'key' | 'value';
   'ui.config.intro': never;
+  'ui.config.saved': 'key' | 'value';
+  'ui.config.set-all': never;
+  'ui.config.set-all-ask': 'agent' | 'count';
+  'ui.config.set-all-confirm': 'count';
+  'ui.config.set-all-done': 'agent' | 'count';
+  'ui.config.set-one': never;
+  'ui.config.set-one-label': 'key';
   'ui.config.state': 'state';
+  'ui.config.suggested': 'value';
+  'ui.config.summary': 'differs' | 'total';
   'ui.copy': 'copied';
   'ui.cost.by': 'by';
   'ui.cost.chart': 'by';

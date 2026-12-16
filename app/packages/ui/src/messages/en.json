@@ -493,14 +493,50 @@
         }
       ]
     ],
+    "ui.config.actual": ["Actual: ", ["value"]],
+    "ui.config.agents": ["Agents"],
+    "ui.config.change-line": [["actual"], " -> ", ["suggested"]],
+    "ui.config.compare": ["Actual: ", ["actual"], ", suggested: ", ["suggested"]],
+    "ui.config.confirm-one": ["Set ", ["key"], " to ", ["value"], " in your user config? It affects security."],
     "ui.config.intro": [
-      "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
+      "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
     ],
+    "ui.config.saved": ["Set ", ["key"], " to ", ["value"], "."],
+    "ui.config.set-all": ["Set all recommended"],
+    "ui.config.set-all-ask": [
+      "Apply ",
+      ["count", "plural", { "one": ["#", " recommended change"], "other": ["#", " recommended changes"] }],
+      " for ",
+      ["agent"],
+      "?"
+    ],
+    "ui.config.set-all-confirm": ["Apply all (", ["count"], ")"],
+    "ui.config.set-all-done": [
+      "Applied ",
+      ["count", "plural", { "one": ["#", " recommended setting"], "other": ["#", " recommended settings"] }],
+      " for ",
+      ["agent"],
+      "."
+    ],
+    "ui.config.set-one": ["Set recommended"],
+    "ui.config.set-one-label": ["Set recommended for ", ["key"]],
     "ui.config.state": [
       [
         "state",
         "select",
         { "match": ["Matches"], "differs": ["Differs"], "missing": ["Missing"], "other": [["state"]] }
+      ]
+    ],
+    "ui.config.suggested": ["Suggested: ", ["value"]],
+    "ui.config.summary": [
+      [
+        "differs",
+        "plural",
+        {
+          "0": ["All ", ["total"], " settings match."],
+          "one": ["#", " of ", ["total"], " settings differs."],
+          "other": ["#", " of ", ["total"], " settings differ."]
+        }
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],

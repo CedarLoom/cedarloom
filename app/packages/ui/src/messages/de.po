@@ -217,11 +217,67 @@ msgstr "{copied, select, true {Kopiert} other {Kopieren}}"
 
 #. js-lingui-explicit-id
 msgid "ui.config.intro"
-msgstr "Die CedarLoom-Konfiguration jedes Agenten im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Die App schreibt keine Konfigurationsdatei: Kopieren Sie eine Korrektur und führen Sie sie in einem Terminal aus."
+msgstr "Die CedarLoom-Konfiguration jedes Agenten im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Bearbeitbare Einstellungen schreiben über cedarloom config set in Ihre Benutzerkonfiguration; Installations- oder Plugin-Korrekturen bleiben zum Kopieren bereit."
 
 #. js-lingui-explicit-id
 msgid "ui.config.state"
 msgstr "{state, select, match {Stimmt überein} differs {Weicht ab} missing {Fehlt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.agents"
+msgstr "Agenten"
+
+#. js-lingui-explicit-id
+msgid "ui.config.summary"
+msgstr "{differs, plural, =0 {Alle {total} Einstellungen stimmen überein.} one {# von {total} Einstellungen weicht ab.} other {# von {total} Einstellungen weichen ab.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.suggested"
+msgstr "Vorschlag: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.actual"
+msgstr "Aktuell: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.compare"
+msgstr "Aktuell: {actual}, Vorschlag: {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-one"
+msgstr "Empfohlenen Wert setzen"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-one-label"
+msgstr "Empfohlenen Wert für {key} setzen"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all"
+msgstr "Alle empfohlenen Werte setzen"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-ask"
+msgstr "{count, plural, one {# empfohlene Änderung} other {# empfohlene Änderungen}} für {agent} anwenden?"
+
+#. js-lingui-explicit-id
+msgid "ui.config.change-line"
+msgstr "{actual} -> {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-confirm"
+msgstr "Alle anwenden ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-done"
+msgstr "{count, plural, one {# empfohlene Einstellung} other {# empfohlene Einstellungen}} für {agent} angewendet."
+
+#. js-lingui-explicit-id
+msgid "ui.config.confirm-one"
+msgstr "{key} in Ihrer Benutzerkonfiguration auf {value} setzen? Es betrifft die Sicherheit."
+
+#. js-lingui-explicit-id
+msgid "ui.config.saved"
+msgstr "{key} auf {value} gesetzt."
 
 #. js-lingui-explicit-id
 msgid "ui.usage.tile"

@@ -507,14 +507,53 @@
         }
       ]
     ],
-    "ui.config.intro": [
-      "Die CedarLoom-Konfiguration jedes Agenten im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Die App schreibt keine Konfigurationsdatei: Kopieren Sie eine Korrektur und führen Sie sie in einem Terminal aus."
+    "ui.config.actual": ["Aktuell: ", ["value"]],
+    "ui.config.agents": ["Agenten"],
+    "ui.config.change-line": [["actual"], " -> ", ["suggested"]],
+    "ui.config.compare": ["Aktuell: ", ["actual"], ", Vorschlag: ", ["suggested"]],
+    "ui.config.confirm-one": [
+      ["key"],
+      " in Ihrer Benutzerkonfiguration auf ",
+      ["value"],
+      " setzen? Es betrifft die Sicherheit."
     ],
+    "ui.config.intro": [
+      "Die CedarLoom-Konfiguration jedes Agenten im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Bearbeitbare Einstellungen schreiben über cedarloom config set in Ihre Benutzerkonfiguration; Installations- oder Plugin-Korrekturen bleiben zum Kopieren bereit."
+    ],
+    "ui.config.saved": [["key"], " auf ", ["value"], " gesetzt."],
+    "ui.config.set-all": ["Alle empfohlenen Werte setzen"],
+    "ui.config.set-all-ask": [
+      ["count", "plural", { "one": ["#", " empfohlene Änderung"], "other": ["#", " empfohlene Änderungen"] }],
+      " für ",
+      ["agent"],
+      " anwenden?"
+    ],
+    "ui.config.set-all-confirm": ["Alle anwenden (", ["count"], ")"],
+    "ui.config.set-all-done": [
+      ["count", "plural", { "one": ["#", " empfohlene Einstellung"], "other": ["#", " empfohlene Einstellungen"] }],
+      " für ",
+      ["agent"],
+      " angewendet."
+    ],
+    "ui.config.set-one": ["Empfohlenen Wert setzen"],
+    "ui.config.set-one-label": ["Empfohlenen Wert für ", ["key"], " setzen"],
     "ui.config.state": [
       [
         "state",
         "select",
         { "match": ["Stimmt überein"], "differs": ["Weicht ab"], "missing": ["Fehlt"], "other": [["state"]] }
+      ]
+    ],
+    "ui.config.suggested": ["Vorschlag: ", ["value"]],
+    "ui.config.summary": [
+      [
+        "differs",
+        "plural",
+        {
+          "0": ["Alle ", ["total"], " Einstellungen stimmen überein."],
+          "one": ["#", " von ", ["total"], " Einstellungen weicht ab."],
+          "other": ["#", " von ", ["total"], " Einstellungen weichen ab."]
+        }
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],

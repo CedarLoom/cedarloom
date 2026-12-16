@@ -1,9 +1,10 @@
 import './features.css';
 import { ConfigScope, type FeatureStates, type FeatureSwitched, type Refusal, scopeRefusal } from '@cedarloom/core';
-import { Box, Button, Code, Group, Paper, Radio, Stack, Switch, Text } from '@mantine/core';
+import { Box, Code, Group, Paper, Radio, Stack, Switch, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { ConfirmBox } from './confirm-box.tsx';
 import { useFeatureSwitch } from './feature-notice.tsx';
 import { type FeatureRow, featureGroups, needsSecurityConfirm } from './feature-rows.ts';
 import { WithFindings } from './findings.tsx';
@@ -58,22 +59,16 @@ const SecurityConfirm = ({
   confirm: () => void;
   cancel: () => void;
 }): ReactNode => (
-  <Box className="feature-confirm" role="group" aria-label={text('ui.settings.ask.label')}>
-    <Stack gap="xs" align="flex-start">
-      <Text size="sm" tabIndex={-1} ref={focused}>
-        {text('ui.settings.confirm-off', { feature, scope })}
-      </Text>
-      <Code fz="xs">{`cedarloom config set --scope ${scope} features.${feature} false`}</Code>
-      <Group gap="xs">
-        <Button size="xs" loading={sending} onClick={confirm}>
-          {text('ui.settings.confirm-off-action', { feature })}
-        </Button>
-        <Button size="xs" variant="default" disabled={sending} onClick={cancel}>
-          {text('ui.feature.cancel')}
-        </Button>
-      </Group>
-    </Stack>
-  </Box>
+  <ConfirmBox
+    label={text('ui.settings.ask.label')}
+    prompt={text('ui.settings.confirm-off', { feature, scope })}
+    sending={sending}
+    confirmLabel={text('ui.settings.confirm-off-action', { feature })}
+    onConfirm={confirm}
+    onCancel={cancel}
+  >
+    <Code fz="xs">{`cedarloom config set --scope ${scope} features.${feature} false`}</Code>
+  </ConfirmBox>
 );
 
 // Left column of a feature row: name, optional model/effect badges, config source only when set, description and scope note.
