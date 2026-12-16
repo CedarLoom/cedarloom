@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
-import { links, linesOf, loadConfig, yamlChild } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { links, linesOf, loadConfig, yamlChild } from '../../plugins/cedarloom/core/instruction-files.mts';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 

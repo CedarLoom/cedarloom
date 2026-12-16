@@ -2,7 +2,7 @@
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
 import { run, started } from './process.mts';
 import { type Doc, isObject, same } from './command.mts';
@@ -11,27 +11,29 @@ export const VERSION = (JSON.parse(readFileSync(new URL('../package.json', impor
 export const MARKETPLACE = 'cedarloom';
 export const PLUGIN = 'cedarloom';
 export const REPO_SOURCE = 'CedarLoom/cedarloom';
+export const SKILLS_REPO = 'CedarLoom/skills';
+export const SKILLS_MARKETPLACE = 'cedarloom-skills';
+export const SKILLS_BUNDLE = 'cedarloom-skills';
+export const SKILLS_VERSION_DEFAULT = '0.1.0';
+export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
 // Antigravity installs the plugin folder of a git ref; the same command again replaces the installed copy.
 const agyInstall = (ref: string) => `agy plugin install https://github.com/${REPO_SOURCE}/tree/${ref}/plugins/${PLUGIN}`;
+export const agySkillsInstall = (ref: string, repo = SKILLS_REPO) => `agy plugin install https://github.com/${repo}/tree/${ref}`;
 export const AGY_INSTALL = agyInstall('stable');
 // The agents whose plugin install this command runs, by the user config's pluginAgent: each one's name, CLI program, install
 // command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
 // command: installing again replaces its copy.
 export type PluginAgent = 'claude' | 'codex' | 'antigravity';
-export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
+export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update?: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
     name: 'Claude Code', program: 'claude',
-    install: `claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
-    update: (tag) => [
-      { cmd: ['claude', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`] },
-      { cmd: ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
-    ],
+    install: `claude plugin marketplace add ${SKILLS_REPO}#v${SKILLS_VERSION_DEFAULT} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
   },
   codex: {
     name: 'Codex', program: 'codex',
-    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE}`,
+    install: `codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${PLUGIN}@${MARKETPLACE} && codex plugin marketplace add ${SKILLS_REPO}@v${SKILLS_VERSION_DEFAULT} && codex plugin add ${SKILLS_BUNDLE}@${SKILLS_MARKETPLACE}`,
     update: (tag) => [
       { cmd: ['codex', 'plugin', 'marketplace', 'remove', MARKETPLACE], optional: true },
       { cmd: ['codex', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}@${tag}`] },
@@ -39,8 +41,8 @@ export const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string;
     ],
   },
   antigravity: {
-    name: 'Antigravity', program: 'agy', install: AGY_INSTALL,
-    update: (tag) => [{ cmd: agyInstall(tag).split(' ') }],
+    name: 'Antigravity', program: 'agy', install: `${AGY_INSTALL} && ${agySkillsInstall(`v${SKILLS_VERSION_DEFAULT}`)}`,
+    update: (tag) => [{ cmd: ['agy', 'plugin', 'install', `https://github.com/${REPO_SOURCE}/tree/${tag}/plugins/${PLUGIN}`] }],
     inPlace: true,
   },
 };
@@ -55,15 +57,57 @@ export function claudeInstall(): Install | undefined {
   return user?.installPath ? { folder: user.installPath, version: user.version ?? 'unknown' } : undefined;
 }
 export const codexHome = () => process.env['CODEX_HOME'] || join(homedir(), '.codex');
+export const copilotHome = () => process.env['COPILOT_HOME'] || join(homedir(), '.copilot');
 // Codex's plugin cache of the plugin, one folder per version.
 export const codexCache = () => join(codexHome(), 'plugins', 'cache', MARKETPLACE, PLUGIN);
-// Antigravity's entry of the plugin, as agy plugin list --json names it.
-export function agyPlugin(): Doc | undefined {
+export type SkillsPin = { package: string; version: string; constraint: string; repo: string; marketplace: string; bundle: string; skills: string[] };
+export const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const SKILLS_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const SKILLS_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Reads and validates core/skills-version.json from an installed plugin folder, falling back to the built-in pin only when absent.
+export function readSkillsPin(folder?: string): SkillsPin {
+  const fallback: SkillsPin = { package: '@cedarloom/skills', version: SKILLS_VERSION_DEFAULT, constraint: `~${SKILLS_VERSION_DEFAULT}`, repo: SKILLS_REPO, marketplace: SKILLS_MARKETPLACE, bundle: SKILLS_BUNDLE, skills: [...SKILLS_NAMES] };
+  if (!folder) return fallback;
+  const file = join(folder, 'core', 'skills-version.json');
+  let raw: Partial<SkillsPin>;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<SkillsPin>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return fallback;
+    throw new Error(`${file}: could not read skills pin: ${(error as Error).message}`);
+  }
+  if (
+    !isObject(raw)
+    || typeof raw.package !== 'string' || !/^@[a-z0-9-]+\/[a-z0-9-]+$/.test(raw.package)
+    || typeof raw.version !== 'string' || !SKILLS_SEMVER.test(raw.version)
+    || typeof raw.constraint !== 'string' || !raw.constraint
+    || typeof raw.repo !== 'string' || !GITHUB_REPO.test(raw.repo)
+    || typeof raw.marketplace !== 'string' || !SKILLS_SLUG.test(raw.marketplace)
+    || typeof raw.bundle !== 'string' || !SKILLS_SLUG.test(raw.bundle)
+    || !Array.isArray(raw.skills) || !raw.skills.length || !raw.skills.every((s): s is string => typeof s === 'string' && SKILLS_SLUG.test(s))
+  ) {
+    throw new Error(`${file}: invalid skills-version.json`);
+  }
+  return { package: raw.package, version: raw.version, constraint: raw.constraint, repo: raw.repo, marketplace: raw.marketplace, bundle: raw.bundle, skills: raw.skills };
+}
+// Install folder of a Claude Code marketplace from known_marketplaces.json, when registered.
+export function claudeMarketplaceLocation(market: string): string | undefined {
+  let markets: Record<string, { installLocation?: string }> | undefined;
+  try { markets = JSON.parse(readFileSync(join(dirname(installedList()), 'known_marketplaces.json'), 'utf8')) as Record<string, { installLocation?: string }>; } catch { return undefined; }
+  const loc = markets?.[market]?.installLocation;
+  return typeof loc === 'string' && isAbsolute(loc) ? loc : undefined;
+}
+// All Antigravity plugins reported by agy plugin list --json.
+export function agyPlugins(): Doc[] {
   const agy = onPath('agy');
   const listed = agy ? run(agy, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
   let plugins: unknown;
   try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* not installed */ }
-  return (Array.isArray(plugins) ? plugins : []).find((p): p is Doc => isObject(p) && p['name'] === PLUGIN);
+  return (Array.isArray(plugins) ? plugins : []).filter((p): p is Doc => isObject(p));
+}
+// Antigravity's entry of the plugin, as agy plugin list --json names it.
+export function agyPlugin(): Doc | undefined {
+  return agyPlugins().find((p) => p['name'] === PLUGIN);
 }
 // The plugin's install on agent, read at each call: an update moves it.
 export function installOf(agent: PluginAgent): Install | undefined {
