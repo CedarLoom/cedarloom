@@ -257,6 +257,34 @@ test('ext add pins and validates', (t) => {
   assert.equal(JSON.parse(readFileSync(join(sha256Store, 'extensions.json'), 'utf8'))['sha256-ext'].commit, sha256Commit);
 });
 
+test('ext add refuses a pinned commit no branch or tag of the source holds', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-fork-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'repo');
+  initRepo(repo);
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest(), null, 2));
+  commitAll(repo, 'v1');
+  // A commit only another repository of the fork network holds: here an object no ref reaches, which the server, as GitHub does,
+  // still serves by its id.
+  git(repo, 'checkout', '-q', '-b', 'fork');
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ version: '9.9.9' }), null, 2));
+  const forked = commitAll(repo, 'fork');
+  git(repo, 'checkout', '-q', 'main');
+  git(repo, 'branch', '-q', '-D', 'fork');
+  git(repo, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+  const { env, store } = makeEnv(root);
+  const res = runExt(env, 'add', pathToFileURL(repo).href, '--commit', forked);
+  assert.equal(res.status, 1, res.stderr);
+  assert.equal(existsSync(join(store, 'sample-ext')), false);
+  assert.equal(existsSync(join(store, 'extensions.json')), false);
+  assert.deepEqual(readdirSync(store).filter((e) => e.startsWith('.add-')), []);
+  // Once a tag holds it, the same commit installs.
+  git(repo, 'tag', 'v9', forked);
+  const tagged = runExt(env, 'add', pathToFileURL(repo).href, '--commit', forked);
+  assert.equal(tagged.status, 0, tagged.stderr);
+  assert.equal(JSON.parse(readFileSync(join(store, 'extensions.json'), 'utf8'))['sample-ext'].commit, forked);
+});
+
 test('ext list json', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-list-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
