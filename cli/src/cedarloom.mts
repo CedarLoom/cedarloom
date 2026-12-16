@@ -638,9 +638,16 @@ async function update() {
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
   start(false);
 }
-// Ends the watcher; false with the message, exit status 1, while it still runs its poll.
+// Ends the watcher for an update; false with the message, exit status 1, while it still runs its poll.
 function ended(message: string) {
-  if (watcher<{ watcher: string }>('end').watcher !== 'ending') return true;
+  const prev = process.env['CEDARLOOM_END_REASON'];
+  process.env['CEDARLOOM_END_REASON'] = 'update';
+  try {
+    if (watcher<{ watcher: string }>('end').watcher !== 'ending') return true;
+  } finally {
+    if (prev === undefined) delete process.env['CEDARLOOM_END_REASON'];
+    else process.env['CEDARLOOM_END_REASON'] = prev;
+  }
   process.exitCode = 1;
   console.error(message);
   return false;
@@ -1319,7 +1326,7 @@ async function overview(since: number) {
   try { notes = watcherNotes(); } catch (e) { warn((e as Error).message); }
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
-  const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
+  const lastRun = ((s['runs'] as { end: string | null; cause: string | null; planned?: boolean | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
   let permissions: string | undefined;
   const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
   const probed = run(process.execPath, [join(pluginFolder(), 'providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
@@ -1330,7 +1337,7 @@ async function overview(since: number) {
       if (caps.permissionMode === false) permissions = "the provider's app";
     } catch { warn('session provider capabilities not read: invalid JSON'); }
   }
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.planned ? `planned (${lastRun.cause})` : lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);

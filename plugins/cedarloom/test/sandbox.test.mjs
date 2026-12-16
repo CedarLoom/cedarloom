@@ -191,9 +191,9 @@ test('sandbox: under srt a Codex or Antigravity worker and a plugin without an i
     assert.equal(refused.status, 3, refused.stderr);
     assert.equal(refused.stderr, `refused start: srt: runs Claude Code workers only, and ${agent} starts a sandbox of its own, which srt cannot nest\n`);
   }
-  const plugin = start('--agent', 'claude', '--plugins', '["nope@nowhere"]');
+  const plugin = start('--agent', 'claude', '--plugins', '["/nonexistent/cedarloom-plugin"]');
   assert.equal(plugin.status, 3, plugin.stderr);
-  assert.match(plugin.stderr, /^refused start: srt: workers\.plugins names nope@nowhere, which has no user-scope install folder in /);
+  assert.match(plugin.stderr, /^refused start: srt: plugin folder \/nonexistent\/cedarloom-plugin is not an existing directory/);
   assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [], 1]);
 });
 
