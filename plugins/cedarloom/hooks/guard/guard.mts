@@ -7,7 +7,7 @@
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
-import { CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
+import { CLI_EXT_APPROVE, CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -36,6 +36,7 @@ const WRAPPERS = new Map(Object.entries({
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -428,19 +429,25 @@ function guarded(words: string[], depth: number): string[][] {
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
+  if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
     let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
-    if (at < 1) return [];
-    // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
-    // that names the cedarloom command, as in npx -p @cedarloom/cli --loglevel silent cedarloom merge. A package given as the
-    // command, as in npx @cedarloom/cli merge, runs with the words after it.
-    if (/^(-p|--package)$/.test(rest[at - 1] ?? '')) {
-      const dash = rest.indexOf('--', at + 1);
-      at = rest.findIndex((w, k) => k > (dash > 0 ? dash : at) && CLI_FILES.has(program(w)));
-      if (at < 0) return [];
+    if (at >= 1) {
+      // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
+      // that names the cedarloom command, as in npx -p @cedarloom/cli --loglevel silent cedarloom merge. A package given as the
+      // command, as in npx @cedarloom/cli merge, runs with the words after it.
+      if (/^(-p|--package)$/.test(rest[at - 1] ?? '')) {
+        const dash = rest.indexOf('--', at + 1);
+        at = rest.findIndex((w, k) => k > (dash > 0 ? dash : at) && CLI_FILES.has(program(w)));
+        if (at < 0) return [];
+      }
+      while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
+      return [['cedarloom', ...rest.slice(at + 1)]];
     }
-    while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
-    return [['cedarloom', ...rest.slice(at + 1)]];
+    let extAt = rest.findIndex((w, k) => k > 0 && EXT_FILES.has(program(w)));
+    if (extAt < 1) return [];
+    while (rest[extAt + 1]?.startsWith('-')) extAt += 1;
+    return [['cedarloom', 'ext', ...rest.slice(extAt + 1)]];
   }
   return Object.hasOwn(JUDGES, name) ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
@@ -518,8 +525,15 @@ function gitCategory(args: string[]) {
   return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
 }
 
-// The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
-const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? CLI_MERGE : null);
+// The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config);
+// cedarloom ext approve approves outside extension code, which is always the owner's step.
+const cliCategory = (args: string[]) => (
+  args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')
+    ? CLI_MERGE
+    : args[0] === 'ext' && args[1] === 'approve'
+      ? CLI_EXT_APPROVE
+      : null
+);
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
 // whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals.

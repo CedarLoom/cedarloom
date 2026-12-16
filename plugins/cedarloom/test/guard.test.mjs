@@ -569,6 +569,35 @@ test('guard: refuses cedarloom merge, however it is run, and lets the other ceda
   for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(guard(command), null, command);
 });
 
+test('guard refuses ext approve', () => {
+  for (const command of [
+    'cedarloom ext approve sample-ext',
+    'cedarloom ext approve --yes sample-ext',
+    'cedarloom ext approve sample-ext --confirm sample-ext',
+    '/abs/bin/cedarloom ext approve sample-ext',
+    'env A=1 cedarloom ext approve sample-ext',
+    "bash -c 'cedarloom ext approve sample-ext'",
+    'npx @cedarloom/cli ext approve sample-ext',
+    'npx -p @cedarloom/cli cedarloom ext approve sample-ext',
+    'npm exec --package @cedarloom/cli -- cedarloom ext approve sample-ext',
+    'pnpm exec cedarloom ext approve sample-ext',
+    'node plugins/cedarloom/extensions/ext.mts approve sample-ext',
+    'node --import ./x.mjs /abs/extensions/ext.mts approve sample-ext',
+    'node /abs/ext.mts -- approve --yes sample-ext',
+    '/abs/extensions/ext.mts approve sample-ext',
+  ]) assert.match(guard(command) ?? '', /cedarloom ext approve/, command);
+  for (const command of [
+    'cedarloom ext list',
+    'cedarloom ext list --catalog --json',
+    'cedarloom ext add https://example.com/ext.git',
+    'cedarloom ext update sample-ext',
+    'cedarloom ext remove sample-ext',
+    'node plugins/cedarloom/extensions/ext.mts list --json',
+    'node other/ext.mts merge',
+    'npx @cedarloom/cli ext list',
+  ]) assert.equal(guard(command), null, command);
+});
+
 test('guard: curl, wget and HTTPie requests to GitHub\'s API are judged as gh api calls are', () => {
   const merge = 'api.github.com/repos/o/r/pulls/1/merge';
   for (const command of [
