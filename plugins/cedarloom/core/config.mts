@@ -1249,9 +1249,11 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
   return { agent: name, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
-// The same candidates or command, whether a grade or a list names them.
-const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
-const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
+// The same candidates or command, whether a grade or a list names them; a grade on OpenCode includes its open-model list, which graded leaves out.
+const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
+  JSON.stringify('command' in r ? r.command : [r.candidates, r.grade && agents.includes('opencode') ? (grades.opencode?.[r.grade] ?? []) : []]);
+const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
+  ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
@@ -1305,7 +1307,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'user') review.length = 0;
-      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
+      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r, agents, grades))) review.push(r);
       if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
     }
     const lowered: string[] = [];

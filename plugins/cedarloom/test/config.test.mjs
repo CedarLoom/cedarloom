@@ -140,6 +140,12 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   // A project list that names the default grade's candidates is the same reviewer.
   assert.deepEqual(resolveConfig(setup({ project: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
 
+  // Two grades with the same Claude row stay distinct when opencode is enabled and their open-model lists differ, and collapse when those match or opencode is absent.
+  const sameClaude = { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'opus', effort: 'high' } };
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier', 'standard']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/one' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
+
   const at = setup({
     user: {
       models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'high'), candidate('claude', 'sonnet', 'medium')]] },

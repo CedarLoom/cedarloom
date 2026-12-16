@@ -48,3 +48,38 @@ test('an OpenCode pick takes the first available model of the grade and never a 
   assert.deepEqual(pick({ 'a/frontier-2': 'p/frontier-2', 'a/fast': 'p/fast' }), { agent: 'opencode', model: 'p/frontier-2' });
   assert.equal(pick({ 'a/standard': 'p/standard', 'a/fast': 'p/fast' }), undefined);
 });
+
+test('a route sends credentials only over https or loopback http, rejects non-http schemes, and follows no redirect', async () => {
+  const model = 'openai/gpt-oss-20b';
+  const okFetcher = async () => new Response(JSON.stringify({ data: [{ id: model }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const refused = [
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://example.com/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://localhost.example/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://127.0.0.1.example/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://localhost@example.com/v1' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://user:pass@example.com/v1' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'ftp://example.com/v1' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'file:///tmp/v1' },
+  ];
+  for (const env of refused) assert.deepEqual(await routes([model], env, [openaiCompatible], okFetcher), { [model]: null });
+  const allowed = [
+    { OPENAI_COMPATIBLE_BASE_URL: 'https://example.com/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://example.com/v1' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://localhost:8000/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://127.0.0.1:8000/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+    { OPENAI_COMPATIBLE_BASE_URL: 'http://[::1]:8000/v1', OPENAI_COMPATIBLE_API_KEY: 'secret' },
+  ];
+  for (const env of allowed) assert.deepEqual(await routes([model], env, [openaiCompatible], okFetcher), { [model]: `openai-compatible/${model}` });
+  // A 302 redirect to a working models list is refused rather than followed with credentials.
+  const redirect = createServer((req, res) => {
+    if (req.url === '/v1/models') { res.writeHead(302, { location: '/v1/other' }); return void res.end(); }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ data: [{ id: model }] }));
+  });
+  await new Promise((done) => redirect.listen(0, '127.0.0.1', done));
+  try {
+    assert.deepEqual(await routes([model], { OPENAI_COMPATIBLE_BASE_URL: `http://127.0.0.1:${redirect.address().port}/v1`, OPENAI_COMPATIBLE_API_KEY: 'secret' }, [openaiCompatible]), { [model]: null });
+  } finally {
+    await new Promise((done) => redirect.close(done));
+  }
+});
