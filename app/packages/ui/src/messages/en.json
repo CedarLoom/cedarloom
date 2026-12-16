@@ -992,7 +992,11 @@
     ],
     "ui.resources.compressed": [["amount"], " compressed"],
     "ui.resources.cores": [["used"], " of ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
+    "ui.resources.gate": [["part", "select", { "compressed": ["Compressor"], "other": ["Free memory"] }]],
     "ui.resources.gib": [["amount"], " GiB"],
+    "ui.resources.hold": [
+      ["part", "select", { "compressed": ["Compressor hold ", ["amount"]], "other": ["Free memory hold ", ["amount"]] }]
+    ],
     "ui.resources.idle": ["The watcher runs no workers now."],
     "ui.resources.jobs": [["count", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }]],
     "ui.resources.memory": [["ram"], " of RAM, ", ["used"], " of used memory"],
@@ -1027,6 +1031,7 @@
           "bar": ["Where the machine's memory goes"],
           "components": ["By component"],
           "day": ["Memory, last 24 hours"],
+          "gate": ["Compressor and free memory, last 24 hours"],
           "other": ["Workers started by the watcher"]
         }
       ]

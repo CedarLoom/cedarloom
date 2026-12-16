@@ -1098,6 +1098,28 @@ const resourcesPast: unknown = Object.assign(
   JSON.parse(readFileSync(new URL('../../use-cases/src/fixtures/resources-past.json', import.meta.url), 'utf8')),
 );
 
+const checkResourceTables = async (panel: ReturnType<Page['getByRole']>) => {
+  const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(table(0).locator('tbody tr')).toHaveText([
+    /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
+    /^Workers281\.6 GiB14%21%3 jobs$/,
+    /^App server00 GiB0%0%/,
+    /^Other CedarLoom00 GiB0%0%/,
+    /^Watcher60\.5 GiB5%4%supervisor 0 GiB, run 0\.1 GiB, its children 0\.4 GiB$/,
+    /^Total3711\.4 GiB.*48%/,
+  ]);
+  await expect(table(1).locator('tbody tr')).toHaveText([
+    /^acme\/app#14claude · opus36 .*0\.3 GiB1%$/,
+    /^acme\/site#7codex · gpt-6\.2-sol13 .*0\.5 GiB1%$/,
+    /^acme\/app#20claude · opus6 .*0\.8 GiB19%$/,
+    /^Total–none–none1\.6 GiB21%$/,
+  ]);
+  await expect(table(1).getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/14',
+  );
+};
+
 test('the resources tab gives the CedarLoom total, where the machine memory goes and its last 24 hours, each component and each worker', async ({
   page,
 }) => {
@@ -1122,31 +1144,22 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
     'aria-label',
     'Machine memory of 36 GiB: Sandbox runtime 9.3 GiB, Workers 1.6 GiB, App, watcher and other CedarLoom 0.5 GiB, Other apps 11.4 GiB, Free 13.2 GiB',
   );
-  await expect(panel.getByRole('img', { name: /^Memory, last 24 hours/ })).toHaveAttribute(
+  const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
+  await expect(memoryChart).toHaveAttribute(
     'aria-label',
     'Memory, last 24 hours; Sandbox runtime 9.3 GiB; Workers 1.6 GiB; App, watcher and other CedarLoom 0.5 GiB; Used machine memory 22.8 GiB',
   );
   // The gap from 05:30 to 08:10 breaks the used memory's line in two.
-  await expect(panel.locator('.chart path[fill="none"]')).toHaveCount(2);
-  const table = (index: number) => panel.getByRole('table').nth(index);
-  await expect(table(0).locator('tbody tr')).toHaveText([
-    /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
-    /^Workers281\.6 GiB14%21%3 jobs$/,
-    /^App server00 GiB0%0%/,
-    /^Other CedarLoom00 GiB0%0%/,
-    /^Watcher60\.5 GiB5%4%supervisor 0 GiB, run 0\.1 GiB, its children 0\.4 GiB$/,
-    /^Total3711\.4 GiB.*48%/,
-  ]);
-  await expect(table(1).locator('tbody tr')).toHaveText([
-    /^acme\/app#14claude · opus36 .*0\.3 GiB1%$/,
-    /^acme\/site#7codex · gpt-6\.2-sol13 .*0\.5 GiB1%$/,
-    /^acme\/app#20claude · opus6 .*0\.8 GiB19%$/,
-    /^Total–none–none1\.6 GiB21%$/,
-  ]);
-  await expect(table(1).getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
-    'href',
-    'https://github.com/acme/app/issues/14',
+  await expect(memoryChart.locator('path[fill="none"]')).toHaveCount(2);
+  const gateChart = panel.getByRole('img', { name: /^Compressor and free memory, last 24 hours/ });
+  await expect(gateChart).toHaveAttribute(
+    'aria-label',
+    'Compressor and free memory, last 24 hours; Compressor 6.2 GiB; Free memory 1.5 GiB; Compressor hold 9 GiB; Free memory hold 0.1 GiB',
   );
+  // One dashed rule per hold threshold, and two runs per series across the 05:30 to 08:10 gap.
+  await expect(gateChart.locator('line[stroke-dasharray="6 4"]')).toHaveCount(2);
+  await expect(gateChart.locator('path[fill="none"]')).toHaveCount(4);
+  await checkResourceTables(panel);
   await inBothSchemes(page, 'health-resources');
 });
 

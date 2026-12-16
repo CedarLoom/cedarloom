@@ -183,7 +183,9 @@ export const MESSAGE_IDS = [
   'ui.resources.component',
   'ui.resources.compressed',
   'ui.resources.cores',
+  'ui.resources.gate',
   'ui.resources.gib',
+  'ui.resources.hold',
   'ui.resources.idle',
   'ui.resources.jobs',
   'ui.resources.memory',
@@ -482,7 +484,9 @@ export interface MessagePlaceholders {
   'ui.resources.component': 'id';
   'ui.resources.compressed': 'amount';
   'ui.resources.cores': 'cores' | 'used';
+  'ui.resources.gate': 'part';
   'ui.resources.gib': 'amount';
+  'ui.resources.hold': 'amount' | 'part';
   'ui.resources.idle': never;
   'ui.resources.jobs': 'count';
   'ui.resources.memory': 'ram' | 'used';

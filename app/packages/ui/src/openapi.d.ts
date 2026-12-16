@@ -5053,10 +5053,15 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
+        freeBytes?: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
+      holds?: {
+        compressedBytes: number;
+        freeBytes: number;
+      } | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -5121,10 +5126,15 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
+        freeBytes?: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
+      holds?: {
+        compressedBytes: number;
+        freeBytes: number;
+      } | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -5186,6 +5196,8 @@ export interface components {
         at: string;
         machine: {
           usedBytes: number;
+          compressedBytes?: number | null;
+          freeBytes?: number;
           pressure: ('normal' | 'warn' | 'critical') | null;
         };
         components: {
@@ -7630,10 +7642,15 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
+        freeBytes?: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
+      holds?: {
+        compressedBytes: number;
+        freeBytes: number;
+      } | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -7698,10 +7715,15 @@ export interface components {
         totalBytes: number;
         usedBytes: number;
         compressedBytes: number | null;
+        freeBytes?: number;
         pressure: ('normal' | 'warn' | 'critical') | null;
         load: number;
         cores: number;
       };
+      holds?: {
+        compressedBytes: number;
+        freeBytes: number;
+      } | null;
       total: {
         rssBytes: number;
         cpuPercent: number;
@@ -7763,6 +7785,8 @@ export interface components {
         at: string;
         machine: {
           usedBytes: number;
+          compressedBytes?: number | null;
+          freeBytes?: number;
           pressure: ('normal' | 'warn' | 'critical') | null;
         };
         components: {

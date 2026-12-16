@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byComponent, memoryBar, memoryDay } from './resources-measures.ts';
+import { byComponent, gateDay, memoryBar, memoryDay } from './resources-measures.ts';
 
 const use = (rssBytes: number) => ({ rssBytes, cpuPercent: 0, processes: 1 });
 // 100 bytes of RAM, 60 used: CedarLoom 40, of it the sandbox 30, the workers 9.5 and the watcher 0.5.
@@ -59,5 +59,35 @@ it('the memory chart keeps the last 24 hours and breaks its runs at a gap of mor
       { at: '2026-12-15T06:20:00.000Z', x: 18 + 1 / 3, sandbox: 31, workers: 12, cedarloom: 2, used: 62 },
     ],
     [{ at: '2026-12-15T07:00:00.000Z', x: 19, sandbox: 0, workers: 5, cedarloom: 1, used: 40 }],
+  ]);
+});
+
+const gateReading = (at: string, compressedBytes?: number | null, freeBytes?: number) => ({
+  at,
+  machine: {
+    usedBytes: 60,
+    ...(compressedBytes === undefined ? {} : { compressedBytes }),
+    ...(freeBytes === undefined ? {} : { freeBytes }),
+    pressure: null,
+  },
+  components: {},
+});
+
+it('the compressor and free memory chart keeps the last 24 hours, breaks over half-hour gaps and skips readings without them', () => {
+  const now = Date.parse('2026-12-15T12:00:00.000Z');
+  expect(gateDay(past, now, 0.5)).toEqual([]);
+  const withGate = [
+    gateReading('2026-12-14T11:30:00.000Z', 8, 2),
+    gateReading('2026-12-15T06:00:00.000Z', 6, 3),
+    gateReading('2026-12-15T06:20:00.000Z', 7, 2.5),
+    gateReading('2026-12-15T06:30:00.000Z'),
+    gateReading('2026-12-15T07:00:00.000Z', null, 4),
+  ];
+  expect(gateDay(withGate, now, 0.5)).toEqual([
+    [
+      { at: '2026-12-15T06:00:00.000Z', x: 18, compressed: 6, free: 3 },
+      { at: '2026-12-15T06:20:00.000Z', x: 18 + 1 / 3, compressed: 7, free: 2.5 },
+    ],
+    [{ at: '2026-12-15T07:00:00.000Z', x: 19, compressed: null, free: 4 }],
   ]);
 });

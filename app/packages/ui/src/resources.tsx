@@ -6,11 +6,19 @@ import type { Api } from './api.ts';
 import { ChartFrame, type Place } from './chart-frame.tsx';
 import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
-import { Load, Shown, useAnswer } from './load.tsx';
+import { dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { ticks } from './chart-ticks.ts';
 import type { components } from './openapi.d.ts';
-import { byComponent, type DayPoint, memoryBar, memoryDay, type Part } from './resources-measures.ts';
+import {
+  byComponent,
+  type DayPoint,
+  gateDay,
+  type GatePoint,
+  memoryBar,
+  memoryDay,
+  type Part,
+} from './resources-measures.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText, percentText, timeText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
@@ -126,6 +134,12 @@ const DayMarks = ({ place, runs }: { place: Place; runs: DayPoint[][] }): ReactN
 // Round ticks up to the machine's memory, which is the top; a round tick near it would crowd its label.
 const ramTicks = (ram: number): number[] => [...ticks(ram).filter((tick) => tick <= ram * 0.85), ram];
 
+const DAY_X = { ticks: [0, 6, 12, 18, 24], text: (x: number) => text('ui.usage.ago', { hours: 24 - x }) };
+const gibAxis = (values: readonly number[]) => ({
+  ticks: values,
+  text: (amount: number) => text('ui.resources.gib', { amount: numberText(amount) }),
+});
+
 const UsedSwatch = (): ReactNode => (
   <svg width={14} height={10} aria-hidden style={{ flex: 'none' }}>
     <line x1={0} x2={14} y1={5} y2={5} stroke="var(--cl-ink)" strokeWidth={2} />
@@ -154,11 +168,8 @@ const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
         ...STACK.map((part) => ({ name: name(part), color: FILL[part] })),
         { name: name('used'), color: '', swatch: <UsedSwatch /> },
       ]}
-      x={{ ticks: [0, 6, 12, 18, 24], text: (x) => text('ui.usage.ago', { hours: 24 - x }) }}
-      y={{
-        ticks: ramTicks(machine.totalBytes / GIB),
-        text: (amount) => text('ui.resources.gib', { amount: numberText(amount) }),
-      }}
+      x={DAY_X}
+      y={gibAxis(ramTicks(machine.totalBytes / GIB))}
       tips={runs.flat().map((point) => ({
         title: timeText(point.at),
         x: point.x,
@@ -171,6 +182,177 @@ const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
       }))}
       marks={(place) => <DayMarks place={place} runs={runs} />}
     />
+  );
+};
+
+type GatePart = 'compressed' | 'free';
+type GateSeries = { key: GatePart; runs: { at: string; x: number; bytes: number }[][] };
+type HoldRule = { key: GatePart; bytes: number; color: string; name: string };
+
+const GATE_COLOR: Record<GatePart, string> = { compressed: chartColor(0), free: chartColor(1) };
+const gateName = (part: GatePart): string => text('ui.resources.gate', { part });
+
+// Contiguous runs of one series within the chart's time runs, skipping points where that series is absent.
+const seriesRuns = (runs: GatePoint[][], key: GatePart): { at: string; x: number; bytes: number }[][] =>
+  runs.flatMap((run) =>
+    run
+      .reduce<{ at: string; x: number; bytes: number }[][]>((parts, point) => {
+        const bytes = point[key];
+        if (bytes === null) {
+          if (parts.at(-1)?.length) parts.push([]);
+          return parts;
+        }
+        const part = parts.at(-1);
+        if (part === undefined) parts.push([{ at: point.at, x: point.x, bytes }]);
+        else part.push({ at: point.at, x: point.x, bytes });
+        return parts;
+      }, [])
+      .filter((part) => part.length > 0),
+  );
+
+const RuleSwatch = ({ color }: { color: string }): ReactNode => (
+  <svg width={14} height={10} aria-hidden style={{ flex: 'none' }}>
+    <line x1={0} x2={14} y1={5} y2={5} stroke={color} strokeWidth={2} strokeDasharray="4 2" />
+  </svg>
+);
+
+// Dashed rules at the memory gate's hold thresholds, then each series' line across its runs.
+const GateMarks = ({
+  place,
+  series,
+  rules,
+}: {
+  place: Place;
+  series: readonly GateSeries[];
+  rules: readonly HoldRule[];
+}): ReactNode => (
+  <>
+    {rules.map(({ key, bytes, color }) => (
+      <line
+        key={key}
+        x1={place.left}
+        x2={place.left + place.plot}
+        y1={place.yOf(bytes / GIB)}
+        y2={place.yOf(bytes / GIB)}
+        stroke={color}
+        strokeWidth={1.5}
+        strokeDasharray="6 4"
+      />
+    ))}
+    {series.map(({ key, runs }) => (
+      <g key={key}>
+        {runs.map((run) => (
+          <g key={run[0]?.at}>
+            {run.length > 1 ? (
+              <path
+                d={run
+                  .map(
+                    ({ x, bytes }, at) =>
+                      `${at === 0 ? 'M' : 'L'}${String(place.xOf(x))},${String(place.yOf(bytes / GIB))}`,
+                  )
+                  .join('')}
+                fill="none"
+                stroke={GATE_COLOR[key]}
+                strokeWidth={2}
+                strokeLinejoin="round"
+              />
+            ) : (
+              run.map(({ at, x, bytes }) => (
+                <circle key={at} cx={place.xOf(x)} cy={place.yOf(bytes / GIB)} r={3} fill={GATE_COLOR[key]} />
+              ))
+            )}
+          </g>
+        ))}
+      </g>
+    ))}
+  </>
+);
+
+// The series, hold threshold rules, top y value in GiB and summary labels of the compressor and free memory chart.
+const gateChart = ({ machine, holds }: ResourcesPast, runs: GatePoint[][]) => {
+  const compressedRuns = seriesRuns(runs, 'compressed');
+  const freeRuns = seriesRuns(runs, 'free');
+  const series: GateSeries[] = [
+    ...(compressedRuns.length > 0 ? [{ key: 'compressed' as const, runs: compressedRuns }] : []),
+    ...(freeRuns.length > 0 ? [{ key: 'free' as const, runs: freeRuns }] : []),
+  ];
+  const rules: HoldRule[] =
+    holds === null || holds === undefined
+      ? []
+      : series.map(({ key }) => {
+          const bytes = key === 'compressed' ? holds.compressedBytes : holds.freeBytes;
+          return {
+            key,
+            bytes,
+            color: GATE_COLOR[key],
+            name: text('ui.resources.hold', { part: key, amount: gib(bytes) }),
+          };
+        });
+  const top = Math.max(
+    0,
+    ...series.flatMap(({ runs: list }) => list.flatMap((run) => run.map(({ bytes }) => bytes / GIB))),
+    ...rules.map(({ bytes }) => bytes / GIB),
+  );
+  const now = [
+    ...(compressedRuns.length > 0 && machine.compressedBytes !== null
+      ? [`${gateName('compressed')} ${gib(machine.compressedBytes)}`]
+      : []),
+    ...(freeRuns.length > 0 && machine.freeBytes !== undefined
+      ? [`${gateName('free')} ${gib(machine.freeBytes)}`]
+      : []),
+    ...rules.map(({ name }) => name),
+  ];
+  return { series, rules, top, now };
+};
+
+/**
+ * The VM compressor and free memory of the last 24 hours in GiB, each with its gate hold threshold as a dashed rule;
+ * omitted when the readings carry neither figure.
+ */
+const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
+  const runs = gateDay(day.past, Date.parse(day.at), GAP_HOURS);
+  if (runs.length === 0) return null;
+  const { series, rules, top, now } = gateChart(day, runs);
+  return (
+    <Section title={text('ui.resources.section', { section: 'gate' })}>
+      <ChartFrame
+        label={[text('ui.resources.section', { section: 'gate' }), ...now].join('; ')}
+        legend={[
+          ...series.map(({ key }) => ({ name: gateName(key), color: GATE_COLOR[key] })),
+          ...rules.map(({ name, color }) => ({ name, color: '', swatch: <RuleSwatch color={color} /> })),
+        ]}
+        x={DAY_X}
+        y={gibAxis(ticks(top))}
+        tips={runs.flat().map((point) => ({
+          title: timeText(point.at),
+          x: point.x,
+          y: Math.max(point.compressed ?? 0, point.free ?? 0) / GIB,
+          values: [
+            ...(point.compressed === null
+              ? []
+              : [{ name: gateName('compressed'), color: GATE_COLOR.compressed, value: gib(point.compressed) }]),
+            ...(point.free === null
+              ? []
+              : [{ name: gateName('free'), color: GATE_COLOR.free, value: gib(point.free) }]),
+          ],
+        }))}
+        marks={(place) => <GateMarks place={place} series={series} rules={rules} />}
+      />
+    </Section>
+  );
+};
+
+// The 24-hour memory chart and, when its readings carry compressor or free memory, the gate chart under it.
+const PastCharts = ({ client }: { client: Api }): ReactNode => {
+  const past = useAnswer(['resources', 'past'], () => client.GET('/api/resources/past'), REFRESH_MS);
+  const day = dataOf(past.answered);
+  return (
+    <>
+      <Section title={text('ui.resources.section', { section: 'day' })}>
+        <Shown {...past}>{(loaded) => <MemoryDay day={loaded} />}</Shown>
+      </Section>
+      {day !== null && <GateSection day={day} />}
+    </>
   );
 };
 
@@ -310,15 +492,7 @@ export const ResourcesView = ({ client }: { client: Api }): ReactNode => {
             <Section title={text('ui.resources.section', { section: 'bar' })}>
               <MemoryBar resources={resources} />
             </Section>
-            <Section title={text('ui.resources.section', { section: 'day' })}>
-              <Load
-                queryKey={['resources', 'past']}
-                request={() => client.GET('/api/resources/past')}
-                every={REFRESH_MS}
-              >
-                {(day) => <MemoryDay day={day} />}
-              </Load>
-            </Section>
+            <PastCharts client={client} />
             <Section title={text('ui.resources.section', { section: 'components' })}>
               <Components resources={resources} />
             </Section>

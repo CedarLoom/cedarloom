@@ -1055,7 +1055,15 @@
       " von ",
       ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]
     ],
+    "ui.resources.gate": [["part", "select", { "compressed": ["Kompressor"], "other": ["Freier Speicher"] }]],
     "ui.resources.gib": [["amount"], " GiB"],
+    "ui.resources.hold": [
+      [
+        "part",
+        "select",
+        { "compressed": ["Kompressor-Grenze ", ["amount"]], "other": ["Grenze freier Speicher ", ["amount"]] }
+      ]
+    ],
     "ui.resources.idle": ["Der Watcher führt gerade keine Worker aus."],
     "ui.resources.jobs": [["count", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }]],
     "ui.resources.memory": [["ram"], " des RAM, ", ["used"], " des belegten Speichers"],
@@ -1090,6 +1098,7 @@
           "bar": ["Wohin der Speicher des Rechners geht"],
           "components": ["Nach Komponente"],
           "day": ["Speicher, letzte 24 Stunden"],
+          "gate": ["Kompressor und freier Speicher, letzte 24 Stunden"],
           "other": ["Vom Watcher gestartete Worker"]
         }
       ]

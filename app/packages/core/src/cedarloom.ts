@@ -332,8 +332,9 @@ const ResourceUse = {
   processes: z.int().nonnegative(),
 };
 /**
- * What CedarLoom uses on the machine, from `cedarloom resources --json`: the machine's memory and load, CedarLoom's total,
- * and each component with its parts: per worker its job, per watcher its supervisor, run and their children.
+ * What CedarLoom uses on the machine, from `cedarloom resources --json`: the machine's memory and load, the memory
+ * gate's start-hold thresholds (null when host.json cannot be read, absent on older cedarloom), CedarLoom's total, and
+ * each component with its parts: per worker its job, per watcher its supervisor, run and their children.
  */
 export const Resources = z.object({
   at: z.iso.datetime(),
@@ -341,10 +342,15 @@ export const Resources = z.object({
     totalBytes: z.number().positive(),
     usedBytes: z.number().nonnegative(),
     compressedBytes: z.number().nonnegative().nullable(),
+    freeBytes: z.number().nonnegative().optional(),
     pressure: Pressure,
     load: z.number().nonnegative(),
     cores: z.int().positive(),
   }),
+  holds: z
+    .object({ compressedBytes: z.number().nonnegative(), freeBytes: z.number().nonnegative() })
+    .nullable()
+    .optional(),
   total: z.object(ResourceUse),
   components: z.array(
     z.discriminatedUnion('id', [
@@ -382,14 +388,19 @@ export type Resources = z.infer<typeof Resources>;
 
 /**
  * What CedarLoom uses now, as `Resources`, and the watcher's readings of the last 24 hours, oldest first, from
- * `cedarloom resources --json --since 24h`: each reading's time, the machine's used memory and pressure, and each
+ * `cedarloom resources --json --since 24h`: each reading's time, the machine's memory and pressure, and each
  * component's memory and CPU by its id.
  */
 export const ResourcesPast = Resources.extend({
   past: z.array(
     z.object({
       at: z.iso.datetime(),
-      machine: z.object({ usedBytes: z.number().nonnegative(), pressure: Pressure }),
+      machine: z.object({
+        usedBytes: z.number().nonnegative(),
+        compressedBytes: z.number().nonnegative().nullable().optional(),
+        freeBytes: z.number().nonnegative().optional(),
+        pressure: Pressure,
+      }),
       components: z.record(
         z.string(),
         z.object({ rssBytes: z.number().nonnegative(), cpuPercent: z.number().nonnegative() }),

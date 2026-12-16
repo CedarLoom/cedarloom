@@ -4,9 +4,14 @@
     "totalBytes": 38654705664,
     "usedBytes": 24468307968,
     "compressedBytes": 6687834112,
+    "freeBytes": 1610612736,
     "pressure": "normal",
     "load": 9.7,
     "cores": 18
+  },
+  "holds": {
+    "compressedBytes": 9663676416,
+    "freeBytes": 67108864
   },
   "total": { "rssBytes": 12257460224, "cpuPercent": 48.2, "processes": 37 },
   "components": [

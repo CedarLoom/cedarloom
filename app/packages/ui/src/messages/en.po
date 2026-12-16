@@ -1125,7 +1125,7 @@ msgstr "on {cores, plural, one {# core} other {# cores}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.section"
-msgstr "{section, select, bar {Where the machine's memory goes} components {By component} day {Memory, last 24 hours} other {Workers started by the watcher}}"
+msgstr "{section, select, bar {Where the machine's memory goes} components {By component} day {Memory, last 24 hours} gate {Compressor and free memory, last 24 hours} other {Workers started by the watcher}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.part"
@@ -1162,6 +1162,14 @@ msgstr "Total"
 #. js-lingui-explicit-id
 msgid "ui.resources.used"
 msgstr "Used machine memory"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.gate"
+msgstr "{part, select, compressed {Compressor} other {Free memory}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.hold"
+msgstr "{part, select, compressed {Compressor hold {amount}} other {Free memory hold {amount}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.no-past"

@@ -7,12 +7,15 @@ import {
   FeatureStates,
   Flow,
   flowWaits,
+  Improvements,
   LogRead,
+  MishapLog,
   OwnerAskBypass,
   OwnerStepsResult,
   Change,
   ChangeDiff,
   ChangeList,
+  RubricScores,
   SettingsRead,
   SetupChecks,
   StartQueueResult,
@@ -991,6 +994,164 @@ const watcherRuns = {
   ],
 };
 
+// The rubric scores, ranked causes and mishap log of the invented week up to NOW.
+const kaizenWindow = { since: '2026-12-04T14:20:00.000Z', until: NOW.toISOString() };
+const scores = {
+  window: kaizenWindow,
+  tokens: {
+    judge: { input: 42_600, output: 1_240, cacheWrite: 5_800, unread: 0 },
+    kaizen: { input: 16_400, output: 1_850, cacheWrite: 1_500, unread: 0 },
+  },
+  scorers: [
+    {
+      scorer: 'efficiency',
+      days: [
+        { day: '2026-12-07', graded: 3, passed: 3 },
+        { day: '2026-12-08', graded: 4, passed: 3 },
+        { day: '2026-12-10', graded: 3, passed: 3 },
+        { day: '2026-12-11', graded: 2, passed: 1 },
+      ],
+    },
+    {
+      scorer: 'procedure-compliance',
+      days: [
+        { day: '2026-12-07', graded: 3, passed: 2 },
+        { day: '2026-12-08', graded: 4, passed: 3 },
+        { day: '2026-12-10', graded: 3, passed: 3 },
+        { day: '2026-12-11', graded: 2, passed: 2 },
+      ],
+    },
+  ],
+  failed: [
+    {
+      at: '2026-12-11T09:12:40.000Z',
+      scorer: 'efficiency',
+      label: 'wasteful',
+      score: 0,
+      reason: 'The worker ran the same failing test command five times without changing its approach.',
+      repo: APP,
+      issue: 84,
+      pr: 87,
+    },
+    {
+      at: '2026-12-08T15:05:10.000Z',
+      scorer: 'procedure-compliance',
+      label: 'skipped-gate',
+      score: 0,
+      reason: 'The pull request was opened before the full check ran after the last edit.',
+      repo: CLI,
+      issue: 131,
+      pr: 133,
+    },
+    {
+      at: '2026-12-07T11:30:00.000Z',
+      scorer: 'procedure-compliance',
+      label: 'skipped-gate',
+      score: 0,
+      reason: 'The session pushed without running the checks of the changed files.',
+      repo: null,
+      issue: null,
+      pr: null,
+    },
+  ],
+};
+const improvements = {
+  window: kaizenWindow,
+  causes: [
+    {
+      cause: 'gate skipped before push',
+      surface: 'skills/workflow/SKILL.md',
+      runs: 3,
+      severity: 3,
+      score: 9,
+      proposal: true,
+      reason: 'seen in 3 runs at severity 3',
+      issue: { number: 58, url: `https://github.com/${FIELD}/issues/58`, state: 'open' },
+    },
+    {
+      cause: 'repeated failing command',
+      surface: 'instructions/working-rules.md',
+      runs: 2,
+      severity: 3,
+      score: 6,
+      proposal: true,
+      reason: 'seen in 2 runs at severity 3',
+      issue: { number: 51, url: `https://github.com/${FIELD}/issues/51`, state: 'closed' },
+    },
+    {
+      cause: 'unchanged files reread',
+      surface: 'instructions/working-rules.md',
+      runs: 1,
+      severity: 1,
+      score: 1,
+      proposal: false,
+      reason: 'seen in 1 run, a proposal needs 2',
+      issue: null,
+    },
+  ],
+  counts: { open: 1, closed: 1 },
+};
+const place = (date: string, repo: string | null) => ({ date, repo });
+const mishaps = {
+  schema_version: 1,
+  causes: [
+    {
+      slug: 'ci-job-red-on-three-pull-requests',
+      kind: 'failure',
+      status: 'new',
+      status_date: null,
+      places: [
+        place('2026-12-07', APP),
+        place('2026-12-08', TIDE),
+        place('2026-12-08', APP),
+        place('2026-12-09', FIELD),
+        place('2026-12-10', APP),
+        place('2026-12-10', TIDE),
+        place('2026-12-11', APP),
+      ],
+    },
+    {
+      slug: 'background-timeout-default',
+      kind: 'waste',
+      status: 'proposed',
+      status_date: '2026-12-09',
+      places: [
+        place('2026-12-02', FIELD),
+        place('2026-12-05', CLI),
+        place('2026-12-08', APP),
+        place('2026-12-10', FIELD),
+      ],
+    },
+    {
+      slug: 'issue-started-before-precondition-met',
+      kind: 'failure',
+      status: 'accepted',
+      status_date: '2026-12-04',
+      places: [place('2026-11-26', TIDE), place('2026-12-01', FIELD), place('2026-12-08', CLI)],
+    },
+    {
+      slug: 'test-timeouts-under-host-load',
+      kind: 'failure',
+      status: 'done',
+      status_date: '2026-11-18',
+      places: [
+        place('2026-11-02', APP),
+        place('2026-11-08', TIDE),
+        place('2026-11-14', APP),
+        place('2026-11-17', FIELD),
+        place('2026-12-06', APP),
+      ],
+    },
+    {
+      slug: 'spec-allows-stopgap-over-native',
+      kind: 'correction',
+      status: 'declined',
+      status_date: '2026-12-01',
+      places: [place('2026-11-29', null), place('2026-12-03', null)],
+    },
+  ],
+};
+
 /** Each answer of the app's API, by method and path, that the showcase views ask for. */
 export const ANSWERS: Record<string, unknown> = {
   'GET /api/session': { csrf: 'showcase' },
@@ -1024,6 +1185,9 @@ export const ANSWERS: Record<string, unknown> = {
     repos: flow.repos,
   }),
   'GET /api/flow': Flow.parse(flow),
+  'GET /api/scores': RubricScores.parse(scores),
+  'GET /api/improvements': Improvements.parse(improvements),
+  'GET /api/mishaps': MishapLog.parse(mishaps),
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),

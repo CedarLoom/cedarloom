@@ -1033,15 +1033,42 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
   const read = await resourcesPast(fake({ 'cedarloom resources --json --since 24h': printed(printedPast) }).exec);
   if (!read.ok) throw new Error('resources not read');
   expect(read.value.at).toBe('2026-12-15T19:42:00.300Z');
+  expect(read.value.machine.freeBytes).toBe(1610612736);
+  expect(read.value.holds).toEqual({ compressedBytes: 9663676416, freeBytes: 67108864 });
   expect(read.value.past).toHaveLength(66);
   expect(read.value.past[0]).toEqual({
     at: '2026-12-14T19:30:00.000Z',
-    machine: { usedBytes: 21334479423, pressure: 'normal' },
+    machine: {
+      usedBytes: 21334479423,
+      compressedBytes: 5022164858,
+      freeBytes: 2668809447,
+      pressure: 'normal',
+    },
     components: {
       workers: { rssBytes: 1817362554, cpuPercent: 24.9 },
       watcher: { rssBytes: 516099364, cpuPercent: 2 },
     },
   });
+  // Older cedarloom without freeBytes, holds or per-reading compressor and free figures still parses.
+  const { holds: _holds, machine: fullMachine, past: fullPast, ...olderBase } = read.value;
+  const { freeBytes: _free, ...olderMachine } = fullMachine;
+  const olderPast = fullPast.map(({ at, machine: { usedBytes, pressure }, components }) => ({
+    at,
+    machine: { usedBytes, pressure },
+    components,
+  }));
+  const older = await resourcesPast(
+    fake({
+      'cedarloom resources --json --since 24h': printed(
+        JSON.stringify({ ...olderBase, machine: olderMachine, past: olderPast }),
+      ),
+    }).exec,
+  );
+  expect(older.ok).toBe(true);
+  if (!older.ok) throw new Error('older resources not read');
+  expect(older.value.machine.freeBytes).toBeUndefined();
+  expect(older.value.holds).toBeUndefined();
+  expect(older.value.past[0]?.machine).toEqual({ usedBytes: 21334479423, pressure: 'normal' });
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';

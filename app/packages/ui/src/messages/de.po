@@ -1125,7 +1125,7 @@ msgstr "auf {cores, plural, one {# Kern} other {# Kernen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.section"
-msgstr "{section, select, bar {Wohin der Speicher des Rechners geht} components {Nach Komponente} day {Speicher, letzte 24 Stunden} other {Vom Watcher gestartete Worker}}"
+msgstr "{section, select, bar {Wohin der Speicher des Rechners geht} components {Nach Komponente} day {Speicher, letzte 24 Stunden} gate {Kompressor und freier Speicher, letzte 24 Stunden} other {Vom Watcher gestartete Worker}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.part"
@@ -1162,6 +1162,14 @@ msgstr "Summe"
 #. js-lingui-explicit-id
 msgid "ui.resources.used"
 msgstr "Belegter Speicher des Rechners"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.gate"
+msgstr "{part, select, compressed {Kompressor} other {Freier Speicher}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.hold"
+msgstr "{part, select, compressed {Kompressor-Grenze {amount}} other {Grenze freier Speicher {amount}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.resources.no-past"

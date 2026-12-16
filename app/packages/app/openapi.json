@@ -4344,6 +4344,7 @@
               "totalBytes": { "type": "number", "exclusiveMinimum": 0 },
               "usedBytes": { "type": "number", "minimum": 0 },
               "compressedBytes": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "freeBytes": { "type": "number", "minimum": 0 },
               "pressure": {
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
@@ -4351,6 +4352,19 @@
               "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
             },
             "required": ["totalBytes", "usedBytes", "compressedBytes", "pressure", "load", "cores"]
+          },
+          "holds": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "compressedBytes": { "type": "number", "minimum": 0 },
+                  "freeBytes": { "type": "number", "minimum": 0 }
+                },
+                "required": ["compressedBytes", "freeBytes"]
+              },
+              { "type": "null" }
+            ]
           },
           "total": {
             "type": "object",
@@ -4477,6 +4491,7 @@
               "totalBytes": { "type": "number", "exclusiveMinimum": 0 },
               "usedBytes": { "type": "number", "minimum": 0 },
               "compressedBytes": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "freeBytes": { "type": "number", "minimum": 0 },
               "pressure": {
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
@@ -4484,6 +4499,19 @@
               "cores": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 }
             },
             "required": ["totalBytes", "usedBytes", "compressedBytes", "pressure", "load", "cores"]
+          },
+          "holds": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "compressedBytes": { "type": "number", "minimum": 0 },
+                  "freeBytes": { "type": "number", "minimum": 0 }
+                },
+                "required": ["compressedBytes", "freeBytes"]
+              },
+              { "type": "null" }
+            ]
           },
           "total": {
             "type": "object",
@@ -4607,6 +4635,8 @@
                   "type": "object",
                   "properties": {
                     "usedBytes": { "type": "number", "minimum": 0 },
+                    "compressedBytes": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                    "freeBytes": { "type": "number", "minimum": 0 },
                     "pressure": {
                       "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
                     }
@@ -9214,6 +9244,7 @@
               "totalBytes": { "type": "number", "exclusiveMinimum": 0 },
               "usedBytes": { "type": "number", "minimum": 0 },
               "compressedBytes": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "freeBytes": { "type": "number", "minimum": 0 },
               "pressure": {
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
@@ -9222,6 +9253,20 @@
             },
             "required": ["totalBytes", "usedBytes", "compressedBytes", "pressure", "load", "cores"],
             "additionalProperties": false
+          },
+          "holds": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "compressedBytes": { "type": "number", "minimum": 0 },
+                  "freeBytes": { "type": "number", "minimum": 0 }
+                },
+                "required": ["compressedBytes", "freeBytes"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
           },
           "total": {
             "type": "object",
@@ -9356,6 +9401,7 @@
               "totalBytes": { "type": "number", "exclusiveMinimum": 0 },
               "usedBytes": { "type": "number", "minimum": 0 },
               "compressedBytes": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+              "freeBytes": { "type": "number", "minimum": 0 },
               "pressure": {
                 "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
               },
@@ -9364,6 +9410,20 @@
             },
             "required": ["totalBytes", "usedBytes", "compressedBytes", "pressure", "load", "cores"],
             "additionalProperties": false
+          },
+          "holds": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "compressedBytes": { "type": "number", "minimum": 0 },
+                  "freeBytes": { "type": "number", "minimum": 0 }
+                },
+                "required": ["compressedBytes", "freeBytes"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
           },
           "total": {
             "type": "object",
@@ -9494,6 +9554,8 @@
                   "type": "object",
                   "properties": {
                     "usedBytes": { "type": "number", "minimum": 0 },
+                    "compressedBytes": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] },
+                    "freeBytes": { "type": "number", "minimum": 0 },
                     "pressure": {
                       "anyOf": [{ "type": "string", "enum": ["normal", "warn", "critical"] }, { "type": "null" }]
                     }
