@@ -5,6 +5,9 @@
     "url": "https://github.com/CedarLoom"
   },
   "description": "CedarLoom: one plugin for Claude Code, Codex, Antigravity and OpenCode with the workflow, repository, orchestration, rules and monitor features and the session provider for Orca.",
+  "allowCrossMarketplaceDependenciesOn": [
+    "cedarloom-skills"
+  ],
   "plugins": [
     {
       "name": "cedarloom",

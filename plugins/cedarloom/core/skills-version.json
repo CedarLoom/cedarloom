@@ -1,0 +1,18 @@
+{
+  "package": "@cedarloom/skills",
+  "version": "0.1.0",
+  "constraint": "~0.1.0",
+  "repo": "CedarLoom/skills",
+  "marketplace": "cedarloom-skills",
+  "bundle": "cedarloom-skills",
+  "skills": [
+    "audit",
+    "backlog",
+    "kaizen",
+    "maintain",
+    "refine",
+    "research",
+    "scout",
+    "spec"
+  ]
+}

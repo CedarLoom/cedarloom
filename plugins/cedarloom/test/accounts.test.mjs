@@ -11,6 +11,7 @@ import { pickAccount } from '../providers/accounts/contract.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
 import { codexHome } from './codex-home.mjs';
+import { installSessionProvider } from './ext-provider.mjs';
 import { clonedRepo, initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -438,15 +439,14 @@ esac
     chmodSync(join(wBin, 'gh'), 0o755);
     const provCalls = join(wRoot, 'provider-calls.jsonl');
     writeFileSync(provCalls, '');
-    const prov = join(wRoot, 'provider.mjs');
-    writeFileSync(prov, `import { appendFileSync } from 'node:fs';
+    const prov = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(provCalls)}, JSON.stringify(args) + '\\n');
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true })); process.exit(0); }
 if (args[0] === 'start') { console.log(JSON.stringify({ job: 'job-' + args[args.indexOf('--branch') + 1], worktree: '/w/' + args[args.indexOf('--branch') + 1], branch: args[args.indexOf('--branch') + 1] })); process.exit(0); }
 if (args[0] === 'continue') { console.log(JSON.stringify({ job: 'cont-1', worktree: '/w/cont-1', branch: 'feat/7-x' })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
-`);
+`, { id: 'accounts-test', provider: 'fake', env: { ...process.env, XDG_STATE_HOME: wState } });
     writeFileSync(join(wState, 'cedarloom', 'watcher', 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, load: { holdPerCore: 20, hardPerCore: 20 } }));
     // Seed 5 small memory samples so Linux runners with low os.freemem() do not hold the second start under the 3 GiB default seed.
     const nowMs = Date.now();

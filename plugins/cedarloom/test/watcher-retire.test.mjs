@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider, linkGit } from './ext-provider.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-retire-'));
@@ -38,14 +39,14 @@ case "$*" in
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
-// Only gh is on PATH, so no lsof, git or container engine of this machine runs; home, data and scratch folders are temporary.
+// Only gh and git (for extension verification) are on PATH, so no lsof or container engine of this machine runs; home, data and scratch folders are temporary.
+linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 
 // A session provider that logs each call: the jobs w and w2 run, every other job has ended, and each cleanup removes its job.
 const calls = join(root, 'calls.log');
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
+const providerScript = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('w') ? 'running' : 'done', result: null } : cmd === 'stop' ? { job: id, stopped: true } : { job: id, removed: true }));

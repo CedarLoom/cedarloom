@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -21,8 +22,7 @@ const clone = (name) => {
   initRepo(path)('remote', 'add', 'origin', `https://github.com/o/${name}.git`);
   return path;
 };
-const provider = join(root, 'provider.mjs');
-writeFileSync(provider, `const args = process.argv.slice(2);
+const provider = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
@@ -148,19 +148,30 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
 });
 
 test('watcher scheduled runs: a due maintain run waits while a pickable ready issue of its repository waits, and starts once none does', () => {
-  // maintain last started two weeks ago at an older head, so its time is due with one merge since.
-  const twoWeeks = new Date(Date.now() - 14 * 86_400_000).toISOString();
-  writeFileSync(join(dir, 'schedules.json'), JSON.stringify({ 'o/lo maintain': { last: twoWeeks, slot: twoWeeks, head: 'e'.repeat(40) } }));
-  const config = (readyIssues) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, readyIssues: { enabled: readyIssues }, schedules: { runs: { maintain: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
-  config(true);
-  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  const fix = { job: 'fix-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
-  const held = run([fix]);
-  assert.ok(held.lines.includes('o/lo maintain run: held: a ready issue waits, behind o/lo#1'), held.lines.join('\n'));
-  config(false);
-  writeFileSync(join(dir, 'queue.json'), '[]');
-  run([fix]);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.schedule).map((j) => [j.repo, j.schedule]), [['o/lo', 'maintain']]);
+  const skillsPkg = join(root, 'skills-pkg');
+  mkdirSync(join(skillsPkg, 'skills', 'maintain'), { recursive: true });
+  writeFileSync(join(skillsPkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
+  writeFileSync(join(skillsPkg, 'skills', 'maintain', 'SKILL.md'), '---\nname: maintain\ndescription: "Maintain."\n---\n# Maintain\n');
+  const prevSkills = process.env.CEDARLOOM_SKILLS_DIR;
+  process.env.CEDARLOOM_SKILLS_DIR = skillsPkg;
+  try {
+    // maintain last started two weeks ago at an older head, so its time is due with one merge since.
+    const twoWeeks = new Date(Date.now() - 14 * 86_400_000).toISOString();
+    writeFileSync(join(dir, 'schedules.json'), JSON.stringify({ 'o/lo maintain': { last: twoWeeks, slot: twoWeeks, head: 'e'.repeat(40) } }));
+    const config = (readyIssues) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, readyIssues: { enabled: readyIssues }, schedules: { runs: { maintain: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
+    config(true);
+    writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+    const fix = { job: 'fix-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
+    const held = run([fix]);
+    assert.ok(held.lines.includes('o/lo maintain run: held: a ready issue waits, behind o/lo#1'), held.lines.join('\n'));
+    config(false);
+    writeFileSync(join(dir, 'queue.json'), '[]');
+    run([fix]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.schedule).map((j) => [j.repo, j.schedule]), [['o/lo', 'maintain']]);
+  } finally {
+    if (prevSkills === undefined) delete process.env.CEDARLOOM_SKILLS_DIR;
+    else process.env.CEDARLOOM_SKILLS_DIR = prevSkills;
+  }
 });
 
 test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {

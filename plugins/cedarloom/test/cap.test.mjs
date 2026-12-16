@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -69,8 +70,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider: job <id> runs in /w/<id>; it records each stop, and each start (by its branch) and continue (by the job it
 // continues) with its brief.
 const stops = join(root, 'stops.log'), starts = join(root, 'starts.jsonl');
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `import { appendFileSync, readFileSync } from 'node:fs';
+const providerScript = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');

@@ -688,7 +688,7 @@ function readyCheckArgs(args: string[]): Command {
   if (!file) throw new Usage('ready-check <file> [--red-first]');
   return { name: 'ready-check', file, redFirst };
 }
-// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's skills/kaizen/scripts/improve.mts.
+// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's monitor/improve.mts.
 function kaizenArgs(args: string[]): Command {
   const [sub, action, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };

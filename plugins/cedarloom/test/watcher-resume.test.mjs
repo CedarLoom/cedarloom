@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider, linkGit } from './ext-provider.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-resume-'));
@@ -43,11 +44,11 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
+linkGit(bin);
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
+const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 const failed = { status: 'failed', result: { question: null, reason: 'gh pr create failed: HTTP 500: Internal Server Error', summary: 'Built the change.' } };
 // A worker on pull request 30 that took a default in place of a question.
 const took = { status: 'done', result: { pr: 'https://github.com/o/a/pull/30', question: null, default: 'Port 8080.', reason: null, summary: 'Built it.' } };

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-merge-'));
@@ -131,8 +132,7 @@ esac
 writeFileSync(headFile, '\n');
 process.env.PATH = `${bin}${delimiter}${dirname(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())}`;
 
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
+const providerScript = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));
 `);
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
@@ -246,14 +246,14 @@ test('watcher merge: a real conflict starts a worker, its conflict follow-up hel
 
 test('watcher merge: a capped run continues: the conflict follow-up of #8 takes over the worktree of its capped worker through continue', () => {
   // A provider that records each call and the brief continue gets; the capped worker's job is gone once continue moved it.
-  const recording = join(root, 'continuing.mjs'), log = join(root, 'continuing.log');
+  const log = join(root, 'continuing.log');
   writeFileSync(log, '');
-  writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
+  const recording = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, brief: args[0] === 'continue' ? readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') : null }) + '\\n');
 console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w/next', branch: 'feat/8-x' } : { job: args[1], status: 'running', result: null }));
-`);
+`, { id: 'merge-cont', provider: 'p' });
   const capped = { job: 'capped', sessionProvider: recording, repo: 'o/a', pr: 8, followUp: true, conflict: true, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', head: 'e'.repeat(40), outOfTime: true, capped: true, handled: true, outcome: true };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([capped]));
   // A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's load; git keeps its config.

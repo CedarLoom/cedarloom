@@ -49,7 +49,7 @@ Each path with what it holds and how it reaches a session.
 - [plugins/cedarloom/providers/session/plain.mts](../plugins/cedarloom/providers/session/plain.mts): the plain session provider, which runs headless `claude -p`, `codex exec` or `agy -p` workers in git worktrees ([Session providers](providers/session.md)).
 - [plugins/cedarloom/providers/session/terminal.mts](../plugins/cedarloom/providers/session/terminal.mts): the terminal provider, which runs interactive `claude`, `codex` or `agy` workers in new terminal windows, on the plain provider's worktree setup.
   - Not linked; a caller runs it with `node`.
-- [plugins/cedarloom/skills/audit/scripts/token-budget.mts](../plugins/cedarloom/skills/audit/scripts/token-budget.mts): measures tokens and checks a cut plan for `audit fix`.
+- [.github/scripts/token-budget.mjs](../.github/scripts/token-budget.mjs): runs `@cedarloom/skills`'s `token-budget.mts` to measure tokens and check budgets.
   - Also runs the `token-budget` CI job ([Development](development.md#workflows)).
 - `CHANGELOG.md`: the changelog of the plugin and the command (Releases `v*`), and `plugins/cedarloom/CHANGELOG.md` the plugin's up to 0.13.0, see [Releasing](releasing.md).
   - Not linked.

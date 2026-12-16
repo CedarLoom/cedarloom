@@ -20,14 +20,15 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 ## Quick start
 
 1. Check that you have the [requirements](#requirements). In a terminal, `claude --version` should print 2.1.345 or later, `node --version` 22.18.0 or later in the 22 line, or 24.3.0 or later, and `gh --version` any version.
-2. Start Claude Code in any project (`claude`) and type these two lines at its prompt, one at a time:
+2. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
 
    ```text
+   /plugin marketplace add CedarLoom/skills#stable
    /plugin marketplace add CedarLoom/cedarloom#stable
    /plugin install cedarloom@cedarloom
    ```
 
-   The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
+   The first two lines add CedarLoom's plugin marketplaces (`@cedarloom/skills` and `cedarloom`); the third installs `cedarloom` and its skills dependency. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
 5. Optional, once per repository: run `cedarloom setup` in its folder ([command](cli/README.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/cedarloom:setup` runs it and also proposes an `AGENTS.md` file with your project's commands, a dev container and release config. `/cedarloom:setup <section>` reruns one part: `agents-md`, `devcontainer` or `release`.
@@ -96,6 +97,7 @@ If something fails:
 The [quick start](#quick-start) installs `cedarloom`, the one plugin of the marketplace. The same from a shell:
 
 ```sh
+claude plugin marketplace add CedarLoom/skills#stable
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
@@ -122,9 +124,11 @@ Codex reads the same plugin, with limits. Away mode is an instruction there that
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
+codex plugin marketplace add CedarLoom/skills@stable
+codex plugin add cedarloom-skills@cedarloom-skills
 ```
 
-In Codex you type `$cedarloom:` and the name, such as `$cedarloom:spec`.
+In Codex you type `$cedarloom:` and the name, such as `$cedarloom:setup`.
 
 ### Antigravity
 
@@ -132,6 +136,7 @@ Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, 
 
 ```sh
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
+agy plugin install https://github.com/CedarLoom/skills/tree/stable
 ```
 
 You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).
