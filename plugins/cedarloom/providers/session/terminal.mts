@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
-import { BRIEF, capabilitiesAgent, composeProject, git, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, capabilitiesAgent, composeProject, git, pluginDirs, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
@@ -54,9 +54,9 @@ export function terminalStatus({ alive, state, result, error, writing }: { alive
 const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.started;
 
 function start(argv: string[]) {
+  let dirs: string[] = [];
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
-    const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
     const cli = program(agent(worker.agent).program);
@@ -76,9 +76,9 @@ function start(argv: string[]) {
     };
     // shortcut: Codex and Antigravity sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
-    // With the deny rules and plugin allowlist of a plain worker.
-    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins), ...settings }, null, 2)}\n`);
-    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json')] : [];
+    // With the deny rules and plugin allowlist of a plain worker; extension agent plugins load via --plugin-dir after --settings.
+    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree), ...settings }, null, 2)}\n`);
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...dirs.flatMap((d) => ['--plugin-dir', d])] : [];
     const script = join(dir, 'run.sh');
     writeFileSync(script, [
       '#!/bin/sh',
@@ -111,7 +111,11 @@ function start(argv: string[]) {
       if (Date.now() > until) throw new Error(`no worker started in a terminal window within ${LAUNCH_WAIT / 1000} seconds: check terminalCommand; the launcher said: ${readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n')[0] || 'nothing'}`);
       Atomics.wait(pause, 0, 0, 250);
     }
-  }, ['terminal-command', 'plugins']);
+  }, ['terminal-command', 'plugins'], (worker, values) => {
+    const plugins = pluginsOf(values['plugins']);
+    dirs = worker.agent === 'claude' ? pluginDirs(plugins) : [];
+    return false;
+  });
 }
 
 // The launch script's call: records its own process, which then becomes the agent's CLI, so status and stop follow that process.
@@ -180,7 +184,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false };
 }
 
 function main() {

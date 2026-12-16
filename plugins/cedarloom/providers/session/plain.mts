@@ -7,7 +7,7 @@
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { originMatch } from '../../core/registry.mts';
-import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
+import { configHome, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
@@ -226,13 +226,43 @@ export function writeBrief(worktree: string, brief: string) {
   writeFileSync(join(worktree, BRIEF), brief, { flag: 'wx' });
 }
 
-// The plugin ids of a --plugins value, a JSON list; none when it is not given.
+// The plugin folder paths of a --plugins value, a JSON list of absolute folder paths; none when it is not given.
 export function pluginsOf(given: string | undefined): string[] {
   if (given === undefined) return [];
   let list: unknown;
   try { list = JSON.parse(given); } catch { list = null; }
-  if (!Array.isArray(list) || list.some((id) => typeof id !== 'string' || !PLUGIN_ID.test(id))) throw new Error('usage: --plugins must be a JSON list of Claude Code plugin ids, each <name>@<marketplace>');
+  if (
+    !Array.isArray(list)
+    || list.some((p) => typeof p !== 'string' || !isAbsolute(p) || resolve(p) === sep || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(p) || p.split(/[\\/]/).includes('..'))
+  ) {
+    throw new Error('usage: --plugins must be a JSON list of absolute plugin folder paths');
+  }
   return list as string[];
+}
+
+// Verifies each folder path from --plugins is an existing non-symlink directory (not filesystem root) and resolves its real path.
+export function pluginDirs(plugins: string[], boxName?: string): string[] {
+  const dirs: string[] = [];
+  const seen = new Set<string>();
+  for (const p of plugins) {
+    let realPath: string | null = null;
+    try {
+      const st = lstatSync(p);
+      if (st.isDirectory()) {
+        const resolved = realpathSync(p);
+        if (resolved !== sep) realPath = resolved;
+      }
+    } catch { /* missing or unreadable: refused below */ }
+    if (!realPath) {
+      if (boxName === 'srt') throw refusal(`refused start: ${boxName}: plugin folder ${p} is not an existing directory`);
+      throw new Error(`--plugins folder ${p} is not an existing directory`);
+    }
+    if (!seen.has(realPath)) {
+      seen.add(realPath);
+      dirs.push(realPath);
+    }
+  }
+  return dirs;
 }
 
 // Commands no worker runs, each reaching past its own job: git stash and git gc act on the git folder every worktree of the clone
@@ -242,13 +272,13 @@ const DENY = ['git stash', 'git gc', 'gh pr merge', 'podman system reset'].map((
 export const CEDARLOOM = 'cedarloom@cedarloom';
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
-// and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
-// Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-export function workerSettings(worktree: string, plugins: string[], ms = 60_000) {
+// and each plugin claude plugin list knows in worktree switched off but CedarLoom (and any extraEnabled ids bench passes).
+// Extension agent plugins load via --plugin-dir. Claude Code's own plugins (@builtin) stay as they are.
+export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = 60_000) {
   const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: ms, killSignal: 'SIGKILL', windowsHide: true }));
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
-  return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
+  return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...extraEnabled].map((id) => [id, true])]) };
 }
 
 // What a provider's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
@@ -468,19 +498,6 @@ function refuseHooksOff(worker: Worker) {
 // This plugin's folder, which a sandboxed worker's CLI loads with --plugin-dir.
 const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 
-// The user-scope install folder of the Claude Code plugin id, from Claude Code's list of installed plugins on the host; none refuses.
-function pluginFolder(id: string, box: string) {
-  const list = join(process.env['CLAUDE_CODE_PLUGIN_CACHE_DIR'] || join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins'), 'installed_plugins.json');
-  let folder: string | null = null;
-  try {
-    const installs = (JSON.parse(readFileSync(list, 'utf8')) as { plugins?: Record<string, { scope?: unknown; installPath?: unknown }[]> }).plugins?.[id];
-    const path = Array.isArray(installs) ? installs.find((i) => i?.scope === 'user')?.installPath : undefined;
-    if (typeof path === 'string' && isAbsolute(path) && statSync(path).isDirectory()) folder = realpathSync(path);
-  } catch { /* no list, or no such install: refused below */ }
-  if (!folder) throw refusal(`refused start: ${box}: workers.plugins names ${id}, which has no user-scope install folder in ${list}`);
-  return folder;
-}
-
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, and the real folders a worker writes (workerFolders).
 type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; writable: string[] };
@@ -633,9 +650,9 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
-  if (box.name === 'none') return { box, dirs: [], credentials: null };
+  if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
   if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
-  const dirs = plugins.map((id) => pluginFolder(id, box.name));
+  const dirs = pluginDirs(plugins, box.name);
   const cli = executable(agent(worker.agent).program);
   const credentials = credentialsOf(box, repo, cli ? [cli] : [], dirs);
   const checked = box.check(credentials.writable);
@@ -797,7 +814,8 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
     console.error(scrubbed(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`, hidden));
     return r;
   };
-  const settings = ['--settings', join(dirname(output), 'settings.json')];
+  // Under sandbox none, pass each extension agent plugin folder via --plugin-dir after --settings; under srt, srt.wrap prepends them.
+  const settings = ['--settings', join(dirname(output), 'settings.json'), ...(worker.agent === 'claude' && box.name === 'none' ? job.plugins.flatMap((d) => ['--plugin-dir', d]) : [])];
   // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
   const turn = () => new Promise((done) => setImmediate(done));
   const first = await once(agent(worker.agent).args(worker, 'print', PROMPT, settings));
@@ -841,9 +859,9 @@ async function endLingering(dir: string, hidden: string[]) {
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens on
 // its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>) {
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>) {
   const cli = program(agent(worker.agent).program);
-  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
+  if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
   const boxJob: SandboxJob = { dir, worktree, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
@@ -879,15 +897,14 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   const excluded = [RESULT, BRIEF];
-  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
-    const plugins = pluginsOf(values['plugins']);
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), worker, dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     try {
-      launch(job, dir, worktree, gitDir, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>);
+      launch(job, dir, worktree, gitDir, repo, branch, worker, boxed as ReturnType<typeof sandboxOf>);
     } catch (e) {
       // The probe's wrap may have made what the sandbox keeps outside the job folder; the launch's error is the one thrown.
       try { boxed?.box.remove?.(dir); } catch { /* the launch's error says more */ }
@@ -1019,7 +1036,7 @@ function continueJob(id: string, argv: string[]) {
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
-    launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, plugins, boxed);
+    launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, boxed);
   } catch (e) {
     // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
     try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
@@ -1370,7 +1387,7 @@ export function capabilitiesAgent(argv: string[]): WorkerAgent {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity' };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity' };
 }
 
 function main() {

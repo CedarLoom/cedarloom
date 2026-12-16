@@ -78,15 +78,17 @@ async function withFakeClaude(body) {
   }
 }
 
-test('terminal provider: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, provider, until }) => {
+test('terminal provider: start launches the script through the prefix, claude gets the mode, settings and --plugin-dir, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, provider, until }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
+  const extPlugin = join(root, 'ext-plugin');
+  mkdirSync(extPlugin, { recursive: true });
 
-  const { job, worktree } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const { job, worktree } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([extPlugin])).out;
   const dir = join(state, 'cedarloom', 'session', 'terminal', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
-  // The prompt names the brief's copy in the worktree.
+  // The prompt names the brief's copy in the worktree, and --plugin-dir follows --settings.
   const args = readFileSync(join(root, 'args'), 'utf8');
-  assert.ok(args.startsWith(`--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} `) && args.includes('.cedarloom/brief.md'), args);
+  assert.ok(args.startsWith(`--permission-mode acceptEdits --settings ${join(dir, 'settings.json')} --plugin-dir `) && args.includes('.cedarloom/brief.md'), args);
   // The launch script sets the Compose project: the terminal window does not inherit this call's environment.
   assert.ok(args.endsWith(`\nrepo-${job.slice(0, 8)}\n`), args);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
@@ -127,10 +129,10 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
   assert.ok(gone(), `the fake claude ${pid} still runs`);
 });
 
-test('terminal provider: capabilities reports needsYou for claude only and refuses an unknown agent', () => {
+test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false });
   assert.equal(cap('--agent', 'opencode').status, 2);
 });

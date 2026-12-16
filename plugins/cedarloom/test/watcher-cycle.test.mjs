@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -233,4 +234,97 @@ test('watcher: ended names version: a worker records the CedarLoom version that 
   // A job a watcher of another version started keeps that version.
   const [event] = poll([{ ...job, sessionProvider: provider, version: '0.36.0' }]);
   assert.deepEqual([event.event, event.version], ['ended', '0.36.0']);
+});
+
+test('worker loads extension plugins', () => {
+  const extStore = join(process.env.XDG_STATE_HOME, 'cedarloom', 'extensions');
+  const makeExt = (id, approved) => {
+    const extDir = join(extStore, id);
+    mkdirSync(join(extDir, 'plugin'), { recursive: true });
+    const manifest = { id, version: '1.0.0', description: `Ext ${id}.`, agentPlugins: [{ name: 'p', path: 'plugin' }] };
+    writeFileSync(join(extDir, 'cedarloom-extension.json'), JSON.stringify(manifest, null, 2));
+    writeFileSync(join(extDir, 'plugin', 'plugin.json'), JSON.stringify({ name: id }));
+    const g = initRepo(extDir);
+    const commit = g('rev-parse', 'HEAD').toString('utf8').trim();
+    return {
+      dir: realpathSync(join(extDir, 'plugin')),
+      extDir,
+      record: {
+        source: pathToFileURL(extDir).href,
+        commit,
+        approved,
+        ...(approved ? { approvedCommit: commit, approvedAt: new Date().toISOString() } : {}),
+        added: new Date().toISOString(),
+        manifest,
+      },
+    };
+  };
+
+  try {
+    rmSync(extStore, { recursive: true, force: true });
+    const approved = makeExt('approved-ext', true);
+    const unapproved = makeExt('unapproved-ext', false);
+    writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
+      'approved-ext': approved.record,
+      'unapproved-ext': unapproved.record,
+    }));
+
+    const runWithCap = (pluginsCap, suffix) => {
+      mkdirSync(clone, { recursive: true });
+      try { initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git'); } catch { /* already initialized */ }
+      const startsFile = join(root, `ext-starts-${suffix}.jsonl`);
+      writeFileSync(startsFile, '');
+      const capProvider = join(root, `ext-provider-${suffix}.mjs`);
+      writeFileSync(capProvider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: ${pluginsCap}, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
+if (args[0] === 'start') appendFileSync(${JSON.stringify(startsFile)}, JSON.stringify(args) + '\\n');
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-ext-' + ${JSON.stringify(suffix)} } : { job: args[1], status: 'running', result: null }));
+`);
+      writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: capProvider, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
+      const issue = readyIssue(7);
+      const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+      const listed = [{ number: issue.number, title: issue.title, labels: issue.labels, createdAt: issue.at, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
+      const ghPrev = readFileSync(join(bin, 'gh'), 'utf8');
+      writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/o/r/issues/7 --jq"*) echo '${JSON.stringify(issue)}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+      const prevHome = process.env.HOME;
+      process.env.HOME = join(root, 'no-home');
+      try { poll([], []); } finally { writeFileSync(join(bin, 'gh'), ghPrev); process.env.HOME = prevHome; }
+      return readFileSync(startsFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    };
+
+    // 1. Provider with capabilities.plugins: true receives only the approved extension's plugin folder.
+    const [withPlugins] = runWithCap(true, 'yes');
+    assert.ok(withPlugins, 'expected worker start');
+    assert.deepEqual(JSON.parse(withPlugins[withPlugins.indexOf('--plugins') + 1]), [approved.dir]);
+
+    // 2. Provider with capabilities.plugins: false receives no --plugins flag.
+    const [withoutPlugins] = runWithCap(false, 'no');
+    assert.ok(withoutPlugins, 'expected worker start');
+    assert.equal(withoutPlugins.includes('--plugins'), false);
+
+    // 3. Tampered approved extension folder fails closed and starts no worker.
+    writeFileSync(join(approved.extDir, 'plugin', 'injected.txt'), 'tampered\n');
+    const tamperedStarts = runWithCap(true, 'tampered');
+    assert.deepEqual(tamperedStarts, []);
+  } finally {
+    rmSync(extStore, { recursive: true, force: true });
+    writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
+  }
 });

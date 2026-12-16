@@ -155,7 +155,7 @@ test('bench: a Codex or Antigravity configuration takes full, no-review or no-re
   const tasks = [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }];
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
   assert.deepEqual(suiteOf({ name: 'core', configurations: [gemini, { ...gemini, variant: 'no-review' }], tasks }, 'suite.json').configurations.map(labelOf), ['antigravity/gemini-4-neon-high/full', 'antigravity/gemini-4-neon-high/no-review']);
-  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'));
+  for (const wrong of [{ ...gemini, variant: 'no-rules' }, { ...gemini, variant: 'no-plugins' }, { ...CLAUDE, variant: 'no-ponytail' }, { ...gemini, version: 'v1' }]) assert.throws(() => suiteOf({ name: 'core', configurations: [wrong], tasks }, 'suite.json'));
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, gemini], tasks }, 'suite.json');
   assert.deepEqual(compared(suite, 'v1').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@v1', 'antigravity/gemini-4-neon-high/full']);
 });
@@ -174,26 +174,26 @@ test('bench: run takes the bench key: k and the first suite of the user config, 
   assert.deepEqual(lines().map((l) => [l.suite, l.task, l.run, l.planned]), [['core', 'add done', 1, 4], ['core', 'add done', 2, 4], ['core', 'add done again', 1, 4]]);
 });
 
-test('bench: a variant has one layer off, ponytail, the rules or review, and the rest as full', () => {
+test('bench: a variant has one layer off, extension plugins, the rules or review, and the rest as full', () => {
   const user = { features: { judge: true } };
-  const plugins = ['ponytail@ponytail', 'tidy@acme'];
+  const plugins = ['/ext/a/plugin', '/ext/b/plugin'];
   const full = harness('full', user, plugins, 'Fix the parser.');
-  assert.deepEqual([full.user, full.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
-  const noPonytail = harness('no-ponytail', user, plugins, 'Fix the parser.');
-  assert.deepEqual([noPonytail.user, noPonytail.plugins, noPonytail.prompt], [{ features: { judge: true } }, ['tidy@acme'], full.prompt]);
+  assert.deepEqual([full.user, full.plugins], [{ features: { judge: true } }, ['/ext/a/plugin', '/ext/b/plugin']]);
+  const noPlugins = harness('no-plugins', user, plugins, 'Fix the parser.');
+  assert.deepEqual([noPlugins.user, noPlugins.plugins, noPlugins.prompt], [{ features: { judge: true } }, [], full.prompt]);
   const noRules = harness('no-rules', user, plugins, 'Fix the parser.');
-  assert.deepEqual([noRules.user, noRules.plugins, noRules.prompt], [{ features: { judge: true, rules: false } }, ['ponytail@ponytail', 'tidy@acme'], full.prompt]);
+  assert.deepEqual([noRules.user, noRules.plugins, noRules.prompt], [{ features: { judge: true, rules: false } }, ['/ext/a/plugin', '/ext/b/plugin'], full.prompt]);
   const noReview = harness('no-review', user, plugins, 'Fix the parser.');
-  assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
+  assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['/ext/a/plugin', '/ext/b/plugin']]);
   assert.ok(noReview.prompt.startsWith(full.prompt) && noReview.prompt.length > full.prompt.length);
 });
 
 test('bench: the no-recheck variant runs the review and no recheck: its prompt skips the recheck alone, and the rest is as full', () => {
   const user = { features: { judge: true } };
-  const full = harness('full', user, ['ponytail@ponytail'], 'Fix the parser.');
-  const noRecheck = harness('no-recheck', user, ['ponytail@ponytail'], 'Fix the parser.');
-  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['ponytail@ponytail']]);
-  const noReview = harness('no-review', user, ['ponytail@ponytail'], 'Fix the parser.');
+  const full = harness('full', user, ['/ext/a/plugin'], 'Fix the parser.');
+  const noRecheck = harness('no-recheck', user, ['/ext/a/plugin'], 'Fix the parser.');
+  assert.deepEqual([noRecheck.user, noRecheck.plugins], [{ features: { judge: true } }, ['/ext/a/plugin']]);
+  const noReview = harness('no-review', user, ['/ext/a/plugin'], 'Fix the parser.');
   assert.ok(noRecheck.prompt.startsWith(full.prompt) && noRecheck.prompt.length > full.prompt.length && noRecheck.prompt !== noReview.prompt);
 });
 

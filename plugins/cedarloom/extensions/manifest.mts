@@ -56,8 +56,8 @@ export const isObject = (v: unknown): v is Record<string, unknown> => v !== null
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 export const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
 
-// A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /.. segments, no control or bidi chars.
-const inFolder = (v: unknown) =>
+// A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /../.git segments, no control or bidi chars.
+export const inFolder = (v: unknown) =>
   typeof v === 'string'
   && v.length > 0
   && !UNSAFE_TEXT.test(v)
@@ -65,7 +65,7 @@ const inFolder = (v: unknown) =>
   && !v.startsWith('/')
   && !/^[A-Za-z]:/.test(v)
   && !v.endsWith('/')
-  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..');
+  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..' && part.toLowerCase() !== '.git');
 
 const argvRule = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && !s.includes('\0')) && inFolder(v[0]);
 const pointsRule = (v: unknown) =>
