@@ -107,7 +107,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 ### A GitHub App
 
-`workers.tokens.github` can name a GitHub App you own instead of a fine-grained token ([0013](../decisions/0013-github-app-tokens.md)). The host then mints a token for each job. The token covers the job's repository alone and lasts an hour. An origin behind an SSH alias counts only where `ssh -G` resolves the alias to the `gh` host. A `continue` mints for the repository its job started on alone, and refuses once origin names another.
+`workers.tokens.github` can name a GitHub App you own instead of a fine-grained token ([0013](../decisions/0013-github-app-tokens.md)). The host then mints a token for each job. The token covers the job's repository alone and lasts an hour. An origin behind an SSH alias counts only where `ssh -G`, given the origin's user and alias, resolves it to the `gh` host. A `continue` mints for the repository its job started on alone, and refuses once origin names another.
 
 1. [Register a GitHub App](https://github.com/settings/apps/new) on your account or organization. Turn the webhook off. Grant the repository permissions Contents and Pull requests, each read and write, and nothing else.
 2. Install the App on the watched repositories only. The App's key mints tokens for every repository it is installed on.
@@ -161,7 +161,7 @@ When `workers.tokens.github` configures a GitHub App, the watcher resolves its `
 - no `user.name` or `user.email` in the clone's git config, read without any `GIT_CONFIG_*` variable of the watcher's;
 - an http or https origin URL with a user name or password, or any origin URL with a password. A `continue` checks the job's own clone too. An SSH user name, as `git@github.com:`, is fine.
 
-Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The tokens stay in memory and in `<job>/gh/hosts.yml` while the worker runs. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone. It removes `hosts.yml` when its runs end, and `stop` removes `gh/` after it kills the job. A refused start or `continue` removes it with the job folder.
+Only your user config is read, with its `repos` entry for the repository's origin: a project config, which a worker can change, cannot fail the start. The tokens stay in memory and in `<job>/gh/hosts.yml` while the worker runs. They never go into `job.json`, an error or a command line, and `worker.log` gets the CLI's stderr with each token replaced. The `run` process starts in the job folder, with a short list of variables and no Node.js options. It reads the tokens on its stdin and hands them to the sandboxed CLI alone. It removes `hosts.yml` when its runs end, and `stop` removes `gh/` after it kills the job, or when it finds the job's runner already ended. A refused start or `continue` removes it with the job folder.
 
 Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom/issues/1438). OpenSSH refuses a key on a pipe, so the key reaches `ssh-keygen` through a private temp file, deleted before the key is written. And `run` gets the tokens on its stdin, not in its environment.
 

@@ -302,8 +302,9 @@ async function appFixture(t) {
   writeFileSync(join(s.secrets, 'app.pem'), privateKey, { mode: 0o600 });
   writeUser(s.configHome, { ...s.sources, tokens: { github: { app: { client: CLIENT, key: { file: join(s.secrets, 'app.pem') } } } } });
   gitAt(s.clone)('remote', 'set-url', 'origin', 'gh-test:acme/widgets.git');
-  // ssh -G as the owner's ssh config resolves the aliases: gh-test to the fake API's host, gh-other to another forge.
-  writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh\n[ "$1 $2" = '-G --' ] || exit 2\ncase "$3" in gh-test) echo 'hostname 127.0.0.1' ;; gh-other) echo 'hostname gitlab.com' ;; *) echo "hostname $3" ;; esac\n`, { mode: 0o755 });
+  // ssh -G as the owner's ssh config resolves the aliases: gh-test to the fake API's host, but for user forge (a Match user block) and
+  // gh-other to another forge.
+  writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh\n[ "$1 $2" = '-G --' ] || exit 2\ncase "$3" in forge@gh-test) echo 'hostname gitlab.com' ;; gh-test|*@gh-test) echo 'hostname 127.0.0.1' ;; gh-other|*@gh-other) echo 'hostname gitlab.com' ;; *) echo "hostname $3" ;; esac\n`, { mode: 0o755 });
   const env = { ...s.env, GH_HOST: host, NODE_EXTRA_CA_CERTS: join(tls, 'cert.pem') };
   const plain = (args) => new Promise((resolve) => {
     const child = spawn(process.execPath, [PLAIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -399,7 +400,12 @@ test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origi
   gitAt(f.clone)('remote', 'set-url', 'origin', 'git@gh-other:acme/widgets.git');
   const aliased = await f.plain(startArgs(f));
   assert.equal(aliased.status, 3, aliased.stderr);
-  assert.match(aliased.stderr, /^refused start: srt: workers\.tokens\.github: origin's host gh-other goes to gitlab\.com, not to 127\.0\.0\.1, the host gh asks/);
+  assert.match(aliased.stderr, /^refused start: srt: workers\.tokens\.github: origin's ssh destination git@gh-other goes to gitlab\.com, not to 127\.0\.0\.1, the host gh asks/);
+  // ssh resolves the alias with the origin's user, as git connects: a Match user block may send it elsewhere.
+  gitAt(f.clone)('remote', 'set-url', 'origin', 'forge@gh-test:acme/widgets.git');
+  const matched = await f.plain(startArgs(f));
+  assert.equal(matched.status, 3, matched.stderr);
+  assert.match(matched.stderr, /^refused start: srt: workers\.tokens\.github: origin's ssh destination forge@gh-test goes to gitlab\.com, not to 127\.0\.0\.1, the host gh asks/);
   assert.deepEqual(f.api.requests, []);
 });
 

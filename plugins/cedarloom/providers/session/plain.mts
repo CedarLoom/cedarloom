@@ -836,15 +836,16 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     }
     const origin = url ? originMatch(url) : undefined;
     if (resolved.providers.repository !== 'github' || !origin || origin.links !== links('github')) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
-    // An scp-form origin counts only where ssh sends its host, by ssh -G, which connects nowhere: an alias may name another forge.
-    const scp = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^(?:[^@/:\s]+@)?([^@/:\s]+):/.exec(url)?.[1];
+    // An scp-form origin counts only where ssh sends it, by ssh -G with git's user and host, which connects nowhere: an alias, or a
+    // Match user block, may name another forge.
+    const scp = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^((?:[^@/:\s]+@)?[^@/:\s]+):/.exec(url)?.[1];
     if (scp !== undefined) {
       const want = (process.env['GH_HOST'] || 'github.com').toLowerCase().replace(/:\d+$/, '');
       const ssh = executable('ssh');
-      if (!ssh) throw refuse(`workers.tokens.${name}: ssh is in no absolute folder of PATH, and origin's host ${scp} is ssh's to resolve`);
+      if (!ssh) throw refuse(`workers.tokens.${name}: ssh is in no absolute folder of PATH, and origin's ssh destination ${scp} is ssh's to resolve`);
       let goes = '';
-      try { goes = /^hostname (\S+)$/m.exec(execFileSync(ssh, ['-G', '--', scp], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.max(1, deadline - Date.now()) }))?.[1]?.toLowerCase() ?? ''; } catch (e) { throw refuse(`workers.tokens.${name}: ssh -G could not resolve origin's host ${scp}: ${(e as Error).message.split('\n')[0] ?? ''}`); }
-      if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`workers.tokens.${name}: origin's host ${scp} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
+      try { goes = /^hostname (\S+)$/m.exec(execFileSync(ssh, ['-G', '--', scp], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.max(1, deadline - Date.now()) }))?.[1]?.toLowerCase() ?? ''; } catch (e) { throw refuse(`workers.tokens.${name}: ssh -G could not resolve origin's ssh destination ${scp}: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+      if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`workers.tokens.${name}: origin's ssh destination ${scp} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
     }
     // A continue mints for the repository its job started on alone (Job app): origin may name another one since.
     if (bound !== undefined && origin.repo.toLowerCase() !== bound.toLowerCase()) throw refuse(`workers.tokens.${name}: origin now names ${origin.repo}, and this job ${bound ? `started on ${bound}` : 'started without a GitHub App token'}: start a new worker`);
@@ -1428,7 +1429,11 @@ function statusOf(id: string, job: Job) {
 
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  if (!running(job)) return { job: id, stopped: false, reason: 'the worker is not running' };
+  // A runner killed before its own cleanup leaves its gh/ with the token behind: it goes here too.
+  if (!running(job)) {
+    rmSync(join(jobsDir(), id, 'gh'), { recursive: true, force: true });
+    return { job: id, stopped: false, reason: 'the worker is not running' };
+  }
   // Resume a paused group first so SIGTERM reaches it immediately instead of waiting for SIGKILL.
   signalGroup(job.pid, 'SIGCONT');
   signalGroup(job.pid, 'SIGTERM');

@@ -1850,7 +1850,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     const seen = new Set<number>();
     return by.filter((o) => !seen.has(o.number) && (seen.add(o.number), true)).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
   };
-  const mine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
+  const listedMine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
+  // A full list while the App bot login is unread leaves out the App's own: those the last count held stay counted until it is read.
+  const kept = prs.length === 200 && namesOf(repo).repository === 'github' && poll.appBot === undefined
+    ? (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => !listedMine.some((c) => c.number === pr.number))
+    : [];
+  const mine = [...listedMine, ...kept];
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
@@ -2469,7 +2474,9 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   }
   const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
   const trusted = trusts({ trustedAuthors: withBot(trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
-  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
+  // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
+  const appPending = (item: Post) => cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]');
+  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, appPending, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (reason === `it waits for ${limit.waits}`) waiting(true);
@@ -2524,8 +2531,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
-      // A bot's body while the App bot login is unread may be the App's: it waits for the next poll, its labels kept.
-      if (!brief && cfg.providers.issues === 'github' && poll.appBot === undefined && authorLogin(item.author).endsWith('[bot]')) {
+      if (!brief && appPending(item)) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold('not started: its body is by a bot, and the GitHub App bot login was not read this poll');
       }
@@ -2554,10 +2560,11 @@ function bodyToOwner(repo: string, n: number, item: Post, ready: string, queued:
 }
 
 // One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
-// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead.
+// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead, unless
+// that author may be the App's bot (appPending): it is read again on the next poll, its labels kept.
 // ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
 // comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, ready }: { labelled: boolean; trusted: (post: Post) => boolean; ready: string }, poll: Poll) {
+function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, appPending, ready }: { labelled: boolean; trusted: (post: Post) => boolean; appPending: (post: Post) => boolean; ready: string }, poll: Poll) {
   let all: Record<string, Record<string, string>> = {};
   try {
     const kept = readJson<unknown>(READY_COMMENTS, {});
@@ -2571,6 +2578,11 @@ function readyComments(repo: string, issues: { number: number; body: string; que
     const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
       const item = trackerOf(repo).read(repo, number);
+      if (!trusted(item) && appPending(item)) {
+        poll.issuesRead.delete(issue?.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        note(poll, `${key(repo, number)} ready check`, 'not commented: its body is by a bot, and the GitHub App bot login was not read this poll');
+        continue;
+      }
       if (!trusted(item)) {
         note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
         continue;
