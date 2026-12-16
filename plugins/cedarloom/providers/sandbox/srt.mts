@@ -207,7 +207,9 @@ const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env
 function ghHost(env: NodeJS.ProcessEnv) {
   const host = (env['GH_HOST'] || 'github.com').toLowerCase();
   if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('srt: GH_HOST is no host name');
-  return host;
+  // The key gh looks up: it reads any subdomain of github.com as github.com, and of <tenant>.ghe.com as that tenant's host.
+  if (host.endsWith('.github.com')) return 'github.com';
+  return /^(?:[a-z0-9-]+\.)+([a-z0-9-]+\.ghe\.com)$/.exec(host)?.[1] ?? host;
 }
 
 // text as name in folder, mode 600: written to a new file opened without following a link, then renamed into place, so no reader

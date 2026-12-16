@@ -598,16 +598,17 @@ async function appRequest(jwt: string, api: string, step: string, path: string, 
 }
 
 // A new installation token of app for owner/repo alone, with APP_PERMISSIONS: a JWT signed with the App's RSA key, the installation of
-// the repository, then the token, which must expire 20 to 65 minutes from now. Node.js fetch, MINT_CALL_MS a call, goes straight to
+// the repository, then the token, which must expire at least 20 minutes from now; a later expiry counts as an hour from now, GitHub's
+// lifetime, so a slow local clock neither refuses the token nor delays its renewal past the real expiry. Node.js fetch, MINT_CALL_MS a call, goes straight to
 // the API host. An error names the step and the HTTP status, never the key, the JWT or a response body.
 async function appToken(app: { client: string; key: string }, api: string, owner: string, repo: string): Promise<{ token: string; expires: number }> {
   const jwt = appJwt(app);
   const installation = (await appRequest(jwt, api, 'installation lookup', `/repos/${owner}/${repo}/installation`, 200))?.['id'];
   if (!Number.isSafeInteger(installation) || (installation as number) <= 0) throw new Error('the installation lookup answered no installation id');
   const minted = await appRequest(jwt, api, 'token request', `/app/installations/${installation as number}/access_tokens`, 201, { repositories: [repo], permissions: APP_PERMISSIONS });
-  const token = minted?.['token'], expires = Date.parse(String(minted?.['expires_at']));
+  const token = minted?.['token'], expires = Math.min(Date.parse(String(minted?.['expires_at'])), Date.now() + 60 * 60_000);
   if (typeof token !== 'string' || !TOKEN.test(token)) throw new Error('the token request answered no token');
-  if (!(expires >= Date.now() + 20 * 60_000 && expires <= Date.now() + 65 * 60_000)) throw new Error('the token request answered an expires_at not 20 to 65 minutes ahead');
+  if (!(expires >= Date.now() + 20 * 60_000)) throw new Error('the token request answered an expires_at less than 20 minutes ahead');
   return { token, expires };
 }
 
@@ -858,10 +859,11 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
       return minted.token;
     } catch (e) { throw refuse(`workers.tokens.${name}: ${(e as Error).message}`); }
   };
-  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, providerToken(name)]));
-  const tokens: Tokens = { claude, providers };
+  // The signing key before the provider tokens: a slow App mint, on the same deadline, is then not blamed on workers.signingKey.
   const key = secret('signingKey', resolved.workers.signingKey);
   if (!unlockedKey(key)) throw refuse('workers.signingKey gives no SSH private key without a passphrase: make one with ssh-keygen -N \'\'');
+  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, providerToken(name)]));
+  const tokens: Tokens = { claude, providers };
   // Through the owner's git config alone: no GIT_CONFIG_* variable this process inherited adds to it or replaces a file of it.
   const ownConfig = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith('GIT_CONFIG')).map((k) => [k, undefined]));
   const config = (name: string) => {
@@ -1451,10 +1453,9 @@ function stop(id: string) {
 function pause(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (!running(job) || !signalGroup(job.pid, 'SIGSTOP')) return { job: id, paused: false, reason: 'the worker is not running' };
-  // A sandboxed job's runner, the group's leader, goes on alone: it only waits for the CLI and renews a GitHub App's token, which is
-  // then fresh when the worker resumes.
-  // A runner that ended meanwhile (ESRCH) leaves nothing to renew.
-  if ('sandbox' in job && job.sandbox !== 'none') try { process.kill(job.pid, 'SIGCONT'); } catch { /* ended */ }
+  // The runner of a job with a GitHub App token, the group's leader, goes on alone: it only waits for the CLI and renews the token,
+  // which is then fresh when the worker resumes. A runner that ended meanwhile (ESRCH) leaves nothing to renew.
+  if ('app' in job && job.app) try { process.kill(job.pid, 'SIGCONT'); } catch { /* ended */ }
   return { job: id, paused: true };
 }
 

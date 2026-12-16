@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installSessionProvider } from './ext-provider.mjs';
 import { clonedRepo, gitAt } from './git-repo.mjs';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
@@ -78,7 +79,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('commit', '-qm', 'feat');
   const HEAD = g('rev-parse', 'HEAD').toString().trim();
   gitAt(origin)('init', '-q', '--bare');
-  g('push', '-q', origin, 'main', 'feat/10', 'feat/10:refs/heads/feat/12');
+  g('push', '-q', origin, 'main', 'feat/10', 'feat/10:refs/heads/feat/12', 'feat/10:refs/heads/feat/14');
   g('remote', 'set-url', 'origin', 'gh-test:o/r.git');
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
@@ -88,8 +89,7 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   }));
 
   // Fake session provider reporting a done build worker whose issue was authored by cedar-app[bot].
-  const provider = join(root, 'provider.mjs');
-  writeFileSync(provider, `#!/usr/bin/env node\nconsole.log(JSON.stringify({ job: 'j1', status: 'done', result: { pr: null, summary: 'done', followUps: [], question: null, default: null, done: ${JSON.stringify(TIP)}, reason: null, rerun: null } }));\n`, { mode: 0o755 });
+  const provider = installSessionProvider(`console.log(JSON.stringify({ job: 'j1', status: 'done', result: { pr: null, summary: 'done', followUps: [], question: null, default: null, done: ${JSON.stringify(TIP)}, reason: null, rerun: null } }));\n`, { env: { ...process.env, XDG_STATE_HOME: state } });
 
   // Fake gh CLI logging calls and serving PRs, issues, merge, and plan events.
   const bin = join(root, 'bin');
@@ -128,16 +128,20 @@ case "$*" in
   "pr view 11 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(11, 'app/other-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "pr view 13 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(13, 'me'), state: 'OPEN', body: 'Mine.', autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "pr view 12 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(12, 'app/cedar-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
+  "pr view 14 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(14, 'app/cedar-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "api repos/o/r/commits/${HEAD} --jq .commit.committer.date") echo 2026-12-01T00:00:00Z ;;
   "api -i repos/o/r/issues/10/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/10/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/13/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/13/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/12/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/r/issues/14/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/12/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/r/issues/14/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api repos/o/r/git/ref/heads/main"*) echo '${TIP}' ;;
   "api repos/o/r/pulls/10 --jq .head.sha"*) printf '${HEAD}\\n${'e'.repeat(40)}\\n' ;;
   "api repos/o/r/pulls/12 --jq .head.sha"*) printf '${HEAD}\\n${'e'.repeat(40)}\\n' ;;
+  "api repos/o/r/pulls/14 --jq .head.sha"*) printf '${HEAD}\\n${'e'.repeat(40)}\\n' ;;
   "api repos/o/r/commits/${'e'.repeat(40)} --jq .parents"*) printf '${TIP}\\n${HEAD}\\n' ;;
   "api repos/o/r/compare/${TIP}...${'e'.repeat(40)}"*) echo '[{"path":"src/a.mts","previousPath":null,"status":"modified","additions":1,"patch":"+export const x = 1;"}]' ;;
   "api repos/o/r/git/trees/${TIP}?recursive=1"*) echo '{"truncated":false,"links":[]}' ;;
@@ -185,19 +189,23 @@ esac
   // 1) Normal poll under strict ownerAsk: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
   //    not merged, pollPlans removes cl:plan-accepted from plan #40 (valid ticked item) without filing an issue, and a second cycle(mem) in
   //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request (proving cache reuse).
+  //    A third cycle past the cache's hour, its refresh failing, keeps the login GET /app gave and merges App PR #14.
   failAfterFirst = true;
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(11, 'app/other-app')]));
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   const secondPr = JSON.stringify([prObj(12, 'app/cedar-app')]);
+  const thirdPr = JSON.stringify([prObj(14, 'app/cedar-app')]);
   const first = await runCycle(
     `mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`,
-    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); cycle(mem);`,
+    `const { writeFileSync } = await import('node:fs'); writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(secondPr)}); mem.green.set('o/r#12', { head: ${JSON.stringify(HEAD)}, since: 0 }); cycle(mem);
+     writeFileSync(${JSON.stringify(prsFile)}, ${JSON.stringify(thirdPr)}); mem.green.set('o/r#14', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.appBotCache.at -= 2 * 60 * 60_000; cycle(mem);`,
   );
   assert.equal(first.status, 0, first.stderr);
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 10 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
   assert.equal(first.gh.some((c) => c.startsWith('pr edit 10 ') && c.includes('--add-label needs-owner')), false, first.gh.join('\n'));
   assert.equal(first.gh.some((c) => c.startsWith('pr merge 11 ')), false, first.gh.join('\n'));
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 12 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
+  assert.ok(first.gh.some((c) => c.startsWith('pr merge 14 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
   // pollPlans must refuse a plan labelled cl:plan-accepted by cedar-app[bot]: removes the label and creates no issue.
   assert.ok(first.gh.some((c) => c === 'issue edit 40 -R o/r --remove-label cl:plan-accepted'), first.gh.join('\n') + '\n' + first.stdout);
   assert.equal(first.gh.some((c) => c.startsWith('issue create -R o/r')), false, first.gh.join('\n'));

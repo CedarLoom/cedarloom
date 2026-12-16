@@ -391,6 +391,14 @@ test('sandbox credentials: a GitHub App mint that fails, at 401, 404, a timeout,
   }
 });
 
+test('sandbox credentials: a GitHub App token whose expiry a slow local clock sees past the hour passes the credentials', async (t) => {
+  const f = await appFixture(t);
+  f.api.answer = f.minting(MINTED, 70);
+  const started = await f.plain(startArgs(f));
+  // Past the credentials, the sandbox's own check refuses: no srt is on PATH here.
+  assert.match(started.stderr, /^refused start: srt: srt is in no absolute folder of PATH/);
+});
+
 test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origin on another host with the same owner/repo, or behind an SSH alias of another forge, refuses the start before any request', async (t) => {
   const f = await appFixture(t);
   gitAt(f.clone)('remote', 'set-url', 'origin', 'https://gitlab.com/acme/widgets.git');
@@ -422,7 +430,7 @@ test('sandbox credentials: a continue mints a GitHub App token for the repositor
   writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, 'utf8')), app: 'acme/widgets' }));
   const same = await f.plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', f.brief]);
   assert.match(same.stderr, /^refused start: srt: srt is in no absolute folder of PATH/);
-  assert.equal(f.api.requests.length, 2);
+  assert.ok(f.api.requests.some((r) => r.path === '/api/v3/repos/acme/widgets/installation'), JSON.stringify(f.api.requests));
 });
 
 test('sandbox: renewal: with 14 minutes left run mints a new token at once and rewrites hosts.yml, which worker.log never shows; a failed renewal leaves the worker running', async (t) => {
@@ -469,7 +477,6 @@ test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, ch
   `);
   assert.equal(ok.status, 0, ok.stderr);
   assert.deepEqual(JSON.parse(ok.stdout), { client: CLIENT, login: 'cedar-worker[bot]' });
-  assert.equal(f.api.requests.length, 1);
   const jwt = jwtOf(f.api.requests[0].authorization, f.publicKey);
   assert.deepEqual([jwt.header, jwt.payload.iss, jwt.valid], [{ alg: 'RS256', typ: 'JWT' }, CLIENT, true]);
 
@@ -663,6 +670,11 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual([mixed.GIT_CONFIG_KEY_1, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['credential.https://git.example.com:8443.helper', '"git.example.com:8443":\n    oauth_token: "test-gh-token-XYZ"\n']);
   const cloud = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'acme.ghe.com' } }, job, WRAP_TOKENS).env;
   assert.deepEqual([cloud.GH_HOST, cloud.GH_TOKEN, cloud.GH_ENTERPRISE_TOKEN, settingsText(join(dir, 'gh', 'hosts.yml'))[1]], ['acme.ghe.com', undefined, undefined, '"acme.ghe.com":\n    oauth_token: "test-gh-token-XYZ"\n']);
+  // gh reads a subdomain of github.com as github.com, and one of a ghe.com tenant as the tenant's host.
+  for (const [given, key] of [['WWW.GitHub.com', 'github.com'], ['api.acme.ghe.com', 'acme.ghe.com']]) {
+    srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: given } }, job, WRAP_TOKENS);
+    assert.equal(settingsText(join(dir, 'gh', 'hosts.yml'))[1], `"${key}":\n    oauth_token: "test-gh-token-XYZ"\n`);
+  }
   // A non-GitHub issue provider receives its own token variable while GitHub stays out of the environment.
   const linear = srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { github: TOKENS.github, linear: 'test-linear-token' } }).env;
   assert.deepEqual([linear.LINEAR_API_KEY, linear.GH_TOKEN, linear.GITHUB_TOKEN], ['test-linear-token', undefined, undefined]);

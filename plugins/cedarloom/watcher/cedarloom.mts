@@ -1479,7 +1479,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; machine: { incident: Incident | null } };
+type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; appBotCache?: { key: string; login: string; at: number }; appBotRetry?: { key: string; at: number }; machine: { incident: Incident | null } };
 // The label that lifts the usage caps of its task when a writer adds it (uncapped).
 const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [FROM_MAINTAIN, "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
@@ -1572,32 +1572,40 @@ type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; take
 const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
 
 const APP_BOT_TTL = 60 * 60_000;
+const APP_BOT_RETRY = 5 * 60_000;
 // Resolves and caches the configured GitHub App's canonical <slug>[bot] login from GET /app (user config only), refreshed hourly.
 // Null without an App. Fails closed (undefined, which counts as no bot) on any error so no bot login is ever guessed from pull request
-// or issue metadata, and a check that would end for good on a missing login can wait for the next poll.
+// or issue metadata, and a check that would end for good on a missing login can wait for the next poll. A failed refresh keeps the
+// login GET /app gave for the same App and key, and a failed lookup is tried again after APP_BOT_RETRY, not on every poll.
 function resolveAppBot(memory: Memory): string | null | undefined {
   let app: ReturnType<typeof configuredApp>;
   try { app = configuredApp(process.env); } catch (e) {
     delete memory.appBotCache;
+    delete memory.appBotRetry;
     note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
     return undefined;
   }
   if (!app) {
     delete memory.appBotCache;
+    delete memory.appBotRetry;
     memory.seen.delete('github app bot login');
     return null;
   }
   const key = `${app.client}\0${process.env['GH_HOST'] || 'github.com'}\0${JSON.stringify(app.key)}`;
-  if (memory.appBotCache?.key === key && Date.now() - memory.appBotCache.at < APP_BOT_TTL) return memory.appBotCache.login;
+  const cached = memory.appBotCache?.key === key ? memory.appBotCache : undefined;
+  if (cached && Date.now() - cached.at < APP_BOT_TTL) return cached.login;
+  if (memory.appBotRetry?.key === key && Date.now() - memory.appBotRetry.at < APP_BOT_RETRY) return cached?.login;
   try {
     const login = appBotLogin(app, process.env);
     memory.appBotCache = { key, login, at: Date.now() };
+    delete memory.appBotRetry;
     memory.seen.delete('github app bot login');
     return login;
   } catch (e) {
-    delete memory.appBotCache;
-    note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
-    return undefined;
+    if (!cached) delete memory.appBotCache;
+    memory.appBotRetry = { key, at: Date.now() };
+    note(memory, 'github app bot login', `not read: ${message(e)}${cached ? `, the last one (${cached.login}) kept` : ''}`, 'warn');
+    return cached?.login;
   }
 }
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
