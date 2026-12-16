@@ -123,9 +123,13 @@ function invokeCategory(rest: string[], allow: boolean) {
   if (method === 'GET' || method === 'HEAD') return null;
   if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return allow ? null : AZ_REMOVAL;
   if (area === 'wit' && ['workitems', '$batch', 'workitemsbatchupdate'].includes(resource)) return AZ_UNREAD;
-  if (area === 'git' && resource.startsWith('pullrequest')) return resource.includes('label') ? LABEL : MERGE;
+  // A pull request update may complete it or set auto-complete, and a label write may name an owner's label; other pull request
+  // resources (threads, statuses, reviewers) pass, as their REST requests do.
+  if (area === 'git' && resource === 'pullrequests') return MERGE;
+  if (area === 'git' && resource === 'pullrequestlabels') return LABEL;
   if (['release', 'packaging'].includes(area) || (area === 'pipelines' && ['runs', 'approvals'].includes(resource)) || (area === 'build' && resource === 'builds' && method === 'POST')) return RELEASE;
-  return INVOKE_ADMIN.has(area) || (area === 'git' && ['repositories', 'refs'].includes(resource)) ? AZ_ADMIN : null;
+  // A ref update with PATCH locks or unlocks a branch; POST creates and deletes branches, as git push does.
+  return INVOKE_ADMIN.has(area) || (area === 'git' && (resource === 'repositories' || (resource === 'refs' && method === 'PATCH'))) ? AZ_ADMIN : null;
 }
 
 // az commands by category: each a command path as the azure-devops extension's commands.py and az core name it, followed by its options.

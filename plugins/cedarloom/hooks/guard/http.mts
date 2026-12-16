@@ -83,7 +83,9 @@ function curl(args: string[]): Request[] {
     for (const url of urls) {
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
-      for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
+      // --request-target is sent as written, without the --url-query parameters.
+      for (const each of [url, ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
+      if (target) out.push({ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...sent });
     }
     set = NEW_SET();
   };
@@ -232,8 +234,9 @@ function httpie(args: string[]): Request[] {
     if (!Number.isFinite(at) || !separator || [':', ';'].includes(separator)) continue;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
-    // name==value adds to the query string.
+    // name==value adds to the query string; one the shell fills in leaves the request unread.
     if (separator === '==') {
+      if (value.includes(FILLED)) input = true;
       params.append(key, value);
       continue;
     }
