@@ -175,10 +175,15 @@ export const USAGE = `usage: cedarloom <command>
   bench report [<suite>] [--since <t>]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date)
-  ext add <git url> [--commit <sha>]
+  ext add <git url | catalog id> [--commit <sha>]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
                                    and record it as not approved; nothing from the extension runs
-  ext list [--json]                each installed extension's id, version, commit, approval, source and contributions
+  ext list [--json] [--catalog]    each installed extension's id, version, commit, approval, catalog status, source and contributions,
+                                   or the approved catalog with --catalog
+  ext approve <id> [--yes | --confirm <id>]
+                                   show an installed extension's source, commit, catalog status and contributions, then approve it
+                                   (--yes only for an exact catalog match; unlisted or different commits require typing the id or --confirm <id>)
+  ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
   ext remove <id>                  delete an extension's folder and record from the user-scope store
   backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]
                                    fetch every issue of the repository through its configured issue provider into .cedarloom/backlog/
@@ -572,29 +577,58 @@ function bench(args: string[]): Command {
   return c;
 }
 
-// ext's arguments: add <git url> [--commit <sha>], list [--json], remove <id>. ext.mts checks the URL, commit and id values.
+// ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
+// update <id> [--commit <sha>], remove <id>. ext.mts checks the URL, commit, catalog and id values.
 function ext(args: string[]): Command {
   const [sub, ...rest] = args;
   if (sub === 'add') {
-    let url = false, commit = false;
+    let target = false, commit = false;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
       if (arg === '--commit' && !commit && value && !value.startsWith('-')) { commit = true; i++; }
-      else if (!url && arg && !arg.startsWith('-')) url = true;
-      else throw new Usage('ext add <git url> [--commit <sha>]');
+      else if (!target && arg && !arg.startsWith('-')) target = true;
+      else throw new Usage('ext add <git url | catalog id> [--commit <sha>]');
     }
-    if (!url) throw new Usage('ext add <git url> [--commit <sha>]');
+    if (!target) throw new Usage('ext add <git url | catalog id> [--commit <sha>]');
     return { name: 'ext', args };
   }
   if (sub === 'list') {
-    if (rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage('ext list [--json]');
+    let json = false, catalog = false;
+    for (const arg of rest) {
+      if (arg === '--json' && !json) json = true;
+      else if (arg === '--catalog' && !catalog) catalog = true;
+      else throw new Usage('ext list [--json] [--catalog]');
+    }
+    return { name: 'ext', args };
+  }
+  if (sub === 'approve') {
+    let id = false, yes = false, confirm = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--yes' && !yes && !confirm) yes = true;
+      else if (arg === '--confirm' && !yes && !confirm && value && !value.startsWith('-')) { confirm = true; i++; }
+      else if (!id && arg && !arg.startsWith('-')) id = true;
+      else throw new Usage('ext approve <id> [--yes | --confirm <id>]');
+    }
+    if (!id) throw new Usage('ext approve <id> [--yes | --confirm <id>]');
+    return { name: 'ext', args };
+  }
+  if (sub === 'update') {
+    let id = false, commit = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--commit' && !commit && value && !value.startsWith('-')) { commit = true; i++; }
+      else if (!id && arg && !arg.startsWith('-')) id = true;
+      else throw new Usage('ext update <id> [--commit <sha>]');
+    }
+    if (!id) throw new Usage('ext update <id> [--commit <sha>]');
     return { name: 'ext', args };
   }
   if (sub === 'remove') {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url> [--commit <sha>], ext list [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>] or ext remove <id>');
 }
 
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
