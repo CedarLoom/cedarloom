@@ -399,3 +399,44 @@ test('backlog apply refuses automated modes: --apply runs only when the ledger s
   assert.deepEqual(apply('recurring'), [1, true]);
   assert.deepEqual(apply('plan-and-apply'), [0, false]);
 });
+
+test('backlog apply: blocked-by accepts non-numeric provider ids and rejects empty ids', () => {
+  const added = [];
+  let blockers = [];
+  const state = issue();
+  const hosts = (idValue) => ({
+    repository: { login: () => 'me', viewerPermission: () => 'WRITE' },
+    issues: {
+      view: () => state,
+      comments: () => [],
+      blockers: () => blockers,
+      id: () => idValue,
+      addBlocker: (_repo, n, id) => { added.push([n, id]); blockers = [{ repo: 'acme/app', number: 2, state: 'OPEN' }]; },
+      removeBlocker: () => { blockers = []; },
+    },
+  });
+  const recorded = [];
+  const uuid = '550e8400-e29b-41d4-a716-446655440000';
+  const r1 = applyPlan(plan([{ id: 'b1', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts(uuid) });
+  assert.deepEqual(r1.done, ['b1']);
+  assert.deepEqual(added, [[5, uuid]]);
+
+  blockers = [];
+  const composite = '42:2';
+  const r2 = applyPlan(plan([{ id: 'b2', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts(composite) });
+  assert.deepEqual(r2.done, ['b2']);
+  assert.deepEqual(added[1], [5, composite]);
+
+  blockers = [];
+  const r3 = applyPlan(plan([{ id: 'b3', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts('   ') });
+  assert.deepEqual(r3.failed.map((f) => f.id), ['b3']);
+  assert.match(r3.failed[0].why, /no issue id for acme\/app#2/);
+
+  // Preview still renders placeholders for GitHub add and remove blocked-by actions despite GitHub's numeric guard.
+  const shown = preview(plan([
+    { id: 'p1', issue: 5, kind: 'blocked-by', blocker: 2 },
+    { id: 'p2', issue: 5, kind: 'blocked-by', blocker: 2, unblock: true },
+  ]), []);
+  assert.match(shown[0].command, /issue_id=<id of acme\/app#2>/);
+  assert.match(shown[1].command, /dependencies\/blocked_by\/<id of acme\/app#2>/);
+});

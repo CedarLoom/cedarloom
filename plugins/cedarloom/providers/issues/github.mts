@@ -201,7 +201,13 @@ export const githubIssues = (run: Run): IssueProvider => {
     labelNames: (repo) => (JSON.parse(gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name')) as { name: string }[]).map((l) => l.name),
     blockers: (repo, n, cached) => read(repo, n, 'dependencies/blocked_by', `.[] | ${BLOCKER}`, cached),
     blocking: (repo, n) => read(repo, n, 'dependencies/blocking', `.[] | ${BLOCKER}`, false),
-    addBlocker: (repo, n, id) => { gh('api', '-X', 'POST', LIST(repo, n, 'dependencies/blocked_by'), '-F', `issue_id=${id}`); },
-    removeBlocker: (repo, n, id) => { gh('api', '-X', 'DELETE', `${LIST(repo, n, 'dependencies/blocked_by')}/${id}`); },
+    addBlocker: (repo, n, id) => {
+      if (!/^\d+$/.test(id)) throw new Error(`no issue id for blocker ${id}`);
+      gh('api', '-X', 'POST', LIST(repo, n, 'dependencies/blocked_by'), '-F', `issue_id=${id}`);
+    },
+    removeBlocker: (repo, n, id) => {
+      if (!/^\d+$/.test(id)) throw new Error(`no issue id for blocker ${id}`);
+      gh('api', '-X', 'DELETE', `${LIST(repo, n, 'dependencies/blocked_by')}/${id}`);
+    },
   };
 };
