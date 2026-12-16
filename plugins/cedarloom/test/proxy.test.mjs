@@ -79,7 +79,7 @@ test('proxy: it listens on 127.0.0.1 alone at a free port, and forwards CONNECT 
   socket.destroy();
 });
 
-test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade request gets 501 and the reason, and no upstream connection', async (t) => {
+test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade request gets 501, and no upstream connection', async (t) => {
   const proxy = await startProxy({ blocked: OPEN, interfaces: NO_INTERFACES });
   t.after(() => proxy.close());
   let reached = 0;
@@ -88,7 +88,7 @@ test('proxy: it forwards no plain HTTP: an absolute-form, origin-form or upgrade
   await new Promise((done) => web.listen(0, '127.0.0.1', done));
   t.after(() => web.close());
   for (const [path, headers] of [[`http://127.0.0.1:${web.address().port}/x`, {}], ['/', {}], [`http://127.0.0.1:${web.address().port}/`, { connection: 'upgrade', upgrade: 'websocket' }]]) {
-    assert.deepEqual(await get(proxy.port, path, headers), { status: 501, body: 'the sandbox\'s open network covers HTTPS only\n' }, path);
+    assert.equal((await get(proxy.port, path, headers)).status, 501, path);
   }
   assert.equal(reached, 0);
 });

@@ -1,6 +1,6 @@
 // The open network of an srt job (srt.mts): a pass-through HTTP proxy on the host, which srt points the worker at (httpProxyPort), as
-// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, so HTTPS,
-// to any public host, and answers every other request 501: plain HTTP is not forwarded. It resolves each host on the host, refuses one
+// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, HTTPS
+// and any other TCP, to any public host on any port, and answers every other request 501: plain HTTP is not forwarded. It resolves each host on the host, refuses one
 // with any address that is not public or lies on a network of this host's own, then connects to the address it checked. It binds
 // 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run) hosts it for the job's life; launch's probe gets
 // one in a thread of its own (proxyThread).
@@ -26,7 +26,7 @@ for (const [net, prefix] of [['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48]
 
 const mapped = /^::ffff:/i;
 // What a request other than CONNECT gets: plain HTTP would reach a host unencrypted, and the proxy forwards none.
-const REASON = 'the sandbox\'s open network covers HTTPS only\n';
+const REASON = 'the sandbox\'s open network forwards CONNECT tunnels only, no plain HTTP\n';
 const HTTPS_ONLY = `HTTP/1.1 501 Not Implemented\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(REASON)}\r\nConnection: close\r\n\r\n${REASON}`;
 
 export type Proxy = { port: number; close: () => void };
