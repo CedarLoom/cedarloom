@@ -95,6 +95,8 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 
 `.cedarloom/bench/replay.json` is this repository's project suite `replay`: nine merged tasks of CedarLoom, each graded by its `referencePaths` from its `mergeRef`, in one configuration (`claude`, `opus`, `high`, `full`). `cedarloom bench run replay --split all` in a clone runs all nine on your own credential, with `features.bench` on, not in CI ([Bench](plugins/bench.md#bench)).
 
+`.cedarloom/bench/routine.json` is the project suite `routine`: ten merged tasks whose issue says `Risk: routine`, in five configurations that compare the build and review models on routine work. Each builds on `opus` `high` with an `opus` `high` reviewer (`full`), with a `sonnet` `medium` reviewer, without the recheck (`no-recheck`) and without review (`no-review`), and the fifth builds on `sonnet` `medium` with an `opus` `high` reviewer. `cedarloom bench run routine --split all` runs all ten, and `cedarloom bench report routine` compares the configurations.
+
 ## Evals
 
 The plugin keeps its `claude plugin eval` suites in `plugins/cedarloom/evals/`, run locally on your own credential, not in CI: [CedarLoom evals](../plugins/cedarloom/evals/README.md). One suite per skill (`skill-<name>`) or agent (`agent-<name>`), and the suite `rules`.
