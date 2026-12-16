@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
+import { configDir } from '../agent/opencode.mts';
 import { accountOf, BRIEF, capabilitiesAgent, composeProject, git, PLUGIN, pluginDirs, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
@@ -77,7 +78,7 @@ function start(argv: string[]) {
         PostToolUse: [{ matcher: '*', ...working }],
       },
     };
-    // shortcut: Codex and Antigravity sessions get no such hooks, so they read as running until they end; add their hooks once a
+    // shortcut: Codex, Antigravity and OpenCode sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom under cswap --account)
     // load via --plugin-dir after --settings.
@@ -97,6 +98,8 @@ function start(argv: string[]) {
       ...CLAUDE_VARS.map((k) => { const v = account && k === 'CLAUDE_CONFIG_DIR' ? undefined : process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
       // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
       ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
+      // The OpenCode config folder whose plugins the start checked (refuseHooksOff).
+      ...(worker.agent === 'opencode' ? [`export OPENCODE_CONFIG_DIR=${quoted(configDir(process.env))}`] : []),
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,

@@ -118,7 +118,7 @@ async function main(): Promise<number> {
       if (typeof p === 'string') { if (p !== first[i]) subagent(p); return 0; }
       const run = await start(p, folder);
       const provider = p.agent && providerOf(p.agent);
-      const limit = provider && provider.worker ? provider.limitOf(run.stdout, Date.now()) : null;
+      const limit = provider ? provider.limitOf(run.stdout, Date.now()) : null;
       if (limit) {
         console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
         skipped.push(`${run.name} (${resets(limit.resetsAt)})`);

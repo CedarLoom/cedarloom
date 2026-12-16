@@ -272,11 +272,18 @@ function holdsTip(clone: string, pr: Pr, tip: string): boolean {
   }
   return true;
 }
-// Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed where the base's rules
-// require it. Returns the pushed commit, or on a conflict, which a conflict follow-up resolves, the files it left conflicted.
-function mergeBase(clone: string, pr: Pr, signed: boolean): string | string[] {
+// Whether git is configured to sign commits (commit.gpgsign = true). git commit-tree is plumbing and ignores commit.gpgsign without -S.
+export function gitSigns(git: (...args: string[]) => string): boolean {
+  try { return git('config', '--type=bool', '--get', 'commit.gpgsign').trim() === 'true'; } catch (e) {
+    if ((e as { status?: number }).status === 1) return false;
+    throw e;
+  }
+}
+// Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed whenever the base's
+// rules require it or git has commit.gpgsign enabled. Returns the pushed commit, or on a conflict, which a conflict follow-up
+// resolves, the files it left conflicted.
+export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefName' | 'headRefOid'>, signed: boolean, git: (...args: string[]) => string = hookFreeGit(clone)): string | string[] {
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
-  const git = hookFreeGit(clone);
   git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const head = tip(pr.headRefName), base = tip(pr.baseRefName);
@@ -287,7 +294,8 @@ function mergeBase(clone: string, pr: Pr, signed: boolean): string | string[] {
     if ((e as { status?: number }).status === 1) return conflictedFiles(String((e as { stdout?: unknown }).stdout ?? ''));
     throw e;
   }
-  const commit = git('commit-tree', ...(signed ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
+  const sign = signed || gitSigns(git);
+  const commit = git('commit-tree', ...(sign ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
   // No force: a head pushed since the fetch rejects the push.
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;

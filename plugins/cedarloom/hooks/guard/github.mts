@@ -222,14 +222,14 @@ const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON
 // Whether the tool call is gh workflow run of a workflow file on the allowed list with --ref on a pushed branch of origin other than
 // its default branch (origin/HEAD), in this folder's repository and no other. folders: the folders the hook input names (the session's,
 // OpenCode's workdir). Any error in the check refuses.
-export function dispatchAllowed(command: string, folders: unknown[], allowed: string[], runGit: (git: string, folder: string, args: string[]) => string) {
+export function dispatchAllowed(command: string, folders: unknown[], allowed: string[], runGit: (git: string, folder: string, args: string[]) => string, cwd = '.', env: NodeJS.ProcessEnv = process.env) {
   try {
     const [, file = '', ref = ''] = DISPATCH.exec(command.trim()) ?? [];
-    if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => process.env[name] !== undefined)) return false;
-    if (!folders.every((folder) => folder === undefined || (typeof folder === 'string' && realpathSync(resolve(folder)) === realpathSync('.')))) return false;
+    if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => env[name] !== undefined)) return false;
+    if (!folders.every((folder) => folder === undefined || (typeof folder === 'string' && realpathSync(resolve(cwd, folder)) === realpathSync(cwd)))) return false;
     const program = gitProgram();
     if (!program) return false;
-    const git = (...args: string[]) => runGit(program, '.', args);
+    const git = (...args: string[]) => runGit(program, cwd, args);
     // gh picks another remote, or the repository gh repo set-default named, over origin.
     if (git('remote') !== 'origin') return false;
     try {
