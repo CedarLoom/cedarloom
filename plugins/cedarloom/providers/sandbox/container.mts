@@ -79,7 +79,8 @@ function regular(path: string) {
 // folder, which no container mounts. The worker's branch and the job clone's refs, which the worker writes, choose nothing. root: the
 // export's top folder, which stands for the repository's top. Throws when there is none.
 function defaultConfig(repo: string, dir: string) {
-  const g = hookFreeGit(repo);
+  // From the clone's top: git archive takes its paths from the folder it runs in.
+  const g = hookFreeGit(hookFreeGit(repo)('rev-parse', '--show-toplevel').trim());
   let head: string;
   try { head = g('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}').trim(); } catch { throw new Error(`${repo} has no origin/HEAD, which names the default branch: run git remote set-head origin --auto there`); }
   const path = DEV_CONFIGS.find((p) => { try { g('cat-file', '-e', `${head}:${p}`); return true; } catch { return false; } });
@@ -174,10 +175,13 @@ export const podman = provider('podman');
 const call = (spec: Spec, args: string[], input?: string) => execFileSync(spec.engine, args, { env: engineEnv(process.env), encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20 }).trim();
 
 // Starts the job's container: the default branch config's shared image through devcontainer.mts up with the sandbox's mounts, tools
-// volume and network, a container of the job's worktree that was there before removed, and its tools installed. A config with an
+// volume and network, each container of the job's worktree that was there before removed (up finds none of another job's config), and
+// its tools installed. A config with an
 // initializeCommand or Compose is refused there. up's own output goes to the job's log.
 async function start(spec: Spec): Promise<Started> {
   const { config, root } = defaultConfig(spec.repo, spec.dir);
+  const former = call(spec, ['ps', '-a', '-q', '--filter', `label=devcontainer.local_folder=${spec.worktree}`]).split('\n').filter(Boolean);
+  if (former.length) call(spec, ['rm', '-f', ...former]);
   const sandbox = join(spec.dir, 'sandbox.json');
   writeFileSync(sandbox, JSON.stringify({ mounts: spec.mounts, volumes: [TOOLS_MOUNT], repo: spec.repo, root, ...(spec.network ? { network: spec.network } : {}) }), { mode: 0o600 });
   const up = spawnSync(process.execPath, [DEVCONTAINER, 'up', '--workspace-folder', spec.worktree, '--config', config, '--docker-path', spec.engine, '--remove-existing-container', '--sandbox', sandbox], { cwd: spec.worktree, env: engineEnv(process.env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 << 20 });

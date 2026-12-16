@@ -1073,6 +1073,8 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.ok(override.mounts.includes(`type=bind,source=${join(dir, 'signing', 'key')},target=${join(dir, 'signing', 'key')},readonly`));
   assert.ok(override.mounts.includes(`type=bind,source=${dotfile},target=${user},readonly`), JSON.stringify(override.mounts));
   assert.deepEqual(override.runArgs, ['-v', 'cedarloom-tools:/cedarloom-tools:ro,nocopy']);
+  // The package cache is the sandbox's own, apart from the one the user's dev containers share.
+  assert.match(override.mounts[0].source, /-sandbox-packages$/);
   const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
   assert.ok(exec.includes('--env') && exec.includes('CLAUDE_CODE_OAUTH_TOKEN') && exec.includes('GH_TOKEN'), JSON.stringify(exec));
   for (const token of Object.values(TOKENS)) assert.equal(readFileSync(log, 'utf8').includes(token), false, 'a token reached an engine argument');
