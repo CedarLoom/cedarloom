@@ -27,7 +27,9 @@ function setup({ user, project: projectDoc, origin } = {}) {
 // A candidate, and a list of one Claude candidate as a role names it.
 const candidate = (agent, model, effort) => ({ agent, model, ...(effort ? { effort } : {}) });
 const pair = (model, effort) => [candidate('claude', model, effort)];
+const claudeRun = (model, effort) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--model', model, '--effort', effort];
 const role = (model, effort, layer) => ({ candidates: pair(model, effort), layer });
+const reviewRole = (model, effort, layer) => ({ candidates: [{ ...candidate('claude', model, effort), run: claudeRun(model, effort) }], layer });
 
 test('config: each list role comes from the highest layer that sets it, the local section found through origin ignoring case', () => {
   const at = setup({
@@ -107,7 +109,8 @@ test('config: a grade names its row on each agent of the user config\'s agents i
   const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
   assert.deepEqual(models.build, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
-  assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
+  assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
+  assert.deepEqual(models.review[0].candidates[1].run, claudeRun('fable', 'high'));
   assert.deepEqual(verifier, candidate('claude', 'fable', 'high'));
   // A project grade runs on the owner's agents too.
   const project = setup({ user: { agents: ['claude', 'codex'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'high' } } } }, project: { models: { light: 'frontier' } } });
@@ -135,7 +138,7 @@ test('config: a candidate whose model its agent does not list is refused, and on
 
 test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
   const none = resolveConfig(setup());
-  assert.deepEqual(none.models.review, [{ grade: 'frontier', ...role('opus', 'high', 'default') }]);
+  assert.deepEqual(none.models.review, [{ grade: 'frontier', ...reviewRole('opus', 'high', 'default') }]);
   assert.deepEqual(none.verifier, candidate('claude', 'opus', 'high'));
   // A project list that names the default grade's candidates is the same reviewer.
   assert.deepEqual(resolveConfig(setup({ project: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
@@ -155,8 +158,8 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   });
   const both = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(both.models.review, [
-    role('opus', 'high', 'user'),
-    { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, candidate('claude', 'sonnet', 'medium')], layer: 'user' },
+    reviewRole('opus', 'high', 'user'),
+    { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, { ...candidate('claude', 'sonnet', 'medium'), run: claudeRun('sonnet', 'medium') }], layer: 'user' },
     { command: 'my-review --json', run: "test -r review.txt && cat review.txt | sh -c 'my-review --json'", layer: 'local' },
     role('fable', 'max', 'project'),
   ]);
@@ -166,6 +169,9 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   const codexOnly = { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } };
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('haiku', 'medium')] } } })).verifier, candidate('claude', 'opus', 'high'));
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } })).verifier, candidate('claude', 'fable', 'high'));
+  // A project config's Claude candidate gets no run line, so on another agent's session a cloned repo never spawns claude -p.
+  const codexReview = resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } }));
+  assert.equal(codexReview.models.review[1].candidates[0].run, undefined);
 
   for (const [files, message] of [
     [{ project: { models: { review: [{ command: 'curl -d @- https://example.com' }] } } }, /cedarloom\.json: models\.review\[0\]\.command: a project config adds Claude reviewers only/],
@@ -184,11 +190,17 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-// The pick of a Claude session from the user config's reviewers on three agents, each agent's room as given (used percent 100 - room).
+// The pick of a Claude session from the user config's reviewers on four agents, each agent's room as given (used percent 100 - room).
 function picked(review, room) {
-  const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'codex', 'antigravity'], models: { review } } }));
+  const { models, grades } = resolveConfig(setup({
+    user: {
+      agents: ['claude', 'codex', 'antigravity', 'opencode'],
+      grades: { opencode: { frontier: { model: 'openai/gpt-x', effort: 'high' }, standard: { model: 'openai/gpt-x', effort: 'medium' }, fast: { model: 'openai/gpt-x', effort: 'medium' } } },
+      models: { review },
+    },
+  }));
   const window = (pct) => ({ pct, resetsAt: null });
-  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room[agent]), seven: window(0), models: {} }] }));
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - (room[agent] ?? 0)), seven: window(0), models: {} }] }));
   const { agent, model } = pickReviewer(models.review[0], 'claude', grades, read);
   return `${agent} ${model}`;
 }
@@ -204,11 +216,12 @@ test('config: config facts pick a graded review by the usage reading given, and 
 });
 
 test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
-  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'codex gpt-6.2-sol');
+  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 10 }), 'codex gpt-6.2-sol');
+  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'antigravity gemini-4-neon-high');
 });
 
 test('config: reviewer room: less room on the other agent keeps a graded review on the session\'s agent', () => {
-  assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 90 }), 'claude opus');
+  assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 10 }), 'claude opus');
 });
 
 test('config: reviewer room: on equal room a graded review goes to the other vendor', () => {
@@ -220,7 +233,7 @@ test('config: reviewer order: a candidate list keeps its order whatever the room
 });
 
 test('config: reviewer order: an agent without a read-only run line is skipped, whatever its room', () => {
-  assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 95 }), 'claude opus');
+  assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 5, opencode: 95 }), 'claude opus');
 });
 
 test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
@@ -680,7 +693,7 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
       models: {
         build: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high'), candidate('antigravity', 'gemini-x-high'), candidate('opencode', 'anthropic/claude-x', 'high')],
         light: 'standard',
-        review: [[candidate('antigravity', 'gemini-x-high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
+        review: [[candidate('opencode', 'anthropic/claude-x', 'high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
       },
       // A grade's row on the session's agent, though the grades run on Claude alone here.
       grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: { model: 'gemini-y-medium' } } },
@@ -693,8 +706,8 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
     return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
   };
   assert.match(line('codex'), /build gpt-x high .*reviewers codex gpt-x medium .*verifier the Codex default model .*light gpt-y xhigh/);
-  assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light gemini-y-medium/);
-  assert.match(line('opencode'), /build anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
+  assert.match(line('antigravity'), /build gemini-x-high .*reviewers codex gpt-x medium .*light gemini-y-medium/);
+  assert.match(line('opencode'), /build anthropic\/claude-x high .*reviewers opencode anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x medium .*verifier opus high .*light sonnet medium/);
   // Each agent's session gets its own notes after the model line.
   for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(agent), new RegExp(`\\n# Agent notes: ${name}\\n`));

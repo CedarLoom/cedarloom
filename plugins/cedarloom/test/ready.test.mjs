@@ -139,7 +139,7 @@ test('ready: brief config facts: the build brief names the model line, each revi
   for (const line of [
     '- CedarLoom model roles: build opus high',
     "- Reviewer command `my-review --findings` by run line `test -r review.txt && cat review.txt | sh -c 'my-review --findings'`",
-    '- Reviewer codex gpt-5-codex high by run line `codex exec --sandbox read-only --skip-git-repo-check -m gpt-5-codex -c model_reasoning_effort="high" -`',
+    '- Reviewer codex gpt-5-codex high by run line `codex exec --json --sandbox read-only --skip-git-repo-check -m gpt-5-codex -c model_reasoning_effort="high" -`',
     '- Reviewer frontier: claude opus high as review agent',
     '- trustedAuthors: review-bot',
   ]) assert.ok(text.includes(line), line);
