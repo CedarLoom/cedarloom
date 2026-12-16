@@ -312,14 +312,19 @@ export function followUpThrottle(machine: Machine | null, config: HostConfig | n
   return { action: 'none', jobs: [], reason: null };
 }
 
-// Reads host.json and the machine's memory, compressor, swap, load and disk without ps or usage readers. Never throws.
-export function measureMachine(folder: string, read: () => Readings = readings): { config: HostConfig | null; machine: Machine | null } {
-  let config: HostConfig | null = null, machine: Machine | null = null;
+// Reads host.json from folder, returning DEFAULTS when absent and null when invalid or unreadable.
+export function readHost(folder: string): HostConfig | null {
   try {
     let text: string | null = null;
     try { text = readFileSync(join(folder, 'host.json'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-    config = parseHost(text);
-  } catch { /* invalid or unreadable host.json */ }
+    return parseHost(text);
+  } catch { return null; }
+}
+
+// Reads host.json and the machine's memory, compressor, swap, load and disk without ps or usage readers. Never throws.
+export function measureMachine(folder: string, read: () => Readings = readings): { config: HostConfig | null; machine: Machine | null } {
+  const config = readHost(folder);
+  let machine: Machine | null = null;
   try { machine = machineOf(read()); } catch { /* unreadable machine */ }
   return { config, machine };
 }

@@ -491,7 +491,7 @@ function configSet(args: string[]): Command {
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -1042,7 +1042,8 @@ function storedLine(): boolean {
 // The watcher script's resources: the plugin's watcher/resources.mts Resources; the CLI imports no plugin code.
 type Use = { rssBytes: number; cpuPercent: number; processes: number };
 type Resources = {
-  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number };
+  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes?: number; pressure: string | null; load: number; cores: number };
+  holds?: { compressedBytes: number; freeBytes: number } | null;
   total: Use;
   components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
 };
@@ -1143,7 +1144,7 @@ function logs(follow: boolean, lines: number) {
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
 // the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; session?: { id: string; open: string } | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -1166,7 +1167,10 @@ function list(json: boolean) {
   const jobs = watcher<Job[]>('list');
   if (json) return console.log(JSON.stringify(jobs, null, 2));
   if (!jobs.length) return console.log('no workers');
-  for (const j of jobs) console.log(row(j));
+  for (const j of jobs) {
+    console.log(row(j));
+    if (j.session?.open) console.log(`  ${printable(j.session.open)}`);
+  }
 }
 
 // Sets the owner's usage caps of a task through the watcher's cap, which refuses a cap at or under what its job used of a metric, a
@@ -1916,7 +1920,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -2791,7 +2795,17 @@ function overview(since: number) {
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  let permissions: string | undefined;
+  const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
+  const probed = run(process.execPath, [join(pluginFolder(), 'providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
+  if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
+  else {
+    try {
+      const caps = JSON.parse(probed.stdout) as { permissionMode?: unknown };
+      if (caps.permissionMode === false) permissions = "the provider's app";
+    } catch { warn('session provider capabilities not read: invalid JSON'); }
+  }
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
@@ -2896,6 +2910,7 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  if (h.permissions) console.log(`permissions: ${h.permissions}`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);

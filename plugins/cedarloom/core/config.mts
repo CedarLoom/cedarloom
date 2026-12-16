@@ -28,7 +28,7 @@ import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage,
 import { readUsage } from '../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
-import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
+import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text.mts';
 import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
 
@@ -648,14 +648,19 @@ const oneOf = (value: unknown, list: readonly string[], path: string) => (value 
 const askErrors = (value: unknown, path: string) => (value === 'bypass' ? [`${path}: "bypass" is set only as the user config's top-level ownerAsk`] : oneOf(value, OWNER_ASK, path));
 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, an ownerAsk of OWNER_ASK, enabled true or false,
-// its limits, and a repository's path absolute.
-function watchEntryErrors(entry: unknown, path: string, allowed: string[]): string[] {
+// a session provider, its limits, and a repository's path absolute.
+function watchEntryErrors(entry: unknown, path: string, allowed: string[], sandbox?: string): string[] {
   const bad = unknownKeys(entry, path, allowed);
   if (bad.length || !isObject(entry)) return bad;
+  const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
+  const sandboxWhy = !sessionWhy && sandbox !== undefined && sandbox !== 'none' && entry['session'] !== undefined && entry['session'] !== 'plain'
+    ? `sandbox: ${sandbox} runs the plain session provider's workers only, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
     ...askErrors(entry['ownerAsk'], `${path}.ownerAsk`),
     ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
+    ...(sessionWhy ? [`${path}.${sessionWhy}`] : []),
+    ...(sandboxWhy ? [sandboxWhy] : []),
     ...limitErrors(entry, path),
     ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
     ...(entry['areas'] !== undefined ? areaErrors(entry['areas'], `${path}.areas`) : []),
@@ -766,7 +771,8 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
       if (days !== undefined && !isWhole(days, RANGE.logDays)) found.push(`watch.logDays: ${wholeRule(RANGE.logDays)}`);
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
-      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas']))
+      const activeBox = unknownBox ? undefined : typeof box === 'string' ? box : undefined;
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'], activeBox))
         .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
       const ownerMap = watch['owners'];
       if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -775,7 +781,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
         if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
         if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
         owners.add(login.toLowerCase());
-        found.push(...watchEntryErrors(entry, at, ['priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'repos']));
+        found.push(...watchEntryErrors(entry, at, ['priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'repos'], activeBox));
         if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
       }
       if (watch['repos'] !== undefined) {
@@ -1166,7 +1172,11 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: bypass where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
-export function resolveConfig({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): Resolved {
+export function resolveConfig(lookup: Lookup = {}): Resolved {
+  return resolveFull(lookup).result;
+}
+
+function resolveFull({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): { result: Resolved; defaultSession: string } {
   const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listAgents, lists });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
@@ -1331,13 +1341,18 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
   const asked = repoFile?.settings['ownerAsk'] as Exclude<OwnerAsk, 'bypass'> | undefined;
   const bypass = user['ownerAsk'] === 'bypass';
   const askSource: [string, Layer][] = bypass ? [['ownerAsk', 'user']] : repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
+  const defaultSession = (user['session'] as string | undefined) ?? 'plain';
+  const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
+  const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource]);
   // Its two fields alone: a comment key goes.
   const regenerate = repoFile?.settings['regenerate'] as Partial<NonNullable<Resolved['regenerate']>> | undefined;
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
-    files,
+    defaultSession,
+    result: {
+      files,
     sources,
     ignored: repoFile?.ignored ?? [],
     errors: found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])),
@@ -1367,7 +1382,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
     workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
-    session: (user['session'] as string | undefined) ?? 'plain',
+    session,
     sandbox: (user['sandbox'] as string | undefined) ?? 'none',
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
@@ -1385,6 +1400,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     bench,
     limits,
     watch,
+    },
   };
 }
 
@@ -1545,7 +1561,7 @@ function main() {
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
-  const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listAgents: true }), warnings: [] };
+  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = modelLine(result, name as Agent);
@@ -1629,10 +1645,10 @@ function main() {
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
-  // An entry as its name, then off or on, its priority, ownerAsk, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; ownerAsk?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.ownerAsk === undefined ? '' : `ownerAsk ${e.ownerAsk}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
-  console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
-  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
+  // An entry as its name, then off or on, its priority, ownerAsk, session, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; ownerAsk?: string; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.ownerAsk === undefined ? '' : `ownerAsk ${e.ownerAsk}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
+  console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
   console.log(`set outside the defaults: ${list(Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`))}`);
 }
@@ -1665,7 +1681,7 @@ const EFFECTS: Record<string, Effect[]> = {
   ownerAsk: ['merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
-  watch: ['merging'],
+  watch: ['security', 'merging'],
 };
 type Schema = Record<string, unknown>;
 const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
@@ -1703,7 +1719,8 @@ function configSchema(): Schema {
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
   const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
-  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), ...limits };
+  const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], description: 'Where the watcher runs a worker\'s session.' };
+  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const forms: Record<string, Schema> = {
     models: fields({
