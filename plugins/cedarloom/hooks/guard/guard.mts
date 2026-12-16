@@ -432,9 +432,9 @@ function guarded(words: string[], depth: number): string[][] {
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
-    // A word that names call.mts hides no cedarloom command the runner also runs (node --import <call.mts> cedarloom.mts merge): both are judged.
-    const call = rest.findIndex((w, k) => k > 0 && program(w) === CALL_FILE);
-    const calls = call > 0 ? [rest.slice(call)] : [];
+    // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts> ...,
+    // node --import <call.mts> cedarloom.mts merge): each reading is judged.
+    const calls = rest.flatMap((w, k) => (k > 0 && program(w) === CALL_FILE ? [rest.slice(k)] : []));
     let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
     if (at < 1) return calls;
     // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,

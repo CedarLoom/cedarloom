@@ -576,6 +576,7 @@ test('guard: refuses the writes of the cedarloom command\'s call.mts, however it
     "echo '[]' | node /p/providers/call.mts issues addLabel",
     '/p/providers/call.mts issues create',
     "bash -c 'node /p/providers/call.mts issues addLabel'",
+    'node --title call.mts /p/providers/call.mts repository mergePullRequest < calls.json',
   ]) assert.match(guard(command) ?? '', /refused a write through the cedarloom command's providers\/call\.mts/, command);
   // A read of call.mts beside the cedarloom command's merge hides no merge.
   assert.notEqual(guard('node --import /p/providers/call.mts cli/src/cedarloom.mts merge'), null);
