@@ -19,8 +19,8 @@ import { command, PROVIDERS } from '../providers/session/run.mts';
 export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, the one a sandboxed
 // worker's token for it goes into, for the host its host variable names (undefined: its default host); host, that variable, which
-// the watcher's service carries and a sandboxed worker keeps; extra, additional non-secret host variables (such as GITLAB_SUBFOLDER)
-// carried and kept alongside host; config, the ones that point the CLI at its login, which the service
+// the watcher's service carries and a sandboxed worker keeps; extra, additional non-secret variables (such as GITLAB_SUBFOLDER and
+// JIRA_EMAIL) carried and kept alongside host; config, the ones that point the CLI at its login, which the service
 // carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
 // watcher's children never get. None holds a secret.
 export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };

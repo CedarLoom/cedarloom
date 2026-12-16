@@ -8,7 +8,7 @@ import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
-export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', config: ['JIRA_EMAIL'], repo: [] };
+export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
 // of its CLI.

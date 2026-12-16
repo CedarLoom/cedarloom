@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { addIssueLabel, branchRules, commitsVerified, createIssue, disableAutoMerge, isFork, issueView, labelNames, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, pullRequest, pullRequestSearch, readyRead, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
+import { addIssueLabel, answerRead, branchRules, commitsVerified, createIssue, disableAutoMerge, isFork, issueView, labelNames, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, postIssueComment, pullRequest, pullRequestSearch, readyRead, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
 import { gate, run, started } from './process.mts';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -86,8 +86,20 @@ export const USAGE = `usage: cedarloom <command>
                                    with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
+  answer <owner/repo#n> <letter> [<text>] [--question <id>]
+                                   post your option letter (and text) on an open pull request or issue after reading its newest
+                                   CedarLoom question again; refuses when the letter is not an option, a newer question or answer
+                                   exists, or needs-owner is no longer on
+  ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
+                                   at least one Check: command fails on origin/HEAD
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
                                    check of a spec; prints owner/repo#n, else the failures, and files nothing
+  issue view <ref> [--json]        read an issue, its comments and blockers through the configured IssueProvider
+  issue edit <ref> [options]       edit an issue's title, body, labels or milestone through the configured IssueProvider
+  issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
+                                   create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
+  issue block <ref> <blocker> [--remove] [--json]
+                                   add or remove a blocked-by dependency on an issue through the configured IssueProvider
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -133,6 +145,8 @@ export const USAGE = `usage: cedarloom <command>
                                    grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
+  kaizen improve <read|group|rank|file|report> [args...]
+                                   run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -167,6 +181,17 @@ export const USAGE = `usage: cedarloom <command>
                                    and record it as not approved; nothing from the extension runs
   ext list [--json]                each installed extension's id, version, commit, approval, source and contributions
   ext remove <id>                  delete an extension's folder and record from the user-scope store
+  backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]
+                                   fetch every issue of the repository through its configured issue provider into .cedarloom/backlog/
+  backlog apply --plan <file> [--apply]
+                                   preview the approved actions of a backlog plan, or apply them with --apply when the ledger sets plan-and-apply
+  backlog propose <file> [--dry-run]
+                                   record backlog proposals locally in proposals.jsonl, skipping suppressed fingerprints and creating zero tracker issues
+  proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]
+                                   list local proposals in the watcher's state folder (open by default)
+  proposals file <id> [--json]     file an open local proposal as an issue through its repository's configured issue provider
+  proposals dismiss <id> [--reason <text>] [--json]
+                                   dismiss a local proposal so its fingerprint stays suppressed across future runs
   --help | --version`;
 
 export type Command =
@@ -178,7 +203,11 @@ export type Command =
   | { name: 'cap'; task: string; value: string }
   | { name: 'take' | 'release'; task: string }
   | { name: 'ready'; issue: string }
+  | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
+  | { name: 'ready-check'; file: string; redFirst: boolean }
   | { name: 'issue new'; repo: string; file: string }
+  | { name: 'issue'; args: string[] }
+  | { name: 'kaizen improve'; args: string[] }
   | { name: 'config show'; json: boolean }
   | { name: 'config schema' }
   | { name: 'capabilities' }
@@ -206,6 +235,8 @@ export type Command =
   | { name: 'setup'; path: string; yes: boolean; agents?: string[]; plan?: string; apply?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'ext'; args: string[] }
+  | { name: 'backlog'; args: string[] }
+  | { name: 'proposals'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -241,9 +272,15 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'ext') return ext(argv.slice(1));
+  if (first === 'backlog') return backlogArgs(argv.slice(1));
+  if (first === 'proposals') return proposalsArgs(argv.slice(1));
+  if (first === 'issue') return issueArgs(argv.slice(1));
+  if (first === 'kaizen') return kaizenArgs(argv.slice(1));
+  if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
+  if (first === 'answer') return answerArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);
@@ -279,10 +316,6 @@ export function parse(argv: string[]): Command {
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
       return { name: 'ready', issue: second };
-    case 'issue':
-      if (second !== 'new' || !fourth) throw new Usage('issue new <owner/repo> <file>');
-      count(4);
-      return { name: 'issue new', repo: repoArg(third), file: resolve(fourth) };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -384,6 +417,33 @@ export function parse(argv: string[]): Command {
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
+}
+
+// answer <owner/repo#n> <letter> [<text>] [--question <id>]; unknown flags fail Usage so a typo is never posted as text.
+const ANSWER_USAGE = 'answer <owner/repo#n> <letter> [<text>] [--question <id>]';
+function answerArgs(argv: string[]): Extract<Command, { name: 'answer' }> {
+  const positional: string[] = [];
+  let question: string | undefined;
+  let options = true;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    if (options && arg === '--') { options = false; continue; }
+    if (options && arg === '--question') {
+      const value = argv[i + 1];
+      if (question !== undefined || !value || value.startsWith('-')) throw new Usage(ANSWER_USAGE);
+      question = value;
+      i += 1;
+      continue;
+    }
+    if (options && arg.startsWith('-')) throw new Usage(ANSWER_USAGE);
+    positional.push(arg);
+  }
+  const [target, rawLetter, rawText, ...rest] = positional;
+  if (!target || !rawLetter || rest.length > 0) throw new Usage(ANSWER_USAGE);
+  if (!ISSUE.test(target)) throw new Usage(`not a pull request or issue as owner/repo#number: ${target}`);
+  if (!/^[A-Da-d]$/.test(rawLetter)) throw new Usage(`not an option letter (A to D): ${rawLetter}`);
+  const text = rawText?.trim();
+  return { name: 'answer', target, letter: rawLetter.toUpperCase(), ...(text ? { text } : {}), ...(question === undefined ? {} : { question }) };
 }
 
 // The logs arguments; the plugin's watcher script checks the --since and --level values.
@@ -536,6 +596,128 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   throw new Usage('ext add <git url> [--commit <sha>], ext list [--json] or ext remove <id>');
+}
+
+// backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
+function backlogArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub, ...rest] = args;
+  if (sub === 'fetch') {
+    let repo: string | undefined, state: string | undefined, trustedOnly = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--trusted-only' && !trustedOnly) trustedOnly = true;
+      else if (arg === '--state' && state === undefined && ['open', 'closed', 'all'].includes(value)) { state = value; i++; }
+      else if (repo === undefined && arg && !arg.startsWith('-')) repo = repoArg(arg);
+      else throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]');
+    }
+    if (repo === undefined) throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]');
+    return { name: 'backlog', args: ['fetch', repo, ...(state === undefined ? [] : ['--state', state]), ...(trustedOnly ? ['--trusted-only'] : [])] };
+  }
+  if (sub === 'apply') {
+    let plan: string | undefined, apply = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--apply' && !apply) apply = true;
+      else if (arg === '--plan' && plan === undefined && value && !value.startsWith('-')) { plan = resolve(value); i++; }
+      else throw new Usage('backlog apply --plan <file> [--apply]');
+    }
+    if (plan === undefined) throw new Usage('backlog apply --plan <file> [--apply]');
+    return { name: 'backlog', args: ['apply', '--plan', plan, ...(apply ? ['--apply'] : [])] };
+  }
+  if (sub === 'propose') {
+    let file: string | undefined, dryRun = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '';
+      if (arg === '--dry-run' && !dryRun) dryRun = true;
+      else if (file === undefined && arg && !arg.startsWith('-')) file = resolve(arg);
+      else throw new Usage('backlog propose <file> [--dry-run]');
+    }
+    if (file === undefined) throw new Usage('backlog propose <file> [--dry-run]');
+    return { name: 'backlog', args: ['propose', file, ...(dryRun ? ['--dry-run'] : [])] };
+  }
+  throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only], backlog apply --plan <file> [--apply] or backlog propose <file> [--dry-run]');
+}
+
+// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--reason <text>] [--json].
+function proposalsArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub, ...rest] = args;
+  if (sub === 'list') {
+    let status: string | undefined, repo: string | undefined, origin: string | undefined, json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--json' && !json) json = true;
+      else if (arg === '--status' && status === undefined && ['open', 'filed', 'dismissed', 'all'].includes(value)) { status = value; i++; }
+      else if (arg === '--repo' && repo === undefined && value && !value.startsWith('-')) { repo = repoArg(value); i++; }
+      else if (arg === '--origin' && origin === undefined && ['backlog', 'kaizen', 'maintain'].includes(value)) { origin = value; i++; }
+      else throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]');
+    }
+    return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repo]), ...(origin === undefined ? [] : ['--origin', origin]), ...(json ? ['--json'] : [])] };
+  }
+  if (sub === 'file') {
+    let id: string | undefined, json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '';
+      if (arg === '--json' && !json) json = true;
+      else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
+      else throw new Usage('proposals file <id> [--json]');
+    }
+    if (id === undefined) throw new Usage('proposals file <id> [--json]');
+    return { name: 'proposals', args: ['file', id, ...(json ? ['--json'] : [])] };
+  }
+  if (sub === 'dismiss') {
+    let id: string | undefined, reason: string | undefined, json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1];
+      if (arg === '--json' && !json) json = true;
+      else if (arg === '--reason' && reason === undefined && value !== undefined && value !== '' && !value.startsWith('-')) { reason = value; i++; }
+      else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
+      else throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
+    }
+    if (id === undefined) throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
+    return { name: 'proposals', args: ['dismiss', id, ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
+  }
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
+}
+
+// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
+function issueArgs(args: string[]): Command {
+  const [sub, ...rest] = args;
+  if ((sub === '--help' || sub === '-h') && !rest.length) return { name: 'help' };
+  if (sub === 'new') {
+    if (rest.length !== 2 || !rest[1]) throw new Usage('issue new <owner/repo> <file>');
+    return { name: 'issue new', repo: repoArg(rest[0]), file: resolve(rest[1]) };
+  }
+  if (sub && ['view', 'edit', 'split', 'block'].includes(sub)) {
+    if (!rest.length) throw new Usage(`issue ${sub}: missing arguments`);
+    return { name: 'issue', args: [sub, ...rest] };
+  }
+  throw new Usage('issue new <owner/repo> <file> | issue view <ref> [--json] | issue edit <ref> [options] | issue split <ref> <file>... [options] | issue block <ref> <blocker> [--remove] [--json]');
+}
+
+// ready-check <file> [--red-first]: forwarded to the plugin's skills/workflow/scripts/text.mts ready.
+function readyCheckArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  let file: string | undefined;
+  let redFirst = false;
+  for (const arg of args) {
+    if (arg === '--red-first' && !redFirst) redFirst = true;
+    else if (!file && arg && !arg.startsWith('-')) file = resolve(arg);
+    else throw new Usage('ready-check <file> [--red-first]');
+  }
+  if (!file) throw new Usage('ready-check <file> [--red-first]');
+  return { name: 'ready-check', file, redFirst };
+}
+
+// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's skills/kaizen/scripts/improve.mts.
+function kaizenArgs(args: string[]): Command {
+  const [sub, action, ...rest] = args;
+  if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };
+  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if ((action === '--help' || action === '-h') && !rest.length) return { name: 'kaizen improve', args: ['--help'] };
+  if (!['read', 'group', 'rank', 'file', 'report'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  return { name: 'kaizen improve', args: [action, ...rest] };
 }
 
 // config set's arguments: [--scope <scope>] <key> <value>.
@@ -1277,6 +1459,37 @@ async function ready(issue: string) {
   addIssueLabel(r.nameWithOwner, n, label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
+  wake();
+}
+
+// Reads the newest CedarLoom question on an open pull request or issue again, validates the choice through the installed plugin's
+// question script, posts the letter (and optional text) as the owner's gh login with no agent marker, and wakes the watcher.
+function answer(c: Extract<Command, { name: 'answer' }>) {
+  const script = join(pluginFolder(), 'core', 'question.mts');
+  const [repo = '', n = ''] = c.target.split('#');
+  const read = answerRead(repo, n);
+  if (!REPO.test(read.repo)) throw new Error(`${c.target}: unexpected repository name from GitHub: ${printable(read.repo)}`);
+  const payload = {
+    kind: read.kind,
+    state: read.state,
+    labels: read.labels,
+    viewer: read.viewer,
+    viewerPermission: read.viewerPermission,
+    needsOwner: read.needsOwner,
+    issue: read.issue,
+    comments: read.comments,
+    reviews: read.reviews,
+    letter: c.letter,
+    ...(c.text === undefined ? {} : { text: c.text }),
+    ...(c.question === undefined ? {} : { question: c.question }),
+  };
+  const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
+  if (checked.status !== 0) throw new Error(`${read.repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
+  const result = JSON.parse(checked.stdout) as { letter: string; label: string; body: string };
+  const posted = postIssueComment(read.repo, n, result.body);
+  if (posted.status !== 0) throw new Error(`gh api repos/${read.repo}/issues/${n}/comments: ${printable(posted.stderr.split('\n')[0] ?? '') || `exit status ${posted.status}`}`);
+  const url = posted.stdout.trim();
+  console.log(printable(`${read.repo}#${n}: answered ${result.letter} (${result.label})${url ? ` ${url}` : ''}`));
   wake();
 }
 
@@ -3390,7 +3603,26 @@ async function main(c: Command) {
     case 'cap': return cap(c.task, c.value);
     case 'take': case 'release': return take(c.name, c.task);
     case 'ready': return ready(c.issue);
+    case 'answer': return answer(c);
+    case 'ready-check': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'issue new': return issueNew(c.repo, c.file);
+    case 'issue': {
+      const out = run(process.execPath, [join(pluginFolder(), 'providers', 'issues', 'issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    case 'kaizen improve': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
@@ -3438,6 +3670,18 @@ async function main(c: Command) {
     }
     case 'ext': {
       const out = run(process.execPath, [join(pluginFolder(), 'extensions', 'ext.mts'), ...c.args], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'backlog': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'backlog.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    case 'proposals': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'proposals.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
