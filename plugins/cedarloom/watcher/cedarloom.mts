@@ -672,8 +672,14 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
   jobs.some((j) => j.role?.critical && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
 
-// The revert rate of agent in tasks.jsonl (grade.mts revertRate), or why it could not be read.
-const revertOf = (agent: string) => { try { return revertRate(fold(readTasks(TASKS)), agent); } catch (e) { return { agent, unread: message(e) }; } };
+// The revert rate of agent in tasks.jsonl (grade.mts revertRate), or unread where it cannot be read: the error goes to the log alone,
+// as a grade's reasons reach a pull request comment.
+const revertOf = (agent: string) => {
+  try { return revertRate(fold(readTasks(TASKS)), agent); } catch (e) {
+    log(`tasks.jsonl not read for a merge grade: ${message(e)}`, 'warn');
+    return { agent, unread: true as const };
+  }
+};
 
 // The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines where self, the
 // watcher's login, opened it; the Risk mentions of its closing issues and of its build job's issue; whether that job ran as critical
@@ -685,7 +691,7 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string): Graded {
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${repo}#${built.issue}`.toLowerCase(), { repo, number: built.issue });
   return grade({
-    body: pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
+    body: self !== '' && pr.author?.login.toLowerCase() === self.toLowerCase() ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => ({ ref: `${i.repo}#${i.number}`, body: trackerOf(i.repo).issue(i.repo, i.number)?.body ?? null })),
     critical: builtCritical(jobs, repo, pr),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
