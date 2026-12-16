@@ -1,7 +1,7 @@
 // The agent providers (docs/decisions/0009-providers-by-capability.md): one file per agent CLI beside this one, with its notes as
 // <agent>-notes.md. A worker runs Claude Code, Codex or Antigravity; OpenCode is an interactive agent only, so the watcher never starts
 // it as a worker. Every session provider checks its --agent, --permission-mode, --model and --effort here (docs/providers/session.md#command).
-// run.mts runs the usage readers and the model lists.
+// run.mts runs the model lists.
 import { antigravity } from './antigravity.mts';
 import { claude, EFFORTS, MODELS, WORKER_MODES } from './claude.mts';
 import { codex, CODEX_EFFORTS } from './codex.mts';
@@ -20,7 +20,7 @@ export type Windows = { five: Window | null; seven: Window | null };
 export type Lines = { fiveHour: number; weekly: number };
 // active: the account a start runs on; disabled: held out of rotation by the switcher; status: ok, or why the reading does not count;
 // age: seconds since the reading; models: the windows of one model, by its lower-case name as a candidate names it; lines: the
-// account's own lines where the reader gives them (cswap), else the agent's lines of the user config apply.
+// account's own lines where the accounts provider gives them, else the agent's lines of the user config apply.
 export type Account = Windows & { agent: WorkerAgent; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows>; lines?: Lines };
 // hold: the reader's lines are unreadable, so the agent's starts wait.
 export type AgentUsage = { agent: WorkerAgent; reader: string; state: 'read'; accounts: Account[] } | { agent: WorkerAgent; reader: string; state: 'unknown'; why: string; hold?: true };

@@ -1,4 +1,4 @@
-// What the accounts' usage allows (capacity.mts): takes each agent's reading of providers/agent/run.mts, keeps paired readings per agent in
+// What the accounts' usage allows (capacity.mts): takes each agent's reading of providers/accounts/run.mts, keeps paired readings per agent in
 // usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit for one
 // candidate of the run's role.
 import type { Account, AgentUsage, Lines, Window, Windows, WorkerAgent } from '../providers/agent/contract.mts';
