@@ -1349,7 +1349,7 @@ async function watchList(json: boolean) {
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
-// owner.json, which the watcher writes as it labels a pull request needs-owner (ownerLabel in the plugin's watcher/cedarloom.mts): by
+// owner.json, which the watcher writes as it labels a pull request needs-owner (ownerLabel in the plugin's watcher/common.mts): by
 // owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.
 type Owned = { reason: string; cap: string | null };
 function ownerReasons(): Map<string, Owned> {
