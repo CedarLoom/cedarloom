@@ -1,17 +1,18 @@
 // Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or
-// node config.mts --schema   or   node config.mts [<project path>] --hook [--agent <agent>]
+// node config.mts --schema   or   node config.mts [<project path>] --capabilities   or   node config.mts [<project path>] --hook [--agent <agent>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
 // --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
-// SessionStart hook's JSON, its context holding the gates line of each risk class: a refused user config or project config is named in one warning and left out, and the other layers apply.
+// SessionStart hook's JSON, its context holding the active capability line, the model roles line, the gates line of each risk class and the agent notes: a refused user config or project config is named in one warning and left out, and the other layers apply. On Claude Code it also appends export CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE when set.
+// --capabilities prints the active plugin's version, features, providers and active skills as JSON with zero network or model calls.
 // --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (providers/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +56,8 @@ const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravit
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
+const PLUGIN_VERSION = (JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { version: string }).version;
+const SKILLS_DIR = fileURLToPath(new URL('../skills', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
@@ -1519,6 +1522,53 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 
   return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
+// The active skills shipped in this plugin folder; away stays out while features.away is off.
+function activeSkills(features: Pick<Features, 'away'>, dir = SKILLS_DIR): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && (e.name !== 'away' || features.away))
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+// The capabilities payload for cedarloom capabilities --json: active plugin version, features, providers and active skills.
+export function capabilitiesOf(result: Pick<Resolved, 'features' | 'providers'>, version = PLUGIN_VERSION, skills = activeSkills(result.features)) {
+  return {
+    active: true as const,
+    version,
+    features: result.features,
+    providers: result.providers,
+    skills,
+  };
+}
+
+// The SessionStart active capability line emitted across all agents so external skills can detect CedarLoom.
+export function activeLine(result: Pick<Resolved, 'features' | 'providers'>, version = PLUGIN_VERSION, skills = activeSkills(result.features)): string {
+  const on = Object.entries(result.features).filter(([, enabled]) => enabled).map(([key]) => key);
+  return `CedarLoom: active (v${version}; skills: ${skills.join(', ') || 'none'}; tracker: ${result.providers.issues}; features: ${on.join(', ') || 'none'})`;
+}
+
+// Claude Code sources CLAUDE_ENV_FILE before each shell command; returns a warning message on failure so the hook stays non-blocking.
+function writeClaudeEnv(env: Env = process.env): string | undefined {
+  const file = env['CLAUDE_ENV_FILE'];
+  if (!file) return undefined;
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0), 0o600);
+    if (!fstatSync(fd).isFile()) return `CedarLoom config: could not write CLAUDE_ENV_FILE: ${shown(file)} is not a regular file`;
+    writeFileSync(fd, 'export CEDARLOOM_ACTIVE=1\n', 'utf8');
+    return undefined;
+  } catch (error) {
+    return `CedarLoom config: could not write CLAUDE_ENV_FILE: ${(error as Error).message}`;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
 // The gates of each risk class by their names in flow.gates, as the workflow skill reads them: for a session and in a worker's brief.
 export const gatesLine = ({ gates }: Flow) => `CedarLoom gates: ${RISKS.map((r) => {
   const { review, fixRounds, recheck, spec, securityReview } = gates[r];
@@ -1630,28 +1680,34 @@ function printRepos(usage: string, alone: boolean) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, capabilities: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, repos, schema, json, get, hook, agent: name } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const { repository, repo, repos, schema, capabilities, json, get, hook, agent: name } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --capabilities | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema(), null, 2));
   }
-  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !json && get === undefined && !hook && name === 'claude');
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(name as Agent) || (!hook && name !== 'claude')) throw new Refused(usage);
+  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !capabilities && !json && get === undefined && !hook && name === 'claude');
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || capabilities || json || get !== undefined)) || (capabilities && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(name as Agent) || (!hook && name !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
-  // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
+  if (capabilities) {
+    const result = resolveConfig({ project: project ?? '.', env: process.env, listAgents: false });
+    for (const e of result.errors) console.error(`error: ${e}`);
+    return console.log(JSON.stringify(capabilitiesOf(result), null, 2));
+  }
+  // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
   const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
+    const envWarning = name === 'claude' ? writeClaudeEnv(process.env) : undefined;
     const roles = modelLine(result, name as Agent);
     // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
-    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, gatesLine(result.flow), notes].join('\n');
-    const messages = [...warnings.map(({ shown }) => shown), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
+    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), activeLine(result), roles, gatesLine(result.flow), notes].join('\n');
+    const messages = [...warnings.map(({ shown }) => shown), ...(envWarning ? [envWarning] : []), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
