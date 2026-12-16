@@ -26,6 +26,21 @@ test('guard: each category refuses its command and names it', () => {
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
+test('guard: an owner label any repository section of the user config renames is refused in every repository, and every label while the user config is refused', () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-labels-'));
+  mkdirSync(join(home, 'cedarloom'));
+  const run = (config, command) => {
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(config));
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env: { ...process.env, XDG_CONFIG_HOME: home }, cwd: home, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput?.permissionDecisionReason ?? null : null;
+  };
+  const renamed = { repos: { 'acme/b': { labels: { planAccepted: 'Ship-Plan' } } } };
+  for (const target of ['acme/b', 'acme/a']) assert.match(run(renamed, `gh issue edit 5 -R ${target} --add-label ship-plan`) ?? '', /refused a change that sets an owner's label/, target);
+  assert.equal(run(renamed, 'gh issue edit 5 -R acme/b --add-label bug'), null);
+  assert.match(run({ ...renamed, typo: 1 }, 'gh issue edit 5 -R acme/b --add-label bug') ?? '', /refused a change that sets an owner's label/);
+});
+
 test('guard: refuses the git calls that print stored credentials and lets other git through', () => {
   for (const command of [
     "printf 'protocol=https\\nhost=github.com\\n' | git credential fill",
@@ -498,6 +513,12 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.match(allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.
   assert.match(removalGuard({}, { allowRemovals: true, maxWorkers: 'many' })('gh issue close 6 --reason "not planned"') ?? '', REMOVED);
+  // A renamed removalOk in one repository section is consent in that repository alone, and default cl:removal-ok stops counting there.
+  const scoped = removalGuard({ 5: { labels: ['approved'] }, 6: { labels: ['cl:removal-ok'] } }, { repos: { 'acme/a': { labels: { removalOk: 'approved' } } } });
+  assert.equal(scoped('gh issue close 5 -R acme/a --reason "not planned"'), null);
+  assert.match(scoped('gh issue close 5 -R acme/b --reason "not planned"') ?? '', REMOVED);
+  assert.match(scoped('gh issue close 6 -R acme/a --reason "not planned"') ?? '', REMOVED);
+  assert.equal(scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
 test('guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', () => {

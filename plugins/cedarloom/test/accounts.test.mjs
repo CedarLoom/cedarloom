@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { accountsMap, modelLine, Refused, resolveConfig } from '../core/config.mts';
+import { accountsMap, LABELS, modelLine, Refused, resolveConfig } from '../core/config.mts';
 import { pickAccount } from '../providers/accounts/contract.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
@@ -415,8 +415,8 @@ esac
     writeFileSync(join(wBin, 'cswap'), fakeCswap.replaceAll('"$FAKE_CSWAP_LIST"', JSON.stringify(listFile)), { mode: 0o755 });
     writeFileSync(join(wBin, 'claude'), fakeClaude, { mode: 0o755 });
     const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-    const listed = issues.map((n, i) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${i + 1}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-    const full = (n, i) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${i + 1}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
+    const listed = issues.map((n, i) => ({ number: n, title: `Issue ${n}`, labels: [{ name: LABELS.ready }], createdAt: `2026-12-0${i + 1}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
+    const full = (n, i) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: LABELS.ready }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${i + 1}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
     writeFileSync(join(wBin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -426,7 +426,7 @@ case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed).replaceAll("'", "'\\''")}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"${LABELS.ready}","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
 ${issues.map((n, i) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON.stringify(full(n, i)).replaceAll("'", "'\\''")}' ;;`).join('\n')}

@@ -83,9 +83,9 @@ test('watcher command notice: notify.command gets the notice as one JSON line on
   const log = (line) => lines.push(line);
   const { command } = await import('../providers/notify/command.mts');
   writeFileSync(user, JSON.stringify({ notify: { command: [program, '0'] } }));
-  await command.send('CedarLoom owner step, needs-owner: owner/repo#7 https://github.com/owner/repo/issues/7', user, log);
+  await command.send('CedarLoom owner step, cl:needs-human: owner/repo#7 https://github.com/owner/repo/issues/7', user, log);
   assert.deepEqual(readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), [
-    { title: 'CedarLoom', body: 'CedarLoom owner step, needs-owner: owner/repo#7 https://github.com/owner/repo/issues/7' },
+    { title: 'CedarLoom', body: 'CedarLoom owner step, cl:needs-human: owner/repo#7 https://github.com/owner/repo/issues/7' },
   ]);
   assert.deepEqual(lines, []);
   writeFileSync(user, JSON.stringify({ notify: { command: [program, '3', 'https://hooks.example/secret-token'] } }));

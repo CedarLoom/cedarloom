@@ -30,15 +30,15 @@ cedarloom setup: tally-org/tally in /work/tally; agents: claude
 user config /home/me/.config/cedarloom/cedarloom.json:
   watch add tally-org/tally /work/tally
 labels to create in tally-org/tally:
-  cl:needs-human	A question waits for the owner.
+  cl:needs-decision	A question waits for the owner.
   cl:deferred	The owner parked it: it does not start and the question queue skips it.
   cl:follow-up	Found during other work, sized for one pull request; the owner chooses whether it starts.
-  cl:triage	Filed through the issue template; the owner reads it before adding another label.
+  cl:needs-triage	Filed through the issue template; the owner reads it before adding another label.
   cl:removal-ok	The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.
   cl:from-backlog	A backlog run's plan: nothing changed. The owner accepts its items or closes it.
   cl:from-maintain	A maintain run's plan: nothing changed. The owner accepts its items or closes it.
   cl:plan-accepted	The owner accepts the plan: its accepted items are filed as issues.
-  needs-owner	Waits for the owner
+  cl:needs-human	Waits for the owner
 nothing applied: no terminal to ask; run it again with --yes to apply this plan
 warnings:
   Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the guard does not recognize. Give agents a login with write access.

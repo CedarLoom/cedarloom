@@ -155,7 +155,8 @@ export type AnswerInput = {
   labels: string[];
   viewer: string;
   viewerPermission: string | null;
-  needsOwner: { labelled: string | null; unlabelled: string | null };
+  // The needs-human label's name and its last addition and removal.
+  needsHuman: { label: string; labelled: string | null; unlabelled: string | null };
   issue: AnswerPost;
   comments: AnswerPost[];
   reviews?: AnswerReview[];
@@ -249,7 +250,8 @@ export function checkAnswer(input: AnswerInput): AnswerResult {
 
   if (!input.viewer) return { ok: false, reason: 'gh login not read' };
   if (input.state !== 'OPEN') return { ok: false, reason: `not open (${input.state.toLowerCase()})` };
-  if (!input.labels.some((l) => l.toLowerCase() === 'needs-owner')) return { ok: false, reason: 'needs-owner is no longer on' };
+  const { label } = input.needsHuman;
+  if (!input.labels.some((l) => l.toLowerCase() === label.toLowerCase())) return { ok: false, reason: `${label} is no longer on` };
   if (!PUSH.includes(input.viewerPermission ?? '')) return { ok: false, reason: `the gh login's access is ${input.viewerPermission ?? 'none'}, not write` };
 
   const isCommentQuestion = (post: AnswerPost, allowFormatted: boolean) =>
@@ -278,12 +280,12 @@ export function checkAnswer(input: AnswerInput): AnswerResult {
     };
   }
 
-  const labelled = input.needsOwner.labelled === null ? NaN : Date.parse(input.needsOwner.labelled);
-  if (!Number.isFinite(labelled)) return { ok: false, reason: 'needs-owner label event not found' };
-  if (input.needsOwner.unlabelled !== null) {
-    const unlabelled = Date.parse(input.needsOwner.unlabelled);
+  const labelled = input.needsHuman.labelled === null ? NaN : Date.parse(input.needsHuman.labelled);
+  if (!Number.isFinite(labelled)) return { ok: false, reason: `${label} label event not found` };
+  if (input.needsHuman.unlabelled !== null) {
+    const unlabelled = Date.parse(input.needsHuman.unlabelled);
     if (!Number.isFinite(unlabelled) || !(unlabelled < posted)) {
-      return { ok: false, reason: 'needs-owner was removed after the newest question and added again for another reason' };
+      return { ok: false, reason: `${label} was removed after the newest question and added again for another reason` };
     }
   }
 
@@ -329,7 +331,7 @@ if (isMain()) {
   } else {
     try {
       const parsed = JSON.parse(readFileSync(0, 'utf8')) as unknown;
-      if (!isObject(parsed) || (parsed['kind'] !== 'Issue' && parsed['kind'] !== 'PullRequest') || !Array.isArray(parsed['labels']) || !Array.isArray(parsed['comments']) || !isObject(parsed['issue']) || !isObject(parsed['needsOwner'])) {
+      if (!isObject(parsed) || (parsed['kind'] !== 'Issue' && parsed['kind'] !== 'PullRequest') || !Array.isArray(parsed['labels']) || !Array.isArray(parsed['comments']) || !isObject(parsed['issue']) || !isObject(parsed['needsHuman']) || typeof parsed['needsHuman']['label'] !== 'string' || !parsed['needsHuman']['label']) {
         throw new Error('question.mts answer: invalid input');
       }
       const result = checkAnswer(parsed as AnswerInput);

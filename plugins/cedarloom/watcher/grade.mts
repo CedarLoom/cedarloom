@@ -121,8 +121,8 @@ export function grade(i: Inputs): Graded {
 
 // The heading of the comment a high grade posts, once per head.
 export const GRADE_HIGH = 'CedarLoom merge grade high at';
-export const gradeComment = (head: string, g: Graded) => [
-  `${GRADE_HIGH} ${head}: ${g.reasons.join('; ')}. It gets \`needs-owner\` and does not merge by itself: merge it yourself once you have checked it.`,
+export const gradeComment = (head: string, g: Graded, needsHuman: string) => [
+  `${GRADE_HIGH} ${head}: ${g.reasons.join('; ')}. It gets \`${needsHuman}\` and does not merge by itself: merge it yourself once you have checked it.`,
   ...(g.lines.length ? ['', `${MERGE_RISK}:`, '', ...g.lines.map((l) => `- ${l}`)] : []),
 ].join('\n');
 

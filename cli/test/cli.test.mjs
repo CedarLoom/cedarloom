@@ -360,7 +360,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /set agents \["claude","antigravity"\]/);
   assert.ok(plan.stdout.includes(`watch add Acme/Site ${folder}`), plan.stdout);
-  assert.match(plan.stdout, /cl:needs-human/);
+  assert.match(plan.stdout, /cl:needs-decision/);
   assert.match(plan.stdout, /nothing applied/);
   assert.equal(readFileSync(file, 'utf8'), '{}\n');
   assert.deepEqual(creates(), []);
@@ -368,7 +368,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner']);
+  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:removal-ok', 'cl:uncapped']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
@@ -387,8 +387,8 @@ test('cli: setup --apply applies the plan --plan saved only while a new plan is 
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // The repository's labels are the lines of the file labels; gh label create adds one.
   const existing = join(home, 'labels');
-  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner', 'cl:plan'];
-  writeFileSync(existing, all.filter((l) => l !== 'cl:triage').join('\n'));
+  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan'];
+  writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage').join('\n'));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const args = process.argv.slice(2);
@@ -403,15 +403,15 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const plan = join(home, 'plan.json');
   const planned = run(folder, '--agents', 'claude', '--plan', plan);
   assert.equal(planned.status, 0, planned.stderr);
-  assert.match(planned.stdout, /^ {2}cl:triage/m);
-  // Another actor removes needs-owner: the new plan differs, so nothing is applied.
-  writeFileSync(existing, all.filter((l) => l !== 'cl:triage' && l !== 'needs-owner').join('\n'));
+  assert.match(planned.stdout, /^ {2}cl:needs-triage/m);
+  // Another actor removes cl:needs-human: the new plan differs, so nothing is applied.
+  writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage' && l !== 'cl:needs-human').join('\n'));
   const changed = run('--apply', plan);
   assert.equal(changed.status, 1, changed.stdout);
   assert.match(changed.stderr, /differs from the plan in/);
-  assert.ok(!readFileSync(existing, 'utf8').includes('cl:triage'));
+  assert.ok(!readFileSync(existing, 'utf8').includes('cl:needs-triage'));
   // The approved plan again: it applies without a question.
-  writeFileSync(existing, all.filter((l) => l !== 'cl:triage').join('\n'));
+  writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage').join('\n'));
   const applied = run('--apply', plan);
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(readFileSync(existing, 'utf8').split('\n').filter(Boolean).sort(), [...all].sort());
@@ -680,10 +680,10 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
 
 // A check of a CI run of repo's workflow w, as the repository provider gives it.
 const ranCheck = (repo, run, conclusion = 'SUCCESS', startedAt = '2026-01-01T00:00:00Z') => ({ name: 'ci', workflow: 'w', state: 'completed', conclusion, runId: run, startedAt, completedAt: '', url: `https://github.com/${repo}/actions/runs/${run}/job/1` });
-// An open pull request of repo labelled needs-owner, its check run n green, as the repository provider lists it; paths: its changed files.
+// An open pull request of repo labelled cl:needs-human, its check run n green, as the repository provider lists it; paths: its changed files.
 const openPr = (repo, n, mergeStateStatus, more = {}) => ({
   number: n, url: `https://github.com/${repo}/pull/${n}`, title: `p${n}`, headRefName: `b${n}`, headRefOid: 'abc', baseRefName: 'main', isDraft: false, isCrossRepository: false,
-  labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus, checks: [ranCheck(repo, n)], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus, checks: [ranCheck(repo, n)], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
   reviewDecision: '', author: { login: 'me' }, paths: [], ...more,
 });
 
@@ -725,19 +725,19 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // A check that failed and passed on its rerun is green; a newer failed run a fork pull request started at the same commit (run 13) does not count.
   const checks = [ranCheck('o/r', 11, 'FAILURE', '2026-01-01T00:00:00Z'), ranCheck('o/r', 12, 'SUCCESS', '2026-01-01T01:00:00Z'), ranCheck('o/r', 13, 'FAILURE', '2026-01-01T02:00:00Z')];
-  // Pull request 3, from a fork without needs-owner, is a merge step for cedarloom merge.
+  // Pull request 3, from a fork without cl:needs-human, is a merge step for cedarloom merge.
   const open = [openPr('o/r', 1, 'CLEAN', { checks }), openPr('o/r', 2, 'DIRTY', { checks }), openPr('o/r', 3, 'CLEAN', { isCrossRepository: true, labels: [], checks: [ranCheck('o/r', 12)] })];
   const data = { open: { 'o/r': open }, heads: { 11: 'o/r', 12: 'o/r', 13: 'fork/r' } };
   const host = fakeHost(home, hostAnswer, data);
   const todo = cli.env({ PATH: '/usr/bin:/bin' });
   const listed = todo('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
-  // A merge step labelled needs-owner is the owner's by hand; one without it is cedarloom merge's.
+  // A merge step labelled cl:needs-human is the owner's by hand; one without it is cedarloom merge's.
   assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
     ['watcher', '', ['cedarloom', 'start']],
     ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
     ['merge', 'o/r#3', ['cedarloom', 'merge']],
-    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+    ['needs-human', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 
   // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
@@ -779,7 +779,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   host.host({ ...data, offline: true });
   const offline = bash('n\n');
   assert.equal(offline.status, 1, offline.stdout);
-  assert.match(offline.stdout, /^FAILED merge o\/r#1: not checked\n(.*\n)*FAILED needs-owner o\/r#2: not checked$/m);
+  assert.match(offline.stdout, /^FAILED merge o\/r#1: not checked\n(.*\n)*FAILED needs-human o\/r#2: not checked$/m);
 
   // Logged in, merged and closed by now: the login and the steps by hand are not printed.
   host.host({ ...data, state: { 'o/r#1': 'MERGED', 'o/r#2': 'CLOSED' } });
@@ -894,29 +894,29 @@ test('cli: status shows the compressor, free memory and load from the machine-wi
   assert.deepEqual(JSON.parse(json.stdout).machine, machine);
 });
 
-test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page', () => {
+test('cli: todo lists owner issues: each open needs-human or decision issue of a watched repository but a deferred one, with its page', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
   const issue = (repo, number, title, labels, state = 'OPEN') => ({ number, title, state, body: '', url: `https://github.com/${repo}/issues/${number}`, labels: labels.map((name) => ({ name })), createdAt: `2026-01-0${number}T00:00:00Z`, updatedAt: '', closedAt: null });
   fakeHost(home, hostAnswer, {
-    issues: { 'o/a': { 'cl:needs-human': [issue('o/a', 2, 'Which name?', ['cl:needs-human']), issue('o/a', 3, 'Later', ['cl:needs-human', 'cl:deferred'])] }, 'o/b': { 'needs-owner': [issue('o/b', 5, 'Pick a plan', ['needs-owner', 'bug'])] } },
-    items: { 'o/a#2': issue('o/a', 2, 'Which name?', ['cl:needs-human'], 'CLOSED') },
+    issues: { 'o/a': { 'cl:needs-decision': [issue('o/a', 2, 'Which name?', ['cl:needs-decision']), issue('o/a', 3, 'Later', ['cl:needs-decision', 'cl:deferred'])] }, 'o/b': { 'cl:needs-human': [issue('o/b', 5, 'Pick a plan', ['cl:needs-human', 'bug'])] } },
+    items: { 'o/a#2': issue('o/a', 2, 'Which name?', ['cl:needs-decision'], 'CLOSED') },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
   assert.deepEqual(steps, [
-    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled needs-owner: Pick a plan', page: 'https://github.com/o/b/issues/5' },
-    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-human: Which name?', page: 'https://github.com/o/a/issues/2' },
+    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled cl:needs-human: Pick a plan', page: 'https://github.com/o/b/issues/5' },
+    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-decision: Which name?', page: 'https://github.com/o/a/issues/2' },
   ]);
   // The script's check reads the issue again: closed since, it is done.
   assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
 });
 
-test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-owner pull request', () => {
+test('cli: todo names the unmet rule and the unresolved review threads of a blocked needs-human pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   // The rules require thread resolution and no approving review; 5 review threads are unresolved.
   fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 1, 'BLOCKED')] }, heads: { 1: 'o/r' }, threads: { 'o/r#1': [{}, {}, {}, {}, {}] }, rules: { approvals: 0, threadResolution: true, checks: [] }, ruleTypes: ['pull_request', 'deletion'] });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
 
 test('cli: todo keeps each run\'s head repository in run-heads.json, so a run the host answers once still counts as the repository\'s own', () => {
@@ -933,7 +933,7 @@ test('cli: todo keeps the repository order in its steps', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
   fakeHost(home, hostAnswer, { open: { 'o/a': [openPr('o/a', 1, 'CLEAN'), openPr('o/a', 2, 'DIRTY')], 'o/b': [openPr('o/b', 3, 'CLEAN'), openPr('o/b', 4, 'DIRTY')] }, heads: { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' } });
   const steps = JSON.parse(cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json').stdout).steps.filter((s) => s.target);
-  assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
+  assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-human', 'o/b#4'], ['needs-human', 'o/a#2']]);
 });
 
 test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
@@ -945,7 +945,7 @@ test('cli: todo lists first the steps that unblock the most issues: a pull reque
     blocking: { 'o/r#7': [{ repo: 'o/r', number: 9, state: 'OPEN' }, { repo: 'o/r', number: 10, state: 'CLOSED' }], 'o/r#8': [{ repo: 'o/r', number: 11, state: 'OPEN' }] },
   });
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
-  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-owner', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-owner', 'o/r#2', undefined]]);
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-human', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-human', 'o/r#2', undefined]]);
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
@@ -976,10 +976,10 @@ test('cli: todo names a hold that comes back after the label\'s removal, with th
   const listed = cli.env({ PATH: '/usr/bin:/bin' })('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.reason, s.sensitive]), [
-    ['merge', 'o/r#1', 'green and clean, labelled needs-owner; comes back after removal: changes .github/workflows/ci.yml, cedarloom.json, secret/key and 1 more; merge or close it yourself: https://github.com/o/r/pull/1', ['.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']],
-    ['needs-owner', 'o/r#2', 'labelled needs-owner: a merge conflict; comes back after removal: changes .devcontainer/devcontainer.json; merge or close it yourself', ['.devcontainer/devcontainer.json']],
-    ['needs-owner', 'o/r#3', 'labelled needs-owner: a merge conflict', undefined],
-    ['needs-owner', 'o/r#4', 'labelled needs-owner: a merge conflict', undefined],
+    ['merge', 'o/r#1', 'green and clean, labelled cl:needs-human; comes back after removal: changes .github/workflows/ci.yml, cedarloom.json, secret/key and 1 more; merge or close it yourself: https://github.com/o/r/pull/1', ['.github/workflows/ci.yml', 'cedarloom.json', 'secret/key', 'web/.claude/settings.json']],
+    ['needs-human', 'o/r#2', 'labelled cl:needs-human: a merge conflict; comes back after removal: changes .devcontainer/devcontainer.json; merge or close it yourself', ['.devcontainer/devcontainer.json']],
+    ['needs-human', 'o/r#3', 'labelled cl:needs-human: a merge conflict', undefined],
+    ['needs-human', 'o/r#4', 'labelled cl:needs-human: a merge conflict', undefined],
   ]);
 });
 
@@ -1002,8 +1002,8 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
       'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' },
     },
     pulls: {
-      'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']),
-      'o/r#2': polledPr(2, 'DIRTY', ['needs-owner']),
+      'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']),
+      'o/r#2': polledPr(2, 'DIRTY', ['cl:needs-human']),
       'o/r#3': polledPr(3, 'CLEAN', []),
     },
   }));
@@ -1014,7 +1014,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   assert.deepEqual(offline.map((s) => [s.kind, s.target, s.command ?? s.page]), [
     ['merge', 'o/r#3', ['cedarloom', 'merge']],
     ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
-    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+    ['needs-human', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 
   // --refresh ignores fresh pulls.json and reads the host; an entry older than two polls reads the host without --refresh.
@@ -1025,13 +1025,13 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
-    pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']) },
+    pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']) },
   }));
   const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 
   // A fresh entry without its checks is no clean pull request without checks: its repository reads the host.
-  const unchecked = { ...polledPr(1, 'CLEAN', ['needs-owner']), checks: undefined };
+  const unchecked = { ...polledPr(1, 'CLEAN', ['cl:needs-human']), checks: undefined };
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
     pulls: { 'o/r#1': unchecked },
@@ -1040,13 +1040,13 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   assert.deepEqual(live.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 });
 
-test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
+test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const job = (fields) => ({ sessionProvider: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
-    job({ job: 'b1', issue: 7, ready: 'cl:ready' }),
+    job({ job: 'b1', issue: 7, ready: 'cl:ready-for-agent' }),
     job({ job: 'f1', pr: 3, followUp: true, waited: [{ cause: 'owner', from: '2026-12-09T08:30:00.000Z' }] }),
     job({ job: 'w1', issue: 9, stopped: true }),
     job({ job: 'h1', pr: 5, handled: true }),
@@ -1055,7 +1055,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   const note = (key, text, hold = null) => ({ at: '2026-12-09T09:00:02.000Z', key, text, hold });
   writeFileSync(join(state, 'notes.json'), JSON.stringify([
     note('o/r#3 reviews', 'at abc1234 review requested from a'),
-    note('o/r#3', 'skip: it waits for the owner (needs-owner)'),
+    note('o/r#3', 'skip: it waits for the owner (cl:needs-human)'),
     note('o/r#4', 'wait: merge is off'),
     note('o/r#7', 'not picked: blocked by #6', 'start'),
     note('o/r#8', 'build worker c0 started on feat/8-x'),
@@ -1067,7 +1067,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
     note('o/r main', 'red at abc1234, merges held, owner issue #10', 'merges'),
   ]));
   writeFileSync(join(state, 'owner.json'), JSON.stringify({
-    'o/r#3': { reason: 'needs-owner: 6 follow-ups ran and still a failed check', cap: null },
+    'o/r#3': { reason: 'cl:needs-human: 6 follow-ups ran and still a failed check', cap: null },
     'o/r#6': { reason: 'worker f2 stopped at its cap', cap: 'outputTokens' },
   }));
   const followUp = (author, n) => ({ author, association: 'OWNER', body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.`, at: '', url: '' });
@@ -1101,7 +1101,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   assert.deepEqual([o.health.running, o.health.ended, o.health.sessionProvider, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
   assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
-    [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (needs-owner)'],
+    [3, 'failure', 'blocked', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
     [4, 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
     [6, 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
@@ -1121,7 +1121,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
 
   const text = run('overview');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 6 follow-ups ran and still a failed check\n/m);
+  assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  cl:needs-human: 6 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^  worker f2 stopped at its cap; to go on: cedarloom cap o\/r#6 <x2\|unlimited>$/m);
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
@@ -2133,13 +2133,13 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
 });
 
 // A user config with readyIssues on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
-// needs-owner; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
+// cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 function filing() {
   const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
-    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['needs-owner']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
     owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
     created: 'https://github.com/acme/site/issues/41',
@@ -2148,13 +2148,13 @@ function filing() {
   return { home, cli: cli.env({ PATH: '/usr/bin:/bin' }), writes };
 }
 
-test('cli: ready command labels a ready issue, and one with needs-owner, in an unwatched repository or without write access gets no label and its reason', () => {
+test('cli: ready command labels a ready issue, and one with the needs-human label, in an unwatched repository or without write access gets no label and its reason', () => {
   const { cli, writes } = filing();
   const labelled = cli('ready', 'acme/site#5');
   assert.equal(labelled.status, 0, labelled.stderr);
-  const added = [['addLabel', ['acme/site', 5, 'cl:ready']]];
+  const added = [['addLabel', ['acme/site', 5, 'cl:ready-for-agent']]];
   assert.deepEqual(writes(), added);
-  for (const [issue, reason] of [['acme/site#6', 'needs-owner'], ['acme/other#7', 'acme/other is not watched'], ['me/dots#8', 'not write']]) {
+  for (const [issue, reason] of [['acme/site#6', 'cl:needs-human'], ['acme/other#7', 'acme/other is not watched'], ['me/dots#8', 'not write']]) {
     const refused = cli('ready', issue);
     assert.equal(refused.status, 1, issue);
     assert.match(refused.stderr, new RegExp(reason), issue);
@@ -2304,7 +2304,7 @@ const prQuestion = (options = '- **A:** Use foo\n- **B:** Use bar (Recommended)\
 const answerComment = (id, dbId, at, body, author = 'owner', association = 'OWNER') => ({
   id, fullDatabaseId: dbId, url: `https://github.com/acme/site/pull/1#issuecomment-${dbId}`, createdAt: at, body, author: author === null ? null : { login: author }, authorAssociation: association,
 });
-const labelEvent = (type, at, name = 'needs-owner') => ({ kind: type, createdAt: at, label: { name } });
+const labelEvent = (type, at, name = 'cl:needs-human') => ({ kind: type, createdAt: at, label: { name } });
 const answerPr = (over = {}) => ({
   repo: 'acme/site',
   permission: 'ADMIN',
@@ -2316,7 +2316,7 @@ const answerPr = (over = {}) => ({
   createdAt: '2026-12-01T09:00:00Z',
   body: 'PR body',
   author: { login: 'owner' },
-  labels: { nodes: [{ name: 'needs-owner' }] },
+  labels: { nodes: [{ name: 'cl:needs-human' }] },
   comments: {
     pageInfo: { hasPreviousPage: false, startCursor: null },
     nodes: [answerComment('IC_1', '7000000001', '2026-12-01T10:00:00Z', prQuestion())],
@@ -2329,7 +2329,7 @@ const answerPr = (over = {}) => ({
   ...over,
 });
 
-test('cli: answer refuses a stale question, an unknown option or a removed needs-owner and posts nothing', () => {
+test('cli: answer refuses a stale question, an unknown option or a removed needs-human label and posts nothing', () => {
   const twoQuestions = answerPr({
     comments: {
       pageInfo: { hasPreviousPage: false, startCursor: null },
@@ -2446,7 +2446,7 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
   });
 
   for (const [args, expected] of [
-    [['answer', 'acme/site#1', 'B'], /needs-owner is no longer on/],
+    [['answer', 'acme/site#1', 'B'], /cl:needs-human is no longer on/],
     [['answer', 'acme/site#2', 'B'], /not open/],
     [['answer', 'acme/site#3', 'C'], /option C is not offered/],
     [['answer', 'acme/site#4', 'B'], /option B is not offered/],
@@ -2485,14 +2485,14 @@ test('cli: answer posts the letter and optional text once as the owner on pull r
       comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_21', '7000000021', '2026-12-01T10:00:00Z', prQuestion())] },
     }),
     'acme/site#22': answerPr({
-      // Question asked while needs-owner was already on (watch.mts:510).
+      // Question asked while cl:needs-human was already on (watch.mts:510).
       timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T09:30:00Z')] },
     }),
     'acme/site#23': {
       ...answerPr({ kind: 'Issue', body: 'Regular issue', userContentEdits: { nodes: [] } }),
       comments: {
         pageInfo: { hasPreviousPage: false, startCursor: null },
-        nodes: [answerComment('IC_23', '7000000023', '2026-12-01T10:00:00Z', `The build worker stopped, so it waits for you. To retry, remove \`needs-owner\`.\n\n> Which format?\n\n- **A:** JSON\n- **B:** YAML (Recommended)\n\n**Recommended (B):** Smaller.${AGENT_MARKER}`)],
+        nodes: [answerComment('IC_23', '7000000023', '2026-12-01T10:00:00Z', `The build worker stopped, so it waits for you. To retry, remove \`cl:needs-human\`.\n\n> Which format?\n\n- **A:** JSON\n- **B:** YAML (Recommended)\n\n**Recommended (B):** Smaller.${AGENT_MARKER}`)],
       },
     },
     'acme/site#24': {
@@ -2526,7 +2526,7 @@ test('cli: answer posts the letter and optional text once as the owner on pull r
       },
       timelineItems: { pageInfo: { hasPreviousPage: true, startCursor: 't_p1' }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:05:00Z', 'bug')] },
       timelinePages: {
-        t_p1: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:00:01Z', 'needs-owner')] },
+        t_p1: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T10:00:01Z', 'cl:needs-human')] },
       },
     }),
   });

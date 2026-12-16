@@ -37,12 +37,12 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 
 ## Where questions go
 
-1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](providers/session.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `needs-owner` ([Ready issues](watcher/start-order.md#ready-issues)).
+1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](providers/session.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `cl:needs-human` ([Ready issues](watcher/start-order.md#ready-issues)).
 2. Else, while you answer terminal questions, to you, through the question tool.
 3. Else into one issue per task in the project's tracker.
 4. Else into the session's report.
 
-An issue labeled `cl:needs-human` joins [the question queue](#the-question-queue). On a public repository a question issue is public.
+An issue labeled `cl:needs-decision` joins [the question queue](#the-question-queue). On a public repository a question issue is public.
 
 ## Here and away
 
@@ -82,7 +82,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 
 `/cedarloom:away off` asks the queued questions of the current folder's repository, then its local queue. Run it in each project's clone.
 
-1. It lists the repository's open issues labeled `cl:needs-human` without `cl:deferred`, oldest first, and says how many wait.
+1. It lists the repository's open issues labeled `cl:needs-decision` without `cl:deferred`, oldest first, and says how many wait.
 2. It asks up to 4 issues per question-tool call, and 5 questions per run in all.
    - Each question shows the issue's title, context, recommendation, impact and why now, condensed from its body, with every number, reference, source and confidence kept.
    - The options are the issue's own, the recommended one first. The tool takes 2 to 4. With more, the command offers the recommended one and the next three, and the question names the others. With one, the command adds "Something else". The command asks an issue without options in chat.
@@ -91,7 +91,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 
 | Your answer | On the issue |
 |---|---|
-| an option, with or without free text | the comment `Owner answer (<date>): <option>. <free text>`, then `cl:needs-human` (and `cl:deferred`) removed |
+| an option, with or without free text | the comment `Owner answer (<date>): <option>. <free text>`, then `cl:needs-decision` (and `cl:deferred`) removed |
 | an option that drops the work | closed as not planned, then the same comment; where the [guard](plugins/github.md#removals-need-your-consent) refuses the close for want of `cl:removal-ok`, the comment, `cl:deferred` and the issue listed for you to close; a close that fails otherwise posts no comment and leaves the issue queued |
 | the free text "defer", with or without a reason | the comment `Deferred by the owner on <date>.` and the reason, then the label `cl:deferred`, created when the repository lacks it |
 | a counter-question ("what", "compare") | answered in chat, then the issue is asked again |
