@@ -1057,7 +1057,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
+  const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:session' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
   const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
@@ -1087,7 +1087,9 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   assert.ok(released.gh.some((c) => c.includes('repos/o/r/issues/7/labels/cl%3Asession')), released.gh.join('\n'));
   assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
   assert.equal(released.jobs.b.outOfTime, true);
-  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release.
+  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release, and its cl:session stays.
   writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(0) } }));
-  assert.match(poll().log, /o\/r#7: skip: taken/);
+  const late = poll();
+  assert.match(late.log, /o\/r#7: skip: taken/);
+  assert.deepEqual(late.gh.filter((c) => c.includes('cl%3Asession')), []);
 });

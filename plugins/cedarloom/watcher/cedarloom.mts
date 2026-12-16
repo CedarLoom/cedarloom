@@ -294,6 +294,13 @@ function readTaken(say: (line: string, level: Level) => void = log): Takes | nul
 const takenOf = (taken: Takes | null, job: Job, jobs: Job[]): string | null => (taken === null
   ? job.takenAt !== undefined && job.released === undefined ? job.takenAt : null
   : keysOf(job, jobs).flatMap((k) => (Object.hasOwn(taken, k) ? [(taken[k] as { at: string }).at] : [])).sort().at(-1) ?? null);
+// Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it in taken.json
+// (poll.takes), also once its job ended (a take during the poll that ended it).
+function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): boolean {
+  const mine = poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));
+  const keys = [`${repo.toLowerCase()}#${n}`, ...mine.flatMap((j) => keysOf(j, poll.jobs))];
+  return mine.some((j) => !j.handled && isTaken(j)) || (poll.takes !== null && keys.some((k) => Object.hasOwn(poll.takes ?? {}, k)));
+}
 // Whether job's task is taken now, as the poll marked it (markTaken).
 const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
 // Marks job for the take at (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
@@ -1839,7 +1846,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
       // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
-      const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
+      // A person's take holds the pull request until its release (`release`), as a worker would: cl:session stays too.
+      const taken = prTaken(poll, repo, pr.number, pr.headRefName);
+      const running = taken || poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
       const waiting = poll.waiting.get(key(repo, pr.number));
       const waits = waiting !== undefined || (aside !== undefined && !aside.limited);
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
@@ -1859,11 +1868,6 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
       const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, running, waits]);
-      // A person's take holds the pull request until its release (`release`): by a job taken now, or by a key of it in taken.json, also
-      // once its job ended (a take during the poll that ended it).
-      const mine = poll.jobs.filter((j) => ofRepo(j) && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
-      const keys = [key(repo, pr.number), ...mine.flatMap((j) => keysOf(j, poll.jobs))];
-      const taken = mine.some((j) => !j.handled && isTaken(j)) || (poll.takes !== null && keys.some((k) => Object.hasOwn(poll.takes ?? {}, k)));
       const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
@@ -2125,8 +2129,8 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
     try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`, 'warn'); }
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
-    // A person took a job of it: no stop, closed event or cleanup until the release.
-    if (poll.jobs.some((j) => ofRepo(j) && j.pr === job.pr && isTaken(j))) continue;
+    // A person took it: no stop, closed event or cleanup until the release.
+    if (prTaken(poll, repo, job.pr, job.branch)) continue;
     try {
       const { state } = repositoryOf(repo).pullRequest(repo, job.pr);
       if (state === 'OPEN') continue;

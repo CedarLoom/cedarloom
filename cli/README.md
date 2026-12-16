@@ -86,7 +86,7 @@ Sets the usage caps of a task, named by its issue or pull request: of its runnin
 
 - From the watcher's next poll until `release`, the watcher does not stop, follow up, continue or merge the task, also once its job ended. The job keeps its slot, and its time counts as an owner wait.
 - After `release`, the next poll goes on from the job's status. Text written on its pull request while you held it counts.
-- `take` refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit is not running), and a task already taken by its issue or pull request. `release` refuses a task not taken.
+- `take` refuses a task with no running job of the watcher (one stopped, out of time, set aside or waiting after its usage limit, or a regenerate job, which runs no agent, is not running), and a task already taken by its issue or pull request. `release` refuses a task not taken.
 - Each prints one line and wakes the watcher.
 
 ### `cedarloom overview [--json] [--since <time>]`
