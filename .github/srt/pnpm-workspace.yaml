@@ -1,0 +1,2 @@
+# The flat layout: the srt-linux job of checks.yml links node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js as srt.
+nodeLinker: hoisted
