@@ -813,7 +813,9 @@ test('config: sandbox config refusals', (t) => {
   ]) assert.throws(() => resolveConfig(setup({ user })), message);
   assert.throws(() => resolveConfig(setup({ project: { sandboxDomains: ['example.com'] } })), /sandboxDomains: user-only, set it in the user config/);
   on('linux');
-  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt' } })), /sandbox: srt runs on macOS only for now, and this machine runs linux: Linux follows in CedarLoom\/cedarloom#1440/);
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
+  on('win32');
+  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt' } })), /sandbox: srt runs workers on macOS and Linux only, and this machine runs win32/);
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 

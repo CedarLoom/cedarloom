@@ -754,13 +754,13 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
-  // A sandbox wraps the plain session provider's workers only; srt runs on macOS until CedarLoom/cedarloom#1440.
+  // A sandbox wraps the plain session provider's workers only; srt runs on macOS and Linux.
   const box = doc['sandbox'];
   const unknownBox = box === undefined ? null : refusal('sandbox', box);
   if (unknownBox) found.push(unknownBox);
   else if (box !== undefined && box !== 'none') {
     if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
-    if (box === 'srt' && process.platform !== 'darwin') found.push(`sandbox: srt runs on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`);
+    if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
   }
   const domains = doc['sandboxDomains'];
   // An empty list would read as no hosts and open the network: only a missing key means open.
@@ -1825,7 +1825,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS, Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),

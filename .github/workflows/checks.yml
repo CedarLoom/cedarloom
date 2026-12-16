@@ -141,10 +141,51 @@ jobs:
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
 
+  # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
+  # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as plugin-checks pins it, and the runner's gh.
+  srt-linux:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # Ubuntu 24.04 lets AppArmor restrict unprivileged user namespaces, which bubblewrap needs: the job lifts that on the runner.
+      - name: Install bubblewrap, socat and ripgrep
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends bubblewrap socat ripgrep
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # No install scripts: srt 0.0.83 and its dependencies have none and ship the seccomp helpers. pnpm's .bin/srt is a shell shim,
+      # and the sandbox takes srt only as its real dist/cli.js, which a folder on PATH links to.
+      - name: Install srt
+        working-directory: .github/srt
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          mkdir "$RUNNER_TEMP/srt-bin"
+          ln -s "$PWD/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js" "$RUNNER_TEMP/srt-bin/srt"
+          echo "$RUNNER_TEMP/srt-bin" >> "$GITHUB_PATH"
+      - name: Install Claude Code
+        working-directory: .github/claude-code
+        run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      - name: Live srt tests
+        env:
+          CEDARLOOM_SRT_LIVE: '1'
+        run: node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/sandbox.test.mjs plugins/cedarloom/test/proxy.test.mjs
+
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [checks-core, plugin-checks, plugin-tests, cli]
+    needs: [checks-core, plugin-checks, plugin-tests, cli, srt-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
