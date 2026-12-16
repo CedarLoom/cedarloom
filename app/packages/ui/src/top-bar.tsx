@@ -2,16 +2,19 @@ import './top-bar.css';
 import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
 import { Anchor, Drawer, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
 import { Link, useLocation } from '@tanstack/react-router';
-import { Bell } from 'lucide-react';
+import { Bell, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { AttentionSummary, useAttention, useAttentionCount } from './attention.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
+import { detectOs } from './github-page.ts';
 import { type CheckList, checkList } from './health-measures.ts';
+import { inboxRows, ownerRepoGroups } from './inbox-rows.ts';
 import { dataOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
 import { useUsage } from './usage-lines.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
@@ -29,9 +32,10 @@ const IN_NUMBERS = new Set(['claude']);
 // Tooltips show on keyboard focus as on hover.
 const FOCUS_TOO = { hover: true, focus: true, touch: false };
 
-type Light = 'running' | 'paused' | 'failing' | 'stopped';
+/** Current watcher state label for the top bar and bug reports without any private details. */
+type WatcherLight = 'running' | 'paused' | 'failing' | 'stopped';
 
-const TONE: Record<Light, string> = { running: 'ok', paused: 'warn', failing: 'warn', stopped: 'bad' };
+const TONE: Record<WatcherLight, string> = { running: 'ok', paused: 'warn', failing: 'warn', stopped: 'bad' };
 
 // One line of a tooltip: what it names and its value.
 const Line = ({ item, children }: { item: string; children: ReactNode }): ReactNode => (
@@ -43,11 +47,21 @@ const Line = ({ item, children }: { item: string; children: ReactNode }): ReactN
 type Watched = components['schemas']['WatcherOverview'];
 type Health = Watched['health'];
 
-// Stopped, paused while every watched repository is, failing while a check fails or warns, else running.
-const lightOf = (running: boolean, repos: readonly { paused: boolean }[], failing: number): Light => {
+/** Stopped, paused while every watched repository is, failing while a check fails or warns, else running. */
+const watcherLightOf = (running: boolean, repos: readonly { paused: boolean }[], failing: number): WatcherLight => {
   if (!running) return 'stopped';
   if (repos.length > 0 && repos.every(({ paused }) => paused)) return 'paused';
   return failing > 0 ? 'failing' : 'running';
+};
+
+/** Reads the cached watcher state for sidebar and command-palette bug reports without issuing extra requests. */
+export const useWatcherState = (watched: WatchedRepos): WatcherLight | 'unknown' => {
+  const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
+  const setup = dataOf(useAnswer<SetupChecks>(['setup'], null).answered);
+  if (runs === null) return 'unknown';
+  const repos = dataOf(watched.answered)?.repos ?? [];
+  const failing = setup === null ? 0 : checkList(setup.checks).problems.length;
+  return watcherLightOf(runs.running, repos, failing);
 };
 
 // The last end as its time and reason in the tooltip's own color, which the card's red would lose contrast against.
@@ -113,7 +127,7 @@ const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }
   if (runs === null) return <span className="top-watcher" />;
   const checks = setup === null ? null : checkList(setup.checks);
   const details = <WatcherDetails runs={runs} health={overview?.health ?? null} checks={checks} />;
-  const light = lightOf(runs.running, repos, checks?.problems.length ?? 0);
+  const light = watcherLightOf(runs.running, repos, checks?.problems.length ?? 0);
   return (
     <Tooltip label={details} multiline w={320} position="bottom-start" events={FOCUS_TOO}>
       <Link to="/" hash="overview-watcher" className="top-watcher" data-tone={TONE[light]}>
@@ -175,20 +189,25 @@ const UsageGauges = ({ client }: { client: Api }): ReactNode => {
   });
 };
 
-// The Inbox at a glance: the verdict, the problems and a chip per group, then the link to the whole Inbox.
-const QuickView = ({ client, picked }: { client: Api; picked: () => void }): ReactNode => (
-  // Bubble-phase handler lets Link navigate before the drawer closes, and closes on same-URL clicks too.
-  <div
-    onClick={(event) => {
-      if (event.target instanceof Element && event.target.closest('a') !== null) picked();
-    }}
-  >
-    <Stack>
-      <AttentionSummary client={client} attention={useAttention(client, true)} />
-      <Anchor renderRoot={(props) => <Link to="/inbox" {...props} />}>{text('ui.inbox.open')}</Anchor>
-    </Stack>
-  </div>
-);
+// The Inbox at a glance: verdict, problems, group chips, stable Open inbox link, then repositories grouped by owner.
+const QuickView = ({ client, picked }: { client: Api; picked: () => void }): ReactNode => {
+  const attention = useAttention(client, true);
+  const owners = ownerRepoGroups(inboxRows(attention.layout, attention.reads));
+  return (
+    // Bubble-phase handler lets internal Link navigate before closing; external links and fold buttons keep drawer open.
+    <div
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest('a:not([target="_blank"])') !== null) picked();
+      }}
+    >
+      <Stack>
+        <AttentionSummary client={client} attention={attention} />
+        <Anchor renderRoot={(props) => <Link to="/inbox" {...props} />}>{text('ui.inbox.open')}</Anchor>
+        <OwnerRepoList owners={owners} />
+      </Stack>
+    </div>
+  );
+};
 
 // The bell with the count of what waits for the owner, which opens the Inbox at a glance; a manual close returns focus
 // to the bell, while a link closes it without stealing focus from main. A live line says each new count as a poll changes it.
@@ -241,14 +260,37 @@ const BellDrawer = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The bar above every view: the watcher's state, ownerAsk bypass and the agents' usage, then the bell. */
-export const TopBar = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+/** The bar above every view: the watcher's state, ownerAsk bypass, command palette trigger, usage and bell. */
+export const TopBar = ({
+  client,
+  watched,
+  paletteOpen,
+  onOpenPalette,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  paletteOpen: boolean;
+  onOpenPalette: () => void;
+}): ReactNode => (
   <section className="top-bar" aria-label={text('ui.top')}>
     <WatcherHint client={client} watched={watched} />
     <BypassBanner client={client} />
     <div className="top-usages">
       <UsageGauges client={client} />
     </div>
+    <button
+      type="button"
+      className="top-palette"
+      aria-haspopup="dialog"
+      aria-expanded={paletteOpen}
+      onClick={onOpenPalette}
+    >
+      <Search size={15} aria-hidden />
+      <span className="top-label">{text('ui.palette.trigger')}</span>
+      <kbd className="top-kbd" aria-hidden="true">
+        {text('ui.palette.shortcut', { os: detectOs() === 'macOS' ? 'mac' : 'other' })}
+      </kbd>
+    </button>
     <BellDrawer client={client} />
   </section>
 );

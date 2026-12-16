@@ -1797,4 +1797,44 @@ msgstr "Close inbox"
 
 #. js-lingui-explicit-id
 msgid "ui.sidebar.link"
-msgstr "{link, select, repo {CedarLoom/app} releases {What's new} bug {Report a bug} other {{link}}}"
+msgstr "{link, select, org {CedarLoom} repo {CedarLoom/app} releases {What's new} bug {Report a bug} other {{link}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.title"
+msgstr "Command palette"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.close"
+msgstr "Close command palette"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.trigger"
+msgstr "Commands"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.shortcut"
+msgstr "{os, select, mac {Cmd+K} other {Ctrl+K}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.search"
+msgstr "Search views and actions"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.empty"
+msgstr "No matching commands."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.group"
+msgstr "{group, select, views {View} links {GitHub} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.keywords"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} org {github organization} repo {github repository source} other {{link}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.repo.github"
+msgstr "{repo} on GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.board.next-label"
+msgstr "Next start:"

@@ -11,8 +11,7 @@
   gap: var(--cl-space-lg);
 }
 
-.inbox-groups ul,
-.inbox-repos ul {
+.inbox-groups ul {
   display: grid;
   gap: 2px;
   margin: 0;
@@ -20,52 +19,8 @@
   list-style: none;
 }
 
-.inbox-groups a,
-.inbox-repos li a {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--cl-space-sm);
-  padding: var(--cl-space-xs) var(--cl-space-sm);
-  border-radius: var(--cl-radius-md);
-  color: var(--cl-ink);
-  font-size: var(--cl-type-ui-small-font-size);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.inbox-groups a:hover,
-.inbox-groups a[aria-current="page"],
-.inbox-repos li a:hover {
-  background: var(--cl-raised);
-}
-
-.inbox-repos {
-  display: grid;
-  gap: var(--cl-space-sm);
-}
-
-.inbox-repo-owner {
-  display: grid;
-  gap: 2px;
-}
-
-.inbox-repo-owner > a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-  padding: 0 var(--cl-space-sm);
-  color: var(--cl-ink-2);
-  font-size: var(--cl-type-caption-font-size);
-  font-weight: 600;
-}
-
-.inbox-repo-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .inbox-groups a[aria-current="page"] {
+  background: var(--cl-raised);
   box-shadow: inset 2px 0 0 var(--cl-accent);
 }
 
@@ -118,10 +73,6 @@
   gap: var(--cl-space-sm);
 }
 
-.inbox-owner .inbox-header {
-  justify-content: space-between;
-}
-
 /* Only the item and action output wrap; the reference, age and state keep one line. */
 .inbox-table td:nth-child(2),
 .inbox-table td:nth-child(3),
@@ -135,30 +86,7 @@
   padding-left: var(--cl-space-lg);
 }
 
-.inbox-fold {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cl-space-xs);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--cl-ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.inbox-chevron {
-  color: var(--cl-ink-2);
-  transition: transform 120ms ease;
-}
-
-.inbox-fold[aria-expanded="true"] .inbox-chevron {
-  transform: rotate(90deg);
-}
-
-.inbox-fold:focus-visible,
 .inbox-groups a:focus-visible,
-.inbox-repos a:focus-visible,
 [data-inbox-row]:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: -2px;

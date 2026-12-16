@@ -17,7 +17,9 @@ import {
 import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
 import { ageText, TASK_STATES, type TaskState } from './factory-map.ts';
+import { groupByOwner, pageOf } from './github-page.ts';
 import { text } from './message.ts';
+import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import { ShowAll } from './show-all.tsx';
 import { tokensText } from './task-format.ts';
 import { FilterSegments, TaskSquare } from './task-square.tsx';
@@ -125,9 +127,9 @@ const MatrixRow = ({
 }): ReactNode => (
   <div role="row" className="matrix-row">
     <div role="rowheader" className="matrix-rowhead">
-      <span className="matrix-repo-name" title={row.repo}>
+      <a href={pageOf(row.repo, null)} target="_blank" rel="noreferrer" className="matrix-repo-name" title={row.repo}>
         {row.shortRepo}
-      </span>
+      </a>
       <span className="matrix-repo-meta">{`${row.code} · ${String(row.total)}`}</span>
     </div>
     {TASK_STATES.map((state) => (
@@ -161,6 +163,54 @@ const MatrixFooter = ({ totals }: { totals: Record<TaskState, number> }): ReactN
   </div>
 );
 
+const MatrixOwnerSection = ({
+  owner,
+  count,
+  items,
+  open,
+  onToggle,
+  filter,
+  selection,
+  onPick,
+}: {
+  owner: string;
+  count: number;
+  items: readonly BoardMatrixRow[];
+  open: boolean;
+  onToggle: () => void;
+  filter: MatrixFilter;
+  selection: MatrixSelection | null;
+  onPick: (next: MatrixSelection) => void;
+}): ReactNode => (
+  <>
+    <div role="row" className="matrix-row matrix-owner">
+      <div role="rowheader" aria-colspan={TASK_STATES.length + 1} className="matrix-owner-cell">
+        <OwnerHeader owner={owner} count={count} open={open} onToggle={onToggle} />
+      </div>
+    </div>
+    {open &&
+      items.map((row) => <MatrixRow key={row.repo} row={row} filter={filter} selection={selection} onPick={onPick} />)}
+  </>
+);
+
+const MatrixHeaderRow = (): ReactNode => (
+  <div role="row" className="matrix-row matrix-head">
+    <span role="columnheader" className="matrix-colhead">
+      {text('ui.board.matrix.repo')}
+    </span>
+    {TASK_STATES.map((state) => (
+      <span
+        key={state}
+        role="columnheader"
+        className="matrix-colhead"
+        data-highlight={state === 'needs' ? 'true' : undefined}
+      >
+        {text('ui.board.matrix.state', { state })}
+      </span>
+    ))}
+  </div>
+);
+
 const MatrixTable = ({
   rows,
   totals,
@@ -173,31 +223,35 @@ const MatrixTable = ({
   filter: MatrixFilter;
   selection: MatrixSelection | null;
   onPick: (next: MatrixSelection) => void;
-}): ReactNode => (
-  <section className="matrix-wrap" aria-label={text('ui.board.matrix.table')}>
-    <div role="table" className="matrix-table" aria-label={text('ui.board.matrix.table')}>
-      <div role="row" className="matrix-row matrix-head">
-        <span role="columnheader" className="matrix-colhead">
-          {text('ui.board.matrix.repo')}
-        </span>
-        {TASK_STATES.map((state) => (
-          <span
-            key={state}
-            role="columnheader"
-            className="matrix-colhead"
-            data-highlight={state === 'needs' ? 'true' : undefined}
-          >
-            {text('ui.board.matrix.state', { state })}
-          </span>
+}): ReactNode => {
+  const { closed, toggle } = useClosedOwners();
+  const owners = groupByOwner(
+    rows,
+    (row) => row.repo,
+    (row) => row.total,
+  );
+  return (
+    <section className="matrix-wrap" aria-label={text('ui.board.matrix.table')}>
+      <div role="table" className="matrix-table" aria-label={text('ui.board.matrix.table')}>
+        <MatrixHeaderRow />
+        {owners.map(({ owner, count, items }) => (
+          <MatrixOwnerSection
+            key={owner}
+            owner={owner}
+            count={count}
+            items={items}
+            open={!closed.has(owner)}
+            onToggle={() => toggle(owner)}
+            filter={filter}
+            selection={selection}
+            onPick={onPick}
+          />
         ))}
+        <MatrixFooter totals={totals} />
       </div>
-      {rows.map((row) => (
-        <MatrixRow key={row.repo} row={row} filter={filter} selection={selection} onPick={onPick} />
-      ))}
-      <MatrixFooter totals={totals} />
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 // A job's tokens against its cap: a meter where both are known, else the tokens and the cap in words.
 const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }): ReactNode => {
@@ -276,9 +330,9 @@ const PanelItem = ({ task, client }: { task: MatrixTask; client: Api }): ReactNo
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <TaskSquare state={task.state} size="sm" stuck={task.stuck} still />
-          <Text span ff="monospace" size="sm" fw={600}>
+          <Anchor href={task.url} target="_blank" rel="noreferrer" ff="monospace" size="sm" fw={600}>
             {ref}
-          </Text>
+          </Anchor>
         </Group>
         {meta !== '' && (
           <Text size="xs" c="dimmed">

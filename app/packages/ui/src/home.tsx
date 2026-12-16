@@ -22,7 +22,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
 import { checkFix, pullFix } from './row-actions.ts';
-import { itemOf, jobStatusText, START_COLUMNS, startCells, workText } from './starts.tsx';
+import { ItemLink, itemOf, jobStatusText, START_COLUMNS, startCells, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { numberText, timeText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
@@ -227,6 +227,28 @@ const Health = ({
   </Paper>
 );
 
+// A running job's repository and each issue or pull request number linked to GitHub.
+const JobTarget = ({
+  repo,
+  numbers,
+  schedule,
+}: {
+  repo: string;
+  numbers: readonly number[];
+  schedule?: string | undefined;
+}): ReactNode => (
+  <>
+    <ItemLink item={repo} />
+    {numbers.map((number) => (
+      <span key={number}>
+        {' '}
+        <ItemLink item={`${repo}#${String(number)}`}>{`#${String(number)}`}</ItemLink>
+      </span>
+    ))}
+    {schedule === undefined ? '' : ` ${schedule}`}
+  </>
+);
+
 const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
   <Section id="overview-progress" title={text('ui.overview.section', { section: 'progress' })}>
     <Listing
@@ -235,7 +257,7 @@ const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
       rows={jobs.map((job) => [
         job.job,
         workText(job.kind),
-        `${job.repo}${job.numbers.map((number) => ` #${String(number)}`).join('')}${job.schedule === undefined ? '' : ` ${job.schedule}`}`,
+        <JobTarget repo={job.repo} numbers={job.numbers} schedule={job.schedule} />,
         job.titles.join('; '),
         <StatusBadge kind="job" status={job.status}>
           {jobStatusText(job.status)}

@@ -1,5 +1,5 @@
 import './board.css';
-import { Group, Text } from '@mantine/core';
+import { Anchor, Group, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -23,9 +23,17 @@ const REFRESH_MS = 60_000;
 const Slots = ({ data, steps }: { data: BoardMatrixData; steps: ReactNode }): ReactNode => (
   <Group gap="md">
     {data.slots !== null && <Text fw={600}>{text('ui.board.slots', data.slots)}</Text>}
-    <Text>
-      {text('ui.board.next', { next: data.next === null ? null : `${itemOf(data.next)} ${data.next.title}` })}
-    </Text>
+    {data.next === null ? (
+      <Text>{text('ui.board.next', { next: null })}</Text>
+    ) : (
+      <Text>
+        {text('ui.board.next-label')}{' '}
+        <Anchor href={data.next.url} target="_blank" rel="noreferrer">
+          {itemOf(data.next)}
+        </Anchor>{' '}
+        {data.next.title}
+      </Text>
+    )}
     {steps}
   </Group>
 );

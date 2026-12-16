@@ -1,4 +1,4 @@
-import { pageOf } from './github-page.ts';
+import { pageOf, shortRepoOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf } from './starts.tsx';
 import { type Task, taskKey } from './task-measures.ts';
@@ -54,8 +54,6 @@ export interface FactoryTotals {
 const STUCK_MS = 12 * 3_600_000;
 const MINUTE_MS = 60_000;
 
-const shortNameOf = (repo: string): string => repo.split('/').at(-1) ?? repo;
-
 // Base two-letter code from a repository's short name: compound brand name, initials of hyphenated words, or first two letters.
 const baseCodeOf = (shortRepo: string): string => {
   const clean = shortRepo.toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -71,7 +69,7 @@ export const repoCodes = (repos: readonly string[]): Map<string, string> => {
   const used = new Set<string>();
   const codes = new Map<string, string>();
   for (const repo of new Set(repos)) {
-    const shortRepo = shortNameOf(repo);
+    const shortRepo = shortRepoOf(repo);
     const candidate = baseCodeOf(shortRepo);
     if (!used.has(candidate)) {
       used.add(candidate);
@@ -152,8 +150,8 @@ const pushTask = (collector: Collector, item: Omit<FactoryTask, 'shortRepo' | 'c
   const record = item.number === null ? undefined : collector.records.get(refKey(item.repo, item.number));
   collector.items.push({
     ...item,
-    shortRepo: shortNameOf(item.repo),
-    code: collector.codes.get(item.repo) ?? baseCodeOf(shortNameOf(item.repo)),
+    shortRepo: shortRepoOf(item.repo),
+    code: collector.codes.get(item.repo) ?? baseCodeOf(shortRepoOf(item.repo)),
     agent: item.agent ?? latestAgent(record),
     taskId: record === undefined ? null : taskKey(record),
   });

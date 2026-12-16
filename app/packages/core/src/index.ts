@@ -121,6 +121,7 @@ export {
 export { JsonValue } from './canonical-json.ts';
 export {
   APP_ISSUES_URL,
+  APP_ORG_URL,
   APP_RELEASES_URL,
   APP_REPO_URL,
   CliCompat,

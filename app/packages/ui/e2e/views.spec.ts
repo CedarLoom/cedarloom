@@ -712,11 +712,12 @@ test('the inbox lists each group by owner and repository with counts as filters,
   await expect(groups).toHaveText(['Everything 8', 'Problems 2', 'Issues needing you 6', 'Log warnings and errors']);
   await expect(groups.first()).toHaveAttribute('aria-current', 'page');
   const repos = panel.getByRole('navigation', { name: 'Repositories' });
-  await expect(repos.getByRole('link', { name: 'acme', exact: true })).toHaveAttribute(
-    'href',
-    'https://github.com/acme',
-  );
+  await expect(repos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
   await expect(repos.getByRole('link', { name: 'app 6' })).toHaveAttribute('href', 'https://github.com/acme/app');
+  await repos.getByRole('button', { name: 'acme 6' }).click();
+  await expect(repos.getByRole('link', { name: 'app 6' })).toHaveCount(0);
+  await repos.getByRole('button', { name: 'acme 6' }).click();
+  await expect(repos.getByRole('link', { name: 'app 6' })).toBeVisible();
   await groups.nth(2).click();
   await expect(page).toHaveURL(new URL('/inbox?group=owner-issue', url).href);
   const table = panel.getByRole('table');
@@ -746,29 +747,105 @@ test('the inbox lists each group by owner and repository with counts as filters,
   await expect(table.locator('tbody tr')).toHaveCount(1);
 });
 
-test('the sidebar links to GitHub, releases and a prefilled bug report form', async ({ page }) => {
+const compatOk = {
+  status: 'ok',
+  installed: '0.41.0',
+  required: '>=0.41.0 <0.42.0',
+  minCli: '0.41.0',
+  app: '0.15.0',
+  neededApp: null,
+};
+
+test('the sidebar footer and command palette expose GitHub links, version notes and privacy-safe bug reports', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
+  expect((await page.getByRole('heading', { name: 'Factory' }).boundingBox())?.y).toBeLessThan(900);
+  const links = page.getByRole('navigation', { name: 'GitHub' });
+  await expect(links.getByRole('link', { name: 'CedarLoom', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom',
+  );
+  await expect(links.getByRole('link', { name: 'CedarLoom/app', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app',
+  );
+  await expect(links).toContainText('v0.15.0');
+  await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute(
+    'href',
+    'https://github.com/CedarLoom/app/releases/tag/v0.15.0',
+  );
+  const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
+  const bugUrl = new URL(bugHref);
+  expect([`${bugUrl.origin}${bugUrl.pathname}`, bugUrl.searchParams.get('template')]).toEqual([
+    'https://github.com/CedarLoom/app/issues/new',
+    'bug.md',
+  ]);
+  const bugBody = bugUrl.searchParams.get('body') ?? '';
+  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.41\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
+  expect(bugBody).not.toContain('acme');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const listBefore = await boxOf(palette.locator('.palette-list'));
+  const search = palette.getByRole('textbox', { name: 'Search views and actions' });
+  await search.fill('bug');
+  expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
+  await expect(palette.getByRole('link', { name: /Report a bug/ })).toHaveAttribute('href', bugHref);
+  await accessibleInBoth(page);
+  await search.fill('board');
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(page).toHaveURL(new URL('/board', url).href);
+});
+
+test('Home drawer, factory map and board matrix group repositories by collapsible owner headers with GitHub links', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await changesWith(page, { ...machine, ...dashboards }, '/');
-  // At 1440x900 Home shows the factory map above the fold.
-  const factoryBox = await page.getByRole('heading', { name: 'Factory' }).boundingBox();
-  expect(factoryBox?.y).toBeLessThan(900);
+  const factory = page.locator('section[aria-labelledby="factory-heading"]');
+  await expect(factory.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme',
+  );
+  await expect(factory.getByRole('link', { name: 'acme/app on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app',
+  );
+  await page.locator('.top-bell').click();
+  const drawer = page.getByRole('dialog', { name: 'Inbox' });
+  const drawerRepos = drawer.getByRole('navigation', { name: 'Repositories' });
+  await expect(drawerRepos.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme',
+  );
+  await expect(drawerRepos.getByRole('link', { name: 'docs 1' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/docs',
+  );
+  await drawerRepos.getByRole('button', { name: 'acme 2' }).click();
+  await expect(drawerRepos.getByRole('link', { name: 'docs 1' })).toHaveCount(0);
+  await drawerRepos.getByRole('button', { name: 'acme 2' }).click();
+  await expect(drawerRepos.getByRole('link', { name: 'docs 1' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.goto(new URL('/inbox?repo=acme/site&group=merge', url).href);
   await expect(
     page.getByRole('navigation', { name: 'Groups' }).getByRole('link', { name: 'Ready to merge 1' }),
   ).toHaveAttribute('aria-current', 'page');
-  const links = page.getByRole('navigation', { name: 'GitHub' });
-  await expect(links.getByRole('link', { name: 'CedarLoom/app' })).toHaveAttribute(
+  await page.goto(new URL('/board', url).href);
+  const table = page.getByRole('table', { name: 'Tasks by repository and state' });
+  await expect(table.getByRole('link', { name: 'acme on GitHub' })).toHaveAttribute('href', 'https://github.com/acme');
+  await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveAttribute(
     'href',
-    'https://github.com/CedarLoom/app',
+    'https://github.com/acme/app',
   );
-  await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute(
-    'href',
-    'https://github.com/CedarLoom/app/releases',
-  );
-  await expect(links.getByRole('link', { name: 'Report a bug' })).toHaveAttribute(
-    'href',
-    /^https:\/\/github\.com\/CedarLoom\/app\/issues\/new\?labels=bug&body=.*View%3A\+%2Finbox/,
-  );
+  await table.getByRole('button', { name: /^acme \d+$/ }).click();
+  await expect(table.getByRole('link', { name: 'app', exact: true })).toHaveCount(0);
+  await accessibleInBoth(page);
+  await table.getByRole('button', { name: /^acme \d+$/ }).click();
+  await expect(table.getByRole('link', { name: 'app', exact: true })).toBeVisible();
 });
 
 test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({
@@ -1031,6 +1108,8 @@ test("the work board shows each running job's tokens against its cap, and a job 
   await job.getByRole('button', { name: 'Lift', exact: true }).click();
   const question = job.getByRole('group', { name: /^Lift the cap of acme\/app#12\?/ });
   await expect(question.getByText(/^Lift the cap of acme\/app#12\?/)).toBeFocused();
+  // Return to the top so the sticky top bar does not straddle an upper matrix row during the axe target-size check.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessibleInBoth(page);
   await question.getByRole('button', { name: 'Keep the cap' }).click();
   await expect(question).toHaveCount(0);
@@ -3381,6 +3460,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Health',
     'Kaizen',
     'Settings',
+    'CedarLoom',
     'CedarLoom/app',
     "What's new",
     'Report a bug',

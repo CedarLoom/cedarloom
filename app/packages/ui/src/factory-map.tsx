@@ -1,6 +1,7 @@
 import './factory-map.css';
 import { Button, Group, Paper, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
 import { Link, useNavigate } from '@tanstack/react-router';
+import { ExternalLink } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import {
   ageText,
@@ -15,8 +16,10 @@ import {
   type RepoKeyItem,
   TASK_STATES,
 } from './factory-map.ts';
+import { groupByOwner, pageOf } from './github-page.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import type { Task } from './task-measures.ts';
 import { FilterSegments, TaskSquare } from './task-square.tsx';
 import { useNow } from './when.tsx';
@@ -71,6 +74,36 @@ const FactoryLegend = (): ReactNode => (
   </ul>
 );
 
+const RepoChip = ({
+  item,
+  pinned,
+  toggle,
+}: {
+  item: RepoKeyItem;
+  pinned: boolean;
+  toggle: (repo: string) => void;
+}): ReactNode => (
+  <span className="factory-repo-pill">
+    <button type="button" className="factory-chip" aria-pressed={pinned} onClick={() => toggle(item.repo)}>
+      <span className="factory-chip-code">{item.code}</span>
+      <span>{item.shortRepo}</span>
+      <Text span size="xs" c="dimmed">
+        {String(item.count)}
+      </Text>
+    </button>
+    <a
+      href={pageOf(item.repo, null)}
+      target="_blank"
+      rel="noreferrer"
+      className="factory-repo-link"
+      aria-label={text('ui.repo.github', { repo: item.repo })}
+      title={text('ui.repo.github', { repo: item.repo })}
+    >
+      <ExternalLink size={12} aria-hidden />
+    </a>
+  </span>
+);
+
 const RepoKey = ({
   repos,
   pin,
@@ -79,28 +112,36 @@ const RepoKey = ({
   repos: readonly RepoKeyItem[];
   pin: string | null;
   toggle: (repo: string) => void;
-}): ReactNode => (
-  <Stack gap="xs">
-    <span className="factory-repos-label">{text('ui.factory.repos')}</span>
-    <Group gap={6}>
-      {repos.map((item) => (
-        <button
-          key={item.repo}
-          type="button"
-          className="factory-chip"
-          aria-pressed={pin === item.repo}
-          onClick={() => toggle(item.repo)}
-        >
-          <span className="factory-chip-code">{item.code}</span>
-          <span>{item.shortRepo}</span>
-          <Text span size="xs" c="dimmed">
-            {String(item.count)}
-          </Text>
-        </button>
-      ))}
-    </Group>
-  </Stack>
-);
+}): ReactNode => {
+  const { closed, toggle: toggleOwner } = useClosedOwners();
+  const owners = groupByOwner(
+    repos,
+    (item) => item.repo,
+    (item) => item.count,
+  );
+  return (
+    <Stack gap="xs">
+      <span className="factory-repos-label">{text('ui.factory.repos')}</span>
+      <Stack gap="xs" className="factory-owner-list">
+        {owners.map(({ owner, count, items }) => {
+          const open = !closed.has(owner);
+          return (
+            <div key={owner} className="factory-owner-group">
+              <OwnerHeader owner={owner} count={count} open={open} onToggle={() => toggleOwner(owner)} compact />
+              {open && (
+                <Group gap={6}>
+                  {items.map((item) => (
+                    <RepoChip key={item.repo} item={item} pinned={pin === item.repo} toggle={toggle} />
+                  ))}
+                </Group>
+              )}
+            </div>
+          );
+        })}
+      </Stack>
+    </Stack>
+  );
+};
 
 const TaskCard = ({ task }: { task: FactoryTask }): ReactNode => {
   const meta = metaLine(task);
@@ -108,9 +149,9 @@ const TaskCard = ({ task }: { task: FactoryTask }): ReactNode => {
     <Stack gap="xs" justify="space-between">
       <Stack gap={4}>
         <Group justify="space-between" gap="xs" wrap="nowrap">
-          <span className="factory-ref" title={task.ref}>
+          <a href={task.url} target="_blank" rel="noreferrer" className="factory-ref" title={task.ref}>
             {task.ref}
-          </span>
+          </a>
           <span className="badge" data-tone={task.state === 'needs' ? 'warn' : 'neutral'}>
             {stateLabel(task)}
           </span>

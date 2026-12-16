@@ -76,6 +76,7 @@ export const MESSAGE_IDS = [
   'ui.board.matrix.tasks',
   'ui.board.needs-owner',
   'ui.board.next',
+  'ui.board.next-label',
   'ui.board.position',
   'ui.board.size',
   'ui.board.slots',
@@ -292,6 +293,14 @@ export const MESSAGE_IDS = [
   'ui.overview.never',
   'ui.overview.section',
   'ui.overview.watcher',
+  'ui.palette.close',
+  'ui.palette.empty',
+  'ui.palette.group',
+  'ui.palette.keywords',
+  'ui.palette.search',
+  'ui.palette.shortcut',
+  'ui.palette.title',
+  'ui.palette.trigger',
   'ui.priority',
   'ui.queue.all',
   'ui.queue.empty',
@@ -304,6 +313,7 @@ export const MESSAGE_IDS = [
   'ui.queue.state',
   'ui.queue.unreached',
   'ui.reading',
+  'ui.repo.github',
   'ui.resources.component',
   'ui.resources.compressed',
   'ui.resources.cores',
@@ -532,6 +542,7 @@ export interface MessagePlaceholders {
   'ui.board.matrix.tasks': 'count';
   'ui.board.needs-owner': 'reason';
   'ui.board.next': 'next';
+  'ui.board.next-label': never;
   'ui.board.position': 'position';
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
@@ -748,6 +759,14 @@ export interface MessagePlaceholders {
   'ui.overview.never': never;
   'ui.overview.section': 'section';
   'ui.overview.watcher': 'pid' | 'running';
+  'ui.palette.close': never;
+  'ui.palette.empty': never;
+  'ui.palette.group': 'group';
+  'ui.palette.keywords': 'link';
+  'ui.palette.search': never;
+  'ui.palette.shortcut': 'os';
+  'ui.palette.title': never;
+  'ui.palette.trigger': never;
   'ui.priority': 'priority';
   'ui.queue.all': 'filter';
   'ui.queue.empty': never;
@@ -760,6 +779,7 @@ export interface MessagePlaceholders {
   'ui.queue.state': 'state';
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
+  'ui.repo.github': 'repo';
   'ui.resources.component': 'id';
   'ui.resources.compressed': 'amount';
   'ui.resources.cores': 'cores' | 'used';

@@ -1,5 +1,4 @@
 import './views.css';
-import { APP_RELEASES_URL } from '@cedarloom/core';
 import { Burger, Drawer, Text, Title } from '@mantine/core';
 import {
   createLazyRoute,
@@ -11,6 +10,7 @@ import {
   redirect,
   retainSearchParams,
   useLocation,
+  useNavigate,
   useParams,
   useSearch,
 } from '@tanstack/react-router';
@@ -19,7 +19,6 @@ import {
   ChartColumn,
   Cog,
   Coins,
-  ExternalLink,
   FlaskConical,
   Gauge,
   HeartPulse,
@@ -36,6 +35,7 @@ import {
   type ReactNode,
   type RefObject,
   use,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -45,9 +45,12 @@ import {
 import { type Api, api } from './api.ts';
 import { useAttentionCount } from './attention.tsx';
 import { CliCompatBanner } from './cli-compat.tsx';
+import type { PaletteCommand } from './command-palette.ts';
+import { CommandPalette } from './command-palette.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { ClientContext, useClient } from './client-context.ts';
-import { APP_REPO_URL, bugReportUrl } from './github-page.ts';
+import { APP_ORG_URL, APP_REPO_URL, bugReportInfo, bugReportUrl, detectOs, releaseNotesUrl } from './github-page.ts';
+import { GitHubMark } from './github-mark.tsx';
 import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -70,7 +73,7 @@ import {
   toolCallSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
-import { TopBar } from './top-bar.tsx';
+import { TopBar, useWatcherState } from './top-bar.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
@@ -308,43 +311,60 @@ const PageHeader = ({ title }: { title: string | undefined }): ReactNode =>
     </div>
   );
 
-// Sidebar links to GitHub: repository, releases (What's new), and a prefilled bug report form.
-const SideLinks = ({ pathname }: { pathname: string }): ReactNode => {
-  const compat = dataOf(useAnswer<components['schemas']['CliCompat']>(['cli-compat'], null).answered);
-  const items = [
-    { key: 'repo', href: APP_REPO_URL, icon: <ExternalLink size={16} aria-hidden /> },
-    { key: 'releases', href: APP_RELEASES_URL, icon: <Sparkles size={16} aria-hidden /> },
-    { key: 'bug', href: bugReportUrl(pathname, compat), icon: <Bug size={16} aria-hidden /> },
-  ] as const;
-  return (
-    <nav className="nav side-links" aria-labelledby="nav-links">
-      <div className="nav-group">
-        <span id="nav-links" className="nav-label">
-          {text('ui.nav.group', { group: 'links' })}
-        </span>
-        <ul>
-          {items.map(({ key, href, icon }) => (
-            <li key={key}>
-              <a href={href} target="_blank" rel="noreferrer">
-                {icon}
-                {text('ui.sidebar.link', { link: key })}
-              </a>
-            </li>
-          ))}
-        </ul>
+// Sidebar footer: GitHub org and repo icon links, installed version next to What's new, and Report a bug.
+const SideLinks = ({
+  version,
+  notesUrl,
+  bugUrl,
+}: {
+  version: string | null;
+  notesUrl: string;
+  bugUrl: string;
+}): ReactNode => (
+  <nav className="nav side-links" aria-labelledby="nav-links">
+    <div className="nav-group">
+      <span id="nav-links" className="nav-label">
+        {text('ui.nav.group', { group: 'links' })}
+      </span>
+      <ul>
+        <li>
+          <a href={APP_ORG_URL} target="_blank" rel="noreferrer">
+            <GitHubMark size={16} />
+            {text('ui.sidebar.link', { link: 'org' })}
+          </a>
+        </li>
+        <li>
+          <a href={APP_REPO_URL} target="_blank" rel="noreferrer">
+            <GitHubMark size={16} />
+            {text('ui.sidebar.link', { link: 'repo' })}
+          </a>
+        </li>
+      </ul>
+      <div className="side-version">
+        <span className="side-version-num">{version === null ? '\u00a0' : `v${version.replace(/^v/, '')}`}</span>
+        <a href={notesUrl} target="_blank" rel="noreferrer" className="side-whats-new">
+          <Sparkles size={14} aria-hidden />
+          {text('ui.sidebar.link', { link: 'releases' })}
+        </a>
       </div>
-    </nav>
-  );
-};
+      <a href={bugUrl} target="_blank" rel="noreferrer" className="side-bug-btn">
+        <Bug size={16} aria-hidden />
+        {text('ui.sidebar.link', { link: 'bug' })}
+      </a>
+    </div>
+  </nav>
+);
 
-// The views, filter and GitHub links shared by the desktop sidebar and the phone drawer.
+// The views, filter and GitHub footer shared by the desktop sidebar and the phone drawer.
 const SideContent = ({
   client,
   extensions,
   offer,
   repos,
   filtered,
-  pathname,
+  version,
+  notesUrl,
+  bugUrl,
   picked,
 }: {
   client: Api | null;
@@ -352,15 +372,37 @@ const SideContent = ({
   offer: Offer | null;
   repos: readonly string[];
   filtered: boolean;
-  pathname: string;
+  version: string | null;
+  notesUrl: string;
+  bugUrl: string;
   picked?: (() => void) | undefined;
 }): ReactNode => (
   <>
     <Nav client={client} extensions={extensions} picked={picked} />
     <RepoFilter offer={{ refs: offer?.refs ?? null, names: [...repos, ...(offer?.names ?? [])] }} applies={filtered} />
-    <SideLinks pathname={pathname} />
+    <SideLinks version={version} notesUrl={notesUrl} bugUrl={bugUrl} />
   </>
 );
+
+const isPaletteKey = (event: KeyboardEvent, mac: boolean): boolean => {
+  if (event.isComposing || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return false;
+  return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+};
+
+// Global Cmd+K (macOS) / Ctrl+K (other) shortcut to toggle the command palette without stacking over open modals.
+const usePaletteShortcut = (opened: boolean, toggle: () => void): void => {
+  useEffect(() => {
+    const mac = detectOs() === 'macOS';
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!isPaletteKey(event, mac)) return;
+      if (!opened && document.querySelector('[aria-modal="true"]') !== null) return;
+      event.preventDefault();
+      toggle();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [opened, toggle]);
+};
 
 // After a view change, moves focus to the main landmark so the next Tab starts there.
 const useMainFocus = (shownView: string): RefObject<HTMLElement | null> => {
@@ -374,20 +416,111 @@ const useMainFocus = (shownView: string): RefObject<HTMLElement | null> => {
   return main;
 };
 
-// The shell: the sidebar with views, filter and GitHub links, the top bar, and the active view.
-const Shell = (): ReactNode => {
-  const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
+const linkCommands = (bugUrl: string, notesUrl: string): PaletteCommand[] => {
+  const group = text('ui.palette.group', { group: 'links' });
+  return [
+    {
+      id: 'action:bug',
+      label: text('ui.sidebar.link', { link: 'bug' }),
+      group,
+      keywords: text('ui.palette.keywords', { link: 'bug' }),
+      icon: <Bug size={16} aria-hidden />,
+      href: bugUrl,
+    },
+    {
+      id: 'action:releases',
+      label: text('ui.sidebar.link', { link: 'releases' }),
+      group,
+      keywords: text('ui.palette.keywords', { link: 'releases' }),
+      icon: <Sparkles size={16} aria-hidden />,
+      href: notesUrl,
+    },
+    {
+      id: 'action:org',
+      label: text('ui.sidebar.link', { link: 'org' }),
+      group,
+      keywords: text('ui.palette.keywords', { link: 'org' }),
+      icon: <GitHubMark size={16} />,
+      href: APP_ORG_URL,
+    },
+    {
+      id: 'action:repo',
+      label: text('ui.sidebar.link', { link: 'repo' }),
+      group,
+      keywords: text('ui.palette.keywords', { link: 'repo' }),
+      icon: <GitHubMark size={16} />,
+      href: APP_REPO_URL,
+    },
+  ];
+};
+
+// Navigation and external GitHub commands shown in the command palette.
+const usePaletteCommands = (
+  extensions: readonly ExtensionLink[],
+  bugUrl: string,
+  notesUrl: string,
+): PaletteCommand[] => {
+  const navigate = useNavigate();
+  return useMemo(() => {
+    const viewGroup = text('ui.palette.group', { group: 'views' });
+    const extGroup = text('ui.nav.group', { group: 'extensions' });
+    return [
+      ...VIEWS.map(({ to, view, icon }) => ({
+        id: `view:${to}`,
+        label: text('ui.view', { view }),
+        group: viewGroup,
+        icon,
+        run: () => void navigate({ to }),
+      })),
+      ...extensions.map(({ id, view }) => ({
+        id: `ext:${id}/${view}`,
+        label: `${view} (${id})`,
+        group: extGroup,
+        icon: <Puzzle size={16} aria-hidden />,
+        run: () => void navigate({ to: '/x/$id/$view', params: { id, view } }),
+      })),
+      ...linkCommands(bugUrl, notesUrl),
+    ];
+  }, [bugUrl, extensions, navigate, notesUrl]);
+};
+
+const useFooterLinks = (watched: WatchedRepos): { version: string | null; notesUrl: string; bugUrl: string } => {
+  const compat = dataOf(useAnswer<components['schemas']['CliCompat']>(['cli-compat'], null).answered);
+  return {
+    version: compat?.app ?? null,
+    notesUrl: releaseNotesUrl(compat?.app),
+    bugUrl: bugReportUrl(bugReportInfo(compat, useWatcherState(watched))),
+  };
+};
+
+const useShellRoute = () => {
   const pathname = useLocation({ select: (location) => location.pathname });
   const top = `/${pathname.split('/')[1] ?? ''}`;
   const active = VIEWS.find(({ to }) => to === top);
-  // An extension's view is named by its path; each is a view of its own.
   const extensionView = useParams({ strict: false, select: (params) => params.view });
   const filtered = useFiltered(active);
-  // What the current view offers the filter; null where none offers anything.
-  const [offer, setOffer] = useState<Offer | null>(null);
   const main = useMainFocus(extensionView === undefined ? top : pathname);
+  const title = active === undefined ? extensionView : text('ui.view', { view: active.view });
+  return { filtered, main, title };
+};
+
+const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUrl: string; notesUrl: string }) => {
+  const [opened, setOpened] = useState(false);
+  const toggle = useCallback(() => setOpened((current) => !current), []);
+  usePaletteShortcut(opened, toggle);
+  const commands = usePaletteCommands(extensions, footer.bugUrl, footer.notesUrl);
+  return { opened, open: () => setOpened(true), close: () => setOpened(false), commands };
+};
+
+// The shell: the sidebar with views, filter and GitHub footer, the top bar, command palette, and the active view.
+const Shell = (): ReactNode => {
+  const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
+  const { filtered, main, title } = useShellRoute();
+  const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useNarrow();
   const extensions = useExtensionLinks(opened.client);
+  const footer = useFooterLinks(opened.watched);
+  const palette = usePaletteControl(extensions, footer);
   const side = (picked?: () => void): ReactNode => (
     <SideContent
       client={opened.client}
@@ -395,7 +528,7 @@ const Shell = (): ReactNode => {
       offer={offer}
       repos={opened.repos}
       filtered={filtered}
-      pathname={pathname}
+      {...footer}
       picked={picked}
     />
   );
@@ -410,14 +543,22 @@ const Shell = (): ReactNode => {
           {narrow && <PhoneMenu side={side} main={main} />}
         </header>
         <div className="column">
-          {opened.client !== null && <TopBar client={opened.client} watched={opened.watched} />}
+          {opened.client !== null && (
+            <TopBar
+              client={opened.client}
+              watched={opened.watched}
+              paletteOpen={palette.opened}
+              onOpenPalette={palette.open}
+            />
+          )}
           <main id="main" tabIndex={-1} ref={main}>
-            <PageHeader title={active === undefined ? extensionView : text('ui.view', { view: active.view })} />
+            <PageHeader title={title} />
             <OfferContext value={setOffer}>
               <Views {...opened} />
             </OfferContext>
           </main>
         </div>
+        <CommandPalette opened={palette.opened} onClose={palette.close} commands={palette.commands} />
       </div>
     </Clock>
   );

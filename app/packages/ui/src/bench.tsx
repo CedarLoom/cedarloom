@@ -23,6 +23,7 @@ import { ChartFrame, type Ticks } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
 import { CopyLine } from './copy-line.tsx';
+import { ItemLink } from './starts.tsx';
 import { FeatureNotice } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -298,7 +299,9 @@ const Matrix = ({ runs, totals }: { runs: readonly BenchRun[]; totals: readonly 
         <Table.Tbody>
           {[...matrixOf(runs)].map(([task, cells]) => (
             <Table.Tr key={task}>
-              <Table.Td>{task}</Table.Td>
+              <Table.Td>
+                <ItemLink item={task} />
+              </Table.Td>
               {[...cells].map(([key, cell]) => (
                 <Table.Td key={key}>
                   <CellText cell={cell} />

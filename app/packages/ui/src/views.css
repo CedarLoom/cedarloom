@@ -1,3 +1,8 @@
+/* Focused controls and section anchors stop below the sticky top bar. */
+html {
+  scroll-padding-top: 3.5rem;
+}
+
 /* The page: the brand, the navigation and the theme switch beside the main content, above it on a phone. */
 .shell {
   display: grid;
@@ -118,14 +123,48 @@
   }
 }
 
-.shell a:focus-visible,
-.bell-drawer a:focus-visible {
+:where(.shell, .bell-drawer) a:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
 
 .theme {
   margin-top: auto;
+}
+
+.side-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-xs);
+  min-height: 2.125rem;
+  padding: 0 var(--cl-space-xs);
+  font-size: var(--cl-type-caption-font-size);
+}
+
+.side-version-num {
+  color: var(--cl-ink-2);
+  font-family: var(--cl-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nav a.side-whats-new {
+  min-height: 1.75rem;
+  padding: 0 var(--cl-space-xs);
+  font-size: var(--cl-type-caption-font-size);
+}
+
+.nav a.side-bug-btn {
+  margin-top: var(--cl-space-xs);
+  padding: 0 var(--cl-space-sm);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+}
+
+.nav a.side-bug-btn:hover {
+  background: var(--cl-raised);
 }
 
 /* The repository filter under the navigation, and the note of a view it narrows. */
@@ -302,17 +341,17 @@ main:focus {
   .watcher-check,
   .top-watcher,
   .top-usage,
+  .top-palette,
   .top-bell,
   .attention-chip,
   .inbox-groups a,
-  .inbox-repos a,
   .inbox-header a,
-  .inbox-fold,
   .bell-drawer .mantine-Anchor-root,
   .bell-drawer .mantine-Button-root,
   .shell td .mantine-Anchor-root,
   .shell .mantine-Anchor-root[type="button"],
   .nav a,
+  .nav a.side-whats-new,
   .shell .mantine-Button-root,
   .shell .mantine-Input-input,
   .shell .mantine-Tabs-tab,

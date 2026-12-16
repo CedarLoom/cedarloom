@@ -9,6 +9,7 @@ import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { type Answer, Load, type Reads, Shown } from './load.tsx';
 import { Section } from './section.tsx';
+import { ItemLink } from './starts.tsx';
 import { text } from './message.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
@@ -83,7 +84,7 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
                 );
                 return [
                   repo,
-                  repo,
+                  <ItemLink key="repo" item={repo} />,
                   <StatusBadge key="state" kind="watch" status={paused ? 'paused' : 'active'}>
                     {text('ui.shortcuts.state', { paused: String(paused) })}
                   </StatusBadge>,

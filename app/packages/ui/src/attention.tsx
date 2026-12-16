@@ -61,8 +61,9 @@ export const ItemText = ({ item: { code, params } }: { item: Finding }): ReactNo
         {text(code, params)}
       </Anchor>
     );
-  return typeof params['task'] === 'string' ? (
-    <ItemLink item={params['task']}>{text(code, params)}</ItemLink>
+  const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
+  return typeof ref === 'string' ? (
+    <ItemLink item={ref.replace(/\s+#(\d+).*$/, '#$1')}>{text(code, params)}</ItemLink>
   ) : (
     <Text span>{text(code, params)}</Text>
   );

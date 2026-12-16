@@ -12,7 +12,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
-import { itemOf } from './starts.tsx';
+import { ItemLink, itemOf } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
@@ -90,7 +90,7 @@ const Tokens = ({ usage }: { usage: Usage }): ReactNode => {
           empty={text('ui.empty')}
           rows={repos.map(({ repo, sessions, tokens }) => [
             repoText(repo),
-            repoText(repo),
+            repo === null ? repoText(repo) : <ItemLink item={repo} />,
             numberText(sessions),
             tokensText(tokens),
           ])}

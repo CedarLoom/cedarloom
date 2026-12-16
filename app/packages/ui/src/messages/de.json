@@ -279,6 +279,7 @@
     "ui.board.next": [
       ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
     ],
+    "ui.board.next-label": ["Nächster Start:"],
     "ui.board.position": ["Start ", ["position"]],
     "ui.board.size": ["Größe ", ["size"]],
     "ui.board.slots": [
@@ -1440,6 +1441,26 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
     ],
+    "ui.palette.close": ["Befehlspalette schließen"],
+    "ui.palette.empty": ["Keine passenden Befehle."],
+    "ui.palette.group": [["group", "select", { "views": ["Ansicht"], "links": ["GitHub"], "other": [["group"]] }]],
+    "ui.palette.keywords": [
+      [
+        "link",
+        "select",
+        {
+          "bug": ["problem issue meldung feedback github"],
+          "releases": ["version änderungen hinweise release"],
+          "org": ["github organisation"],
+          "repo": ["github repository quelltext"],
+          "other": [["link"]]
+        }
+      ]
+    ],
+    "ui.palette.search": ["Ansichten und Aktionen suchen"],
+    "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Strg+K"] }]],
+    "ui.palette.title": ["Befehlspalette"],
+    "ui.palette.trigger": ["Befehle"],
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
@@ -1488,6 +1509,7 @@
         }
       ]
     ],
+    "ui.repo.github": [["repo"], " auf GitHub"],
     "ui.resources.component": [
       [
         "id",
@@ -1814,7 +1836,13 @@
       [
         "link",
         "select",
-        { "repo": ["CedarLoom/app"], "releases": ["Neuigkeiten"], "bug": ["Fehler melden"], "other": [["link"]] }
+        {
+          "org": ["CedarLoom"],
+          "repo": ["CedarLoom/app"],
+          "releases": ["Neuigkeiten"],
+          "bug": ["Fehler melden"],
+          "other": [["link"]]
+        }
       ]
     ],
     "ui.skip": ["Zum Hauptinhalt springen"],

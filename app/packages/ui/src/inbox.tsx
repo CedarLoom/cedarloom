@@ -2,12 +2,11 @@ import './inbox.css';
 import type { AttentionReads, Finding } from '@cedarloom/core';
 import { Anchor, Loader, Table, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
-import { ChevronRight } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, ItemText, Problems, useAttention } from './attention.tsx';
 import { StatusBadge } from './badge.tsx';
-import { GITHUB, pageOf } from './github-page.ts';
+import { pageOf, shortRepoOf } from './github-page.ts';
 import {
   byAge,
   byOwner,
@@ -16,11 +15,12 @@ import {
   type InboxPick,
   type InboxRow,
   inboxRows,
-  type OwnerRows as OwnerGroup,
+  ownerRepoGroups,
 } from './inbox-rows.ts';
 import { LatestLogLines } from './latest-logs.tsx';
 import { Empty, HeaderCell, None } from './listing.tsx';
 import { text } from './message.ts';
+import { OwnerHeader, OwnerRepoList, useClosedOwners } from './owner-list.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
 import { attentionFix } from './row-actions.ts';
@@ -60,7 +60,7 @@ const Row = ({ row, reads, client }: { row: InboxRow; reads: AttentionReads; cli
       ) : (
         // The owner's header names the owner, so the reference starts at the repository.
         <External href={pageOf(row.repo, row.number)}>
-          {itemOf({ repo: row.repo.slice(row.repo.indexOf('/') + 1), number: row.number })}
+          {itemOf({ repo: shortRepoOf(row.repo), number: row.number })}
         </External>
       )}
     </Table.Td>
@@ -130,9 +130,7 @@ const GroupTable = ({
   reads: AttentionReads;
   client: Api;
 }): ReactNode => {
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const toggle = (owner: string): void =>
-    setClosed((before) => new Set(before.has(owner) ? [...before].filter((one) => one !== owner) : [...before, owner]));
+  const { closed, toggle } = useClosedOwners();
   const ungrouped = keyedRows(rows.filter(({ repo }) => repo === null).toSorted(byAge(order)));
   return (
     <Table.ScrollContainer minWidth={760}>
@@ -146,7 +144,7 @@ const GroupTable = ({
             <OwnerRows key={owner} owner={owner} count={count} open={!closed.has(owner)} toggle={() => toggle(owner)}>
               {repos.map(({ repo, rows: kept }) => [
                 <Header key={repo} className="inbox-repo">
-                  <External href={pageOf(repo, null)}>{repo.slice(owner.length + 1)}</External>
+                  <External href={pageOf(repo, null)}>{shortRepoOf(repo)}</External>
                   <span className="inbox-count">{String(kept.length)}</span>
                 </Header>,
                 ...keyedRows(kept).map(([key, row]) => <Row key={key} row={row} reads={reads} client={client} />),
@@ -174,39 +172,14 @@ const OwnerRows = ({
   children: ReactNode;
 }): ReactNode => (
   <>
-    <Header className="inbox-owner">
-      <button type="button" className="inbox-fold" aria-expanded={open} onClick={toggle}>
-        <ChevronRight className="inbox-chevron" size={14} aria-hidden />
-        {owner} <span className="inbox-count">{String(count)}</span>
-      </button>
-      <External href={`${GITHUB}/${owner}`}>{text('ui.inbox.owner', { owner })}</External>
-    </Header>
+    <Table.Tr className="inbox-owner">
+      <Table.Th colSpan={COLUMNS.length}>
+        <OwnerHeader owner={owner} count={count} open={open} onToggle={toggle} />
+      </Table.Th>
+    </Table.Tr>
     {open && children}
   </>
 );
-
-// The repositories that hold waiting items, grouped by owner, each linking to GitHub with its count.
-const RepoLinks = ({ owners }: { owners: readonly OwnerGroup[] }): ReactNode =>
-  owners.length === 0 ? null : (
-    <nav className="inbox-repos" aria-label={text('ui.filter.by', { filter: 'repo' })}>
-      <span className="nav-label">{text('ui.filter.by', { filter: 'repo' })}</span>
-      {owners.map(({ owner, repos }) => (
-        <div key={owner} className="inbox-repo-owner">
-          <External href={`${GITHUB}/${owner}`}>{owner}</External>
-          <ul>
-            {repos.map(({ repo, rows: kept }) => (
-              <li key={repo}>
-                <a href={pageOf(repo, null)} target="_blank" rel="noreferrer">
-                  <span className="inbox-repo-name">{repo.slice(owner.length + 1)}</span>
-                  <span className="inbox-count">{String(kept.length)}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  );
 
 // The groups as filters, each with its count, the current one marked; keeps any active repository scope.
 const GroupList = ({
@@ -220,7 +193,12 @@ const GroupList = ({
     <ul>
       {counts.map(([group, count]) => (
         <li key={group ?? 'all'}>
-          <Link to="/inbox" search={{ group }} aria-current={picked === group ? 'page' : undefined}>
+          <Link
+            to="/inbox"
+            search={{ group }}
+            className="rail-link"
+            aria-current={picked === group ? 'page' : undefined}
+          >
             <span>{group === undefined ? text('ui.inbox.all') : groupText(group)}</span>{' '}
             <span className="inbox-count">{count === null ? '' : String(count)}</span>
           </Link>
@@ -354,7 +332,7 @@ export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick |
                   ['logs', null],
                 ]}
               />
-              <RepoLinks owners={byOwner(rows, 'oldest')} />
+              <OwnerRepoList owners={ownerRepoGroups(rows)} />
             </div>
             <Groups attention={attention} rows={rows} picked={picked} client={client} />
           </div>

@@ -44,7 +44,8 @@
   padding: 3px;
 }
 
-.matrix-cell-btn:focus-visible {
+.matrix-cell-btn:focus-visible,
+.matrix-repo-name:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: -2px;
 }
@@ -99,6 +100,16 @@
   font-weight: 600;
 }
 
+.matrix-owner {
+  background: var(--cl-page);
+}
+
+.matrix-owner-cell {
+  grid-column: 1 / -1;
+  padding: var(--cl-space-xs) var(--cl-space-md);
+  font-size: var(--cl-type-ui-small-font-size);
+}
+
 .matrix-rowhead {
   display: flex;
   flex-direction: column;
@@ -109,12 +120,20 @@
 }
 
 .matrix-repo-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
   font-size: var(--cl-type-small-font-size);
   font-weight: 600;
   color: var(--cl-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+.matrix-repo-name:hover {
+  text-decoration: underline;
 }
 
 .matrix-repo-meta {
@@ -231,4 +250,10 @@
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-md);
   background: var(--cl-page);
+}
+
+@media (max-width: 48em), (pointer: coarse) {
+  .matrix-repo-name {
+    min-height: var(--cl-size-target-coarse);
+  }
 }

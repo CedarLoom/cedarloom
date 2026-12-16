@@ -17,6 +17,7 @@
 
 .top-watcher,
 .top-usage,
+.top-palette,
 .top-bell {
   display: inline-flex;
   flex: none;
@@ -83,6 +84,24 @@
   color: var(--cl-danger-text);
 }
 
+.top-palette {
+  padding: 0 var(--cl-space-xs);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  color: var(--cl-ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.top-kbd {
+  padding: 0 4px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  font-family: var(--cl-font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
 .top-bell {
   position: relative;
   justify-content: center;
@@ -103,28 +122,35 @@
 
 .top-watcher:hover,
 .top-usage:hover,
+.top-palette:hover,
 .top-bell:hover {
   background: var(--cl-raised);
 }
 
 .top-bar a:focus-visible,
+.top-palette:focus-visible,
 .top-bell:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
 
-/* On a phone the watcher and the bypass badge keep their mark and drop their text from view, so the gauges keep room. */
+/* On a phone the watcher, bypass badge and palette button keep their mark and drop their text from view. */
 @media (max-width: 30em) {
   .top-bar {
     gap: var(--cl-space-xs);
   }
 
   .top-watcher,
+  .top-palette,
   .top-bar .bypass-badge {
     flex: none;
     justify-content: center;
     width: auto;
     min-width: 2.75rem;
+  }
+
+  .top-kbd {
+    display: none;
   }
 
   .top-bar .top-label {

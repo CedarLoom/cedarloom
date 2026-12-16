@@ -25,7 +25,7 @@ import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { itemOf, workText } from './starts.tsx';
+import { ItemLink, itemOf, workText } from './starts.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
 import type { CostSearch } from './view-search.ts';
@@ -126,7 +126,7 @@ const periodRow = (period: Period, open: string | null, toggle: (since: string) 
 
 const jobRow = (job: JobRow): [string, ...ReactNode[]] => [
   job.job,
-  itemOf({ repo: job.repo, number: job.issue ?? job.pr }),
+  <ItemLink item={itemOf({ repo: job.repo, number: job.issue ?? job.pr })} />,
   workText(job.kind),
   job.agent ?? text('ui.tasks.none'),
   job.outcome ?? text('ui.tasks.none'),
@@ -229,7 +229,7 @@ const Measures = ({ report, by }: { report: Report; by: CostWindow['by'] }): Rea
           empty={text('ui.empty')}
           rows={topMerged(report.tasks, 20).map(({ task, tokens }) => [
             `${itemOf({ repo: task.repo, number: task.issue ?? task.pr })} ${task.start}`,
-            itemOf({ repo: task.repo, number: task.issue ?? task.pr }),
+            <ItemLink item={itemOf({ repo: task.repo, number: task.issue ?? task.pr })} />,
             tokensText(tokens),
             task.end === null ? text('ui.tasks.none') : <When time={task.end} />,
           ])}

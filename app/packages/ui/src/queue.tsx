@@ -147,7 +147,7 @@ const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [str
   const ref = itemOf(row);
   return [
     `${ref} ${String(row.position)}`,
-    row.repo,
+    <ItemLink item={row.repo} />,
     <span className="queue-issue">
       {row.number !== null && <ItemLink item={ref}>{`#${String(row.number)}`}</ItemLink>}
       <span>{row.title}</span>

@@ -1,5 +1,6 @@
 import type { AttentionReads, Finding } from '@cedarloom/core';
 import { type AttentionLayout, GROUP_ORDER, type WarningGroup, type WarningRow } from './attention-groups.ts';
+import { ownerOf } from './github-page.ts';
 
 /** A group of the Inbox: the problems or a warning group's kind. */
 export type InboxGroup = 'problems' | WarningGroup['kind'];
@@ -128,7 +129,7 @@ export const byOwner = (rows: readonly InboxRow[], order: InboxOrder): OwnerRows
   const owners = new Map<string, Map<string, InboxRow[]>>();
   for (const row of rows) {
     if (row.repo === null) continue;
-    const [owner = row.repo] = row.repo.split('/');
+    const owner = ownerOf(row.repo);
     const repos = owners.get(owner) ?? new Map<string, InboxRow[]>();
     owners.set(owner, repos);
     repos.set(row.repo, [...(repos.get(row.repo) ?? []), row]);
@@ -142,3 +143,13 @@ export const byOwner = (rows: readonly InboxRow[], order: InboxOrder): OwnerRows
       return { owner, count: sorted.reduce((sum, { rows: kept }) => sum + kept.length, 0), repos: sorted };
     });
 };
+
+/** Owner groups mapped to repository counts for collapsible repo navigation lists. */
+export const ownerRepoGroups = (
+  rows: readonly InboxRow[],
+): { owner: string; count: number; repos: { repo: string; count: number }[] }[] =>
+  byOwner(rows, 'oldest').map(({ owner, count, repos }) => ({
+    owner,
+    count,
+    repos: repos.map(({ repo, rows: kept }) => ({ repo, count: kept.length })),
+  }));

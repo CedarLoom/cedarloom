@@ -1,0 +1,72 @@
+/* Command palette modal: searchable list of views and GitHub actions with fixed height to avoid layout jumps. */
+.palette-list {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  height: min(22rem, 50vh);
+  overflow-y: auto;
+  margin: var(--cl-space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-sm);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--cl-radius-md);
+  background: none;
+  color: var(--cl-ink);
+  font: inherit;
+  font-size: var(--cl-type-ui-small-font-size);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.palette-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  min-width: 0;
+}
+
+.palette-item-meta {
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.palette-item:hover,
+.palette-item[data-active="true"] {
+  background: var(--cl-raised);
+  box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+.palette-item:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .palette-item {
+    border-left: 2px solid transparent;
+  }
+
+  .palette-item[data-active="true"] {
+    border-left-color: Highlight;
+  }
+}
+
+@media (max-width: 48em), (pointer: coarse) {
+  .palette-item {
+    min-height: var(--cl-size-target-coarse);
+  }
+}

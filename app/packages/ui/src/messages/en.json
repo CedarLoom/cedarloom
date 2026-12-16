@@ -271,6 +271,7 @@
     "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
     "ui.board.needs-owner": ["Waits on you: ", ["reason"]],
     "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
+    "ui.board.next-label": ["Next start:"],
     "ui.board.position": ["Start ", ["position"]],
     "ui.board.size": ["Size ", ["size"]],
     "ui.board.slots": [
@@ -1363,6 +1364,26 @@
     "ui.overview.watcher": [
       ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
     ],
+    "ui.palette.close": ["Close command palette"],
+    "ui.palette.empty": ["No matching commands."],
+    "ui.palette.group": [["group", "select", { "views": ["View"], "links": ["GitHub"], "other": [["group"]] }]],
+    "ui.palette.keywords": [
+      [
+        "link",
+        "select",
+        {
+          "bug": ["issue feedback github"],
+          "releases": ["changelog release notes version"],
+          "org": ["github organization"],
+          "repo": ["github repository source"],
+          "other": [["link"]]
+        }
+      ]
+    ],
+    "ui.palette.search": ["Search views and actions"],
+    "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Ctrl+K"] }]],
+    "ui.palette.title": ["Command palette"],
+    "ui.palette.trigger": ["Commands"],
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
@@ -1411,6 +1432,7 @@
         }
       ]
     ],
+    "ui.repo.github": [["repo"], " on GitHub"],
     "ui.resources.component": [
       [
         "id",
@@ -1699,7 +1721,13 @@
       [
         "link",
         "select",
-        { "repo": ["CedarLoom/app"], "releases": ["What's new"], "bug": ["Report a bug"], "other": [["link"]] }
+        {
+          "org": ["CedarLoom"],
+          "repo": ["CedarLoom/app"],
+          "releases": ["What's new"],
+          "bug": ["Report a bug"],
+          "other": [["link"]]
+        }
       ]
     ],
     "ui.skip": ["Skip to the main content"],

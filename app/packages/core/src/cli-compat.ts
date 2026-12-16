@@ -14,8 +14,11 @@ export const CLI_COMPAT = {
   range: `>=${CLI_MIN} <${CLI_BELOW}`,
 } as const;
 
+/** Where the CedarLoom organization lives on GitHub. */
+export const APP_ORG_URL = 'https://github.com/CedarLoom';
+
 /** Where CedarLoom/app lives on GitHub. */
-export const APP_REPO_URL = 'https://github.com/CedarLoom/app';
+export const APP_REPO_URL = `${APP_ORG_URL}/app`;
 
 /** Where newer releases of cedarloom-app live. */
 export const APP_RELEASES_URL = `${APP_REPO_URL}/releases`;
