@@ -554,7 +554,7 @@ export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 // writes (workerFolders).
 type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[] };
 // The user config key of an agent's token and the variable its CLI reads it from (WorkerProvider token).
-type AgentToken = NonNullable<WorkerProvider['token']>;
+type AgentToken = WorkerProvider['token'];
 // The most bytes a secret's file or command gives.
 const SECRET_MAX = 64 << 10;
 // A token as a worker gets it: printable ASCII without spaces, which no environment or error text mangles.
@@ -710,10 +710,7 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   const cli = executable(agent(worker.agent).program);
   // A container runs the pinned CLI the host's names.
   if (box.engine && !cli) throw refusal(`refused start: ${box.name}: ${agent(worker.agent).program} is in no absolute folder of PATH, and it names the CLI the container runs`);
-  // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
-  const own = agent(worker.agent).token;
-  if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
-  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], dirs);
+  const credentials = credentialsOf(box, agent(worker.agent).token, repo, cli ? [cli] : [], dirs);
   const checked = box.check(credentials.writable);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
   return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
@@ -831,8 +828,8 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
     closeSync(0);
     const providers = read?.providers;
     const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
-    const value = read?.agent?.value, own = agent(worker.agent).token;
-    tokens = own && typeof value === 'string' && strings ? { agent: { env: own.env, value }, providers: providers as Record<string, string> } : undefined;
+    const value = read?.agent?.value;
+    tokens = typeof value === 'string' && strings ? { agent: { env: agent(worker.agent).token.env, value }, providers: providers as Record<string, string> } : undefined;
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
   // dies takes it along. A container sandbox's container stops once the runs end.

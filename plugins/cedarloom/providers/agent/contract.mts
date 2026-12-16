@@ -39,7 +39,7 @@ export type InteractiveProvider = Common & { worker: false };
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
 // or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
 // throws where a worker started with the agent's flags would run without the CedarLoom hooks. token: the user config key under workers
-// of a sandboxed worker's token and the variable its CLI reads it from; an agent without one runs in no sandbox but none.
+// of a sandboxed worker's token and the variable its CLI reads it from.
 export type WorkerProvider = Common & {
   worker: true;
   flags: (w: Worker) => string[];
@@ -50,7 +50,7 @@ export type WorkerProvider = Common & {
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
   refuseUntrustedHooks?: () => void;
   refuseHooksOff?: () => void;
-  token?: { key: Exclude<typeof SECRETS[number], 'signingKey'>; env: string };
+  token: { key: Exclude<typeof SECRETS[number], 'signingKey'>; env: string };
 };
 
 const PROVIDERS: { [A in Agent]: A extends WorkerAgent ? WorkerProvider : InteractiveProvider } = { claude, codex, antigravity, opencode };

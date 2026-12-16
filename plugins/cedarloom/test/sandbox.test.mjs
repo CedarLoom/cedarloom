@@ -1176,7 +1176,9 @@ test('sandbox: container sandbox antigravity: an Antigravity worker is refused w
   assert.match(noAgy.stderr, /^refused start: podman: agy is in no absolute folder of PATH/);
   // The host's agy, which the start finds, and the pinned CLI the container runs by its program name: both record their arguments and
   // env, commit, push a branch and write the result.
+  // The host's agy warns, as for an account without auto mode, at the probe a host worker in auto gets: a container worker gets none.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
+case "$1" in --print-timeout) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2; exit 0 ;; esac
 printf '%s\\n' "$@" > "$HOME/args.txt"
 env > "$HOME/env.txt"
 echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
