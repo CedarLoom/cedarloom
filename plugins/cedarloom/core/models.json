@@ -19,6 +19,28 @@
       "frontier": { "model": "gemini-4-neon-high" },
       "standard": { "model": "gemini-4-hydrogen-high" },
       "fast": { "model": "gemini-4-hydrogen-medium" }
+    },
+    "opencode": {
+      "frontier": [
+        { "model": "moonshotai/Kimi-K3.1-Pro" },
+        { "model": "deepseek-ai/DeepSeek-V4-Pro-0813" },
+        { "model": "zai-org/GLM-5.3" },
+        { "model": "Qwen/Qwen3.8-2.4T-A95B" },
+        { "model": "mistralai/Mistral-Large-4-1T-A52B" }
+      ],
+      "standard": [
+        { "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214" },
+        { "model": "zai-org/GLM-5.3-Flash" },
+        { "model": "MiniMaxAI/MiniMax-M3.1-Flash" },
+        { "model": "Qwen/Qwen3-Coder-480B-A35B-Instruct" }
+      ],
+      "fast": [
+        { "model": "openai/gpt-oss-120b" },
+        { "model": "Qwen/Qwen3-Coder-Next" },
+        { "model": "Qwen/Qwen4-35B-A3B" },
+        { "model": "openai/gpt-oss-20b" },
+        { "model": "mistralai/Devstral-Small-2-24B-Instruct-2512" }
+      ]
     }
   }
 }
