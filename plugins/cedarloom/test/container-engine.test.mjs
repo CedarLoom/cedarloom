@@ -136,6 +136,11 @@ test('container sandbox on a real engine: the pinned Antigravity CLI runs in the
     const files = inside(engine, dir, `test -f '${plugin}/hooks.json' && test -f '${plugin}/.antigravity-plugin/plugin.json' && echo ok`);
     assert.equal(files.stdout, 'ok\n', files.stderr);
     assert.notEqual(inside(engine, dir, `echo x >> '${plugin}/planted'`).status, 0);
+    // The pinned agy itself loads it there, enabled, with its hooks.
+    const { arch } = JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8'));
+    const listed = inside(engine, dir, `HOME='${join(dir, 'home')}' AGY_CLI_DISABLE_AUTO_UPDATE=true /cedarloom-tools/antigravity-1.5.32-${arch}/antigravity plugin list --json`);
+    const ours = (() => { try { return JSON.parse(listed.stdout); } catch { return []; } })().find((p) => p.name === 'cedarloom');
+    assert.ok(ours?.enabled && ours.path === plugin && ours.hooks?.includes('cedarloom'), listed.stdout.slice(-4000) + listed.stderr.slice(-2000));
   } finally {
     const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
     rmSync(root, { recursive: true, force: true });
