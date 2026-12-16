@@ -326,6 +326,33 @@ test('backlog fetch: a rate limit on an author lookup of --trusted-only stops th
   assert.match(r.stderr, /secondary rate limit/);
 });
 
+test('backlog fetch: --trusted-only keeps email-shaped writers, strips unsafe logins without permission lookups, and treats non-rate-limit errors as untrusted', () => {
+  const root = mkdtempSync(join(tmpdir(), 'backlog-'));
+  execFileSync(GIT, ['-C', root, 'init', '-q']);
+  execFileSync(GIT, ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
+  const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+  const nodes = ['alice@example.com', '.', 'broken@example.com'].map((login, i) => ({ number: i + 1, title: `T${i + 1}`, body: `B${i + 1}`, author: { login }, comments: { totalCount: 0, nodes: [] } }));
+  writeFileSync(join(bin, 'page.json'), JSON.stringify({ data: { repository: { viewerPermission: 'READ', issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } }));
+  // Any unexpected permission path (such as `.`) returns write so the assertion below fails if backlog.mts ever sends it to gh.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$*" in
+  *graphql*) cat "${join(bin, 'page.json')}" ;;
+  *collaborators/alice%40example.com/permission*) echo '{"permission":"write"}' ;;
+  *collaborators/broken%40example.com/permission*) echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;;
+  *collaborators/*/permission*) echo '{"permission":"write"}' ;;
+  *) echo "unexpected gh $*" >&2; exit 1 ;;
+esac
+`, { mode: 0o755 });
+  const r = spawnSync(process.execPath, [SCRIPT, 'fetch', 'acme/app', '--trusted-only'], { cwd: root, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const saved = JSON.parse(readFileSync(join(root, '.cedarloom/backlog/inventory.json'), 'utf8'));
+  assert.deepEqual(saved.issues.map((i) => [i.number, i.title, i.body]), [
+    [1, 'T1', 'B1'],
+    [2, null, null],
+    [3, null, null],
+  ]);
+});
+
 test('backlog: a ledger folder git tracks in another case or as a submodule is refused before anything is written', () => {
   const planFile = join(mkdtempSync(join(tmpdir(), 'backlog-plan-')), 'plan.json');
   writeFileSync(planFile, JSON.stringify({ id: 'p1', repo: 'acme/app', actions: [] }));
@@ -371,4 +398,45 @@ test('backlog apply refuses automated modes: --apply runs only when the ledger s
   assert.deepEqual(apply('autonomous'), [1, true]);
   assert.deepEqual(apply('recurring'), [1, true]);
   assert.deepEqual(apply('plan-and-apply'), [0, false]);
+});
+
+test('backlog apply: blocked-by accepts non-numeric provider ids and rejects empty ids', () => {
+  const added = [];
+  let blockers = [];
+  const state = issue();
+  const hosts = (idValue) => ({
+    repository: { login: () => 'me', viewerPermission: () => 'WRITE' },
+    issues: {
+      view: () => state,
+      comments: () => [],
+      blockers: () => blockers,
+      id: () => idValue,
+      addBlocker: (_repo, n, id) => { added.push([n, id]); blockers = [{ repo: 'acme/app', number: 2, state: 'OPEN' }]; },
+      removeBlocker: () => { blockers = []; },
+    },
+  });
+  const recorded = [];
+  const uuid = '550e8400-e29b-41d4-a716-446655440000';
+  const r1 = applyPlan(plan([{ id: 'b1', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts(uuid) });
+  assert.deepEqual(r1.done, ['b1']);
+  assert.deepEqual(added, [[5, uuid]]);
+
+  blockers = [];
+  const composite = '42:2';
+  const r2 = applyPlan(plan([{ id: 'b2', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts(composite) });
+  assert.deepEqual(r2.done, ['b2']);
+  assert.deepEqual(added[1], [5, composite]);
+
+  blockers = [];
+  const r3 = applyPlan(plan([{ id: 'b3', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts('   ') });
+  assert.deepEqual(r3.failed.map((f) => f.id), ['b3']);
+  assert.match(r3.failed[0].why, /no issue id for acme\/app#2/);
+
+  // Preview still renders placeholders for GitHub add and remove blocked-by actions despite GitHub's numeric guard.
+  const shown = preview(plan([
+    { id: 'p1', issue: 5, kind: 'blocked-by', blocker: 2 },
+    { id: 'p2', issue: 5, kind: 'blocked-by', blocker: 2, unblock: true },
+  ]), []);
+  assert.match(shown[0].command, /issue_id=<id of acme\/app#2>/);
+  assert.match(shown[1].command, /dependencies\/blocked_by\/<id of acme\/app#2>/);
 });

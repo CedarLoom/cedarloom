@@ -918,6 +918,37 @@ test('config: project flow only tightens: against the layers before it, a looser
   ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
 });
 
+test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
+  const { project, env } = setup({});
+  const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(shown.status, 0, shown.stderr);
+  const doc = JSON.parse(shown.stdout);
+  const schemaOut = spawnSync(process.execPath, [script, '--schema'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(schemaOut.status, 0, schemaOut.stderr);
+  const schema = JSON.parse(schemaOut.stdout);
+
+  for (const table of [doc.agentModels, schema['x-agents']]) {
+    assert.deepEqual(Object.keys(table), ['claude', 'codex', 'antigravity', 'opencode']);
+    assert.deepEqual(table.claude, { models: ['haiku', 'sonnet', 'opus', 'fable'], efforts: ['medium', 'high', 'xhigh', 'max'] });
+    assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
+    assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
+    assert.equal(typeof table.codex.modelPattern, 'string');
+    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-high']);
+    assert.deepEqual(table.antigravity.efforts, []);
+    const agyModel = new RegExp(table.antigravity.modelPattern);
+    assert.equal(agyModel.test('gemini-4-neon-high'), true);
+    assert.equal(agyModel.test('gemini-4-low'), false);
+    assert.equal(agyModel.test('gemini-4-MINIMAL'), false);
+    assert.deepEqual(table.opencode.models, []);
+    assert.equal(table.opencode.efforts, null);
+    assert.equal(typeof table.opencode.modelPattern, 'string');
+    const ocEffort = new RegExp(table.opencode.effortPattern);
+    assert.equal(ocEffort.test('high'), true);
+    assert.equal(ocEffort.test('low'), false);
+    assert.equal(ocEffort.test('Minimal'), false);
+  }
+});
+
 test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
   const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });

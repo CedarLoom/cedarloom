@@ -204,17 +204,18 @@ Takes an issue out of the queue and wakes the watcher.
 
 ### `cedarloom update`
 
-Updates the plugin in the plugin agent (`pluginAgent`): `claude plugin marketplace update cedarloom` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace upgrade cedarloom` and `codex plugin add cedarloom@cedarloom`, or, as Antigravity has no update command, `agy plugin install` again. Then it restarts a running watcher with the new version.
+Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if everything installed is already at the npm version, `cedarloom update` installs nothing and says the release waits for npm.
 
+- It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
 - It names each worker or scheduled run that `list` shows as `running`, `paused` or `needs-you`: they keep running, and the restarted watcher picks them up from its state.
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
-- Antigravity's install replaces the folder the watcher runs from, so with `antigravity` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
-- Before the restart it installs the command itself at the plugin's new version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command. npm serves a release a few minutes after it is published: until then the install fails, the update says so and exits 1, and running `cedarloom update` again installs it.
+- Antigravity's install replaces the folder the watcher runs from, so with `antigravity` as `pluginAgent` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
+- Before the restart it installs the command itself at the npm version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command.
 
 ### `cedarloom config schema --json`
 
-Prints the JSON Schema of every config key from the plugin's loader: its form, default and description, `x-scopes` (the scopes `config set --scope` writes it in), `x-on-only` (a feature a project config only turns on), `x-project` (the project config's form, for each key the project config also holds) and `x-effect` (a list of `security` and `merging`), described in [Keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys).
+Prints the JSON Schema of every config key from the plugin's loader: its form, default and description, `x-scopes` (the scopes `config set --scope` writes it in), `x-on-only` (a feature a project config only turns on), `x-project` (the project config's form, for each key the project config also holds), `x-effect` (a list of `security` and `merging`) and top-level `x-agents` (known models and valid effort levels per agent), described in [Keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys).
 
 ### `cedarloom config show [--json]`
 
@@ -222,6 +223,7 @@ The config for the current folder, as the loader resolves it: the files it read,
 
 - `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `readyIssues.enabled`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
 - `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
+- `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It also names the repository of the local layer in `repo`.
 
 ### `cedarloom config compare`
@@ -259,12 +261,12 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version;
   - the gh login;
   - the Claude Code version against the plugin's minimum (`engines.claude-code`);
-  - the cswap accounts (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while cswap is not on the PATH or `host.json` sets `usage.enabled` to `false`);
+  - the cswap accounts through the plugin's accounts provider (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while `accounts.claude` is `signed-in`, cswap is not on the PATH, or `host.json` sets `usage.enabled` to `false`);
   - free disk in the home folder against the watcher's 20 GiB floor;
   - the user config;
   - the heartbeat: a `note` line while the user config sets no `notify.heartbeat`; else the time of the watcher's last ping and whether it was sent, from `heartbeat.json` in its state folder, which fails when it was not sent, with `watcher.log` saying why and is skipped before the first ([Heartbeat](../docs/watcher/scheduled.md#heartbeat));
   - the repository and issue providers of the user config, and of each repository whose `repos` entry names its own, each marked `(experimental)` where it is ([Config](../docs/watcher/config.md#keys)); a repository's line fails when the loader refuses its config, and the first line when the installed plugin's loader prints no providers;
-  - each agent's usage lines with their source (Claude's per cswap account from the plugin's usage reader while cswap is on the PATH, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
+  - each agent's usage lines with their source (Claude's per cswap account from the plugin's accounts provider while `accounts.claude` resolves to `cswap`, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
   - a ruleset in each repository the user config names, counted for all of them in one GitHub query per 50 repositories (a `note` line where a private repository without one answers a second read, of its rulesets alone, with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository);
   - the watcher;
@@ -302,7 +304,7 @@ Sets up CedarLoom for this computer and the repository whose top folder is the p
 - `--plan <file>` also saves the plan, with its path and agents, in the file; `--apply <file>` makes a new plan for them and applies it without asking when it is the same as the saved one, else applies nothing and exits 1, so what changed since needs a new approval.
 - It writes the user config as `config set` does, through the loader's check, with a `.bak` backup, and creates the labels through `labels.mts`; when the user config changed since the plan, it applies nothing and exits 1 (run it again for a new plan).
 - Last, it prints the warnings of `skills/setup/scripts/warnings.mts` for the repository and its newest release's tag, and that a machine other people use needs a sandbox or a separate OS user.
-- A config the loader refuses, a folder without `.git` or an origin that names no GitHub repository, no such agent on PATH or a failed gh read plans nothing and exits 1.
+- A config the loader refuses, a folder without `.git` or an origin that names no supported repository, no such agent on PATH or a failed provider read plans nothing and exits 1.
 
 ### `cedarloom usage [--json]`
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { burn, nextUsageSamples, parseUsageSamples, routed, snapshotOf, usageTerms } from '../watcher/account-usage.mts';
 import { parseAgyUsage } from '../providers/agent/antigravity.mts';
-import { parseCswap, parseCswapConfig } from '../providers/agent/claude.mts';
+import { parseCswap, parseCswapConfig } from '../providers/accounts/cswap.mts';
 import { parseCodexAuth, parseCodexRateLimits } from '../providers/agent/codex.mts';
 
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
