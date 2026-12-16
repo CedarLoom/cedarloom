@@ -1252,7 +1252,7 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
 
 // The same candidates or command, whether a grade or a list names them; a grade on OpenCode includes its open-model list, which graded leaves out.
 const reviewerKey = (r: Reviewer, agents: Agent[], grades: Grades) =>
-  JSON.stringify('command' in r ? r.command : [r.candidates, r.grade && agents.includes('opencode') ? (grades.opencode?.[r.grade] ?? []) : []]);
+  JSON.stringify('command' in r ? r.command : [r.candidates, r.grade && agents.includes('opencode') ? (grades.opencode?.[r.grade] ?? []).map((row) => row.model) : []]);
 const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades) =>
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
