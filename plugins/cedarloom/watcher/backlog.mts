@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { resolveConfig } from '../core/config.mts';
 import { gitProgram } from '../core/git.mts';
 import { help } from '../core/help.mts';
-import { hosted, runner } from '../core/registry.mts';
+import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../providers/issues/contract.mts';
 import type { Run } from '../providers/repository/contract.mts';
 import { childEnv, RATE_LIMIT } from './policy.mjs';
@@ -33,12 +33,11 @@ type LogEntry = { plan: string; repo: string; action: string; kind: Kind; issue:
 type View = Issue & { comments: Post[]; blockedBy?: string[] };
 
 const BASE = '.cedarloom/backlog';
-const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
 // The label cedarloom setup creates for an issue the owner parked; the question queue skips it.
 const DEFERRED = 'cl:deferred';
-const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
+const REF = /^((?!\.\.?\/)[A-Za-z0-9_][A-Za-z0-9._-]*\/(?!\.\.?#)[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
@@ -70,7 +69,11 @@ function call(gh: Gh, args: string[], input?: string): string {
 }
 
 const wrapGh = (gh: Gh): Gh => Object.assign((args: string[], input?: string) => call(gh, args, input), gh.of ? { of: (tool: string) => wrapGh(gh.of!(tool)) } : {});
-const hostsOf = (repo: string, gh: Gh) => hosted(resolveConfig({ project: null, repo }).providers, wrapGh(gh));
+const hostsOf = (repo: string, gh: Gh) => {
+  const providers = resolveConfig({ project: null, repo }).providers;
+  const wrapped = wrapGh(gh);
+  return hosted(providers, { repository: wrapped, ...(providers.issues === 'github' ? { issues: wrapped } : {}) });
+};
 
 // Every issue of repo in state through its configured IssueProvider.
 export function fetchIssues(repo: string, state: 'open' | 'closed' | 'all', gh: Gh, now: () => Date) {
@@ -108,7 +111,7 @@ const blockerId = (issues: IssueProvider, plan: Plan, a: Action) => {
 
 export function parsePlan(value: unknown): Plan {
   if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) throw new BadInput('the plan needs an id of letters, digits, dot, dash or underscore');
-  if (typeof value['repo'] !== 'string' || !REPO.test(value['repo'])) throw new BadInput('the plan needs repo as owner/name');
+  if (typeof value['repo'] !== 'string' || !REPO_NAME.test(value['repo'])) throw new BadInput('the plan needs repo as owner/name');
   if (!Array.isArray(value['actions'])) throw new BadInput('the plan needs an actions list');
   const ids = new Set<string>();
   const actions = value['actions'].map((a: unknown): Action => {
@@ -170,7 +173,7 @@ function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
   }
 }
 
-function shows(view: View, plan: Plan, a: Action, me: string): boolean {
+function shows(view: View, plan: Plan, a: Action, me: string, issueProvider: string): boolean {
   const labels = view.labels.map((l) => l.name);
   switch (a.kind) {
     case 'comment': return posted(view, plan, a, me);
@@ -178,7 +181,7 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
     case 'defer': return labels.some((n) => same(n, DEFERRED));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone === a.milestone;
-    case 'close': return view.state === 'CLOSED' && view.stateReason === STATE_REASON[a.reason ?? 'completed'];
+    case 'close': return view.state === 'CLOSED' && (issueProvider !== 'github' || view.stateReason === STATE_REASON[a.reason ?? 'completed']);
     case 'reopen': return view.state === 'OPEN';
     case 'blocked-by': return (view.blockedBy ?? []).some((r) => same(r, refOf(plan, a))) !== (a.unblock === true);
   }
@@ -190,7 +193,7 @@ const shell = (args: string[]) => `gh ${args.map((x) => (/^[\w:./=-]+$/.test(x) 
 function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer = '') {
   const providers = resolveConfig({ project: null, repo }).providers;
   const calls: { args: string[]; input: string | undefined }[] = [];
-  fn(hosted(providers, (args, input) => { calls.push({ args, input }); return answer; }).issues);
+  fn(hosted(providers, { issues: (args, input) => { calls.push({ args, input }); return answer; } }).issues);
   return calls;
 }
 
@@ -228,6 +231,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
     entries.push(entry);
     record(entry);
   };
+  const issueProvider = resolveConfig({ project: null, repo: plan.repo }).providers.issues;
   const { repository: host, issues } = hostsOf(plan.repo, gh);
   const view = (a: Action): View => {
     const v: View = { ...issues.view(plan.repo, a.issue), comments: issues.comments(plan.repo, a.issue, false) };
@@ -249,7 +253,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
         if (open.length) { note(a, 'skipped', { why: `actions on #${a.duplicateOf} not done: ${open.map((c) => c.id).join(', ')}` }); continue; }
       }
       const before = view(a);
-      if (shows(before, plan, a, me)) { note(a, 'done', { why: 'found in place' }); continue; }
+      if (shows(before, plan, a, me, issueProvider)) { note(a, 'done', { why: 'found in place' }); continue; }
       if (a.kind === 'close' && before.state === 'CLOSED') { note(a, 'skipped', { why: `already closed as ${String(before.stateReason)}` }); continue; }
       const expected = entries.toReversed().find((e) => e.plan === plan.id && e.issue === a.issue && e.updatedAt)?.updatedAt ?? a.updatedAt;
       const own = a.note !== undefined ? marked(before, plan, a, me)?.at : undefined;
@@ -260,11 +264,11 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
       if (a.kind === 'blocked-by' && !id.trim()) throw new Error(`no issue id for ${refOf(plan, a)}`);
       act(issues, plan, a, id);
       const after = view(a);
-      if (shows(after, plan, a, me)) note(a, 'done', { updatedAt: after.updatedAt });
+      if (shows(after, plan, a, me, issueProvider)) note(a, 'done', { updatedAt: after.updatedAt });
       else note(a, 'failed', { why: 'a fresh read does not show the change' });
     } catch (e) {
       note(a, 'failed', { why: firstLine(e) });
-      if (e instanceof RateLimited) stopped = firstLine(e);
+      if (e instanceof RateLimited || RATE_LIMIT.test(firstLine(e))) stopped = firstLine(e);
     }
   }
   const done = doneIds();
@@ -282,7 +286,7 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
 
 // Parses a backlog proposals JSON file into normalized ProposalInput items keyed by sorted issue numbers.
 export function parseProposals(value: unknown): { repo: string; proposals: ProposalInput[] } {
-  if (!isObject(value) || typeof value['repo'] !== 'string' || !REPO.test(value['repo'])) throw new BadInput('the proposals file needs repo as owner/name');
+  if (!isObject(value) || typeof value['repo'] !== 'string' || !REPO_NAME.test(value['repo'])) throw new BadInput('the proposals file needs repo as owner/name');
   const list = value['proposals'];
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_PROPOSALS) {
     throw new BadInput(`the proposals file needs a proposals list of 1 to ${MAX_PROPOSALS}: one per decision card or cluster`);
@@ -342,7 +346,7 @@ const isLink = (path: string) => {
 };
 
 function ledgerDir(root: string): string {
-  for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/inventory.partial.json`, `${BASE}/applied.json`]) {
+  for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/inventory.partial.json`, `${BASE}/ledger.json`, `${BASE}/applied.json`]) {
     if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
   }
   const hit = trackedAt(root, BASE);
@@ -425,7 +429,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   const now = () => new Date();
   const state = values.state ?? 'open';
 
-  if (command === 'fetch' && rest.length === 1 && REPO.test(rest[0] ?? '') && !values.plan && !values.apply && !values['dry-run'] && (state === 'open' || state === 'closed' || state === 'all')) {
+  if (command === 'fetch' && rest.length === 1 && REPO_NAME.test(rest[0] ?? '') && !values.plan && !values.apply && !values['dry-run'] && (state === 'open' || state === 'closed' || state === 'all')) {
     const repo = rest[0] ?? '';
     const root = git(cwd, 'rev-parse', '--show-toplevel');
     const dir = ledgerDir(root);

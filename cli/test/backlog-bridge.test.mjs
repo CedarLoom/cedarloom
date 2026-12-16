@@ -75,6 +75,7 @@ test('cli backlog and proposals: parse valid forms and reject invalid arguments'
     ['proposals', 'file'],
     ['proposals', 'dismiss'],
     ['proposals', 'dismiss', 'abcdef012345', '--reason', ''],
+    ['proposals', 'dismiss', 'abcdef012345', '--reason', '--json'],
   ]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }

@@ -5,7 +5,7 @@
 //        node watcher/proposals.mts dismiss <id> [--reason <text>] [--json]
 // Exit 0 ok, 1 refused or failed, 2 bad input.
 import { createHash } from 'node:crypto';
-import { closeSync, constants, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -99,6 +99,7 @@ const MAX_BODY = 6_000;
 const MAX_REASON = 500;
 const PROPOSAL_ID = /^[a-f0-9]{12}$/;
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
 const LOCK_WAIT_MS = 5_000;
 
 export class ProposalBadInput extends Error {}
@@ -158,12 +159,13 @@ export function checkProposal(item: ProposalInput, at: string): ProposalInput {
 function readText(file: string): string | null {
   let fd: number;
   try {
-    fd = openSync(file, constants.O_RDONLY | NOFOLLOW);
+    fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw e;
   }
   try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a regular file`);
     return readFileSync(fd, 'utf8');
   } finally {
     closeSync(fd);
@@ -200,10 +202,48 @@ export function readProposalEvents(file: string = proposalsFile()): ProposalEven
       throw new Error(`${file}:${i + 1}: not a proposal event`);
     }
     const kind = parsed['event'];
-    if (kind !== 'proposal.created' && kind !== 'proposal.dismissed' && kind !== 'proposal.filed') {
+    if (kind === 'proposal.created') {
+      const origin = parsed['origin'];
+      const issues = parsed['issues'];
+      const validIssues = issues === undefined || (Array.isArray(issues) && issues.every((n) => Number.isSafeInteger(n) && (n as number) >= 1));
+      if (
+        typeof origin !== 'string' ||
+        !(ORIGINS as readonly string[]).includes(origin) ||
+        typeof parsed['repo'] !== 'string' ||
+        !REPO_NAME.test(parsed['repo']) ||
+        typeof parsed['key'] !== 'string' ||
+        !parsed['key'] ||
+        typeof parsed['title'] !== 'string' ||
+        typeof parsed['why'] !== 'string' ||
+        typeof parsed['impact'] !== 'string' ||
+        typeof parsed['evidence'] !== 'string' ||
+        typeof parsed['removal'] !== 'boolean' ||
+        typeof parsed['body'] !== 'string' ||
+        !validIssues
+      ) {
+        throw new Error(`${file}:${i + 1}: invalid proposal.created event`);
+      }
+      events.push(parsed as ProposalCreatedEvent);
+    } else if (kind === 'proposal.dismissed') {
+      if (parsed['reason'] !== undefined && typeof parsed['reason'] !== 'string') {
+        throw new Error(`${file}:${i + 1}: invalid proposal.dismissed event`);
+      }
+      events.push(parsed as ProposalDismissedEvent);
+    } else if (kind === 'proposal.filed') {
+      const issue = parsed['issue'];
+      if (
+        typeof parsed['repo'] !== 'string' ||
+        !REPO_NAME.test(parsed['repo']) ||
+        typeof parsed['url'] !== 'string' ||
+        !parsed['url'] ||
+        (issue !== null && (!Number.isSafeInteger(issue) || (issue as number) < 1))
+      ) {
+        throw new Error(`${file}:${i + 1}: invalid proposal.filed event`);
+      }
+      events.push(parsed as ProposalFiledEvent);
+    } else {
       throw new Error(`${file}:${i + 1}: unknown proposal event ${kind}`);
     }
-    events.push(parsed as ProposalEvent);
   }
   return events;
 }
@@ -373,6 +413,20 @@ export function dismissProposal({
   }, LOCK_WAIT_MS);
 }
 
+// Extracts an issue number from a provider URL when the repository provider's parser does not recognize the issue tracker's URL.
+function parseIssueNumber(provider: string, url: string): number | null {
+  let match: RegExpExecArray | null = null;
+  if (provider === 'gitlab' || provider === 'gitea' || provider === 'forgejo' || provider === 'github') {
+    match = /\/issues\/([1-9]\d*)(?:[/?#]|$)/.exec(url);
+  } else if (provider === 'azure') {
+    match = /\/_workitems\/edit\/([1-9]\d*)(?:[/?#]|$)/.exec(url);
+  } else if (provider === 'linear' || provider === 'jira') {
+    match = /\/(?:issue|browse)\/[A-Za-z][A-Za-z0-9_]*-([1-9]\d*)(?:[/?#]|$)/.exec(url);
+  }
+  const n = match ? Number(match[1]) : Number.NaN;
+  return Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
 // Files an open proposal as a tracker issue through its repository's configured IssueProvider and records proposal.filed.
 export function fileProposal({
   id,
@@ -395,10 +449,12 @@ export function fileProposal({
     const body = p.removal
       ? `${p.body}\n\nRemoval: each issue this closes, or whose Done when items it drops, needs the owner's \`cl:removal-ok\` first.`
       : p.body;
-    const { repository, issues } = hosted(resolveConfig({ project: null, repo: p.repo }).providers, gh);
+    const providers = resolveConfig({ project: null, repo: p.repo }).providers;
+    const { repository, issues } = hosted(providers, gh);
     const url = issues.create(p.repo, p.title, [], body).trim();
+    if (!url) throw new Error('issue provider returned no issue URL');
     const parsed = repository.parseWebUrl(url);
-    const issue = parsed?.kind === 'issue' ? parsed.number : null;
+    const issue = parsed?.kind === 'issue' ? parsed.number : parseIssueNumber(providers.issues, url);
     const at = now.toISOString();
     appendEvents(file, [{ event: 'proposal.filed', id: p.id, fingerprint: p.fingerprint, repo: p.repo, issue, url, at }]);
     return { id: p.id, fingerprint: p.fingerprint, repo: p.repo, issue, url, status: 'filed' as const, at };

@@ -610,7 +610,7 @@ function proposalsArgs(args: string[]): Command {
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '', value = rest[i + 1];
       if (arg === '--json' && !json) json = true;
-      else if (arg === '--reason' && reason === undefined && value !== undefined && value !== '') { reason = value; i++; }
+      else if (arg === '--reason' && reason === undefined && value !== undefined && value !== '' && !value.startsWith('-')) { reason = value; i++; }
       else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
       else throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
     }

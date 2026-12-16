@@ -9,7 +9,6 @@ import { applyPlan, fetchIssues, parsePlan, parseProposals, preview, trustedOnly
 import {
   dismissProposal,
   fileProposal,
-  fingerprintOf,
   foldProposals,
   listProposals,
   proposalsFile,
@@ -62,8 +61,9 @@ test('backlog propose writes proposal.created (origin: backlog) to proposals.jso
   const res = spawnSync(process.execPath, [BACKLOG_SCRIPT, 'propose', inputFile], { env, encoding: 'utf8' });
   assert.equal(res.status, 0, res.stderr);
   const out = JSON.parse(res.stdout);
-  const expectedFp1 = fingerprintOf('backlog', 'acme/app', 'issues 2,5');
-  const expectedFp2 = fingerprintOf('backlog', 'acme/app', 'issues 9');
+  // Hardcoded SHA-256 of ["backlog","acme/app","issues 2,5"] and ["backlog","acme/app","issues 9"].
+  const expectedFp1 = 'd5908d724bca6e865ccce56c7d03033154771ff060eaf75c19c263b0c44d5c23';
+  const expectedFp2 = '52f1fe26a7253e854d018e9a6f4dcb0ada20b1f94bb65a09f33ee42396177140';
   assert.equal(out.file, join(stateHome, 'cedarloom', 'watcher', 'proposals.jsonl'));
   assert.deepEqual(out.added.map((a) => a.fingerprint), [expectedFp1, expectedFp2]);
   assert.deepEqual(out.skipped, []);
@@ -164,6 +164,18 @@ test('filing an open proposal creates a tracker issue via IssueProvider, appends
   // Verify JSONL has exactly proposal.created followed by proposal.filed
   const rawLines = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(rawLines.map((e) => e.event), ['proposal.created', 'proposal.filed']);
+});
+
+test('proposals.jsonl rejects malformed proposal events on read and empty URLs on file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'propose-invalid-'));
+  const badFile = join(dir, 'bad.jsonl');
+  writeFileSync(badFile, `${JSON.stringify({ event: 'proposal.created', id: 'abcdef012345', fingerprint: 'a'.repeat(64), at: '2026-12-16T09:00:00Z' })}\n`);
+  assert.throws(() => readProposalEvents(badFile), /invalid proposal\.created event/);
+
+  const goodFile = join(dir, 'good.jsonl');
+  const { proposals } = parseProposals({ repo: 'acme/app', proposals: [card([7])] });
+  const id = recordProposals({ origin: 'backlog', repo: 'acme/app', items: proposals, file: goodFile }).added[0].id;
+  assert.throws(() => fileProposal({ id, file: goodFile, gh: () => '' }), /returned no issue URL/);
 });
 
 test('watcher/backlog.mts fetch stops on RATE_LIMIT without retry and --trusted-only strips untrusted text', () => {
