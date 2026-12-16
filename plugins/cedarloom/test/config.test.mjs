@@ -813,7 +813,9 @@ test('config: sandbox config refusals', (t) => {
   ]) assert.throws(() => resolveConfig(setup({ user })), message);
   assert.throws(() => resolveConfig(setup({ project: { sandboxDomains: ['example.com'] } })), /sandboxDomains: user-only, set it in the user config/);
   on('linux');
-  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt' } })), /sandbox: srt runs on macOS only for now, and this machine runs linux: Linux follows in CedarLoom\/cedarloom#1440/);
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
+  on('win32');
+  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt' } })), /sandbox: srt runs workers on macOS and Linux only, and this machine runs win32/);
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 
@@ -894,4 +896,36 @@ test('config: project session refused, and watch entry session resolves most spe
   assert.match(shown.stdout, /^session: orca$/m);
   assert.match(shown.stdout, /^watch\.owners: acme session orca \(acme\/app session orca \/srv\/app, acme\/cli session terminal \/srv\/cli\)$/m);
   assert.match(shown.stdout, /^watch\.repos: other\/lib session plain \/srv\/lib, other\/custom session \/opt\/my-provider\.mts \/srv\/custom$/m);
+});
+
+test('config: flow gates from the user layer and the local section, field by field over the defaults, each named with its layer', () => {
+  const at = setup({ user: { flow: { gates: { routine: { fixRounds: 3 } }, followUps: 4 }, repos: { 'owner/repo': { flow: { gates: { routine: { recheck: 'never' } } } } } }, origin: 'git@github.com:owner/repo.git' });
+  const { flow, sources } = resolveConfig(at);
+  assert.deepEqual(flow.gates.routine, { review: 1, fixRounds: 3, recheck: 'never', spec: false, securityReview: false });
+  assert.deepEqual(flow.gates.critical, { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true });
+  assert.equal(flow.followUps, 4);
+  assert.deepEqual([sources['flow.gates.routine.fixRounds'], sources['flow.gates.routine.recheck'], sources['flow.followUps'], sources['flow.gates.routine.review']], ['user', 'local', 'user', 'default']);
+  assert.equal(sources.flow, undefined);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { fixRounds: 6 } } } } })), /flow\.gates\.routine\.fixRounds: must be a whole number from 0 to 5/);
+  assert.throws(() => resolveConfig(setup({ user: { flow: { gates: { routine: { recheck: 'often' } } } } })), /flow\.gates\.routine\.recheck: must be one of never, blocking, always/);
+});
+
+test('config: project flow only tightens: against the layers before it, a looser gate or a higher follow-up cap refuses the file', () => {
+  const tighter = resolveConfig(setup({ project: { flow: { gates: { routine: { recheck: 'always', spec: true, securityReview: true }, critical: { fixRounds: 3 } }, followUps: 1 } } }));
+  assert.deepEqual([tighter.flow.gates.routine, tighter.flow.gates.critical.fixRounds, tighter.flow.followUps], [{ review: 1, fixRounds: 1, recheck: 'always', spec: true, securityReview: true }, 3, 1]);
+  assert.equal(tighter.sources['flow.followUps'], 'project');
+  // An equal value is no loosening.
+  assert.equal(resolveConfig(setup({ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 1 } } })).flow.followUps, 1);
+  for (const [files, message] of [
+    [{ project: { flow: { followUps: 3 } } }, /cedarloom\.json: flow\.followUps: 3 is looser than 2 from the layers before it; a project config may only lower it/],
+    [{ project: { flow: { gates: { critical: { recheck: 'blocking' } } } } }, /flow\.gates\.critical\.recheck: blocking is looser than always/],
+    [{ project: { flow: { gates: { critical: { spec: false } } } } }, /flow\.gates\.critical\.spec: false is looser than true/],
+    [{ project: { flow: { gates: { routine: { review: 0 } } } } }, /flow\.gates\.routine\.review: 0 is looser than 1/],
+    [{ project: { flow: { gates: { critical: { fixRounds: 1 } } } } }, /flow\.gates\.critical\.fixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
+    [{ project: { flow: { gates: { routine: { fixRounds: 2 } } } } }, /flow\.gates\.routine\.fixRounds: 2 differs from 1 from the layers before it: the fix rounds of routine and elevated work are the user's to set/],
+    [{ project: { flow: { gates: { routine: { fixRounds: 0 } } } } }, /flow\.gates\.routine\.fixRounds: 0 differs from 1/],
+    // Against a user value stricter than the default.
+    [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
+    [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],
+  ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
 });

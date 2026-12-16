@@ -77,7 +77,7 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
     process.kill(record().pid, 'SIGKILL');
     await until(() => log().includes('watcher ended: '));
     assert.match(log(), /Z error watcher ended: signal SIGKILL after \d+ s, 0 workers alive, restart in 10 s\n/);
-    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [] });
+    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
     assert.equal(run('status').running, false);
     assert.equal(log().match(/ started\n/g).length, 1);
   } finally {
@@ -156,7 +156,7 @@ test('watcher: service start and stop: start writes and loads the launchd agent,
 </plist>
 `);
       assert.deepEqual(called(), [`launchctl print gui/${uid}`, `launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`, `launchctl bootstrap gui/${uid} ${file}`]);
-      assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [] });
+      assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [], kept: [] });
       assert.deepEqual(called().slice(4), [`launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`]);
       assert.equal(existsSync(file), false);
     } else {
@@ -182,7 +182,7 @@ KillMode=process
 WantedBy=default.target
 `);
       assert.deepEqual(called(), [`launchctl print gui/${uid}`, 'systemctl --user show-environment', `loginctl show-user ${uid} --property=Linger --value`, `systemctl --user enable ${file}`, 'systemctl --user daemon-reload', 'systemctl --user restart cedarloom-watcher.service']);
-      assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [] });
+      assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [], kept: [] });
       assert.deepEqual(called().slice(6), ['systemctl --user disable --now cedarloom-watcher.service', 'systemctl --user daemon-reload']);
       assert.equal(existsSync(file), false);
     }
@@ -233,7 +233,7 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
     await until(() => record().pid !== undefined);
     process.kill(record().pid, 'SIGTERM');
     await until(() => log().includes('restart in'));
-    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [] });
+    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [], kept: [] });
     const lines = log().split('\n').filter((l) => /^\S+Z \w+ /.test(l));
     assert.equal(lines.length, 4, log());
     assert.match(lines[0], /^\S+Z error started$/);

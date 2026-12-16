@@ -13,6 +13,34 @@ export const REMOVAL = "a removal of an issue without the owner's consent (a clo
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
 export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
+// GitLab's (gitlab.mts): no consent path, so a removal or description edit needs allowRemovals. GL_UNREAD: a text GitLab may run quick
+// actions from (a description or note) or a request body that may set labels, which the guard cannot read.
+export const GL_ADMIN = 'a GitLab admin operation';
+export const GL_TOKEN = 'a command that prints or changes a GitLab token or CI secret';
+export const GL_REMOVAL = "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)";
+export const GL_BODY = 'a GitLab issue description edit that may drop Done when items';
+export const GL_UNREAD = 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)';
+// Gitea's and Forgejo's (gitea.mts): no consent path either, so a removal or body edit needs allowRemovals.
+export const GT_ADMIN = 'a Gitea or Forgejo admin operation';
+export const GT_TOKEN = 'a command that prints or changes a Gitea or Forgejo token or a runner registration token';
+export const GT_REMOVAL = "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)";
+export const GT_BODY = 'a Gitea or Forgejo issue body edit that may drop Done when items';
+// Azure DevOps' (azure.mts): no consent path either, so a work item removal or description edit needs allowRemovals. AZ_UNREAD: a value
+// or request body that may complete a pull request, remove a work item or set its tags, which the guard cannot read.
+export const AZ_ADMIN = 'an Azure DevOps admin operation';
+export const AZ_TOKEN = 'a command that prints or changes an Azure or Azure DevOps token or sign-in';
+export const AZ_REMOVAL = "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)";
+export const AZ_BODY = 'an Azure DevOps work item description edit that may drop Done when items';
+export const AZ_UNREAD = 'an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)';
+// Linear's (linear.mts): no consent path either.
+export const LN_ADMIN = 'a Linear admin operation or token (webhooks, integrations, teams, members, workflow states, API keys, OAuth)';
+export const LN_REMOVAL = "a removal of a Linear issue without the owner's consent (a delete, an archive, a duplicate relation or a state change)";
+export const LN_BODY = 'a Linear issue description edit that may drop Done when items';
+// Jira's (jira.mts): no consent path either.
+export const JR_ADMIN = 'a Jira admin operation';
+export const JR_TOKEN = 'a command that changes an Atlassian sign-in';
+export const JR_REMOVAL = "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)";
+export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
 export const CONSENT = 'cl:removal-ok';
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 export const UNCAPPED = 'cl:uncapped';
@@ -20,9 +48,22 @@ export const UNCAPPED = 'cl:uncapped';
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
-  [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}, on GitHub.`,
+  [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}.`,
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
+  [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',
+  [GL_BODY]: 'Ask the owner: they edit it on GitLab, or set allowRemovals in the user config.',
+  [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
+  [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
+  [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or set allowRemovals in the user config.',
+  [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or set allowRemovals in the user config.',
+  [AZ_REMOVAL]: 'Ask the owner: they do it on Azure DevOps, or set allowRemovals in the user config.',
+  [AZ_BODY]: 'Ask the owner: they edit it on Azure DevOps, or set allowRemovals in the user config.',
+  [LN_REMOVAL]: 'Ask the owner: they do it on Linear, or set allowRemovals in the user config.',
+  [LN_BODY]: 'Ask the owner: they edit it on Linear, or set allowRemovals in the user config.',
+  [JR_REMOVAL]: 'Ask the owner: they do it on Jira, or set allowRemovals in the user config.',
+  [JR_BODY]: 'Ask the owner: they edit it on Jira, or set allowRemovals in the user config.',
+  [AZ_UNREAD]: 'Give the values literally, without @file, $ or a backtick.',
 };
-// The mark the shell reader puts at the end of a word holding query= or "query" that a substitution or a parameter expansion
+// The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';

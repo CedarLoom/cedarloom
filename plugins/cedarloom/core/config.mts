@@ -6,7 +6,7 @@
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
 // --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
-// SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
+// SessionStart hook's JSON, its context holding the gates line of each risk class: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (providers/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
@@ -29,10 +29,11 @@ import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage,
 import { readUsage } from '../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
+import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
 import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
-import { RISKS, type Risk } from './flow.mts';
+import { FLOW, GATE_FIELDS, looser, RECHECKS, RISKS, type Flow, type Risk } from './flow.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -57,14 +58,14 @@ export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
 // a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -113,7 +114,8 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate'
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'reviewBots'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'reviewBots', 'flow'].includes(k)),
+  'flow.followUps', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -141,7 +143,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests labelled needs-owner at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { review: [0, 1], fixRounds: [0, 5], followUps: [0, 10], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -233,6 +235,8 @@ type Resolved = {
   // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
   reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
   dispatchWorkflows: string[];
+  // The review gates per risk class and the follow-up cap (core/flow.mts), field by field from the last layer that sets it.
+  flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
   // The capabilities whose provider is experimental, untested against a live account.
@@ -247,6 +251,7 @@ type Resolved = {
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   maxNeedsOwner: number;
+  mergeHours: string;
   workerPermissionMode: string;
   // The plugins a Claude worker loads besides CedarLoom, and the source of each credential of a sandboxed worker, null when unset:
   // tokens holds the set ones by provider name.
@@ -547,6 +552,28 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
   return found;
 }
 
+// The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
+// tighter is checked against the layers before it on resolving.
+function flowErrors(flow: unknown, path: string, ignored?: string[]): string[] {
+  const bad = unknownKeys(flow, path, ['gates', 'followUps'], ignored);
+  if (bad.length || !isObject(flow)) return bad;
+  const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
+  const gates = flow['gates'];
+  if (gates === undefined) return found;
+  const badGates = unknownKeys(gates, `${path}.gates`, [...RISKS], ignored);
+  if (badGates.length || !isObject(gates)) return [...found, ...badGates];
+  for (const risk of RISKS.filter((r) => gates[r] !== undefined)) {
+    const gate = gates[risk];
+    const at = `${path}.gates.${risk}`;
+    const badGate = unknownKeys(gate, at, GATE_FIELDS, ignored);
+    if (badGate.length || !isObject(gate)) { found.push(...badGate); continue; }
+    for (const key of ['review', 'fixRounds'] as const) if (gate[key] !== undefined && !isWhole(gate[key], RANGE[key])) found.push(`${at}.${key}: ${wholeRule(RANGE[key])}`);
+    for (const key of ['spec', 'securityReview'] as const) if (gate[key] !== undefined && typeof gate[key] !== 'boolean') found.push(`${at}.${key}: must be true or false`);
+    found.push(...oneOf(gate['recheck'], RECHECKS, `${at}.recheck`));
+  }
+  return found;
+}
+
 // A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
 function placed(at: string): { kind: number; place: number } {
   const [, twice, day = '', date, hours, minutes] = AT.exec(at) ?? [];
@@ -590,6 +617,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       }
     }
   }
+  if (section['flow'] !== undefined) found.push(...flowErrors(section['flow'], `${prefix}flow`, ignored));
   const providers = section['providers'];
   if (providers !== undefined) {
     const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
@@ -742,6 +770,8 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], [1, MAX_OPEN])) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
   if (doc['maxNeedsOwner'] !== undefined && !isWhole(doc['maxNeedsOwner'], [1, MAX_OPEN])) found.push(`maxNeedsOwner: must be a whole number from 1 to ${MAX_OPEN}`);
+  const hours = doc['mergeHours'];
+  if (hours !== undefined && !(typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) !== hours.slice(6))) found.push('mergeHours: must be a window of local time as HH:MM-HH:MM, its start and end different');
   const mode = doc['workerPermissionMode'];
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const workers = doc['workers'];
@@ -763,13 +793,13 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
-  // A sandbox wraps the plain session provider's workers only; srt runs on macOS until CedarLoom/cedarloom#1440.
+  // A sandbox wraps the plain session provider's workers only; srt runs on macOS and Linux.
   const box = doc['sandbox'];
   const unknownBox = box === undefined ? null : refusal('sandbox', box);
   if (unknownBox) found.push(unknownBox);
   else if (box !== undefined && box !== 'none') {
     if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
-    if (box === 'srt' && process.platform !== 'darwin') found.push(`sandbox: srt runs on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`);
+    if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
   }
   const domains = doc['sandboxDomains'];
   // An empty list would read as no hosts and open the network: only a missing key means open.
@@ -1307,6 +1337,19 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       ...(models ? { models: models.map((c) => candidate(c)) } : {}),
     };
   }
+  // The project config only tightens the flow: each of its values is held against the value of the layers before it.
+  const loosened: string[] = [];
+  const flowValue = <T,>(keys: string[], fallback: T, why: (value: T, before: T) => string | null): T => {
+    const before = lastOf(owners, ['flow', ...keys], fallback);
+    const value = repoFile ? lastOf([repoFile], ['flow', ...keys], before) : before;
+    const reason = why(value, before);
+    if (reason) loosened.push(`flow.${keys.join('.')}: ${String(value)} ${reason}`);
+    return value;
+  };
+  const flow: Flow = {
+    followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
+    gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
+  };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
     owners: Object.fromEntries(entries(given.owners ?? {}).map(([login, o]) => {
@@ -1327,7 +1370,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const value = lowered?.[key];
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
-  if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
+  const refused = [...sooner, ...loosened];
+  if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
@@ -1405,6 +1449,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     trustedAuthors,
     reviewBots,
     dispatchWorkflows,
+    flow,
     providers,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
@@ -1418,6 +1463,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
+    mergeHours: (user['mergeHours'] as string | undefined) ?? MERGE_HOURS,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
     workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret | AppSource> } | undefined)?.tokens ?? {})) as Record<string, Secret | AppSource>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session,
@@ -1446,12 +1492,12 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
 const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'ownerAsk'>;
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'ownerAsk' | 'flow'>;
 
 // The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = readUsage): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = readUsage): string {
   const fallback = defaultModel(agent);
   // A role's model on agent, without reading usage: a grade's row there, else its first candidate there.
   const onAgent = (r: Role) => {
@@ -1483,6 +1529,12 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots'>, 
   return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research). Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
+// The gates of each risk class by their names in flow.gates, as the workflow skill reads them: for a session and in a worker's brief.
+export const gatesLine = ({ gates }: Flow) => `CedarLoom gates: ${RISKS.map((r) => {
+  const { review, fixRounds, recheck, spec, securityReview } = gates[r];
+  return `${r} review ${review}, fixRounds ${fixRounds}, recheck ${recheck}${spec ? ', spec' : ''}${securityReview ? ', securityReview' : ''}`;
+}).join('; ')}.`;
+
 // What a worker may decide in place of asking at each ownerAsk level (docs/watcher/config.md#owner-asks), the one place a brief takes it from.
 const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
 const ASK_RULES: Record<OwnerAsk, string> = {
@@ -1492,7 +1544,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
   bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the guard keeps from you) goes in `question`.',
 };
 
-// The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, each
+// The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, the gates line, each
 // reviewer with its run line where it has one, trustedAuthors and the ownerAsk level with what it lets the worker decide, so the
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.
@@ -1507,6 +1559,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
   return [
     'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',
     `- ${modelLine(result, agent, read)}`,
+    `- ${gatesLine(result.flow)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
     `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings at ${RISKS.filter((r) => result.reviewBots.fix[r]).join(', ') || 'no risk class'}`,
@@ -1607,7 +1660,7 @@ function main() {
     const roles = modelLine(result, name as Agent);
     // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
-    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
+    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, gatesLine(result.flow), notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
@@ -1646,6 +1699,9 @@ function main() {
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
+  const layerOf = (key: string) => result.sources[`flow.${key}`];
+  console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')})`);
+  for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
@@ -1656,6 +1712,7 @@ function main() {
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
+  console.log(`mergeHours: ${result.mergeHours}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`workers.plugins: ${list(result.workers.plugins)}`);
@@ -1721,10 +1778,12 @@ const EFFECTS: Record<string, Effect[]> = {
   regenerate: ['security'],
   trustedAuthors: ['security', 'merging'],
   reviewBots: ['merging'],
+  flow: ['merging'],
   merge: ['merging'],
   ownerAsk: ['merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
+  mergeHours: ['merging'],
   watch: ['security', 'merging'],
 };
 type Schema = Record<string, unknown>;
@@ -1795,8 +1854,18 @@ function configSchema(): Schema {
     trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
     reviewBots: fields({
       logins: { type: 'array', items: strings, default: d.reviewBots.logins, description: 'The review bots whose threads and texts the watcher\'s follow-ups fix; they add up over the layers.' },
-      fix: fields(Object.fromEntries(RISKS.map((r) => [r, bool(`true: follow-ups fix the review bots' findings on a ${r} pull request; false sends them to you. Off where any layer turns it off.`, d.reviewBots.fix[r])])), 'Whether follow-ups fix the review bots\' findings, per risk class of the pull request.'),
+      fix: fields(Object.fromEntries(RISKS.map((r) => [r, bool(`true: follow-ups fix the review bots' findings on ${r === 'elevated' ? 'an' : 'a'} ${r} pull request; false sends them to you. Off where any layer turns it off.`, d.reviewBots.fix[r])])), 'Whether follow-ups fix the review bots\' findings, per risk class of the pull request.'),
     }, 'The review bots and the risk classes at which follow-ups fix their findings.'),
+    flow: fields({
+      gates: fields(Object.fromEntries(RISKS.map((r) => [r, fields({
+        review: whole(RANGE.review, `The reviews of ${r === 'elevated' ? 'an' : 'a'} ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
+        fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`, d.flow.gates[r].fixRounds),
+        recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always.' },
+        spec: bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec),
+        securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
+      }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
+      followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
+    }, 'The review gates per risk class and the follow-up cap; a project config may only tighten them.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
@@ -1832,6 +1901,7 @@ function configSchema(): Schema {
     maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers labelled needs-owner at which no ready issue starts.', d.maxNeedsOwner),
+    mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({
       plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' },
@@ -1839,7 +1909,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS, Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),

@@ -2,11 +2,17 @@
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
 import { FILLED } from './categories.mts';
-import { apiCategory, githubEndpoint, type Mutations } from './github.mts';
+import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
+import { apiCategory, githubEndpoint, positionals } from './github.mts';
+import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
+import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
+import { jiraApiCategory, jiraEndpoint } from './jira.mts';
+import { linearApiCategory, linearEndpoint } from './linear.mts';
 
-// The API judges: a provider's endpoint for a URL's host and path, null where the host is not its API's, and its category of a
-// request there.
-const APIS = [{ endpoint: githubEndpoint, category: apiCategory }];
+// The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
+// category of a request there. alone: a URL the provider claims is judged by its rules alone (GitHub names its API hosts); the
+// others claim paths on any host, so each that claims a URL judges it.
+const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }, { endpoint: azureEndpoint, category: azureApiCategory, alone: false }, { endpoint: linearEndpoint, category: linearApiCategory, alone: false }, { endpoint: jiraEndpoint, category: jiraApiCategory, alone: false }];
 
 // A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
 // part stays unread, its GraphQL query where the body names one, and the body's raw texts.
@@ -41,6 +47,14 @@ function body(values: Value[]): Pick<Request, 'fields' | 'input' | 'query' | 'ra
 }
 
 
+// A URL with query-string parameters added (each name=value, encoded), before any #fragment.
+function withQuery(url: string, params: string[]) {
+  if (!params.length) return url;
+  const hash = url.indexOf('#');
+  const [base, fragment] = hash < 0 ? [url, ''] : [url.slice(0, hash), url.slice(hash)];
+  return `${base}${base.includes('?') ? '&' : '?'}${params.join('&')}${fragment}`;
+}
+
 // curl's options that take a value (curl --help all, 8.7.1): short letters and long names. One left out reads its value as a URL,
 // which refuses at most a call whose value names an API endpoint; a flag listed here would hide the URL after it.
 const CURL_SHORT = new Set('AbcCdDeEFHKmoPQrtTuUwxXyYz');
@@ -52,21 +66,26 @@ const CURL_RAW_DATA = new Set(['data-raw']);
 const CURL_UNREAD_DATA = new Set(['data-urlencode', 'form', 'form-string']);
 
 // The requests of a curl call (its words after curl): options apply to the URLs up to -: (--next), which starts a new set. The method
-// is -X's, else PUT with -T, HEAD with -I, GET with -G, POST with a data option, else GET. With -G the data goes into the query. A URL
+// is -X's, else PUT with -T, HEAD with -I, GET with -G, POST with a data option, else GET. With -G the data goes into the query, and
+// --url-query adds to it. A URL
 // is also sent with the path --request-target names, and one ending in / with each -T file's name after it. --expand-<option> sets
 // <option> from variables (--variable): its value counts as written, a body from it as unread.
-const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], target: '', head: false, get: false });
+const NEW_SET = () => ({ method: '', urls: [] as string[], data: [] as Value[], files: [] as string[], query: [] as string[], unreadQuery: false, target: '', head: false, get: false });
 function curl(args: string[]): Request[] {
   const out: Request[] = [];
   let set = NEW_SET();
   const finish = () => {
-    const { method, urls, data, files, target, head, get } = set;
+    const { method, urls, data, files, query, unreadQuery, target, head, get } = set;
     const verb = method || (files.length ? 'PUT' : head ? 'HEAD' : get ? 'GET' : data.length ? 'POST' : 'GET');
-    const sent = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
+    const read = get && !method ? body([]) : files.length ? { ...body(data), input: true } : body(data);
+    // A query value from a file leaves the request unread, whatever its method.
+    const sent = unreadQuery ? { ...read, input: true } : read;
     for (const url of urls) {
       const origin = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/)?[^/?#]*/.exec(url)?.[0] ?? '';
       const named = url.endsWith('/') ? files.filter((f) => f !== '-').map((f) => url + (f.split('/').pop() ?? '')) : [];
-      for (const each of [url, ...(target ? [origin + (target.startsWith('/') ? target : `/${target}`)] : []), ...named]) out.push({ method: verb, url: each, ...sent });
+      // --request-target is sent as written, without the --url-query parameters.
+      for (const each of [url, ...named]) out.push({ method: verb, url: withQuery(each, query), ...sent });
+      if (target) out.push({ method: verb, url: origin + (target.startsWith('/') ? target : `/${target}`), ...read });
     }
     set = NEW_SET();
   };
@@ -75,6 +94,13 @@ function curl(args: string[]): Request[] {
     else if (name === 'url') set.urls.push(value);
     else if (name === 'request-target') set.target = value;
     else if (name === 'upload-file') set.files.push(value);
+    // --url-query adds name=content to the query string, content encoded unless + comes first; one from a file (name@file) is unread.
+    else if (name === 'url-query') {
+      const at = value.indexOf('=');
+      if (expanded || value.includes(FILLED) || /^\+?[^=]*@/.test(value)) set.unreadQuery = true;
+      else if (value.startsWith('+')) set.query.push(value.slice(1));
+      else set.query.push(at < 0 ? encodeURIComponent(value) : at === 0 ? encodeURIComponent(value.slice(1)) : `${value.slice(0, at)}=${encodeURIComponent(value.slice(at + 1))}`);
+    }
     else if (CURL_FILE_DATA.has(name)) set.data.push({ text: value, unread: expanded || value.startsWith('@') });
     else if (CURL_RAW_DATA.has(name)) set.data.push({ text: value, unread: expanded });
     else if (CURL_UNREAD_DATA.has(name)) set.data.push({ text: value, unread: true });
@@ -196,23 +222,36 @@ function httpie(args: string[]): Request[] {
   const [url, ...items] = named ? words.slice(1) : words;
   if (url === undefined) return [];
   const fields: string[] = [];
+  const params = new URLSearchParams();
+  // The data items as written, for the judges' raw texts; headers and query items are no body.
+  const sentItems: string[] = [];
   let query: string | null = null;
   let data = raw.length > 0;
   let input = false;
+  let unreadQuery = false;
   for (const item of items) {
     const at = Math.min(...[':', '=', '@', ';'].map((c) => item.indexOf(c)).filter((n) => n >= 0));
     const separator = SEPARATORS.find((s) => item.startsWith(s, at));
-    if (!Number.isFinite(at) || !separator || [':', ';', '=='].includes(separator)) continue;
-    data = true;
+    if (!Number.isFinite(at) || !separator || [':', ';'].includes(separator)) continue;
     const key = item.slice(0, at);
     const value = item.slice(at + separator.length);
+    // name==value adds to the query string; one the shell fills in leaves the request unread.
+    if (separator === '==') {
+      if (value.includes(FILLED)) unreadQuery = true;
+      params.append(key, value);
+      continue;
+    }
+    data = true;
+    sentItems.push(item);
     if (separator === '=') {
       fields.push(`${key}=${value}`);
       // A query the shell fills in stays unread.
       if (key === 'query' && !value.includes(FILLED)) query = value;
     } else if (separator === ':=') {
       try {
-        fields.push(`${key}=${fieldText(JSON.parse(value))}`);
+        const parsed: unknown = JSON.parse(value);
+        fields.push(`${key}=${fieldText(parsed)}`);
+        if (key === 'query' && typeof parsed === 'string' && !value.includes(FILLED)) query = parsed;
       } catch {
         input = true;
       }
@@ -220,42 +259,61 @@ function httpie(args: string[]): Request[] {
   }
   const stdin = !data && !ignoreStdin;
   const method = named ? words[0]!.toUpperCase() : data || stdin ? 'POST' : 'GET';
-  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: items };
-  return [{ method, url, ...sent }];
+  const sent = raw.length ? body(raw) : { fields, input: input || stdin, query, raw: sentItems };
+  const added = params.toString();
+  return [{ method, url: withQuery(url, added ? [added] : []), ...sent, input: sent.input || unreadQuery }];
+}
+
+// The request of an az rest call (its words after rest): --method (GET by default, POST with a body), --url or --uri, --body (@file
+// unread) and --uri-parameters added to the query string, each by any prefix of its name as az reads it.
+function azRest(args: string[]): Request[] {
+  const last = (long: string, short = '') => azOption(args, long, short).flat().at(-1);
+  const url = last('url', 'u') ?? last('uri');
+  if (url === undefined) return [];
+  const text = last('body', 'b');
+  const method = (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
+  const params = [...azOption(args, 'uri-parameters'), ...azOption(args, 'url-parameters')].flat();
+  return [{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }];
 }
 
 // The clients by program name.
 export const CLIENTS: Record<string, (args: string[]) => Request[]> = { curl, wget, http: httpie, https: httpie };
 
-// A URL's host in lower case without a trailing dot, and its path with dot segments resolved and percent escapes decoded, as the
-// server reads them; a URL without a scheme reads as http, as the clients take it. null for a URL that does not parse.
-function target(url: string): { host: string; path: string } | null {
+// A URL's host in lower case without a trailing dot, its path with dot segments resolved and repeated slashes squeezed, as the servers
+// read it, its percent escapes left for each API's endpoint to decode, and its query string (?... or ''); a URL without a scheme reads
+// as http, as the clients take it. null for a URL that does not parse.
+function target(url: string): { host: string; path: string; query: string } | null {
   try {
     const parsed = new URL(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(url) ? url : `http://${url}`);
-    let path = parsed.pathname;
-    try {
-      path = decodeURIComponent(path);
-    } catch {
-      // A malformed escape stays as written.
-    }
-    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path };
+    return { host: parsed.hostname.toLowerCase().replace(/\.$/, ''), path: parsed.pathname.replace(/\/{2,}/g, '/'), query: parsed.search };
   } catch {
     return null;
   }
 }
 
-// The category of an HTTP client call (its program and words after it), or null: the first refused request's. whole: the mutations of
-// the whole tool command; allow: allowRemovals.
-export function httpCategory(program: string, args: string[], whole: Mutations, allow: boolean) {
-  for (const request of CLIENTS[program]?.(args) ?? []) {
+// The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
+// API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: allowRemovals.
+export const httpCategory = (program: string, args: string[], command: string, allow: boolean) => judged(CLIENTS[program]?.(args) ?? [], command, allow);
+
+// The category of an az call's rest command (az rest), or null for any other az command.
+export function azRestCategory(args: string[], command: string, allow: boolean) {
+  const { words, rest } = positionals(args, false);
+  return words[0] === 'rest' ? judged(azRest(rest), command, allow) : null;
+}
+
+// The category of a client's requests, or null: the first refused request's.
+function judged(requests: Request[], command: string, allow: boolean) {
+  for (const request of requests) {
     const at = target(request.url);
     if (!at) continue;
     for (const api of APIS) {
-      const endpoint = api.endpoint(at.host, at.path);
+      const endpoint = api.endpoint(at.host, at.path, at.query);
       if (endpoint === null) continue;
-      const unread = request.input || (request.raw.length > 0 && request.query === null);
-      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, whole, allow);
+      // A URL whose query= the shell fills in carries the mark FILLED, which the URL parser encodes away.
+      const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
+      const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
       if (found) return found;
+      if (api.alone) break;
     }
   }
   return null;

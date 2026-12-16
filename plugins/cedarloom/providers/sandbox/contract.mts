@@ -23,8 +23,9 @@ export type Tokens = { claude: string; providers: Record<string, string> };
 // tokens to the worker's CLIs where they read them, for the host env names; wrap calls it, and run again with each renewed token.
 // reach: the host folders and files its worker reads beside its job, for env (its PATH), the programs it runs and the config home,
 // real paths; none for none, whose worker reaches everything. proxied: whether job's network goes through the proxy its runner hosts
-// (job's port).
-export type SandboxProvider = { name: string; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; tokens?: (job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) => void; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
+// (job's port). excluded: the paths in the worktree its job's clone keeps out of git (info/exclude), which the sandbox may leave
+// behind. remove: drops what the sandbox keeps for the job in folder dir outside that folder, as the job goes.
+export type SandboxProvider = { name: string; excluded?: string[]; remove?: (dir: string) => void; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; tokens?: (job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) => void; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
 
 export const SANDBOXES = ['none', 'srt'];
 const PROVIDERS: Record<string, SandboxProvider> = { none, srt };
