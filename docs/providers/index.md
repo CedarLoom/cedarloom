@@ -14,7 +14,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | [Linear](#linear) | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 | [Jira](#jira) | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
 | [GitLab](#gitlab) | experimental | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
-| [Gitea and Forgejo](#gitea-and-forgejo) | experimental | none | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
+| [Gitea and Forgejo](#gitea-and-forgejo) | experimental | `gitea`, `forgejo` | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
 | [Azure DevOps](#azure-devops) | experimental | none | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
@@ -90,12 +90,17 @@ How it maps GitLab:
 
 ## Gitea and Forgejo
 
-The `gitea` and `forgejo` issue providers (`experimental`, guarded) share one implementation over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`); sandboxed workers read `workers.tokens.gitea` or `workers.tokens.forgejo`.
+The `gitea` and `forgejo` repository and issue providers (`experimental`, guarded) share one implementation per capability over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`); sandboxed workers read `workers.tokens.gitea` or `workers.tokens.forgejo`.
 
-Use `owner/repo` as the repository identifier. Blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id. Non-owner commenters report `association: 'NONE'`, so list trusted accounts in `trustedAuthors`.
+Use `owner/repo` as the repository identifier.
+
+- **Repository:** squash merges are pinned with `head_commit_id`, auto-merge is never requested (`merge_when_checks_succeed` is never sent, and `disableAutoMerge` cancels any scheduled merge), commit statuses map to checks, Actions runs and jobs are read where the server exposes them (404/501 degrades gracefully), review thread resolution and replies report `unsupported` on servers that lack those endpoints, security alerts return none, and merge queues are unsupported. Open pull requests expose no speculative test merge commit. The `srt` [sandbox](sandbox.md) sets git's credential helper for GitHub alone, so a sandboxed worker cannot push to Gitea or Forgejo.
+- **Issues:** blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id. Non-owner commenters report `association: 'NONE'`, so list trusted accounts in `trustedAuthors`.
 
 ```sh
+cedarloom config set --scope local providers.repository gitea
 cedarloom config set --scope local providers.issues gitea
+cedarloom config set --scope local providers.repository forgejo
 cedarloom config set --scope local providers.issues forgejo
 ```
 

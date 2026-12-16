@@ -163,7 +163,7 @@ function prOf(pr: unknown, origin: () => string): string {
   } catch (e) {
     throw new Error(`${RESULT}: pr not checked: ${(e as Error).message}`);
   }
-  if (matched === undefined) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on a configured host: set GH_HOST or GITLAB_HOST for an origin on another host`);
+  if (matched === undefined) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on a configured host`);
   const { repo, links } = matched;
   const link = typeof pr === 'string' ? links.parseWebUrl(pr) : undefined;
   const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr as number : link?.kind === 'pullRequest' && link.repo.toLowerCase() === repo.toLowerCase() ? link.number : undefined;
