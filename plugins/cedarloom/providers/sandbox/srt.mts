@@ -29,7 +29,7 @@ const LINKS = ['/var', '/tmp', '/etc'];
 const DEVICES = ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
 // Denied for reading even below an allow that covers them: keys, tokens, the agents' own homes, and the container engines, whose
 // sockets would be a way out. In the home folder, then elsewhere.
-const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima'];
+const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima', '.rd', '.local/share/containers', '.config/containers'];
 const SECRET_PATHS = ['/private/tmp/podman', '/private/var/run/docker.sock'];
 // The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';

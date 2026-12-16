@@ -285,7 +285,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual(settings, {
     network: { allowedDomains: ['models.example.com'], deniedDomains: [], strictAllowlist: true },
     filesystem: {
-      denyRead: ['/', ...['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima'].map((name) => join(hostHome, name)), '/private/tmp/podman', '/private/var/run/docker.sock'],
+      denyRead: ['/', ...['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima', '.rd', '.local/share/containers', '.config/containers'].map((name) => join(hostHome, name)), '/private/tmp/podman', '/private/var/run/docker.sock'],
       allowRead: [...SYSTEM_ROOTS, '/var', '/tmp', '/etc', '/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd', join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), join(clone, '.git', 'objects'), PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))],
       allowWrite: [worktree, home, tmp],
       denyWrite: [join(worktree, '.cedarloom', 'brief.md'), join(home, '.cedarloom'), join(tmp, '.cedarloom'), join(dir, 'signing')],
