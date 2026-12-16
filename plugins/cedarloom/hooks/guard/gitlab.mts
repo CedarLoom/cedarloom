@@ -211,7 +211,7 @@ export function gitlabEndpoint(_host: string, path: string, query = ''): string 
   if (at >= 0) return `/${written.slice(at).join('/')}${query}`;
   // A path whose slashes are all encoded (api%2Fv4%2F...) is read decoded too, where a server may route it so.
   const decoded = decode(path);
-  return decoded !== path && decoded.includes('/api/') ? gitlabEndpoint(_host, decoded, query) : null;
+  return decoded !== path && decoded.includes('/api/') ? gitlabEndpoint('', decoded, query) : null;
 }
 
 // glab api options that take a value as the next word.
