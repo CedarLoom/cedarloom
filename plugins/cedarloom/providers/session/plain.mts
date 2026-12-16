@@ -671,8 +671,8 @@ export function appBotLogin(app: { client: string; key: { file: string } | { com
   const clones = [...Object.values(resolved.watch.repos).map((r) => r.path), ...Object.values(resolved.watch.owners).flatMap((o) => Object.values(o.repos ?? {}).map((r) => r.path))].filter((path): path is string => typeof path === 'string');
   const home = env['HOME'] && isAbsolute(env['HOME']) ? env['HOME'] : homedir();
   const dataHome = env['XDG_DATA_HOME'] && isAbsolute(env['XDG_DATA_HOME']) ? env['XDG_DATA_HOME'] : join(home, '.local', 'share');
-  const writable = [stateFolder(env), join(dataHome, 'cedarloom', 'clones'), ...clones.flatMap((clone) => [clone, `${clone}.worktrees`]), join(configHome(env), 'cedarloom')].map(realOr);
-  const readable = [PLUGIN, process.execPath].map(realOr);
+  const writable = [stateFolder(env), join(dataHome, 'cedarloom', 'clones'), ...clones.flatMap((clone) => { const real = realOr(clone); return [real, `${real}.worktrees`]; }), join(configHome(env), 'cedarloom')].map(realOr);
+  const readable = [...(sandbox(resolved.sandbox).reach?.(env, [], configHome(env)) ?? []), PLUGIN, process.execPath].map(realOr);
   const deadline = Date.now() + COMMANDS_MS;
   const [path = '', ...args] = 'file' in app.key ? [app.key.file] : app.key.command;
   const where = (root: string) => new Error(`workers.tokens.github.app.key: ${path} lies in ${root}, which a sandboxed worker can ${'file' in app.key ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
@@ -685,7 +685,8 @@ export function appBotLogin(app: { client: string; key: { file: string } | { com
   } else {
     let prog = '';
     try { prog = realpathSync(path); } catch (e) { throw new Error(`workers.tokens.github.app.key: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
-    const root = writable.find((r) => inside(resolve(path), r) || inside(prog, r));
+    const link = join(realOr(dirname(path)), basename(path));
+    const root = writable.find((r) => inside(link, r) || inside(prog, r));
     if (root !== undefined) throw where(root);
     try { keyBytes = secretCommand(path, prog, args, Math.min(COMMAND_MS, deadline - Date.now()), env); } catch (e) { throw new Error(`workers.tokens.github.app.key: ${(e as Error).message}`); }
   }
@@ -713,7 +714,7 @@ function credentialsOf(box: SandboxProvider, repo: string, programs: string[], f
 function workerFolders(box: SandboxProvider, repo: string, programs: string[], folders: string[], watch: ReturnType<typeof resolveConfig>['watch']) {
   const top = git(repo, 'rev-parse', '--show-toplevel');
   const clones = [top, ...Object.values(watch.repos).map((r) => r.path), ...Object.values(watch.owners).flatMap((o) => Object.values(o.repos ?? {}).map((r) => r.path))].filter((path): path is string => typeof path === 'string');
-  const writable = [STATE, ...clones.flatMap((clone) => [clone, `${clone}.worktrees`]), join(configHome(process.env), 'cedarloom')].map(realOr);
+  const writable = [STATE, ...clones.flatMap((clone) => { const real = realOr(clone); return [real, `${real}.worktrees`]; }), join(configHome(process.env), 'cedarloom')].map(realOr);
   const readable = [...(box.reach?.(process.env, programs, configHome(process.env)) ?? []), PLUGIN, ...folders, process.execPath].map(realOr);
   return { readable, writable };
 }
@@ -741,7 +742,8 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     if (!('file' in source)) {
       // The program runs as its real file, resolved once here; neither it nor the configured path may lie in a folder a worker writes.
       try { program = realpathSync(path); } catch (e) { throw refuse(`workers.${key}: the command ${path} cannot be found: ${(e as NodeJS.ErrnoException).code ?? 'no error code'}`); }
-      const root = writable.find((r) => inside(resolve(path), r) || inside(program, r));
+      const link = join(realOr(dirname(path)), basename(path));
+      const root = writable.find((r) => inside(link, r) || inside(program, r));
       if (root !== undefined) throw where(root);
     }
     try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { githubIssues } from '../providers/issues/github.mts';
 import { github, githubLinks } from '../providers/repository/github.mts';
+import { AGENT_LINE } from '../watcher/thread.mjs';
 
 // Runs fn with GH_HOST set to host, or unset without one.
 const onHost = (host, fn) => {
@@ -64,22 +67,100 @@ test('github rulesets: a ruleset deleted between the list and its read is left o
   assert.throws(() => github(failing('gh: Server Error (HTTP 500)')).rulesets('o/r'), /gh failed/);
 });
 
-test('github pullRequests and reviewThreads: app/<slug> uses --app, users keep --author, and bot answeredBy gets [bot]', () => {
+test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, users keep --author, and GraphQL Bot actors get [bot]', () => {
   const seen = [];
+  let capturedJq = '';
   const repo = github((args) => {
     seen.push(args);
     if (args[0] === 'pr') return '[]';
-    // Verify the GraphQL query fetches __typename on newest comment author and jq formats Bot as <slug>[bot] safely.
     const query = args[args.indexOf('-f') + 1];
-    const jq = args[args.indexOf('--jq') + 1];
+    capturedJq = args[args.indexOf('--jq') + 1];
     assert.match(query, /newest: comments\(last: 1\) \{ totalCount nodes \{ author \{ __typename login \} body \} \}/);
-    assert.match(jq, /\$r\.nodes\[0\]\.author\.__typename == "Bot"/);
-    assert.match(jq, /\$r\.nodes\[0\]\.author\.login \/\/ null/);
-    return JSON.stringify({ id: 'T1', comment: '10', path: 'a.mts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'u', body: 'b', answeredBy: 'cedar-app[bot]' });
+    return '';
   });
   repo.pullRequests('o/r', { state: 'open', author: '@me', limit: 1000 });
   repo.pullRequests('o/r', { state: 'open', author: 'app/cedar-app', limit: 1000 });
   assert.deepEqual(seen[0].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--author', '@me']);
   assert.deepEqual(seen[1].slice(0, 8), ['pr', 'list', '-R', 'o/r', '--state', 'open', '--app', 'cedar-app']);
-  assert.equal(repo.unresolvedThreads('o/r', 7)[0].answeredBy, 'cedar-app[bot]');
+  repo.unresolvedThreads('o/r', 7);
+  assert.match(capturedJq, /\$r\.nodes\[0\]\.author\.__typename == "Bot"/);
+  assert.match(capturedJq, /\$r\.nodes\[0\]\.author\.login \/\/ null/);
+
+  // Evaluate the captured jq filter with jq when available to verify bot, deleted, human and non-agent replies end to end.
+  const thread = (id, newest) => ({
+    id, isResolved: false, isOutdated: false, path: 'a.mts', line: 1, originalLine: 1,
+    comments: { nodes: [{ databaseId: 10, author: { __typename: 'Bot', login: 'rabbit' }, url: 'u', body: 'nit' }] },
+    newest: { totalCount: 2, nodes: [newest] },
+  });
+  const sample = {
+    data: {
+      repository: {
+        pullRequest: {
+          reviewThreads: {
+            nodes: [
+              thread('T1', { author: { __typename: 'Bot', login: 'cedar-app' }, body: `Fixed.\n${AGENT_LINE}` }),
+              thread('T2', { author: null, body: `Fixed.\n${AGENT_LINE}` }),
+              thread('T3', { author: { __typename: 'User', login: 'me' }, body: `Fixed.\n${AGENT_LINE}` }),
+              thread('T4', { author: { __typename: 'Bot', login: 'cedar-app' }, body: 'Plain reply without marker' }),
+            ],
+          },
+        },
+      },
+    },
+  };
+  const jqRun = spawnSync('jq', ['-c', capturedJq], { input: JSON.stringify(sample), encoding: 'utf8' });
+  if (jqRun.error?.code !== 'ENOENT') {
+    assert.equal(jqRun.status, 0, jqRun.stderr);
+    const parsed = jqRun.stdout.trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepEqual(parsed.map((t) => [t.id, t.answeredBy]), [
+      ['T1', 'cedar-app[bot]'],
+      ['T2', null],
+      ['T3', 'me'],
+      ['T4', null],
+    ]);
+  }
+
+  // GitHub issues GraphQL labelled() and inventory() distinguish Bot actors/authors from User logins of the same name.
+  let labelledQuery = '';
+  const issues = githubIssues((args) => {
+    const q = args[args.indexOf('-f') + 1] ?? '';
+    if (q.includes('LABELED_EVENT')) {
+      labelledQuery = q;
+      return JSON.stringify({
+        data: {
+          t0: {
+            issueOrPullRequest: {
+              labels: { nodes: [{ name: 'cl:uncapped' }] },
+              timelineItems: {
+                nodes: [
+                  { createdAt: '2026-12-01T10:00:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:00:00Z' }, actor: { __typename: 'Bot', login: 'alice' } },
+                  { createdAt: '2026-12-01T10:01:00Z', label: { name: 'cl:uncapped', updatedAt: '2026-12-01T10:01:00Z' }, actor: { __typename: 'User', login: 'alice' } },
+                ],
+              },
+            },
+          },
+        },
+      });
+    }
+    return JSON.stringify({
+      data: {
+        repository: {
+          viewerPermission: 'ADMIN',
+          issues: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [{
+              number: 1, title: 'T', body: 'B', author: { __typename: 'Bot', login: 'alice' },
+              comments: { totalCount: 1, nodes: [{ author: { __typename: 'Bot', login: 'alice' }, body: 'C' }] },
+            }],
+          },
+        },
+      },
+    });
+  });
+  const [labeled] = issues.labelled([{ repo: 'o/r', number: 1 }]);
+  assert.match(labelledQuery, /actor \{ __typename login \}/);
+  assert.deepEqual(labeled.added.map((e) => e.actor), ['alice[bot]', 'alice']);
+  const inv = issues.inventory('o/r', 'open');
+  assert.equal(inv.issues[0].author.login, 'alice[bot]');
+  assert.equal(inv.issues[0].comments.nodes[0].author.login, 'alice[bot]');
 });

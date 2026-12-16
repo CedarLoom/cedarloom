@@ -6,7 +6,6 @@ import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredRev
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
 import { authorLogin, trusts } from './precheck.mjs';
-export { authorLogin };
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';

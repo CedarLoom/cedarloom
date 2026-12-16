@@ -82,7 +82,6 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
   g('checkout', '-q', 'main');
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
-    ownerAsk: 'bypass',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));
@@ -130,9 +129,9 @@ case "$*" in
   *isMergeQueueEnabled*) printf 'false\\nfalse\\n0\\n' ;;
   *statusCheckRollup*contexts*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-01T00:00:00Z","completedAt":"2026-12-01T00:01:00Z","detailsUrl":"","checkSuite":null}' ;;
   "api repos/o/r/issues/30 --jq "*) echo '{"author":"cedar-app[bot]","association":"NONE","body":"Goal","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/r/issues/30"}' ;;
-  "issue list -R o/r --state open --label cl:plan-accepted"*) echo '[{"number":40,"title":"CedarLoom plan: maintain","labels":[{"name":"cl:plan-accepted"}],"body":"- [x] Task"}]' ;;
-  "api -i repos/o/r/issues/40/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n{"event":"labeled","label":"cl:plan-accepted","actor":"cedar-app[bot]","at":"2026-12-01T10:00:00Z"}\\n' ;;
-  "api repos/o/r/issues/40 --jq "*) echo '{"number":40,"state":"OPEN","title":"CedarLoom plan: maintain","body":"- [x] Task","labels":[{"name":"cl:plan-accepted"}]}' ;;
+  "issue list -R o/r --label cl:plan-accepted"*) echo '[{"number":40,"title":"Plan: maintain","state":"OPEN","body":"- [x] Task","url":"https://github.com/o/r/issues/40","labels":[{"name":"cl:from-maintain"},{"name":"cl:plan-accepted"}],"createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T10:00:00Z","closedAt":null}]' ;;
+  "issue view 40 -R o/r --json "*) echo '{"state":"OPEN","stateReason":null,"title":"Plan: maintain","body":"- [x] Task","labels":[{"name":"cl:from-maintain"},{"name":"cl:plan-accepted"}],"milestone":null,"createdAt":"2026-12-01T09:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}' ;;
+  "api repos/o/r/issues/40/events --paginate --jq "*) echo '{"event":"labeled","label":"cl:plan-accepted","actor":"cedar-app[bot]","at":"2026-12-01T10:00:00Z"}' ;;
   "api repos/o/r/collaborators/"*) echo read ;;
   "pr merge 10 "*) echo merged ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
@@ -151,13 +150,14 @@ esac
     PATH: `${bin}:${process.env.PATH}`,
   };
 
-  const runCycle = (setupScript) => new Promise((resolve) => {
+  const runCycle = (setupScript, extraAfter = '') => new Promise((resolve) => {
     writeFileSync(ghLog, '');
     const child = spawn(process.execPath, ['-e', `
       const { cycle } = await import(${JSON.stringify(WATCHER)});
       const mem = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(['o/r']), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
       ${setupScript}
       cycle(mem);
+      ${extraAfter}
     `], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', (b) => { stdout += b; });
@@ -165,30 +165,40 @@ esac
     child.on('close', (status) => resolve({ status, stdout, stderr, gh: readFileSync(ghLog, 'utf8').trim().split('\n').filter(Boolean) }));
   });
 
-  // 1) Normal poll: App PR #10 (with pre-aged green wait) merges with low merge grade (body read), other bot PR #11 is skipped as outsider,
-  //    done build job on App-authored issue #30 closes via closeDone, and plan #40 labelled by appBot is refused (not accepted).
+  // 1) Normal poll under strict ownerAsk: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
+  //    skipped as outsider, pollPlans refuses plan #40 labelled by appBot, and a second cycle(mem) in the same process reuses
+  //    memory.appBotCache without a second GET /app call.
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(11, 'app/other-app')]));
-  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([
-    { job: 'j1', sessionProvider: provider, repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent', branch: 'feat/30', started: '2026-12-01T00:00:00Z', agent: 'claude' },
-  ]));
-  const first = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  writeFileSync(join(watcherDir, 'jobs.json'), '[]');
+  const first = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now());`, 'cycle(mem);');
   assert.equal(first.status, 0, first.stderr);
   assert.equal(appCalls, 1);
   assert.ok(first.gh.some((c) => c.startsWith('pr merge 10 -R o/r --squash --match-head-commit ')), first.gh.join('\n') + '\n' + first.stdout);
+  assert.doesNotMatch(first.stdout, /merge grade high|ownerAsk bypass/);
   assert.match(first.stdout, /o\/r#11: skip: its author other-app\[bot\] is neither/);
-  assert.ok(first.gh.some((c) => c.startsWith('issue close 30 -R o/r --reason completed')), first.gh.join('\n') + '\n' + first.stdout);
-  // pollPlans must not accept a plan labelled cl:plan-accepted by cedar-app[bot] (no issue create).
+  // pollPlans must refuse a plan labelled cl:plan-accepted by cedar-app[bot] and create no issue.
+  assert.match(first.stdout, /o\/r#40: plan not run, told on the plan: cl:plan-accepted was added by cedar-app\[bot\], who has no write access/);
   assert.equal(first.gh.some((c) => c.startsWith('issue create -R o/r')), false, first.gh.join('\n'));
 
-  // 2) >=200 open PRs: watcher queries both --author @me and --app cedar-app.
-  writeFileSync(join(watcherDir, 'jobs.json'), '[]');
+  // 2) Under bypass: done build job on App-authored issue #30 closes via closeDone, and >=200 open PRs queries --author @me and --app cedar-app.
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    merge: true,
+    ownerAsk: 'bypass',
+    workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
+    watch: { repos: { 'o/r': { path: clone } } },
+  }));
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([
+    { job: 'j1', sessionProvider: provider, repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent', branch: 'feat/30', started: '2026-12-01T00:00:00Z', agent: 'claude' },
+  ]));
   writeFileSync(prsFile, JSON.stringify(Array.from({ length: 200 }, (_, i) => prObj(100 + i, 'outsider'))));
   const many = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(many.status, 0, many.stderr);
+  assert.ok(many.gh.some((c) => c.startsWith('issue close 30 -R o/r --reason completed')), many.gh.join('\n') + '\n' + many.stdout);
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --author @me --limit 1000')), many.gh.join('\n'));
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --app cedar-app --limit 1000')), many.gh.join('\n'));
 
   // 3) Fail-closed when GET /app fails: App PR #10 is skipped as outsider and never merged.
+  writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   apiMode = 'fail';
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app')]));
   const failed = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);

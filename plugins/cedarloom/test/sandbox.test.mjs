@@ -415,8 +415,8 @@ echo "token $(sed -n 's/.*oauth_token: "\\(.*\\)"/\\1/p' "$GH_CONFIG_DIR/hosts.y
 
 test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, checks client_id and writable folders, and configuredApp ignores project config', async (t) => {
   const f = await appFixture(t);
-  const runEval = (code, extraEnv = {}) => new Promise((resolve) => {
-    const child = spawn(process.execPath, ['-e', code], { env: { ...f.env, GH_HOST: f.host, NODE_EXTRA_CA_CERTS: join(f.root, 'tls', 'cert.pem'), ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const runEval = (code, extraEnv = {}, cwd = undefined) => new Promise((resolve) => {
+    const child = spawn(process.execPath, ['-e', code], { ...(cwd ? { cwd } : {}), env: { ...f.env, GH_HOST: f.host, NODE_EXTRA_CA_CERTS: join(f.root, 'tls', 'cert.pem'), ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', (b) => { stdout += b; });
     child.stderr.on('data', (b) => { stderr += b; });
@@ -434,7 +434,7 @@ test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, ch
   const jwt = jwtOf(f.api.requests[0].authorization, f.publicKey);
   assert.deepEqual([jwt.header, jwt.payload.iss, jwt.valid], [{ alg: 'RS256', typ: 'JWT' }, CLIENT, true]);
 
-  // Refuses missing client_id, mismatched client_id, bad slug, HTTP 401 — never leaking key or JWT.
+  // Refuses missing client_id, mismatched client_id, bad slug, HTTP 401, never leaking key or JWT.
   for (const [answer, pattern] of [
     [() => [200, { slug: 'cedar-worker' }], /client_id/],
     [() => [200, { slug: 'cedar-worker', client_id: 'Iv23liWRONG001' }], /client_id/],
@@ -454,7 +454,7 @@ test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, ch
     for (const secret of [f.privateKey.split('\n')[1], ...(sentJwt ? [sentJwt] : [])]) assert.equal(res.stderr.includes(secret), false);
   }
 
-  // Refuses a key command or file inside worker-writable folders (including CLONES under XDG_DATA_HOME/cedarloom/clones).
+  // Refuses a key command, symlinked command, or file inside worker-writable folders (including CLONES under XDG_DATA_HOME/cedarloom/clones).
   const dataHome = join(f.root, 'data');
   const clonesDir = join(dataHome, 'cedarloom', 'clones');
   mkdirSync(clonesDir, { recursive: true });
@@ -468,6 +468,41 @@ test('sandbox: appBotLogin resolves <slug>[bot] from GET /app with RS256 JWT, ch
   assert.equal(refusedCmd.status, 1);
   assert.match(refusedCmd.stderr, /sandboxed worker can write/);
   assert.equal(existsSync(ranMarker), false);
+
+  const symParent = join(f.root, 'data-link');
+  symlinkSync(dataHome, symParent);
+  const extCmd = join(f.secrets, 'ext-cmd.sh');
+  writeFileSync(extCmd, `#!/bin/sh\ntouch '${ranMarker}'\ncat '${join(f.secrets, 'app.pem')}'\n`, { mode: 0o700 });
+  const symCmd = join(clonesDir, 'link-cmd.sh');
+  symlinkSync(extCmd, symCmd);
+  const viaSymParent = join(symParent, 'cedarloom', 'clones', 'link-cmd.sh');
+  const refusedSym = await runEval(`
+    const { appBotLogin } = await import(${JSON.stringify(PLAIN)});
+    try { appBotLogin({ client: ${JSON.stringify(CLIENT)}, key: { command: [${JSON.stringify(viaSymParent)}] } }, process.env); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }
+  `, { XDG_DATA_HOME: dataHome });
+  assert.equal(refusedSym.status, 1);
+  assert.match(refusedSym.stderr, /sandboxed worker can write/);
+  assert.equal(existsSync(ranMarker), false);
+
+  const badFile = join(clonesDir, 'app.pem');
+  writeFileSync(badFile, f.privateKey, { mode: 0o600 });
+  const refusedFile = await runEval(`
+    const { appBotLogin } = await import(${JSON.stringify(PLAIN)});
+    try { appBotLogin({ client: ${JSON.stringify(CLIENT)}, key: { file: ${JSON.stringify(badFile)} } }, process.env); process.exit(0); } catch (e) { console.error(e.message); process.exit(1); }
+  `, { XDG_DATA_HOME: dataHome });
+  assert.equal(refusedFile.status, 1);
+  assert.match(refusedFile.stderr, /sandboxed worker can read or write/);
+
+  // configuredApp ignores a project cedarloom.json (even one holding a forbidden workers key).
+  const hostileProject = join(f.root, 'hostile-project');
+  mkdirSync(hostileProject, { recursive: true });
+  writeFileSync(join(hostileProject, 'cedarloom.json'), JSON.stringify({ workers: { tokens: { github: { app: { client: 'Iv23liEVIL0001', key: { command: ['/bin/echo', 'evil'] } } } } } }));
+  const ignoredProject = await runEval(`
+    const { configuredApp } = await import(${JSON.stringify(PLAIN)});
+    console.log(JSON.stringify(configuredApp(process.env)));
+  `, {}, hostileProject);
+  assert.equal(ignoredProject.status, 0, ignoredProject.stderr);
+  assert.equal(JSON.parse(ignoredProject.stdout)?.client, CLIENT);
 
   // configuredApp returns null when workers.tokens.github is a fine-grained token.
   writeUser(f.configHome, f.sources);

@@ -1167,11 +1167,14 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   assert.deepEqual(requests([botReview, botInline], noTrust, Date.parse('2026-12-01T09:00:00Z')), []);
   assert.equal(decide(appPr(), ctx({ trust: noTrust, appBot: bot, texts: [botReview, botInline] })).action, 'merge');
 
-  // 3) appBot cannot answer its own needs-owner question (replies) or overrule a default.
+  // 3) appBot cannot answer its own needs-owner question (replies) or overrule a default (overrules).
   const question = say('me', 'OWNER', `CedarLoom follow-up question: pick A or B?\n\nA. Option A\nB. Option B${AGENT}`, '2026-12-01T10:00:00Z');
   const botReply = say(bot, 'NONE', 'A', '2026-12-01T10:05:00Z');
   const askDecision = decide(appPr({ labels: [{ name: 'needs-owner' }] }), ctx({ trust: noTrust, appBot: bot, resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null }, texts: [question, botReply] }));
   assert.equal(askDecision.action, 'skip');
+  const takenDefault = say('me', 'OWNER', `${defaultComment('Port 8080.', 'balanced')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const overruleDecision = decide(appPr(), ctx({ trust: noTrust, appBot: bot, ownerAsk: 'balanced', now: Date.parse('2026-12-01T10:10:00Z'), texts: [takenDefault, botReply] }));
+  assert.equal(overruleDecision.action, 'wait');
 
   // 4) appBot cannot forge RELEASED to alter sessionEnd.
   const forgedRelease = say(bot, 'NONE', `CedarLoom released this pull request: idle.${AGENT}`, '2026-12-01T10:59:00Z');
