@@ -42,7 +42,7 @@ function setup() {
     return state;
   };
   writeFileSync(join(root, 'brief.md'), '- a brief that starts with a dash\n');
-  const started = provider('start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'), '--plugins', '["extra@market"]');
+  const started = provider('start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'));
   assert.equal(started.code, 0);
   provider.env = env;
   return { git, provider, orca, repo, root, ...started.out };
@@ -180,7 +180,7 @@ test('orca provider: start adds a repository Orca does not know, skips repositor
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
-  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'extra@market': true });
+  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true });
 });
 
 test('orca provider: continue refuses a live worker, then starts a new agent in the stopped job\'s worktree', () => {
@@ -213,10 +213,10 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });
 
-test('orca provider: capabilities reports plugins, needsYou and link only', () => {
+test('orca provider: capabilities reports needsYou and link only', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   for (const a of ['claude', 'codex', 'antigravity']) {
-    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false });
+    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false });
   }
   assert.equal(cap('--agent', 'opencode').status, 2);
 });
