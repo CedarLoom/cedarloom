@@ -108,17 +108,19 @@ export function formatQuestion(q: Question): string {
   return `${quote(q.text)}\n\n${items.join('\n')}\n\n${why}`;
 }
 
+// An option letter as a word: a lower-case "a" only where it is no article, before punctuation, "or" or the line's end.
+const NAMED = /(?<!['’\w])(?:[A-Db-d]\b|a(?=\s*(?:$|[.,:;)!?]|or\b)))/g;
+
 // The option of a posted question (formatQuestion) that reply chooses: its first word is the option's letter, alone on its line or
-// before punctuation, as "B", "b." or "B, go". Any other reply is free text (null): a letter before more words ("A better way"), one
-// whose other lines or words, quoted lines aside, name an option too ("A, B or C?"), and one to a question without that option. The
-// question's own text and reasons are no list lines, and a label comes without HTML comments, which GitHub hides from the reader.
+// before punctuation and a space, as "B", "b." or "B, go". Any other reply is free text (null): a letter before more words ("A better
+// way"), one whose other text, quoted lines aside, starts with a no or names another option ("A, B or C?"), and one that chooses an
+// option the question lacks or whose label holds a "<", as GitHub may hide what follows from the reader.
 export function choiceIn(question: string, reply: string): Choice | null {
-  const [, first, rest] = /^([A-D])(?:$|[\r\n]|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
-  if (first === undefined || rest === undefined) return null;
-  if (rest.split(/\r\n?|\n/).some((line) => !line.startsWith('>') && /\b[A-D]\b/.test(line))) return null;
+  const [, first, rest] = /^([A-D])(?:[ \t]*(?:$|[\r\n])|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
+  if (first === undefined || rest === undefined || /^\s*(?:no|not|nope|neither|never|don['’]?t)\b/i.test(rest)) return null;
   const letter = first.toUpperCase() as Letter;
+  if (rest.split(/\r\n?|\n/).some((line) => !line.startsWith('>') && line.match(NAMED)?.some((other) => other.toUpperCase() !== letter))) return null;
   const item = `- **${letter}:** `;
-  const line = question.split(/\r\n?|\n/).find((l) => l.startsWith(item));
-  const label = line === undefined ? '' : uncommented(line.slice(item.length).replace(/ \(Recommended\)$/, '')).trim();
-  return label ? { letter, label } : null;
+  const label = question.split(/\r\n?|\n/).find((line) => line.startsWith(item))?.slice(item.length).replace(/ \(Recommended\)$/, '');
+  return label === undefined || label.includes('<') ? null : { letter, label };
 }
