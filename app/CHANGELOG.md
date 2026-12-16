@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.12.0](https://github.com/CedarLoom/app/compare/v0.11.0...v0.12.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** a shorter sidebar with a phone drawer, and a 24-hour memory chart ([#390](https://github.com/CedarLoom/app/issues/390))
+
+### Features
+
+* **ui:** 24-hour compressor and free memory chart, and showcase screenshots ([#393](https://github.com/CedarLoom/app/issues/393)) ([2a2b5a3](https://github.com/CedarLoom/app/commit/2a2b5a397552c89ea624637943cafc36206d5e7a))
+* **ui:** a Resources tab on Health with the CedarLoom total and a breakdown by component ([#388](https://github.com/CedarLoom/app/issues/388)) ([3c0a8be](https://github.com/CedarLoom/app/commit/3c0a8be152e6e7f46a28fd73046cfa4a983071f3))
+* **ui:** a shorter sidebar with a phone drawer, and a 24-hour memory chart ([#390](https://github.com/CedarLoom/app/issues/390)) ([eb1e6f7](https://github.com/CedarLoom/app/commit/eb1e6f7f27aeae3530f2180af45cf5a4156f6997))
+* **ui:** filter Kaizen scores by repository scope ([#392](https://github.com/CedarLoom/app/issues/392)) ([64effb0](https://github.com/CedarLoom/app/commit/64effb0002deb5c188f04fc5bb1efef89fe24ee4))
+
 ## [0.11.0](https://github.com/CedarLoom/app/compare/v0.10.0...v0.11.0) (2026-12-15)
 
 
