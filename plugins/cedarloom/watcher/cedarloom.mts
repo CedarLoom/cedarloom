@@ -4276,10 +4276,14 @@ const writeNotes = () => { try { writeJson(NOTES, [...notes.values()]); } catch 
 
 // Planned stop intent written before SIGTERM so the watcher records why a planned run ended (stop, update, restart, handover, shutdown).
 type StopIntent = { reason: PlannedReason; pids: number[]; at: string };
+const END_REASONS = ['restart', 'update'] as const;
 const isStopIntent = (v: unknown): v is StopIntent =>
   Boolean(v && typeof v === 'object' && !Array.isArray(v)
     && (PLANNED_REASONS as readonly string[]).includes(String((v as StopIntent).reason))
     && Array.isArray((v as StopIntent).pids) && (v as StopIntent).pids.every((p) => typeof p === 'number'));
+const hasStopIntent = (): boolean => {
+  try { return isStopIntent(readJson<unknown>(STOP_REASON, null)); } catch { return false; }
+};
 const readStopIntent = (pids: number[]): StopIntent | null => {
   try {
     const doc = readJson<unknown>(STOP_REASON, null);
@@ -4287,7 +4291,7 @@ const readStopIntent = (pids: number[]): StopIntent | null => {
   } catch { return null; }
 };
 const writeStopIntent = (reason: PlannedReason, pids: number[]) => {
-  try { writeJson(STOP_REASON, { reason, pids, at: new Date().toISOString() }); } catch { /* best effort */ }
+  try { writeJson(STOP_REASON, { reason, pids, at: new Date().toISOString() }); } catch (e) { console.error(`stop-reason.json not written: ${message(e)}`); }
 };
 const clearStopIntent = (pids: number[]) => {
   try {
@@ -4423,7 +4427,7 @@ async function superviseWatcher(level: LogLevel) {
   let stopped = false;
   let stop = () => { stopped = true; };
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {
-    if (signal === 'SIGTERM' && process.env['CEDARLOOM_SERVICE'] && !readStopIntent([process.pid])) writeStopIntent('shutdown', [process.pid]);
+    if (signal === 'SIGTERM' && process.env['CEDARLOOM_SERVICE'] && !hasStopIntent()) writeStopIntent('shutdown', [process.pid]);
     end(`signal ${signal}`);
     stop();
   });
@@ -4535,7 +4539,7 @@ function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not runni
   if (aliveWatcher) {
     const elapsed = aliveWatcher.at ? Math.max(0, Date.now() - Date.parse(aliveWatcher.at)) : 0;
     const line = stamp('error', escaped(`ended: planned (${reason}) after ${took(elapsed)}, ${alive()}`));
-    try { appendFileSync(join(DIR, 'watcher.log'), `${line}\n`); } catch { /* best effort */ }
+    if ((current ?? w).level !== 'off') try { appendFileSync(join(DIR, 'watcher.log'), `${line}\n`); } catch { /* best effort */ }
     try { writeJson(WATCHER, { ...(current ?? w), ended: line }); } catch { /* the log holds it */ }
   }
   return ended('stopped');
@@ -4543,8 +4547,10 @@ function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not runni
 
 // The watcher alone, for `cedarloom update` and restarts: its workers keep running, and the next start reads them from jobs.json.
 // Exits 1 while it still ends its poll, or when the service was not unloaded.
-function end(reason: PlannedReason = 'restart') {
-  const out = endWatcher(false, reason);
+function end() {
+  const raw = process.env['CEDARLOOM_END_REASON'];
+  if (raw !== undefined && !(END_REASONS as readonly string[]).includes(raw)) throw new Error(`CEDARLOOM_END_REASON takes ${END_REASONS.join(' or ')}, not ${raw}`);
+  const out = endWatcher(false, (raw as (typeof END_REASONS)[number] | undefined) ?? 'restart');
   if (out.watcher === 'ending') process.exitCode = 1;
   return out;
 }
@@ -4799,7 +4805,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end [--reason <restart|update|stop|shutdown>] | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4807,17 +4813,11 @@ if (isMain()) {
     if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage;
     return l as LogLevel;
   };
-  const endReason = (): PlannedReason => {
-    if (!rest.length) return 'restart';
-    if (rest.length === 2 && rest[0] === '--reason' && ['restart', 'update', 'stop', 'shutdown'].includes(rest[1] ?? '')) return rest[1] as PlannedReason;
-    throw usage;
-  };
   try {
-    const commands: Record<string, () => unknown> = { stop, status, resources, list, poll: wakeNow };
+    const commands: Record<string, () => unknown> = { stop, end, status, resources, list, poll: wakeNow };
     if (command === 'run') await run(level());
     else if (command === 'supervise') await superviseWatcher(level());
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
-    else if (command === 'end') console.log(JSON.stringify(end(endReason())));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
     else if ((command === 'take' || command === 'release') && rest.length === 1) console.log(JSON.stringify(takeCommand(command, rest[0] ?? '')));

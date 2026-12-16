@@ -1658,7 +1658,14 @@ function update() {
 }
 // Ends the watcher for an update; false with the message, exit status 1, while it still runs its poll.
 function ended(message: string) {
-  if (watcher<{ watcher: string }>('end', '--reason', 'update').watcher !== 'ending') return true;
+  const prev = process.env['CEDARLOOM_END_REASON'];
+  process.env['CEDARLOOM_END_REASON'] = 'update';
+  try {
+    if (watcher<{ watcher: string }>('end').watcher !== 'ending') return true;
+  } finally {
+    if (prev === undefined) delete process.env['CEDARLOOM_END_REASON'];
+    else process.env['CEDARLOOM_END_REASON'] = prev;
+  }
   process.exitCode = 1;
   console.error(message);
   return false;

@@ -372,39 +372,39 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
   const logFile = join(dir, 'watcher.log');
   const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');
   const record = () => (existsSync(join(dir, 'watcher.json')) ? JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8')) : {});
-  const runCmd = (...args) => {
-    const out = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
+  const runCmd = (extraEnv, ...args) => {
+    const out = spawnSync(process.execPath, [WATCHER, ...args], { env: { ...env, ...extraEnv }, encoding: 'utf8' });
     assert.equal(out.status, 0, `${args.join(' ')}: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
   let supPid;
   try {
     // 1. stop -> planned (stop)
-    supPid = runCmd('start').pid;
+    supPid = runCmd({}, 'start').pid;
     await until(() => log().includes(' started\n') && record().pid !== undefined);
-    assert.equal(runCmd('stop').watcher, 'stopped');
-    let runs = runCmd('status').runs;
+    assert.equal(runCmd({}, 'stop').watcher, 'stopped');
+    let runs = runCmd({}, 'status').runs;
     assert.deepEqual(runs.at(-1)?.cause, 'stop');
     assert.equal(runs.at(-1)?.planned, true);
 
-    // 2. end --reason update -> planned (update)
-    supPid = runCmd('start').pid;
+    // 2. end with CEDARLOOM_END_REASON=update -> planned (update)
+    supPid = runCmd({}, 'start').pid;
     await until(() => (log().match(/ started\n/g)?.length ?? 0) === 2 && record().pid !== undefined);
-    assert.equal(runCmd('end', '--reason', 'update').watcher, 'stopped');
-    runs = runCmd('status').runs;
+    assert.equal(runCmd({ CEDARLOOM_END_REASON: 'update' }, 'end').watcher, 'stopped');
+    runs = runCmd({}, 'status').runs;
     assert.equal(runs.at(-1)?.cause, 'update');
     assert.equal(runs.at(-1)?.planned, true);
 
     // 3. end (default) -> planned (restart)
-    supPid = runCmd('start').pid;
+    supPid = runCmd({}, 'start').pid;
     await until(() => (log().match(/ started\n/g)?.length ?? 0) === 3 && record().pid !== undefined);
-    assert.equal(runCmd('end').watcher, 'stopped');
-    runs = runCmd('status').runs;
+    assert.equal(runCmd({}, 'end').watcher, 'stopped');
+    runs = runCmd({}, 'status').runs;
     assert.equal(runs.at(-1)?.cause, 'restart');
     assert.equal(runs.at(-1)?.planned, true);
 
     // 4. supervise handover: kill supervisor with SIGKILL, start a new supervisor while orphan watcher runs -> planned (handover)
-    supPid = runCmd('start').pid;
+    supPid = runCmd({}, 'start').pid;
     await until(() => (log().match(/ started\n/g)?.length ?? 0) === 4 && record().pid !== undefined);
     const orphanPid = record().pid;
     process.kill(supPid, 'SIGKILL');
@@ -434,16 +434,16 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
     assert.equal(handoverRuns.at(-1)?.planned, true);
 
     // 5. Unknown signal (direct SIGTERM to watcher) -> unplanned (signal SIGTERM)
-    supPid = runCmd('start').pid;
+    supPid = runCmd({}, 'start').pid;
     await until(() => (log().match(/ started\n/g)?.length ?? 0) === 5 && record().pid !== undefined);
     process.kill(record().pid, 'SIGTERM');
     await until(() => log().includes('restart in'));
-    assert.equal(runCmd('stop').watcher, 'stopped');
-    runs = runCmd('status').runs;
+    assert.equal(runCmd({}, 'stop').watcher, 'stopped');
+    runs = runCmd({}, 'status').runs;
     assert.equal(runs.at(-1)?.cause, 'signal SIGTERM');
     assert.equal(runs.at(-1)?.planned, false);
   } finally {
-    try { runCmd('stop'); } catch { /* already stopped */ }
+    try { runCmd({}, 'stop'); } catch { /* already stopped */ }
     if (supPid) try { process.kill(supPid, 'SIGTERM'); } catch { /* ended */ }
   }
 });
