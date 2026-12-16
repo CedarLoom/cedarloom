@@ -821,7 +821,7 @@ ${providerBody}
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((n) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
-  const full = (n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
+  const full = (n) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -831,10 +831,10 @@ case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-${issues.map((n) => `  "api repos/o/r/issues/${n}") printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
+${issues.map((n) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
@@ -958,7 +958,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   mkdirSync(bin);
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = (n) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
-  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: `https://api.github.com/repos/${repo}`, user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/${repo}/issues/${n}` });
+  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready' }], repo, pullRequest: false, author: 'me', association: 'OWNER', body: SPEC, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/${repo}/issues/${n}` });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -971,12 +971,12 @@ case "$*" in
   "issue list -R acme/b"*) printf '%s\\n' '${JSON.stringify(listed(2)).replaceAll("'", "'\\''")}' ;;
   "issue list -R other/c"*) printf '%s\\n' '${JSON.stringify(listed(3)).replaceAll("'", "'\\''")}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-  "api repos/acme/a/issues/1") printf '%s\\n' '${JSON.stringify(full('acme/a', 1)).replaceAll("'", "'\\''")}' ;;
-  "api repos/acme/b/issues/2") printf '%s\\n' '${JSON.stringify(full('acme/b', 2)).replaceAll("'", "'\\''")}' ;;
-  "api repos/other/c/issues/3") printf '%s\\n' '${JSON.stringify(full('other/c', 3)).replaceAll("'", "'\\''")}' ;;
+  "api repos/acme/a/issues/1 --jq"*) printf '%s\\n' '${JSON.stringify(full('acme/a', 1)).replaceAll("'", "'\\''")}' ;;
+  "api repos/acme/b/issues/2 --jq"*) printf '%s\\n' '${JSON.stringify(full('acme/b', 2)).replaceAll("'", "'\\''")}' ;;
+  "api repos/other/c/issues/3 --jq"*) printf '%s\\n' '${JSON.stringify(full('other/c', 3)).replaceAll("'", "'\\''")}' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
 esac

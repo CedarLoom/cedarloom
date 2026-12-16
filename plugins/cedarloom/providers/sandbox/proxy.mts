@@ -1,9 +1,9 @@
 // The open network of an srt job (srt.mts): a pass-through HTTP proxy on the host, which srt points the worker at (httpProxyPort), as
-// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, so HTTPS,
-// to any public host, and answers every other request 501: plain HTTP is not forwarded. It resolves each host on the host, refuses one
-// with any address that is not public or lies on a network of this host's own, then connects to the address it checked. It binds
-// 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run) hosts it for the job's life; launch's probe gets
-// one in a thread of its own (proxyThread).
+// srt 0.0.83 has no open mode of its own; CedarLoom/cedarloom#1618 drops it once srt has one. It forwards CONNECT tunnels, HTTPS
+// and any other TCP, to any public host on any port, and answers every other request 501: plain HTTP is not forwarded. It resolves
+// each host on the host, refuses one with any address that is not public or lies on a network of this host's own, then connects to
+// the addresses it checked, in turn. It binds 127.0.0.1 alone and logs nothing of the traffic. The job's runner (plain.mts run)
+// hosts it for the job's life; launch's probe gets one in a thread of its own (proxyThread).
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { createServer } from 'node:http';
 import { BlockList, connect, type AddressInfo, type Socket } from 'node:net';
@@ -20,13 +20,13 @@ const MAX_HEADER_BYTES = 16 << 10;
 // Every address that is not a public one: unspecified, loopback, RFC 1918, CGNAT, link-local (cloud metadata), documentation,
 // benchmarking, multicast and reserved; in IPv6 also NAT64, 6to4, Teredo, ULA and site-local. BlockList checks an IPv4 address against
 // the IPv6 rules too, mapped, so no rule names ::ffff:0:0/96: an IPv4-mapped IPv6 address is refused by its form (mapped).
-export const NOT_PUBLIC = new BlockList();
+const NOT_PUBLIC = new BlockList();
 for (const [net, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]] as const) NOT_PUBLIC.addSubnet(net, prefix, 'ipv4');
 for (const [net, prefix] of [['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]] as const) NOT_PUBLIC.addSubnet(net, prefix, 'ipv6');
 
 const mapped = /^::ffff:/i;
 // What a request other than CONNECT gets: plain HTTP would reach a host unencrypted, and the proxy forwards none.
-const REASON = 'the sandbox\'s open network covers HTTPS only\n';
+const REASON = 'the sandbox\'s open network forwards CONNECT tunnels only, no plain HTTP\n';
 const HTTPS_ONLY = `HTTP/1.1 501 Not Implemented\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(REASON)}\r\nConnection: close\r\n\r\n${REASON}`;
 
 export type Proxy = { port: number; close: () => void };
@@ -56,13 +56,13 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     socket.on('error', () => socket.destroy());
     socket.setTimeout(ms, () => socket.destroy());
   };
-  // The address to connect to for host: its first, when every address it has is public; else null.
-  const checked = (host: string) => new Promise<string | null>((done) => {
+  // The addresses to connect to for host, in the resolver's order, when every address it has is public; else null.
+  const checked = (host: string) => new Promise<string[] | null>((done) => {
     lookup(host, { all: true, verbatim: true }, (error, found) => {
       const all = error ? [] : found;
       const own = ownNetworks(interfaces);
       const refused = (a: LookupAddress) => mapped.test(a.address) || [blocked, own].some((list) => list.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4'));
-      done(all.length > 0 && !all.some(refused) ? all[0]!.address : null);
+      done(all.length > 0 && !all.some(refused) ? all.map((a) => a.address) : null);
     });
   });
 
@@ -84,20 +84,28 @@ export function startProxy({ lookup = dnsLookup, blocked = NOT_PUBLIC, interface
     if (!target || port < 1 || port > 65535) return refuse('400 Bad Request');
     const to = await checked((target[1] ?? target[2])!);
     if (!to) return refuse('403 Forbidden');
-    if (client.destroyed) return undefined;
-    const upstream = connect({ host: to, port });
-    keep(upstream, CONNECT_MS);
-    let opened = false;
-    upstream.once('connect', () => {
-      opened = true;
-      upstream.setTimeout(IDLE_MS);
-      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      if (head.length) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
-    });
-    upstream.once('close', () => (opened ? client.destroy() : refuse('502 Bad Gateway')));
-    client.once('close', () => upstream.destroy());
+    // Each checked address in turn, CONNECT_MS each, so a host whose first address this network cannot reach (IPv6 on an IPv4-only
+    // network) still opens on the next.
+    let upstream: Socket | null = null;
+    client.once('close', () => upstream?.destroy());
+    const attempt = (at: number) => {
+      if (client.destroyed) return;
+      const socket = connect({ host: to[at]!, port });
+      upstream = socket;
+      keep(socket, CONNECT_MS);
+      let opened = false;
+      socket.once('connect', () => {
+        opened = true;
+        socket.setTimeout(IDLE_MS);
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        if (head.length) socket.write(head);
+        socket.pipe(client);
+        client.pipe(socket);
+      });
+      socket.once('close', () => (opened ? client.destroy() : at + 1 < to.length ? attempt(at + 1) : refuse('502 Bad Gateway')));
+    };
+    attempt(0);
+    return undefined;
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
