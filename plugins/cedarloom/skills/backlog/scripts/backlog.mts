@@ -207,8 +207,10 @@ const shell = (args: string[]) => `gh ${args.map((x) => (/^[\w:./=-]+$/.test(x) 
 
 // The CLI calls fn makes through the issue provider, each its argv and stdin, none run: each call answers answer.
 function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer = '') {
+  const providers = resolveConfig({ project: null, repo }).providers;
+  if (providers.issues !== 'github') throw new Refused(`backlog preview supports github issue providers only (configured: ${providers.issues})`);
   const calls: { args: string[]; input: string | undefined }[] = [];
-  fn(hosted(resolveConfig({ project: null, repo }).providers, (args, input) => { calls.push({ args, input }); return answer; }).issues);
+  fn(hosted(providers, (args, input) => { calls.push({ args, input }); return answer; }).issues);
   return calls;
 }
 
