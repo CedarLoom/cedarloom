@@ -55,6 +55,13 @@ export const claude = {
   worker: true,
   flags,
   args: (w, how, text, extra = []) => [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, text],
+  // Read-only by its tools: it reads, greps and globs, and starts no MCP server, whose tools --tools does not cover.
+  reviewRun: (model, effort) => ['claude', '-p', '--output-format', 'json', '--no-session-persistence', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', ...flags({ agent: 'claude', model, ...(effort === undefined ? {} : { effort }) })],
+  // The text of its last result object that is no error.
+  reviewAnswer: (output) => {
+    const r = lastJson(output, (v) => v['type'] === 'result');
+    return r?.['is_error'] !== true && typeof r?.['result'] === 'string' ? r['result'] : null;
+  },
   prompt: (text) => text,
   // The last result object, with is_error and "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or "3:45pm", "Mon
   // 12:00am"); a spend or credit limit is none. Only this error record counts, never the model's own text. A time zone name after the

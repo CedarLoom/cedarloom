@@ -62,7 +62,7 @@ Limits:
 
 Example: a routine fix of a wrong default runs the module's tests and gets one review, and each reviewer with a finding reviews its fix. Then it opens the pull request and ends.
 
-Fails when: a reviewer cannot run (its tool is missing, logged out or out of quota, or exits non-zero). The flow stops and asks ([Review loop](review-loop.md#reviewers)).
+Fails when: a reviewer cannot run (its tool is missing or logged out, or exits non-zero). The flow stops and asks ([Review loop](review-loop.md#reviewers)). A reviewer at its usage limit hands over to the next candidate, and with none left it is skipped: it never stops the flow.
 
 ## Size
 

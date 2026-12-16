@@ -1245,7 +1245,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
-  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's Codex candidate gets its run line;
+  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's candidate gets its agent's run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
   const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
     if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };

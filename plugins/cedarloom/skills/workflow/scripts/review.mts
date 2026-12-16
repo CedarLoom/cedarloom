@@ -6,10 +6,13 @@
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. --skip leaves each named agent's candidates
-// out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. Prints the path of review.txt, then each
-// reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
-// error, a round flow.gates refuse, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts
-// pickReviewer). The reviewers run in the call's process group: stopping the group
+// out of the pick, so the next candidate takes over from a reviewer that could not run; a reviewer with none left is refused. A
+// candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
+// next one runs; one with none left after such skips runs no review and blocks nothing. Prints the path of review.txt, then each
+// reviewer's name, its exit code, and its review (else its output) and errors, each skipped candidate with its reset time, and last
+// one line naming every skipped candidate. Exit 1 when a reviewer exits non-zero or cannot start, other than at its usage limit; exit 2
+// on a usage error, a round flow.gates refuse, a brief it cannot read, a refused config, a failed diff, or a reviewer whose every
+// candidate the sandbox leaves out (config.mts pickReviewer). The reviewers run in the call's process group: stopping the group
 // stops them.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -18,7 +21,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
-import { AGENTS, type Agent } from '../../../providers/agent/contract.mts';
+import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agent/contract.mts';
 import { RISKS, type Gate, type Risk } from '../../../core/flow.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
 import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
@@ -36,32 +39,27 @@ function refusal(risk: Risk, gate: Gate, round: number, blockingFixed: boolean):
   return null;
 }
 
-// One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate) or not (a
-// command's run line, which reads the file itself).
-type Run = { name: string; command: string; args: string[]; stdin: boolean };
+// One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate, with its agent)
+// or not (a command's run line, which reads the file itself).
+type Run = { name: string; command: string; args: string[]; stdin: boolean; agent?: Agent };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
+type Pick = Parameters<typeof pickReviewer>;
 
-// Each reviewer as a run, or as the name of a review agent the session runs as a subagent.
-function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pickReviewer>[2], skip: string[], accounts?: Parameters<typeof accountsMap>[0]): { runs: Run[]; agents: string[] } {
-  const runs: Run[] = [];
-  const agents: string[] = [];
-  const read = (list: Parameters<typeof readAccounts>[0]) => readAccounts(list, accountsMap(accounts));
-  for (const r of reviewers) {
-    if (!('candidates' in r)) {
-      runs.push({ name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false });
-      continue;
-    }
-    const left = r.candidates.filter((x) => !skip.includes(x.agent));
-    // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
-    const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
-    const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
-    if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
-    if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
-    if (c?.run && c.agent !== agent) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
-    else agents.push(c ? described(c) : `review agent ${defaultModel(agent)}`);
-  }
-  return { runs, agents };
+// A reviewer as a run, or as the name of a review agent the session runs as a subagent, past the skipped agents.
+function plan(r: Reviewer, agent: Agent, grades: Pick[2], skip: string[], read: Pick[3]): Run | string {
+  if (!('candidates' in r)) return { name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false };
+  const left = r.candidates.filter((x) => !skip.includes(x.agent));
+  // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
+  const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
+  const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
+  if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
+  if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
+  if (c?.run && c.agent !== agent) return { name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true, agent: c.agent };
+  return c ? described(c) : `review agent ${defaultModel(agent)}`;
 }
+
+// When a reset time names: an ISO time, or that it names none.
+const resets = (at: number | null) => (at === null ? 'no reset time named' : `resets ${new Date(at).toISOString()}`);
 
 // Runs one reviewer in folder; a program that is missing or does not start ends with its error instead of an exit code.
 function start(run: Run, folder: string): Promise<Ran> {
@@ -101,19 +99,45 @@ async function main(): Promise<number> {
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  const { runs, agents } = plan(config.models.review, agent, config.grades, values.skip, config.accounts);
+  const read: Pick[3] = (list) => readAccounts(list, accountsMap(config.accounts));
+  const reviewers = config.models.review;
+  // Every reviewer is planned before anything runs, so a refused one stops the call first.
+  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read));
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
   console.log(`review.txt: ${join(folder, 'review.txt')}`);
-  for (const name of agents) console.log(`== ${name}: review agent, run it as a subagent`);
-  // Each reviewer prints as it ends, so a call stopped later keeps the reviews already done.
-  const ran = await Promise.all(runs.map((run) => start(run, folder).then((r) => {
-    console.log(`== ${r.name}: exit ${r.code}`);
-    if (r.stdout) console.log(r.stdout.trimEnd());
-    if (r.stderr) console.log(`-- stderr\n${r.stderr.trimEnd()}`);
-    return r.code;
-  })));
+  const subagent = (name: string) => console.log(`== ${name}: review agent, run it as a subagent`);
+  for (const p of first) if (typeof p === 'string') subagent(p);
+  const skipped: string[] = [];
+  // Each reviewer prints as it ends, so a call stopped later keeps the reviews already done. One whose candidate ends at its usage
+  // limit goes on with its next candidate, which may be a review agent; with none left it blocks nothing.
+  const ran = await Promise.all(reviewers.map(async (r, i) => {
+    const skip = [...values.skip];
+    for (let p = first[i] as Run | string; ;) {
+      if (typeof p === 'string') { if (p !== first[i]) subagent(p); return 0; }
+      const run = await start(p, folder);
+      const provider = p.agent && providerOf(p.agent);
+      const limit = provider && provider.worker ? provider.limitOf(run.stdout, Date.now()) : null;
+      if (limit) {
+        console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
+        skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
+        skip.push(p.agent as Agent);
+        try { p = plan(r, agent, config.grades, skip, read); } catch (e) {
+          if (!(e instanceof Refused)) throw e;
+          console.log(`== ${run.name}: no candidate left past the usage limits: this reviewer runs no review`);
+          return 0;
+        }
+        continue;
+      }
+      const answer = provider?.reviewAnswer?.(run.stdout) ?? run.stdout;
+      console.log(`== ${run.name}: exit ${run.code}`);
+      if (answer) console.log(answer.trimEnd());
+      if (run.stderr) console.log(`-- stderr\n${run.stderr.trimEnd()}`);
+      return run.code;
+    }
+  }));
+  if (skipped.length) console.log(`skipped at the usage limit: ${skipped.join('; ')}`);
   return ran.every((code) => code === 0) ? 0 : 1;
 }
 

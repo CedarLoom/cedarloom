@@ -36,6 +36,8 @@ async function readUsage(): Promise<AgentUsage> {
   return agy ? reading('antigravity', 'agy usage', async () => { const [usage, models] = await Promise.all([call(agy, ['usage', '--json']), call(agy, ['models'])]); return [parseAgyUsage(usage, models)]; }) : unknown('antigravity', 'agy usage', 'agy not on PATH');
 }
 
+const REVIEW_PROMPT = 'Read the file review.txt in the current folder in full with your file read tool, not a shell command. It holds a review brief and then the diff to review. Do what the brief asks and reply with the review as text: write no plan or other file.';
+
 export const antigravity = {
   program: 'agy',
   worker: true,
@@ -47,6 +49,14 @@ export const antigravity = {
   // agy's -p takes the prompt as its value.
   args: (w, how, text) => [...(how === 'print' ? ['--output-format', 'json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', text],
   prompt: (text) => text,
+  // agy takes its prompt as an argument, never from stdin, so the reviewer reads review.txt itself. Plan mode is read-only: it denies a
+  // command or a file write even where the user's settings allow it.
+  reviewRun: (model, effort) => ['agy', '--output-format', 'json', '--mode', 'plan', '--model', model, ...(effort === undefined ? [] : ['--effort', effort]), '-p', REVIEW_PROMPT],
+  // The response of its last object that has one.
+  reviewAnswer: (output) => {
+    const r = lastJson(output, (v) => typeof v['response'] === 'string');
+    return typeof r?.['response'] === 'string' ? r['response'] : null;
+  },
   // The error object of its last JSON object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s"; a
   // RetryableQuotaError, a per-minute limit it retries, is none. Only this error record counts, never the model's own text.
   limitOf: (output, at) => {
