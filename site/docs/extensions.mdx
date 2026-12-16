@@ -6,42 +6,46 @@ description: The cedarloom-extension.json manifest, the pinned store, approval a
 
 # Extensions
 
-An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. None of those commands ships yet: CedarLoom/cedarloom#1568, #1569 and #1570 build them.
+An extension is a package you approve that adds to CedarLoom: CLI commands, app views and actions, settings, agent plugins, providers and checks at flow points. Its code runs only as child processes that print JSON. Why it works this way, and what it replaces, is [decision 0011](../../docs/decisions/0011-extensions.md). This page is the contract the `cedarloom ext` commands and the app build to. `cedarloom ext add`, `ext list` and `ext remove` ship now; approval, update, catalog status and `ext run` follow in CedarLoom/cedarloom#1569 and #1570.
 
 ## The manifest
 
 `cedarloom-extension.json` sits at the root of the extension's repository. It holds:
 
-- `id`: the extension's name, unique in the store.
-- `version`: its own version, shown beside the pinned commit.
-- `description`: one sentence the approval prompt and the app show.
-- One list per contribution point, each optional:
+- `id`: the extension's name, unique in the store: 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and no Windows device name (`con`, `nul`, `aux`, `prn`, `com1` to `com9`, `lpt1` to `lpt9`).
+- `version`: its own version, 1 to 64 non-whitespace printable ASCII characters, shown beside the pinned commit.
+- `description`: one non-blank line of 1 to 300 characters (no control or format characters) the approval prompt and the app show.
+- Keys starting with `//` are ignored as comments at the top level and inside entries. Unknown keys are rejected.
+- One list per contribution point, each optional. Every entry has a unique `name` within its point (1 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen) and every key listed for its point is required:
 
-| Point | What each entry adds |
-|---|---|
-| `commands` | A command of the `cedarloom` CLI. |
-| `views` | An app view the app draws from data, of a kind `table`, `list`, `stat` or `chart`. |
-| `actions` | A button in a view; the app asks you before it runs one. |
-| `settings` | A setting, with a JSON Schema the value must pass, set with `cedarloom ext set`. |
-| `providers` | A provider of a capability, such as a session provider, that keeps its capability's contract ([0009](../../docs/decisions/0009-providers-by-capability.md)). |
-| `agentPlugins` | An agent plugin, with its skills and hooks, that workers load. |
-| `checks` | A check at the [flow points](../../docs/decisions/0010-flow-as-code.md) it names. |
+| Point | Required keys | What each entry adds |
+|---|---|---|
+| `commands` | `name`, `description`, `argv`, `output` | A command of the `cedarloom` CLI. |
+| `views` | `name`, `kind`, `command` | An app view the app draws from data, of a `kind` `table`, `list`, `stat` or `chart`, naming one of the extension's `commands`. |
+| `actions` | `name`, `description`, `view`, `argv`, `output` | A button in a named `view`; the app asks you before it runs one. |
+| `settings` | `name`, `description`, `schema` | A setting, with a JSON Schema object the value must pass, set with `cedarloom ext set`. |
+| `providers` | `name`, `capability`, `argv`, `output` | A provider of a capability, such as a session provider, that keeps its capability's contract ([0009](../../docs/decisions/0009-providers-by-capability.md)). |
+| `agentPlugins` | `name`, `path` | An agent plugin folder (relative to the extension folder), with its skills and hooks, that workers load. |
+| `checks` | `name`, `points`, `argv`, `output` | A check at the unique [flow points](../../docs/decisions/0010-flow-as-code.md) it names (`ready.before`, `gate.before`, `review.before`, `review.findings`, `pr.before`, `followUp.redCi`, `followUp.conflict`, `merge.before`). |
 
-- Each entry that runs code names an `argv`: a program and its arguments, relative to the extension folder, run without a shell. It names a JSON Schema for its output, too.
+- Each entry that runs code names an `argv`: a non-empty list of strings without NUL whose program `argv[0]` is a relative path inside the extension folder (no leading `/`, no Windows drive letter, no `\`, no trailing `/`, no empty, `.` or `..` segments), run without a shell. It names a JSON Schema object for its `output`, too. `agentPlugins[].path` follows the same relative-path rule.
 - A view names the command whose output it draws; the app runs no extension HTML or JavaScript.
 
 ## The store
 
-- `cedarloom ext add` installs an extension in user scope only, in `$XDG_STATE_HOME/cedarloom/extensions/` (`~/.local/state/cedarloom/extensions/`), one folder per `id`.
-- Each extension is pinned to one full commit id. It never follows a branch.
+- `cedarloom ext add <git url> [--commit <sha>]` installs an extension in user scope only, in `$XDG_STATE_HOME/cedarloom/extensions/` (`~/.local/state/cedarloom/extensions/`, mode `0700`), one folder per `id`. It reads `cedarloom-extension.json` directly from git's object database (never through a symbolic link, capped at 64 KiB), fetches with hooks, submodules and filters off, and runs nothing from the extension.
+- Records live in `$XDG_STATE_HOME/cedarloom/extensions/extensions.json` (mode `0600`), storing each extension's `source`, pinned `commit`, `approved` state (`false` on `add`), `added` timestamp and validated `manifest`.
+- Each extension is pinned to one full 40- or 64-character commit id (the remote `HEAD` without `--commit`). It never follows a branch.
+- `cedarloom ext list [--json]` prints each extension's `id`, `version`, `commit`, approval state, `source` and contributions from `extensions.json`.
+- `cedarloom ext remove <id>` removes the extension's record and folder from the store.
 - A new commit or a changed manifest needs your approval again before it runs.
 - A project `cedarloom.json` may only request extensions: `doctor` and `setup` name the missing ones. It never installs or approves one.
 
 ## Approval
 
-- An extension in the approved catalog installs with one confirm.
+- An extension in the approved catalog installs with one confirm (CedarLoom/cedarloom#1569).
 - Any other shows a warning that it is not reviewed, and installs only once you type its `id` back, a typed confirm no script answers by accident.
-- `cedarloom ext list` shows each extension's commit and whether the catalog lists it.
+- Once the catalog lands (#1569), `cedarloom ext list` will also show whether the catalog lists each extension.
 
 ## The limits of an extension process
 
