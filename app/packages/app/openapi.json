@@ -10332,6 +10332,38 @@
       "get": {
         "parameters": [
           {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "repo",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "owner",
+            "required": false
+          },
+          {
             "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
             "in": "query",
             "name": "since",

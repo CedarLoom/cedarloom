@@ -591,18 +591,15 @@ describe('the kaizen routes', () => {
     const ranked = { window: scores.window, causes: [], counts: { open: 2, closed: 1 } };
     const { send, ran } = await served({
       'cedarloom scores --json --since 90d': JSON.stringify(scores),
+      'cedarloom scores --json --since 7d --repo acme/app --owner beta': JSON.stringify(scores),
       'cedarloom improvements --json --since 7d': JSON.stringify(ranked),
     });
-    expect(await send('GET', '/api/scores?since=1y')).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['since'] } },
-    ]);
-    expect(await send('GET', '/api/improvements')).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['since'] } },
-    ]);
+    expect(await send('GET', '/api/scores?since=1y')).toEqual(refused('since'));
+    expect(await send('GET', '/api/scores?since=7d&repo=bad')).toEqual(refused('repo'));
+    expect(await send('GET', '/api/improvements')).toEqual(refused('since'));
     expect(ran).toEqual([]);
     expect(await send('GET', '/api/scores?since=90d')).toEqual([200, scores]);
+    expect(await send('GET', '/api/scores?since=7d&repo=acme/app&owner=beta')).toEqual([200, scores]);
     expect(await send('GET', '/api/improvements?since=7d')).toEqual([200, ranked]);
   });
 

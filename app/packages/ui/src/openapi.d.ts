@@ -1634,6 +1634,8 @@ export interface paths {
     get: {
       parameters: {
         query: {
+          repo?: string | string[];
+          owner?: string | string[];
           since: '7d' | '30d' | '90d';
         };
         header?: never;

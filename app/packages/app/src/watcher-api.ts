@@ -298,8 +298,14 @@ const measureRoutes = (app: FastifyInstance, { exec, now, version }: Machine): v
 const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  routes.get('/api/scores', windowRead(BODIES.scores), async ({ query: { since } }, reply) =>
-    answer(reply, await rubricScores(exec, since)),
+  const scores = {
+    schema: {
+      querystring: MeasureScope.extend({ since: MeasureWindow }),
+      response: { 200: BODIES.scores, ...ERRORS },
+    },
+  };
+  routes.get('/api/scores', scores, async ({ query: { since, ...scope } }, reply) =>
+    answer(reply, await rubricScores(exec, since, scopeOf(scope))),
   );
   routes.get('/api/improvements', windowRead(BODIES.improvements), async ({ query: { since } }, reply) =>
     answer(reply, await improvements(exec, since)),

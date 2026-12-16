@@ -141,18 +141,20 @@ export const Scoped = ({
 export const ServerScoped = ({
   names,
   refs,
+  matched,
   children,
 }: {
   names: readonly string[];
   refs: readonly string[] | null;
+  matched?: boolean | undefined;
   children: ReactNode;
 }): ReactNode => {
   const { scope } = useScope();
   useOffer({ refs: isActive(scope) ? null : refs, names });
-  const matched = names.some((name) => inScope(scope, name));
+  const hasMatch = matched ?? names.some((name) => inScope(scope, name));
   return (
     <>
-      <FilterNote cover={matched ? text('ui.filter.narrowed', { names: namesOf(scope) }) : null} hidden={0} />
+      <FilterNote cover={hasMatch ? text('ui.filter.narrowed', { names: namesOf(scope) }) : null} hidden={0} />
       {children}
     </>
   );

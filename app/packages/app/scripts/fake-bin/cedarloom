@@ -85,6 +85,9 @@ const answer =
   answers[args.join(' ')] ??
   (isConfigSet ? configSet : undefined) ??
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
+  (args[0] === 'scores' && args[1] === '--json' && args[2] === '--since' && unscoped.length === 0
+    ? answers['scores --json']
+    : undefined) ??
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??

@@ -71,7 +71,7 @@ const VIEWS = [
     to: '/kaizen',
     view: 'kaizen',
     group: 'monitor',
-    filtered: ['mishaps', 'choices'],
+    filtered: true,
     icon: <TrendingUp size={16} aria-hidden />,
   },
   { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },

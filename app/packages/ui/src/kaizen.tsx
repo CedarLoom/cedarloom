@@ -11,10 +11,11 @@ import { ticks } from './chart-ticks.ts';
 import { pageOf } from './github-page.ts';
 import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Mishaps } from './mishaps.tsx';
 import type { components } from './openapi.d.ts';
+import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { numberText, percentText, timeText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
@@ -158,33 +159,46 @@ const RunTokens = ({ scores }: { scores: Scores }): ReactNode => {
   );
 };
 
-// For the picked window, the rubric scores and the ranked causes, which name no repository the filter could narrow to.
-const Scores = ({ client }: { client: Api }): ReactNode => {
+// For the picked window and scope, the rubric scores, plus the ranked causes (which name no repository).
+const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const [since, setSince] = useState<MeasureWindow>('7d');
-  const query = { params: { query: { since } } };
+  const scope = useMeasureQuery();
+  const watchedNames = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
   return (
     <Stack gap="xl">
       <Group align="flex-end">
         <WindowPicker value={since} choose={setSince} />
       </Group>
-      <Load key={`scores ${since}`} queryKey={['scores', { since }]} request={() => client.GET('/api/scores', query)}>
+      <Load
+        key={JSON.stringify(['scores', since, scope])}
+        queryKey={['scores', { since, ...scope }]}
+        request={() => client.GET('/api/scores', { params: { query: { since, ...scope } } })}
+      >
         {(scores) => (
-          <Stack gap="xl">
-            <RunTokens scores={scores} />
-            <Section title={text('ui.kaizen.section', { section: 'rates' })}>
-              <PassRates scores={scores} />
-            </Section>
-            <Section title={text('ui.kaizen.section', { section: 'failed' })}>
-              <FailedRuns failed={scores.failed} />
-            </Section>
-          </Stack>
+          <ServerScoped
+            names={[
+              ...new Set([...watchedNames, ...scores.failed.flatMap(({ repo }) => (repo === null ? [] : [repo]))]),
+            ]}
+            refs={null}
+            matched={scores.scorers.some(({ days }) => days.length > 0) || scores.failed.length > 0}
+          >
+            <Stack gap="xl">
+              <RunTokens scores={scores} />
+              <Section title={text('ui.kaizen.section', { section: 'rates' })}>
+                <PassRates scores={scores} />
+              </Section>
+              <Section title={text('ui.kaizen.section', { section: 'failed' })}>
+                <FailedRuns failed={scores.failed} />
+              </Section>
+            </Stack>
+          </ServerScoped>
         )}
       </Load>
       <Section title={text('ui.kaizen.section', { section: 'causes' })}>
         <Load
           key={`improvements ${since}`}
           queryKey={['improvements', { since }]}
-          request={() => client.GET('/api/improvements', query)}
+          request={() => client.GET('/api/improvements', { params: { query: { since } } })}
         >
           {(report) => <Causes report={report} />}
         </Load>
@@ -194,11 +208,12 @@ const Scores = ({ client }: { client: Api }): ReactNode => {
 };
 
 /**
- * Kaizen, on the tab the address names. Scores: for the picked window, each rubric scorer's pass rate per UTC day from
- * `cedarloom scores`, the failed runs with the judge's reason, and the kaizen skill's ranked causes with their proposal
- * issues from `cedarloom improvements`; each read loads on its own and another window asks the server again. Mishaps: the
- * causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Choices made for you: the
- * defaults CedarLoom took in place of asking the owner. Only the open tab reads.
+ * Kaizen, on the tab the address names. Scores: for the picked window and filter scope, each rubric scorer's pass rate
+ * per UTC day from `cedarloom scores` and the failed runs with the judge's reason; plus the kaizen skill's unfiltered
+ * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
+ * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
+ * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Choices made for you:
+ * the defaults CedarLoom took in place of asking the owner. Only the open tab reads.
  */
 export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <ViewTabs
@@ -206,7 +221,7 @@ export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos
     tab={useSearch({ from: '/kaizen', select: ({ tab }) => tab })}
     name={(tab) => text('ui.kaizen.tab', { tab })}
     panels={{
-      scores: <Scores client={client} />,
+      scores: <Scores client={client} watched={watched} />,
       mishaps: <Mishaps client={client} watched={watched} />,
       choices: <ChoicesView client={client} />,
     }}

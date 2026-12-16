@@ -431,9 +431,9 @@ export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
 };
 
-/** Each rubric scorer's graded and passed runs per UTC day of the window, its run tokens and the failed runs, from `cedarloom scores --json`. */
-export const rubricScores = (exec: Exec, since: MeasureWindow): Promise<Opened<RubricScores>> =>
-  whole(exec, 'cedarloom', ['scores', '--json', '--since', since], RubricScores);
+/** Each rubric scorer's graded and passed runs per UTC day of the window for the scope, its run tokens and the failed runs, from `cedarloom scores --json`. */
+export const rubricScores = (exec: Exec, since: MeasureWindow, scope: RepoScope): Promise<Opened<RubricScores>> =>
+  whole(exec, 'cedarloom', ['scores', '--json', '--since', since, ...scopeFlags(scope)], RubricScores);
 
 /** What `cedarloom score <owner/repo#n>` would grade and its estimated input tokens, without calling the judge. */
 export const scoreEstimate = (exec: Exec, { task }: ScoreTask): Promise<Opened<ScoreEstimate>> =>

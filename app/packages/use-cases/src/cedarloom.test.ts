@@ -861,7 +861,7 @@ describe('the kaizen reads', () => {
       'cedarloom scores --json --since 30d': printed(recorded('scores.json')),
       'cedarloom improvements --json --since 30d': printed(recorded('improvements.json')),
     });
-    const scores = await rubricScores(exec, '30d');
+    const scores = await rubricScores(exec, '30d', EVERY);
     expect(scores.ok && scores.value.scorers.map(({ scorer, days }) => [scorer, days.length])).toEqual([
       ['efficiency', 3],
       ['procedure-compliance', 2],
@@ -883,6 +883,14 @@ describe('the kaizen reads', () => {
     expect(ranked.ok && ranked.value.counts).toEqual({ open: 1, closed: 1 });
     expect(ran).toEqual(['cedarloom scores --json --since 30d', 'cedarloom improvements --json --since 30d']);
   });
+
+  it('repo filter of the scores: passes --repo and --owner for the scope to cedarloom scores', async () => {
+    const command = 'cedarloom scores --json --since 30d --repo acme/app --repo acme/site --owner beta';
+    const { exec, ran } = fake({ [command]: printed(recorded('scores.json')) });
+    const scores = await rubricScores(exec, '30d', { repos: ['acme/app', 'acme/site'], owners: ['beta'] });
+    expect(scores.ok).toBe(true);
+    expect(ran).toEqual([command]);
+  });
 });
 
 describe('score tokens and confirmation', () => {
@@ -892,12 +900,12 @@ describe('score tokens and confirmation', () => {
       'cedarloom scores --json --since 7d': printed(recorded('scores.json')),
       'cedarloom scores --json --since 30d': printed(JSON.stringify(legacy)),
     });
-    const current = await rubricScores(exec, '7d');
+    const current = await rubricScores(exec, '7d', EVERY);
     expect(current.ok && current.value.tokens).toEqual({
       judge: { input: 48_200, output: 1_350, cacheWrite: 6_400, unread: 1 },
       kaizen: { input: 19_500, output: 2_100, cacheWrite: 1_800, unread: 0 },
     });
-    const older = await rubricScores(exec, '30d');
+    const older = await rubricScores(exec, '30d', EVERY);
     expect(older.ok && older.value.tokens).toBeUndefined();
   });
 

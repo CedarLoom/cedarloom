@@ -2103,10 +2103,10 @@ const kaizenAnswers: Answers = {
 test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day and lists the failed runs and the ranked causes', async ({
   page,
 }) => {
-  const asked: (string | null)[] = [];
+  const asked: [string | null, string[]][] = [];
   page.on('request', (request) => {
     const sent = new URL(request.url());
-    if (sent.pathname === '/api/scores') asked.push(sent.searchParams.get('since'));
+    if (sent.pathname === '/api/scores') asked.push([sent.searchParams.get('since'), sent.searchParams.getAll('repo')]);
   });
   await changesWith(page, kaizenAnswers, '/scores?repo=acme/app');
   await expect(page).toHaveURL(/\/kaizen\?repo=acme(%2F|\/)app$/);
@@ -2116,7 +2116,10 @@ test('kaizen: /scores leads to Kaizen, which plots each scorer pass rate per day
   await inBothSchemes(page, 'kaizen');
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
   await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(2);
-  expect(asked).toEqual(['7d', '30d']);
+  expect(asked).toEqual([
+    ['7d', ['acme/app']],
+    ['30d', ['acme/app']],
+  ]);
 });
 
 // The pass rates, failed runs and ranked causes of the recorded scores and improvements.
