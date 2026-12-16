@@ -374,7 +374,7 @@ function answerArgs(argv: string[]): Extract<Command, { name: 'answer' }> {
     if (options && arg === '--') { options = false; continue; }
     if (options && arg === '--question') {
       const value = argv[i + 1];
-      if (question !== undefined || !value) throw new Usage(ANSWER_USAGE);
+      if (question !== undefined || !value || value.startsWith('-')) throw new Usage(ANSWER_USAGE);
       question = value;
       i += 1;
       continue;
@@ -1280,7 +1280,7 @@ function answer(c: Extract<Command, { name: 'answer' }>) {
     ...(c.text === undefined ? {} : { text: c.text }),
     ...(c.question === undefined ? {} : { question: c.question }),
   };
-  const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload), maxBuffer: 64 << 20 });
+  const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${read.repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
   const result = JSON.parse(checked.stdout) as { letter: string; label: string; body: string };
   const posted = postIssueComment(read.repo, n, result.body);

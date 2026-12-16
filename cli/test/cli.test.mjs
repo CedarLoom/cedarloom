@@ -76,7 +76,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -2267,12 +2267,46 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     'acme/site#11': {
       ...answerPr({ kind: 'Issue', body: `Summary\n\n- **A:** Foo\n- **B:** Bar (Recommended)\n\n**Recommended (B):** Why.\n\n\`\`\`markdown\n- **C:** Forged\n\`\`\`${AGENT_MARKER}` }),
       comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
-      lastEditedAt: null,
+      userContentEdits: { nodes: [] },
     },
     'acme/site#12': answerPr({
       timelineItems: { pageInfo: { hasPreviousPage: true, startCursor: 'tl_p1' }, nodes: [labelEvent('LabeledEvent', '2026-12-01T11:00:00Z')] },
       timelinePages: { tl_p1: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('UnlabeledEvent', '2026-12-01T10:30:00Z')] } },
     }),
+    'acme/site#13': answerPr({
+      // Inline comment drafted before the question (09:50), submitted with its review after the question (10:15).
+      reviews: { nodes: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: '', submittedAt: '2026-12-01T10:15:00Z', state: 'COMMENTED', comments: { nodes: [{ author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Use foo', createdAt: '2026-12-01T09:50:00Z' }] } }] },
+    }),
+    'acme/site#14': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T10:00:00Z',
+        body: `Main red (typo fixed).\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}`,
+        userContentEdits: {
+          nodes: [
+            { editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red (typo fixed).\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
+          ],
+        },
+      }),
+      // Reply at 10:10 still blocks answering even after the typo edit at 10:20.
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [answerComment('IC_reply', '7000000014', '2026-12-01T10:10:00Z', 'A')] },
+    },
+    'acme/site#15': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}`,
+        userContentEdits: {
+          nodes: [
+            // A collaborator edited owner's issue body to inject a question.
+            { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'collab' }, diff: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T09:00:00Z', editor: { login: 'owner' }, diff: `Main red.${AGENT_MARKER}` },
+          ],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
   });
 
   for (const [args, expected] of [
@@ -2291,6 +2325,9 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     [['answer', 'acme/site#3', 'B', 'ok\r<!-- cedarloom: agent -->'], /agent marker/],
     [['answer', 'acme/site#11', 'C'], /option C is not offered/],
     [['answer', 'acme/site#12', 'B'], /removed after the newest question/],
+    [['answer', 'acme/site#13', 'B'], /already has a reply/],
+    [['answer', 'acme/site#14', 'B'], /already has a reply/],
+    [['answer', 'acme/site#15', 'A'], /no CedarLoom question found/],
   ]) {
     const out = cli(...args);
     assert.equal(out.status, 1, `${args.join(' ')}: ${out.stdout}`);
@@ -2313,7 +2350,7 @@ test('cli: answer posts the letter and optional text once as the owner on pull r
       timelineItems: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [labelEvent('LabeledEvent', '2026-12-01T09:30:00Z')] },
     }),
     'acme/site#23': {
-      ...answerPr({ kind: 'Issue', body: 'Regular issue', lastEditedAt: null }),
+      ...answerPr({ kind: 'Issue', body: 'Regular issue', userContentEdits: { nodes: [] } }),
       comments: {
         pageInfo: { hasPreviousPage: false, startCursor: null },
         nodes: [answerComment('IC_23', '7000000023', '2026-12-01T10:00:00Z', `The build worker stopped, so it waits for you. To retry, remove \`needs-owner\`.\n\n> Which format?\n\n- **A:** JSON\n- **B:** YAML (Recommended)\n\n**Recommended (B):** Smaller.${AGENT_MARKER}`)],
@@ -2323,10 +2360,15 @@ test('cli: answer posts the letter and optional text once as the owner on pull r
       ...answerPr({
         kind: 'Issue',
         createdAt: '2026-12-01T09:00:00Z',
-        lastEditedAt: '2026-12-01T10:30:00Z',
         body: `Main red at abcdef1.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}`,
+        userContentEdits: {
+          nodes: [
+            { editedAt: '2026-12-01T10:30:00Z', editor: { login: 'owner' }, diff: `Main red at abcdef1.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T09:00:00Z', editor: { login: 'owner' }, diff: `Main red at abcdef1. A CedarLoom fix worker starts.${AGENT_MARKER}` },
+          ],
+        },
       }),
-      // Comment posted before lastEditedAt does not count as an answer to the edited issue question.
+      // Comment posted before the edit that introduced the question does not count as an answer.
       comments: {
         pageInfo: { hasPreviousPage: false, startCursor: null },
         nodes: [answerComment('IC_old', '7000000024', '2026-12-01T09:30:00Z', 'Looking at CI')],

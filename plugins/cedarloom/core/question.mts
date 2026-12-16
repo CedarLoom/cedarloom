@@ -136,6 +136,7 @@ export function choiceIn(question: string, reply: string): Choice | null {
   return label === undefined || label.includes('<') ? null : { letter, label };
 }
 
+export type AnswerEdit = { editedAt: string; editor: string | null; diff: string | null };
 export type AnswerPost = {
   id: string;
   databaseId?: string | null;
@@ -144,6 +145,7 @@ export type AnswerPost = {
   association?: string;
   body: string;
   at: string;
+  edits?: AnswerEdit[];
 };
 export type AnswerReview = { author: string | null; association?: string; body: string; at: string; state?: string };
 export type AnswerInput = {
@@ -183,15 +185,51 @@ function withoutFences(text: string): string {
   return out.join('\n');
 }
 
-// Whether a posted issue body or comment holds a formatted CedarLoom question block outside fenced code blocks: options A and B
-// and a Recommended (<letter>) line whose letter is one of the offered options.
-function hasQuestionOptions(body: string): boolean {
+// Extracts a posted issue body or comment's formatted CedarLoom question block outside fenced code blocks (its contiguous
+// blockquote directly above option A, its option lines, and its Recommended line), or null when none is present.
+function questionBlock(body: string): string | null {
   const plain = withoutFences(body);
-  const recommended = /^\*\*Recommended \(([A-D])\):\*\*/m.exec(plain)?.[1];
-  if (!recommended) return false;
+  const recMatch = /^\*\*Recommended \(([A-D])\):\*\*/m.exec(plain);
+  const recommended = recMatch?.[1];
+  if (!recommended) return null;
   const lines = plain.split(/\r\n?|\n/);
-  const has = (letter: string) => lines.some((l) => l.startsWith(`- **${letter}:** `));
-  return has('A') && has('B') && has(recommended);
+  const aIdx = lines.findIndex((l) => l.startsWith('- **A:** '));
+  if (aIdx < 0 || !lines.some((l) => l.startsWith('- **B:** ')) || !lines.some((l) => l.startsWith(`- **${recommended}:** `))) return null;
+  let start = aIdx;
+  while (start > 0 && lines[start - 1]?.trim() === '') start -= 1;
+  while (start > 0 && lines[start - 1]?.startsWith('>')) start -= 1;
+  const quoteLines = lines.slice(start, aIdx).filter((l) => l.startsWith('>'));
+  const optionLines = LETTERS.flatMap((l) => {
+    const line = lines.find((ln) => ln.startsWith(`- **${l}:** `));
+    return line ? [line] : [];
+  });
+  return [...quoteLines, ...optionLines, recMatch[0]].join('\n');
+}
+
+const sameLogin = (a: string | null | undefined, b: string) => a !== null && a !== undefined && a.toLowerCase() === b.toLowerCase();
+
+// Resolves an Issue body as a CedarLoom question, deriving its timestamp from the revision that introduced or last changed its
+// question block so later typo fixes or checkbox toggles do not advance it past replies or label removals, and a collaborator edit
+// cannot inject a question into the owner's issue body.
+function resolveIssueQuestion(issue: AnswerPost, viewer: string): { post: AnswerPost; index: number } | null {
+  const normalized = issue.body.replace(/\r\n?/g, '\n');
+  if (!sameLogin(issue.author, viewer) || !byAgent(normalized)) return null;
+  const blockOf = (text: string) => (text.startsWith(QUESTION) ? text.trim() : questionBlock(text));
+  const current = blockOf(issue.body);
+  if (current === null) return null;
+  if (!issue.edits || issue.edits.length === 0) return { post: issue, index: -1 };
+  const sorted = [...issue.edits].sort((a, b) => Date.parse(a.editedAt) - Date.parse(b.editedAt));
+  let introducedIdx = sorted.length - 1;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const rev = sorted[i]!;
+    if (rev.diff === null) break;
+    if (!byAgent(rev.diff.replace(/\r\n?/g, '\n')) || blockOf(rev.diff) !== current) break;
+    introducedIdx = i;
+  }
+  const introduced = sorted[introducedIdx]!;
+  if (introduced.diff === null) return sameLogin(introduced.editor, viewer) ? { post: issue, index: -1 } : null;
+  if (introducedIdx > 0 && !sameLogin(introduced.editor, viewer)) return null;
+  return { post: { ...issue, at: introduced.editedAt }, index: -1 };
 }
 
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
@@ -212,17 +250,14 @@ export function checkAnswer(input: AnswerInput): AnswerResult {
   if (!input.labels.some((l) => l.toLowerCase() === 'needs-owner')) return { ok: false, reason: 'needs-owner is no longer on' };
   if (!PUSH.includes(input.viewerPermission ?? '')) return { ok: false, reason: `the gh login's access is ${input.viewerPermission ?? 'none'}, not write` };
 
-  const same = (a: string | null | undefined, b: string) => a !== null && a !== undefined && a.toLowerCase() === b.toLowerCase();
-  const isOwnerAgent = (post: AnswerPost) => same(post.author, input.viewer) && byAgent(post.body.replace(/\r\n?/g, '\n'));
-  const isQuestion = (post: AnswerPost, allowFormatted: boolean) =>
-    isOwnerAgent(post) && (post.body.startsWith(QUESTION) || (allowFormatted && hasQuestionOptions(post.body)));
+  const isCommentQuestion = (post: AnswerPost, allowFormatted: boolean) =>
+    sameLogin(post.author, input.viewer) && byAgent(post.body.replace(/\r\n?/g, '\n')) && (post.body.startsWith(QUESTION) || (allowFormatted && questionBlock(post.body) !== null));
 
-  const entries: { post: AnswerPost; index: number }[] = input.kind === 'Issue'
-    ? [{ post: input.issue, index: -1 }, ...input.comments.map((post, index) => ({ post, index }))]
-    : input.comments.map((post, index) => ({ post, index }));
-  const candidates = entries
-    .filter(({ post }) => isQuestion(post, input.kind === 'Issue'))
-    .sort((a, b) => Date.parse(a.post.at) - Date.parse(b.post.at));
+  const issueCandidate = input.kind === 'Issue' ? resolveIssueQuestion(input.issue, input.viewer) : null;
+  const candidates = [
+    ...(issueCandidate ? [issueCandidate] : []),
+    ...input.comments.map((post, index) => ({ post, index })).filter(({ post }) => isCommentQuestion(post, input.kind === 'Issue')),
+  ].sort((a, b) => Date.parse(a.post.at) - Date.parse(b.post.at));
   const newest = candidates.at(-1);
   if (!newest) return { ok: false, reason: 'no CedarLoom question found' };
   const posted = Date.parse(newest.post.at);
@@ -251,7 +286,7 @@ export function checkAnswer(input: AnswerInput): AnswerResult {
   }
 
   const trustedPerson = (author: string | null | undefined, association: string | undefined) =>
-    same(author, input.viewer) || association === 'OWNER';
+    sameLogin(author, input.viewer) || association === 'OWNER';
   const isReplyBody = (body: string) => {
     const normalized = body.replace(/\r\n?/g, '\n');
     return normalized.trim() !== '' && !byAgent(normalized);
