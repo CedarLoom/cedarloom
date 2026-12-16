@@ -139,7 +139,7 @@ Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom
 
 ## Inside the sandbox
 
-- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token, and each provider's token goes into the variable its CLI reads it from: GitHub's into `GH_TOKEN`, or `GH_ENTERPRISE_TOKEN` when `GH_HOST` is neither `github.com` nor a `ghe.com` host, and GitLab's into `GITLAB_TOKEN`. Each provider's host variables pass when set, as `GH_HOST`, `GITLAB_HOST` and `GITLAB_SUBFOLDER`. Your own tokens never enter.
+- `CLAUDE_CODE_OAUTH_TOKEN` holds the Claude token, and each provider's token goes into the variable its CLI reads it from: GitHub's into `GH_TOKEN`, or `GH_ENTERPRISE_TOKEN` when `GH_HOST` is neither `github.com` nor a `ghe.com` host, and GitLab's into `GITLAB_TOKEN`. Each provider's host and non-secret companion variables pass when set, as `GH_HOST`, `GITLAB_HOST`, `GITLAB_SUBFOLDER`, `JIRA_URL` and `JIRA_EMAIL`. Your own tokens never enter.
 - `GIT_CONFIG_GLOBAL` is `/dev/null`: your global git config lies in a folder the sandbox denies.
 - `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` set git up. These settings outrank every config file, and nothing is written into the job's git config:
   - an empty `credential.helper`, which drops macOS's keychain helper, then `gh auth git-credential` for `https://github.com`, or the `GH_HOST` host;

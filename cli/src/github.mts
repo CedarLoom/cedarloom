@@ -73,5 +73,199 @@ export const readyRead = (repo: string, n: string) => {
 export const addIssueLabel = (repo: string, n: string, label: string) => gh('issue', 'edit', n, '-R', repo, '--add-label', label);
 // Files an issue: gh's status, the new issue's number on stdout and its stderr.
 export const createIssue = (repo: string, title: string, body: string) => ghRan(['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { input: JSON.stringify({ title, body }) });
+// Posts a comment on issue or pull request n: gh's status, the new comment's URL on stdout and its stderr.
+export const postIssueComment = (repo: string, n: string, body: string) => ghRan(['api', `repos/${repo}/issues/${n}/comments`, '--input', '-', '--jq', '.html_url'], { input: JSON.stringify({ body }) });
 // The title, state and labels of issue n.
 export const issueView = async (repo: string, n: number) => JSON.parse(await ghAsync('issue', 'view', String(n), '-R', repo, '--json', 'title,state,labels')) as { title: string; state: string; labels: { name: string }[] };
+
+type CommentNode = { id: string; fullDatabaseId?: string | null; url: string; createdAt: string; body: string; author: { login: string } | null; authorAssociation: string };
+type TimelineNode = { kind: string; createdAt?: string; label?: { name: string } | null } | null;
+type EditNode = { editedAt: string; editor: { login: string } | null; diff: string | null } | null;
+type ReviewNode = { author: { login: string } | null; authorAssociation: string; body: string | null; submittedAt: string | null; state: string; comments?: { nodes: ({ author: { login: string } | null; authorAssociation: string; body: string | null; createdAt: string } | null)[] } } | null;
+type PageInfo = { hasPreviousPage: boolean; startCursor: string | null };
+type AnswerItemNode = {
+  kind: 'Issue' | 'PullRequest';
+  id: string;
+  fullDatabaseId?: string | null;
+  url: string;
+  state: string;
+  createdAt: string;
+  body: string;
+  author: { login: string } | null;
+  labels: { nodes: { name: string }[] };
+  includesCreatedEdit?: boolean;
+  userContentEdits?: { pageInfo?: { hasPreviousPage: boolean }; nodes: EditNode[] };
+  comments: { pageInfo: PageInfo; nodes: (CommentNode | null)[] };
+  reviews?: { nodes: ReviewNode[] };
+  timelineItems: { pageInfo: PageInfo; nodes: TimelineNode[] };
+};
+const COMMENT_FIELDS = 'id fullDatabaseId url createdAt body author { login } authorAssociation';
+const TIMELINE_FIELDS = 'kind: __typename ... on LabeledEvent { createdAt label { name } } ... on UnlabeledEvent { createdAt label { name } }';
+const ANSWER_READ = `query($owner: String!, $name: String!, $n: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    nameWithOwner viewerPermission
+    issueOrPullRequest(number: $n) {
+      kind: __typename
+      ... on Issue {
+        id fullDatabaseId url state createdAt body author { login }
+        labels(first: 100) { nodes { name } }
+        includesCreatedEdit
+        userContentEdits(last: 20) { pageInfo { hasPreviousPage } nodes { editedAt editor { login } diff } }
+        comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } }
+        timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } }
+      }
+      ... on PullRequest {
+        id fullDatabaseId url state createdAt body author { login }
+        labels(first: 100) { nodes { name } }
+        comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } }
+        reviews(last: 50) { nodes { author { login } authorAssociation body submittedAt state comments(last: 50) { nodes { author { login } authorAssociation body createdAt } } } }
+        timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } }
+      }
+    }
+  }
+}`;
+const ANSWER_COMMENTS_PAGE = `query($owner: String!, $name: String!, $n: Int!, $before: String!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $n) {
+      ... on Issue { comments(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } } }
+      ... on PullRequest { comments(last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } } }
+    }
+  }
+}`;
+const ANSWER_TIMELINE_PAGE = `query($owner: String!, $name: String!, $n: Int!, $before: String!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $n) {
+      ... on Issue { timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } } }
+      ... on PullRequest { timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100, before: $before) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } } }
+    }
+  }
+}`;
+
+export type AnswerRead = {
+  repo: string;
+  viewer: string;
+  viewerPermission: string | null;
+  kind: 'Issue' | 'PullRequest';
+  state: string;
+  labels: string[];
+  needsOwner: { labelled: string | null; unlabelled: string | null };
+  issue: { id: string; databaseId: string | null; url: string; author: string | null; body: string; at: string; edits?: { editedAt: string; editor: string | null; diff: string | null }[]; editsTruncated?: boolean };
+  comments: { id: string; databaseId: string | null; url: string; author: string | null; association: string; body: string; at: string }[];
+  reviews: { author: string | null; association: string; body: string; at: string; state?: string }[];
+};
+
+const toComment = (c: CommentNode) => ({
+  id: c.id,
+  databaseId: c.fullDatabaseId ?? null,
+  url: c.url,
+  author: c.author?.login ?? null,
+  association: c.authorAssociation,
+  body: c.body,
+  at: c.createdAt,
+});
+
+// GraphQL reads for answerRead can hold up to 100 comments and 50 reviews: 64 MiB avoids Node's 1 MiB spawnSync default.
+const ghLarge = (...args: string[]) => ghOut(args, ghRan(args, { maxBuffer: 64 << 20 }));
+
+// Live GraphQL read of an issue or pull request for `cedarloom answer`, paging backwards through comments and label events when needed.
+export function answerRead(repo: string, n: string): AnswerRead {
+  const [owner = '', name = ''] = repo.split('/');
+  const res = JSON.parse(ghLarge('api', 'graphql', '-f', `query=${ANSWER_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as {
+    data?: { viewer?: { login?: string | null }; repository?: { nameWithOwner: string; viewerPermission: string | null; issueOrPullRequest: AnswerItemNode | null } | null };
+  };
+  const repository = res.data?.repository;
+  const item = repository?.issueOrPullRequest;
+  if (!repository || !item || (item.kind !== 'Issue' && item.kind !== 'PullRequest')) {
+    throw new Error(`${repo}#${n}: pull request or issue not found`);
+  }
+  const labels = item.labels.nodes.map((l) => l.name);
+  const canContinue = item.state === 'OPEN'
+    && labels.some((l) => l.toLowerCase() === 'needs-owner')
+    && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(repository.viewerPermission ?? '');
+
+  const commentPages: CommentNode[][] = [item.comments.nodes.filter((c): c is CommentNode => c !== null)];
+  let commentPage = item.comments.pageInfo;
+  while (canContinue && commentPage.hasPreviousPage && typeof commentPage.startCursor === 'string') {
+    const prev = commentPage.startCursor;
+    const next = JSON.parse(ghLarge('api', 'graphql', '-f', `query=${ANSWER_COMMENTS_PAGE}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '-f', `before=${prev}`)) as {
+      data?: { repository?: { issueOrPullRequest?: { comments?: { pageInfo: PageInfo; nodes: (CommentNode | null)[] } } | null } | null };
+    };
+    const page = next.data?.repository?.issueOrPullRequest?.comments;
+    if (!page) break;
+    commentPages.push(page.nodes.filter((c): c is CommentNode => c !== null));
+    if (page.pageInfo.startCursor === prev) break;
+    commentPage = page.pageInfo;
+  }
+  const commentNodes = commentPages.toReversed().flat();
+
+  let labelled: string | null = null;
+  let unlabelled: string | null = null;
+  const scanTimeline = (nodes: TimelineNode[]) => {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const node = nodes[i];
+      if (!node || !node.createdAt || node.label?.name.toLowerCase() !== 'needs-owner') continue;
+      if (node.kind === 'LabeledEvent' && labelled === null) labelled = node.createdAt;
+      else if (node.kind === 'UnlabeledEvent' && unlabelled === null) unlabelled = node.createdAt;
+    }
+  };
+  scanTimeline(item.timelineItems.nodes);
+  let timelinePage = item.timelineItems.pageInfo;
+  while (canContinue && (labelled === null || unlabelled === null) && timelinePage.hasPreviousPage && typeof timelinePage.startCursor === 'string') {
+    const prev = timelinePage.startCursor;
+    const next = JSON.parse(ghLarge('api', 'graphql', '-f', `query=${ANSWER_TIMELINE_PAGE}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '-f', `before=${prev}`)) as {
+      data?: { repository?: { issueOrPullRequest?: { timelineItems?: { pageInfo: PageInfo; nodes: TimelineNode[] } } | null } | null };
+    };
+    const page = next.data?.repository?.issueOrPullRequest?.timelineItems;
+    if (!page) break;
+    scanTimeline(page.nodes);
+    if (page.pageInfo.startCursor === prev) break;
+    timelinePage = page.pageInfo;
+  }
+
+  const reviews: AnswerRead['reviews'] = [];
+  for (const rev of item.reviews?.nodes ?? []) {
+    if (!rev || rev.state === 'PENDING') continue;
+    if (rev.submittedAt !== null) {
+      reviews.push({ author: rev.author?.login ?? null, association: rev.authorAssociation, body: rev.body ?? '', at: rev.submittedAt, state: rev.state });
+    }
+    for (const rc of rev.comments?.nodes ?? []) {
+      if (!rc) continue;
+      // An inline comment drafted in a pending review keeps its draft createdAt after the review submits; use the later time.
+      const at = rev.submittedAt !== null && Date.parse(rev.submittedAt) > Date.parse(rc.createdAt) ? rev.submittedAt : rc.createdAt;
+      reviews.push({ author: rc.author?.login ?? null, association: rc.authorAssociation, body: rc.body ?? '', at });
+    }
+  }
+
+  const edits = item.kind === 'Issue'
+    ? (item.userContentEdits?.nodes ?? []).filter((e): e is NonNullable<EditNode> => e !== null).map((e) => ({
+      editedAt: e.editedAt,
+      editor: e.editor?.login ?? null,
+      diff: e.diff ?? null,
+    }))
+    : undefined;
+  const editsTruncated = item.kind === 'Issue' && edits !== undefined && edits.length > 0
+    && (item.userContentEdits?.pageInfo?.hasPreviousPage === true || item.includesCreatedEdit === false);
+
+  return {
+    repo: repository.nameWithOwner,
+    viewer: res.data?.viewer?.login ?? '',
+    viewerPermission: repository.viewerPermission,
+    kind: item.kind,
+    state: item.state,
+    labels,
+    needsOwner: { labelled, unlabelled },
+    issue: {
+      id: item.id,
+      databaseId: item.fullDatabaseId ?? null,
+      url: item.url,
+      author: item.author?.login ?? null,
+      body: item.body,
+      at: item.createdAt,
+      ...(edits && edits.length > 0 ? { edits } : {}),
+      ...(editsTruncated ? { editsTruncated: true } : {}),
+    },
+    comments: commentNodes.map(toComment),
+    reviews,
+  };
+}
