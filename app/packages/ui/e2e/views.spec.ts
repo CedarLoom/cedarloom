@@ -2201,7 +2201,14 @@ test('settings: All settings shows the settings of a scope, with the config that
 }) => {
   await changesWith(page, { 'GET /api/settings': () => [200, settingsRead] }, '/settings');
   await expect(page.getByRole('tab', { selected: true })).toHaveText('All settings');
-  await expect(page.getByRole('tab')).toHaveText(['All settings', 'Features', 'Agents', 'Config', 'Shortcuts']);
+  await expect(page.getByRole('tab')).toHaveText([
+    'All settings',
+    'Features',
+    'Agents',
+    'Config',
+    'Shortcuts',
+    'Extensions',
+  ]);
   await expect(page.getByRole('radio', { name: /^Project/ })).toBeDisabled();
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
     'its value is a secret and stays hidden',
@@ -3302,6 +3309,79 @@ test('extension view refuses: a refused view shows its refusal and nothing of it
   await expect(main.getByRole('alert')).toBeVisible();
   await expect(main.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
+});
+
+// The path and body of each POST the page sends, in order.
+const postsOf = (page: Page): unknown[] => {
+  const sent: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
+  });
+  return sent;
+};
+
+test('extension action asks first: Run sends the confirmed action, Cancel sends nothing, the view reads again', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  // The accounts before the switch, then after it, with account 2 active.
+  const after = {
+    columns: ['Account', 'Active', '5-hour usage', 'Weekly usage', '5-hour limit'],
+    rows: [
+      ['1', false, '62%', '41%', 'uses global'],
+      ['2', true, '18%', '27%', '85%'],
+      ['3', false, '0%', '9%', 'uses global'],
+    ],
+  };
+  const reads = [extensionFixture('ext-run-accounts.json'), after];
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      'GET /api/extensions/cswap/views/accounts': () => [200, { kind: 'table', data: reads.shift() ?? after }],
+      'POST /api/extensions/cswap/actions/switch-next': () => [200, { output: '{\n  "active": "2"\n}' }],
+    },
+    '/x/cswap/accounts',
+  );
+  const actions = page.getByRole('main').getByRole('group', { name: 'Confirm the action switch-next' });
+  await page.getByRole('button', { name: 'switch-next' }).click();
+  await expect(actions).toBeVisible();
+  await expect(actions).toContainText('cedarloom ext run cswap switch-next --json');
+  await inBothSchemes(page, 'extension-action');
+  await actions.getByRole('button', { name: 'Cancel' }).click();
+  await expect(actions).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'switch-next' })).toBeFocused();
+  expect(sent).toEqual([]);
+  await page.getByRole('button', { name: 'switch-next' }).click();
+  await actions.getByRole('button', { name: 'Run' }).click();
+  await expect(page.getByRole('main').locator(':focus')).toContainText('"active": "2"');
+  expect(sent).toEqual([['/api/extensions/cswap/actions/switch-next', { confirm: true }]]);
+  await expect(page.getByRole('main').getByRole('row').nth(2).getByRole('cell').nth(1)).toHaveText('Yes');
+});
+
+test('extension settings form: each setting by its schema, Save sends the value through ext set', async ({ page }) => {
+  const sent = postsOf(page);
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      'POST /api/extensions/cswap/settings/threshold': () => [200, extensionFixture('ext-list.json')],
+    },
+    '/settings?tab=extensions',
+  );
+  const cswap = page.getByRole('group', { name: 'cswap' });
+  const threshold = cswap.getByRole('spinbutton', { name: 'threshold', exact: true });
+  await expect(threshold).toHaveValue('90');
+  await expect(threshold).toHaveAttribute('max', '100');
+  await expect(cswap.getByRole('spinbutton', { name: 'weekly-threshold' })).toHaveValue('');
+  await expect(cswap.getByRole('textbox', { name: 'account-thresholds' })).toHaveValue('{\n  "2": 85\n}');
+  // The extension without settings has no section.
+  await expect(page.getByRole('group', { name: 'standup' })).toHaveCount(0);
+  await inBothSchemes(page, 'extension-settings');
+  await threshold.fill('85');
+  await cswap.getByRole('group', { name: 'threshold', exact: true }).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([['/api/extensions/cswap/settings/threshold', { value: 85 }]]);
 });
 
 test('the views group into Work, Monitor and Setup, the main content takes the focus, and t switches the theme', async ({

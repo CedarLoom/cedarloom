@@ -260,8 +260,20 @@ msgid "extension.kind"
 msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
 
 #. js-lingui-explicit-id
+msgid "extension.ambiguous"
+msgstr "Die Ansicht {view} der Erweiterung {id} führt den Befehl {command} aus, der auch der Name einer ihrer Aktionen ist, daher läuft die Ansicht nicht: cedarloom ext run könnte ihn für die Aktion halten. Die Erweiterung muss sie verschieden benennen."
+
+#. js-lingui-explicit-id
 msgid "extension.data"
 msgstr "Die Ansicht {view} der Erweiterung {id} gab {field} in einer Form aus, die eine Ansicht der Art {kind} nicht zeigen kann, daher wird nichts davon gezeigt."
+
+#. js-lingui-explicit-id
+msgid "extension.action-unknown"
+msgstr "Keine installierte Erweiterung {id} hat eine Aktion {action}. Führen Sie cedarloom ext list aus, um die Aktionen zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.setting-unknown"
+msgstr "Keine installierte Erweiterung {id} hat eine Einstellung {setting}. Führen Sie cedarloom ext list aus, um die Einstellungen zu sehen."
 
 #. js-lingui-explicit-id
 msgid "config.feature"

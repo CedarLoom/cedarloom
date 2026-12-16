@@ -6,7 +6,8 @@ import { chartColor } from './chart-color.ts';
 import { ChartLine } from './chart-line.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Empty, None } from './listing.tsx';
-import { Load } from './load.tsx';
+import { ExtensionActions } from './extension-actions.tsx';
+import { dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { numberText } from './task-format.ts';
@@ -136,19 +137,24 @@ const Drawing = ({ name, drawn }: { name: string; drawn: Drawn }): ReactNode => 
 };
 
 /**
- * The view `view` of the extension `id`: the data its command printed, drawn by the view's kind. The app runs no code of
- * the extension; a refusal of its data shows alone.
+ * The view `view` of the extension `id`: the data its command printed, drawn by the view's kind, and the actions it declares
+ * for the view. The app runs no code of the extension; a refusal of its data shows alone.
  */
-export const ExtensionView = ({ client, id, view }: { client: Api; id: string; view: string }): ReactNode => (
-  <Load
-    queryKey={['extensions', id, view]}
-    request={() => client.GET('/api/extensions/{id}/views/{view}', { params: { path: { id, view } } })}
-  >
-    {(drawn) => (
-      <Stack gap="md">
-        <Text c="dimmed">{text('ui.extension.from', { id })}</Text>
-        <Drawing name={view} drawn={drawn} />
-      </Stack>
-    )}
-  </Load>
-);
+export const ExtensionView = ({ client, id, view }: { client: Api; id: string; view: string }): ReactNode => {
+  const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered);
+  const actions = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
+  return (
+    <Load
+      queryKey={['extensions', id, view]}
+      request={() => client.GET('/api/extensions/{id}/views/{view}', { params: { path: { id, view } } })}
+    >
+      {(drawn) => (
+        <Stack gap="md">
+          <Text c="dimmed">{text('ui.extension.from', { id })}</Text>
+          <Drawing name={view} drawn={drawn} />
+          <ExtensionActions client={client} id={id} view={view} actions={actions} />
+        </Stack>
+      )}
+    </Load>
+  );
+};

@@ -676,6 +676,38 @@ msgid "ui.extension.yes-no"
 msgstr "{value, select, true {Yes} other {No}}"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.actions"
+msgstr "Actions"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask.label"
+msgstr "Confirm the action {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask"
+msgstr "Run the action {action} of the extension {id}? It runs the extension's code as you, with your files and network."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run"
+msgstr "Run"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.settings"
+msgstr "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.no-settings"
+msgstr "No installed extension has settings."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.saved"
+msgstr "Saved {setting}."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.unapproved"
+msgstr "Not approved"
+
+#. js-lingui-explicit-id
 msgid "ui.skip"
 msgstr "Skip to the main content"
 
@@ -1089,7 +1121,7 @@ msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after a
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"
-msgstr "{tab, select, settings {All settings} features {Features} agents {Agents} config {Config} shortcuts {Shortcuts} other {{tab}}}"
+msgstr "{tab, select, settings {All settings} features {Features} agents {Agents} config {Config} shortcuts {Shortcuts} extensions {Extensions} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"

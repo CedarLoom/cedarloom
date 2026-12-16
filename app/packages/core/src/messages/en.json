@@ -230,6 +230,22 @@
         }
       ]
     ],
+    "extension.action-unknown": [
+      "No installed extension ",
+      ["id"],
+      " has an action ",
+      ["action"],
+      ". Run cedarloom ext list to see the actions."
+    ],
+    "extension.ambiguous": [
+      "The view ",
+      ["view"],
+      " of extension ",
+      ["id"],
+      " runs the command ",
+      ["command"],
+      ", which is also the name of one of its actions, so the view does not run: cedarloom ext run could take it for the action. The extension must name them apart."
+    ],
     "extension.data": [
       "The view ",
       ["view"],
@@ -249,6 +265,13 @@
       " has the kind ",
       ["kind"],
       ", which this app does not draw. It draws table, list, stat and chart."
+    ],
+    "extension.setting-unknown": [
+      "No installed extension ",
+      ["id"],
+      " has a setting ",
+      ["setting"],
+      ". Run cedarloom ext list to see the settings."
     ],
     "extension.unapproved": [
       "The extension ",

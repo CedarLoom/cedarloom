@@ -78,9 +78,11 @@ const scoreTask = () => {
   estimate.task = args[1];
   return JSON.stringify(estimate);
 };
-// ext run cswap <command> --json: the recorded output of that command of the sample extension.
+// ext run cswap <command or action> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
+// stored, whatever the value.
 const extRun = () => recorded(`ext-run-${args[3]}.json`);
 const isExtRun = args[0] === 'ext' && args[1] === 'run' && args[2] === 'cswap' && args[4] === '--json';
+const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' && args.length === 5;
 // config set --scope <scope> <key> <value>: written, whatever the key, scope and value; watch.logDays 0 is refused, as
 // cedarloom's loader refuses it.
 const configSet = () => {
@@ -96,6 +98,7 @@ const answer =
   answers[args.join(' ')] ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
+  (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
   (args[0] === 'scores' && args[1] === '--json' && args[2] === '--since' && unscoped.length === 0
     ? answers['scores --json']

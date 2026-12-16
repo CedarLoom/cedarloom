@@ -40,7 +40,10 @@ import {
   ChoicesDocument,
   ChoicesMade,
   ConfigBypass,
+  type ExtensionActionPath,
   ExtensionList,
+  type ExtensionSettingPath,
+  type ExtensionSettingSet,
   ExtensionViewData,
   type ExtensionViewPath,
   VIEW_DATA,
@@ -996,19 +999,39 @@ export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<
 export const extensionList = (exec: Exec): Promise<Opened<ExtensionList>> =>
   whole(exec, 'cedarloom', ['ext', 'list', '--json'], ExtensionList);
 
-// The command a view of the list runs and its kind: refused for a view the list does not name, an extension not approved
-// at its pinned commit and a kind the app does not draw.
+// The entry `entry` picks from the extension `id` names, where it is approved at its pinned commit; refused with `unknown`
+// where the extension or the entry is not in the list, and as unapproved before anything of it runs.
+const approvedEntry = <T>(
+  list: ExtensionList,
+  id: string,
+  entry: (extension: ExtensionList[number]) => T | undefined,
+  unknown: Refusal,
+): Opened<T> => {
+  const extension = list.find((one) => one.id === id);
+  const found = extension === undefined ? undefined : entry(extension);
+  if (extension === undefined || found === undefined) return { ok: false, refusal: unknown };
+  return extension.approved
+    ? { ok: true, value: found }
+    : { ok: false, refusal: { code: 'extension.unapproved', params: { id } } };
+};
+
+// The command a view of the list runs and its kind, refused for a kind the app does not draw and for a command an action
+// shares its name with, which `ext run` could take for the action and run unconfirmed.
 const declaredView = (
   list: ExtensionList,
   { id, view }: ExtensionViewPath,
 ): Opened<{ kind: string; command: string }> => {
-  const extension = list.find((one) => one.id === id);
-  const declared = extension?.views.find(({ name }) => name === view);
-  if (declared === undefined) return { ok: false, refusal: { code: 'extension.unknown', params: { id, view } } };
-  if (extension?.approved !== true) return { ok: false, refusal: { code: 'extension.unapproved', params: { id } } };
-  const { kind } = declared;
+  const unknown: Refusal = { code: 'extension.unknown', params: { id, view } };
+  const named = ({ views, actions }: ExtensionList[number]) => {
+    const found = views.find(({ name }) => name === view);
+    return found && { ...found, action: actions.some(({ name }) => name === found.command) };
+  };
+  const declared = approvedEntry(list, id, named, unknown);
+  if (!declared.ok) return declared;
+  const { kind, command, action } = declared.value;
+  if (action) return { ok: false, refusal: { code: 'extension.ambiguous', params: { id, view, command } } };
   return Object.hasOwn(VIEW_DATA, kind)
-    ? { ok: true, value: declared }
+    ? { ok: true, value: { kind, command } }
     : { ok: false, refusal: { code: 'extension.kind', params: { id, view, kind } } };
 };
 
@@ -1028,4 +1051,37 @@ export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promis
   if (drawn.success) return { ok: true, value: drawn.data };
   const field = ['$', ...(drawn.error.issues[0]?.path.slice(1).map(String) ?? [])].join('.');
   return { ok: false, refusal: { code: 'extension.data', params: { ...path, kind, field } } };
+};
+
+/**
+ * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, and answers with
+ * the JSON it printed, as text.
+ */
+export const extensionAction = async (exec: Exec, { id, action }: ExtensionActionPath): Promise<Opened<string>> => {
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  const unknown: Refusal = { code: 'extension.action-unknown', params: { id, action } };
+  const declared = approvedEntry(list.value, id, ({ actions }) => actions.find(({ name }) => name === action), unknown);
+  if (!declared.ok) return declared;
+  const ran = await whole(exec, 'cedarloom', ['ext', 'run', id, action, '--json'], z.json());
+  return ran.ok ? { ok: true, value: JSON.stringify(ran.value, null, 2) } : ran;
+};
+
+/**
+ * Stores a setting an extension declares with `cedarloom ext set`, which checks it against the setting's schema, and answers
+ * with the extensions after it. No extension code runs.
+ */
+export const extensionSettingSet = async (
+  exec: Exec,
+  { id, setting }: ExtensionSettingPath,
+  { value }: ExtensionSettingSet,
+): Promise<Opened<ExtensionList>> => {
+  const tooLong = valueRefusal({ path: [id, setting], value });
+  if (tooLong !== null) return { ok: false, refusal: tooLong };
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  const declared = list.value.find((one) => one.id === id)?.settings.some(({ name }) => name === setting);
+  if (declared !== true) return { ok: false, refusal: { code: 'extension.setting-unknown', params: { id, setting } } };
+  const set = await printed(exec, 'cedarloom', ['ext', 'set', id, setting, JSON.stringify(value)]);
+  return set.ok ? extensionList(exec) : set;
 };

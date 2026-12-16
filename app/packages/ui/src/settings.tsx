@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Agents } from './agents.tsx';
 import type { Api } from './api.ts';
 import { Config } from './config.tsx';
+import { ExtensionSettings } from './extension-settings.tsx';
 import { Features } from './features.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
@@ -14,7 +15,7 @@ import type { WatchedRepos } from './watched-repos.ts';
 /**
  * Settings, the tab of `tab` open: every setting of cedarloom's config schema in a scope; each CedarLoom feature switch from
  * `cedarloom config show --json` grouped by area with a toggle and description; the model of each role; each agent's config
- * against CedarLoom's suggestions; the watcher's shortcuts.
+ * against CedarLoom's suggestions; the watcher's shortcuts; each installed extension's settings.
  */
 export const Settings = ({
   client,
@@ -44,6 +45,7 @@ export const Settings = ({
         agents: <Agents client={client} />,
         config: <Config client={client} />,
         shortcuts: <Shortcuts client={client} watched={watched} />,
+        extensions: <ExtensionSettings client={client} />,
       }}
     />
   );

@@ -14,6 +14,8 @@ const STATUS: Partial<Record<Code, number>> = {
   'config.scope': 409,
   'extension.unknown': 404,
   'extension.unapproved': 409,
+  'extension.action-unknown': 404,
+  'extension.setting-unknown': 404,
   'setting.unknown': 409,
   'setting.size': 409,
 };

@@ -41,7 +41,11 @@ export {
   OwnerAskBypass,
 } from './choices.ts';
 export {
+  ExtensionActionPath,
+  ExtensionActionRun,
   ExtensionList,
+  ExtensionSettingPath,
+  ExtensionSettingSet,
   ExtensionViewData,
   ExtensionViewPath,
   VIEW_DATA,

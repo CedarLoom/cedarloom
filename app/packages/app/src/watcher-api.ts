@@ -14,7 +14,11 @@ import {
   ConfigCompare,
   CostReport,
   CostWindow,
+  ExtensionActionPath,
+  ExtensionActionRun,
   ExtensionList,
+  ExtensionSettingPath,
+  ExtensionSettingSet,
   ExtensionViewData,
   ExtensionViewPath,
   FeatureStates,
@@ -69,7 +73,9 @@ import {
   cliUpdate,
   configCompare,
   costReport,
+  extensionAction,
   extensionList,
+  extensionSettingSet,
   extensionView,
   featureStates,
   featureSwitch,
@@ -174,6 +180,8 @@ const BODIES = {
   bypass: OwnerAskBypass.meta({ id: 'OwnerAskBypass' }),
   extensions: ExtensionList.meta({ id: 'ExtensionList' }),
   extensionView: ExtensionViewData.meta({ id: 'ExtensionViewData' }),
+  extensionRun: ExtensionActionRun.meta({ id: 'ExtensionActionRun' }),
+  extensionSet: ExtensionSettingSet.meta({ id: 'ExtensionSettingSet' }),
 };
 
 // Each watched repository without its clone's path, which stays in the server, and whether Changes can show its changes.
@@ -257,10 +265,12 @@ const settingsRoutes = (app: FastifyInstance, { exec, config, projectHere, versi
   );
 };
 
-// GET /api/extensions: each installed extension with its approval and views. GET /api/extensions/{id}/views/{view}: the data
-// of a view the list names, checked against its kind.
+// GET /api/extensions: each installed extension with its approval, views, actions and settings. GET
+// /api/extensions/{id}/views/{view}: the data of a view the list names, checked against its kind. POST
+// /api/extensions/{id}/actions/{action}: runs an action the owner confirmed. POST /api/extensions/{id}/settings/{setting}:
+// stores a setting through cedarloom ext set.
 const extensionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
-  const { answer } = replies(version);
+  const { answer, output } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/extensions', read(BODIES.extensions), async (_req, reply) =>
     answer(reply, await extensionList(exec)),
@@ -269,6 +279,24 @@ const extensionRoutes = (app: FastifyInstance, { exec, version }: Machine): void
   const view = { schema: { params: ExtensionViewPath, response: { 200: BODIES.extensionView, ...ERRORS } } };
   routes.get('/api/extensions/:id/views/:view', view, async ({ params }, reply) =>
     answer(reply, await extensionView(exec, params)),
+  );
+  // Only an action the list names runs, and only with the owner's confirmation in the body.
+  const run = {
+    schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: { 200: BODIES.output, ...ERRORS } },
+  };
+  routes.post('/api/extensions/:id/actions/:action', run, async ({ params }, reply) =>
+    output(reply, await extensionAction(exec, params)),
+  );
+  // Only a setting the list names and a JSON value reach the command line.
+  const set = {
+    schema: {
+      params: ExtensionSettingPath,
+      body: BODIES.extensionSet,
+      response: { 200: BODIES.extensions, ...ERRORS },
+    },
+  };
+  routes.post('/api/extensions/:id/settings/:setting', set, async ({ params, body }, reply) =>
+    answer(reply, await extensionSettingSet(exec, params, body)),
   );
 };
 

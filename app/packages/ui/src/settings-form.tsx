@@ -42,7 +42,8 @@ import {
 
 type Step = 'idle' | { asked: JsonValue } | 'sending' | { saved: JsonValue } | { failed: string };
 
-const initialDraft = (field: SettingField): FieldDraft => {
+/** A setting's control state from the value its scope holds. */
+export const initialDraft = (field: SettingField): FieldDraft => {
   const kind = draftKind(field.node, field.path);
   if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
   if (kind === 'list') return { kind, items: listDraftOf(field.value) };
@@ -58,7 +59,8 @@ const emptyDraft = (field: SettingField): FieldDraft => {
   return { kind, text: '' };
 };
 
-const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
+/** The value a setting's control holds, undefined while it holds none of its kind. */
+export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
   if (draft.kind === 'boolean') return draft.value;
   if (draft.kind === 'list') return draft.items;
   if (draft.kind === 'role') return roleDraftValue(field.path, draft.role);

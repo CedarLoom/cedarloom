@@ -812,6 +812,126 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/actions/{action}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          action: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionActionRunInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/settings/{setting}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          setting: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionSettingSetInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/thresholds': {
     parameters: {
       query?: never;
@@ -3147,8 +3267,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -3406,8 +3529,11 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.action-unknown'
+            | 'extension.ambiguous'
             | 'extension.data'
             | 'extension.kind'
+            | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
             | 'node.version-unsupported'
@@ -3504,8 +3630,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -3599,8 +3728,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -3725,8 +3857,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -3824,8 +3959,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -3922,8 +4060,11 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-unknown'
+        | 'extension.ambiguous'
         | 'extension.data'
         | 'extension.kind'
+        | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
         | 'node.version-unsupported'
@@ -4017,8 +4158,11 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-unknown'
+        | 'extension.ambiguous'
         | 'extension.data'
         | 'extension.kind'
+        | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
         | 'node.version-unsupported'
@@ -4205,8 +4349,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -4318,8 +4465,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -4559,8 +4709,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -4668,8 +4821,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -5237,8 +5393,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -5347,8 +5506,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -5514,8 +5676,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -5849,6 +6014,17 @@ export interface components {
         kind: string;
         command: string;
       }[];
+      actions: {
+        name: string;
+        description: string;
+        view: string;
+      }[];
+      settings: {
+        name: string;
+        description: string;
+        schema: unknown;
+        value?: unknown;
+      }[];
     }[];
     ExtensionViewDataInput:
       | {
@@ -5891,6 +6067,13 @@ export interface components {
             }[];
           };
         };
+    ExtensionActionRunInput: {
+      /** @constant */
+      confirm: true;
+    };
+    ExtensionSettingSetInput: {
+      value: unknown;
+    };
     SessionExchangeInput: {
       token: string;
     };
@@ -6008,8 +6191,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -6267,8 +6453,11 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.action-unknown'
+            | 'extension.ambiguous'
             | 'extension.data'
             | 'extension.kind'
+            | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
             | 'node.version-unsupported'
@@ -6365,8 +6554,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -6460,8 +6652,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -6586,8 +6781,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -6685,8 +6883,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -6783,8 +6984,11 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-unknown'
+        | 'extension.ambiguous'
         | 'extension.data'
         | 'extension.kind'
+        | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
         | 'node.version-unsupported'
@@ -6878,8 +7082,11 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.action-unknown'
+        | 'extension.ambiguous'
         | 'extension.data'
         | 'extension.kind'
+        | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
         | 'node.version-unsupported'
@@ -7066,8 +7273,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -7179,8 +7389,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -7420,8 +7633,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -7529,8 +7745,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -8098,8 +8317,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -8208,8 +8430,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -8381,8 +8606,11 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.action-unknown'
+          | 'extension.ambiguous'
           | 'extension.data'
           | 'extension.kind'
+          | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
           | 'node.version-unsupported'
@@ -8716,6 +8944,17 @@ export interface components {
         kind: string;
         command: string;
       }[];
+      actions: {
+        name: string;
+        description: string;
+        view: string;
+      }[];
+      settings: {
+        name: string;
+        description: string;
+        schema: components['schemas']['__shared']['$defs']['schema0'];
+        value?: components['schemas']['__shared']['$defs']['schema0'];
+      }[];
     }[];
     ExtensionViewData:
       | {
@@ -8758,6 +8997,13 @@ export interface components {
             }[];
           };
         };
+    ExtensionActionRun: {
+      /** @constant */
+      confirm: true;
+    };
+    ExtensionSettingSet: {
+      value: components['schemas']['__shared']['$defs']['schema3'];
+    };
     SessionExchange: {
       token: string;
     };

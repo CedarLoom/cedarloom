@@ -770,8 +770,24 @@
       ]
     ],
     "ui.empty": ["Keine."],
+    "ui.extension.actions": ["Aktionen"],
+    "ui.extension.ask": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
+    ],
+    "ui.extension.ask.label": ["Aktion ", ["action"], " bestätigen"],
     "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
+    "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
+    "ui.extension.run": ["Ausführen"],
+    "ui.extension.saved": [["setting"], " gespeichert."],
+    "ui.extension.settings": [
+      "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
+    ],
+    "ui.extension.unapproved": ["Nicht freigegeben"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
     "ui.factory.filter": [
       [
@@ -1724,6 +1740,7 @@
           "agents": ["Agenten"],
           "config": ["Konfiguration"],
           "shortcuts": ["Kurzwege"],
+          "extensions": ["Erweiterungen"],
           "other": [["tab"]]
         }
       ]

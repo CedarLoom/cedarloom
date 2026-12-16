@@ -22,6 +22,7 @@ import {
   cliUpdate,
   configCompare,
   costReport,
+  extensionSettingSet,
   extensionView,
   flow,
   improvements,
@@ -1428,7 +1429,8 @@ const EXT_LIST = 'cedarloom ext list --json';
 // cedarloom ext list prints `listed` and ext run of the cswap command `command` prints `out`.
 const extensionOf = (listed: string, command: string, out: string) =>
   fake({ [EXT_LIST]: printed(listed), [`cedarloom ext run cswap ${command} --json`]: printed(out) });
-const cswapViews = (views: object[]) => JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views }]);
+const cswapViews = (views: object[]) =>
+  JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions: [], settings: [] }]);
 
 describe('extension view kinds', () => {
   it.each([
@@ -1476,11 +1478,34 @@ describe('extension view refuses', () => {
     expect(ran).toEqual([EXT_LIST]);
   });
 
+  it('a view whose command an action shares its name with, without running it', async () => {
+    const views = [{ name: 'accounts', kind: 'table', command: 'switch' }];
+    const actions = [{ name: 'switch', description: 'Switch accounts.', view: 'accounts' }];
+    const listed = JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views, actions, settings: [] }]);
+    const { exec, ran } = extensionOf(listed, 'switch', '{}');
+    expect(await extensionView(exec, { id: 'cswap', view: 'accounts' })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.ambiguous', params: { id: 'cswap', view: 'accounts', command: 'switch' } },
+    });
+    expect(ran).toEqual([EXT_LIST]);
+  });
+
   it('a view the list does not name', async () => {
     const { exec } = extensionOf(recorded('ext-list.json'), 'other', '{}');
     expect(await extensionView(exec, { id: 'cswap', view: 'other' })).toEqual({
       ok: false,
       refusal: { code: 'extension.unknown', params: { id: 'cswap', view: 'other' } },
     });
+  });
+});
+
+describe('extension settings form', () => {
+  it('refuses a setting the extension does not declare without running ext set', async () => {
+    const { exec, ran } = fake({ [EXT_LIST]: printed(recorded('ext-list.json')) });
+    expect(await extensionSettingSet(exec, { id: 'cswap', setting: 'other' }, { value: 1 })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.setting-unknown', params: { id: 'cswap', setting: 'other' } },
+    });
+    expect(ran).toEqual([EXT_LIST]);
   });
 });

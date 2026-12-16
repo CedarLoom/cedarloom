@@ -278,6 +278,22 @@
         }
       ]
     ],
+    "extension.action-unknown": [
+      "Keine installierte Erweiterung ",
+      ["id"],
+      " hat eine Aktion ",
+      ["action"],
+      ". Führen Sie cedarloom ext list aus, um die Aktionen zu sehen."
+    ],
+    "extension.ambiguous": [
+      "Die Ansicht ",
+      ["view"],
+      " der Erweiterung ",
+      ["id"],
+      " führt den Befehl ",
+      ["command"],
+      " aus, der auch der Name einer ihrer Aktionen ist, daher läuft die Ansicht nicht: cedarloom ext run könnte ihn für die Aktion halten. Die Erweiterung muss sie verschieden benennen."
+    ],
     "extension.data": [
       "Die Ansicht ",
       ["view"],
@@ -297,6 +313,13 @@
       " hat die Art ",
       ["kind"],
       ", die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+    ],
+    "extension.setting-unknown": [
+      "Keine installierte Erweiterung ",
+      ["id"],
+      " hat eine Einstellung ",
+      ["setting"],
+      ". Führen Sie cedarloom ext list aus, um die Einstellungen zu sehen."
     ],
     "extension.unapproved": [
       "Die Erweiterung ",

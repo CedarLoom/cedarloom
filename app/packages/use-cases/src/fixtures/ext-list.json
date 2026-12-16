@@ -8,13 +8,46 @@
     "catalog": "match",
     "contributions": {
       "commands": ["accounts", "usage", "switches", "usage-trend"],
-      "views": ["accounts", "usage", "switches", "usage-trend"]
+      "views": ["accounts", "usage", "switches", "usage-trend"],
+      "actions": ["switch-next", "login"],
+      "settings": ["threshold", "weekly-threshold", "account-thresholds"]
     },
     "views": [
       { "name": "accounts", "kind": "table", "command": "accounts" },
       { "name": "usage", "kind": "stat", "command": "usage" },
       { "name": "switches", "kind": "list", "command": "switches" },
       { "name": "usage-trend", "kind": "chart", "command": "usage-trend" }
+    ],
+    "actions": [
+      {
+        "name": "switch-next",
+        "description": "Switch to the next account with room under its limits.",
+        "view": "accounts"
+      },
+      { "name": "login", "description": "Start a login for a new account in the browser.", "view": "accounts" }
+    ],
+    "settings": [
+      {
+        "name": "threshold",
+        "description": "Switch away from an account at this share of its 5-hour limit, in percent, for every account without its own limit.",
+        "schema": { "type": "number", "minimum": 0, "maximum": 100 },
+        "value": 90
+      },
+      {
+        "name": "weekly-threshold",
+        "description": "Switch away from an account at this share of its weekly limit, in percent.",
+        "schema": { "type": "number", "minimum": 0, "maximum": 100 }
+      },
+      {
+        "name": "account-thresholds",
+        "description": "An account's own 5-hour limit in percent, by account number; an account not listed uses the global limit.",
+        "schema": {
+          "type": "object",
+          "patternProperties": { "^[1-9][0-9]*$": { "type": "number", "minimum": 0, "maximum": 100 } },
+          "additionalProperties": false
+        },
+        "value": { "2": 85 }
+      }
     ]
   },
   {
@@ -25,6 +58,8 @@
     "approved": false,
     "catalog": "unlisted",
     "contributions": { "commands": ["notes"], "views": ["notes"] },
-    "views": [{ "name": "notes", "kind": "list", "command": "notes" }]
+    "views": [{ "name": "notes", "kind": "list", "command": "notes" }],
+    "actions": [],
+    "settings": []
   }
 ]

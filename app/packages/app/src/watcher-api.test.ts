@@ -1354,9 +1354,8 @@ describe('POST /api/fix', () => {
 
 describe('the extension routes', () => {
   it('refuse an id or view the manifest rules refuse before any command runs, and an unapproved extension before ext run', async () => {
-    const listed = [
-      { id: 'standup', version: '0.2.0', approved: false, views: [{ name: 'notes', kind: 'list', command: 'notes' }] },
-    ];
+    const views = [{ name: 'notes', kind: 'list', command: 'notes' }];
+    const listed = [{ id: 'standup', version: '0.2.0', approved: false, views, actions: [], settings: [] }];
     const { get, ran } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
     expect((await get('/api/extensions/--help/views/notes')).slice(0, 2)).toEqual([
       400,
@@ -1368,5 +1367,61 @@ describe('the extension routes', () => {
       { code: 'extension.unapproved', params: { id: 'standup' } },
     ]);
     expect(ran).toEqual(['cedarloom ext list --json']);
+  });
+});
+
+describe('extension action asks first', () => {
+  it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
+    const actions = [{ name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' }];
+    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const run = 'cedarloom ext run cswap switch-next --json';
+    const { send, ran } = await served({
+      'cedarloom ext list --json': JSON.stringify(listed),
+      [run]: JSON.stringify({ active: 2 }),
+    });
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
+      404,
+      { code: 'extension.action-unknown', params: { id: 'cswap', action: 'login' } },
+    ]);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { confirm: true })).toEqual([
+      200,
+      { output: '{\n  "active": 2\n}' },
+    ]);
+    expect(ran).toEqual(['cedarloom ext list --json', 'cedarloom ext list --json', run]);
+  });
+});
+
+describe('extension settings form', () => {
+  it('saves a value through ext set as one JSON argument and answers with the settings after it', async () => {
+    const percent = { type: 'number', minimum: 0, maximum: 100 };
+    const schema = { type: 'object', patternProperties: { '^[1-9][0-9]*$': percent }, additionalProperties: false };
+    // A boolean subschema, valid JSON Schema, which the setting controls do not read.
+    const flags = { name: 'flags', description: 'Flags.', schema: { type: 'object', properties: { on: true } } };
+    const listed = (value: object) => [
+      {
+        id: 'cswap',
+        version: '1.0.0',
+        approved: true,
+        views: [],
+        actions: [],
+        settings: [{ name: 'account-thresholds', description: 'Limits.', schema, value }, flags],
+      },
+    ];
+    const set = 'cedarloom ext set cswap account-thresholds {"2":85,"4":75}';
+    const { send, ran } = await served({
+      'cedarloom ext list --json': [JSON.stringify(listed({ 2: 85 })), JSON.stringify(listed({ 2: 85, 4: 75 }))],
+      [set]: 'cswap: account-thresholds set\n',
+    });
+    const value = { 2: 85, 4: 75 };
+    expect(await send('POST', '/api/extensions/cswap/settings/account-thresholds', { value })).toEqual([
+      200,
+      listed(value),
+    ]);
+    expect(ran).toEqual(['cedarloom ext list --json', set, 'cedarloom ext list --json']);
   });
 });

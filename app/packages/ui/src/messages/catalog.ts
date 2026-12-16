@@ -171,8 +171,16 @@ export const MESSAGE_IDS = [
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
+  'ui.extension.actions',
+  'ui.extension.ask',
+  'ui.extension.ask.label',
   'ui.extension.empty',
   'ui.extension.from',
+  'ui.extension.no-settings',
+  'ui.extension.run',
+  'ui.extension.saved',
+  'ui.extension.settings',
+  'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
   'ui.factory.for',
@@ -601,8 +609,16 @@ export interface MessagePlaceholders {
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
+  'ui.extension.actions': never;
+  'ui.extension.ask': 'action' | 'id';
+  'ui.extension.ask.label': 'action';
   'ui.extension.empty': never;
   'ui.extension.from': 'id';
+  'ui.extension.no-settings': never;
+  'ui.extension.run': never;
+  'ui.extension.saved': 'setting';
+  'ui.extension.settings': never;
+  'ui.extension.unapproved': never;
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
   'ui.factory.for': 'age';

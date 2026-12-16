@@ -676,6 +676,38 @@ msgid "ui.extension.yes-no"
 msgstr "{value, select, true {Ja} other {Nein}}"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.actions"
+msgstr "Aktionen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask.label"
+msgstr "Aktion {action} bestätigen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask"
+msgstr "Die Aktion {action} der Erweiterung {id} ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run"
+msgstr "Ausführen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.settings"
+msgstr "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.no-settings"
+msgstr "Keine installierte Erweiterung hat Einstellungen."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.saved"
+msgstr "{setting} gespeichert."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.unapproved"
+msgstr "Nicht freigegeben"
+
+#. js-lingui-explicit-id
 msgid "ui.skip"
 msgstr "Zum Hauptinhalt springen"
 
@@ -1089,7 +1121,7 @@ msgstr "{key, select, blocked {Durch ein Issue blockiert} starts_after {Startet 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.tab"
-msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} shortcuts {Kurzwege} other {{tab}}}"
+msgstr "{tab, select, settings {Alle Einstellungen} features {Features} agents {Agenten} config {Konfiguration} shortcuts {Kurzwege} extensions {Erweiterungen} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.all"

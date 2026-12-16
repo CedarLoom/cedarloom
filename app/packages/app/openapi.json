@@ -71,8 +71,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -511,8 +514,11 @@
                             "config.feature",
                             "config.refused",
                             "config.scope",
+                            "extension.action-unknown",
+                            "extension.ambiguous",
                             "extension.data",
                             "extension.kind",
+                            "extension.setting-unknown",
                             "extension.unapproved",
                             "extension.unknown",
                             "node.version-unsupported",
@@ -635,8 +641,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -751,8 +760,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -927,8 +939,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -1051,8 +1066,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -1170,8 +1188,11 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-unknown",
+              "extension.ambiguous",
               "extension.data",
               "extension.kind",
+              "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
               "node.version-unsupported",
@@ -1283,8 +1304,11 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-unknown",
+              "extension.ambiguous",
               "extension.data",
               "extension.kind",
+              "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
               "node.version-unsupported",
@@ -1601,8 +1625,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -1758,8 +1785,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -2274,8 +2304,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -2430,8 +2463,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -4046,8 +4082,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -4194,8 +4233,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -4446,8 +4488,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -5151,9 +5196,34 @@
                 },
                 "required": ["name", "kind", "command"]
               }
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "description": { "type": "string" },
+                  "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                },
+                "required": ["name", "description", "view"]
+              }
+            },
+            "settings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "description": { "type": "string" },
+                  "schema": {},
+                  "value": {}
+                },
+                "required": ["name", "description", "schema"]
+              }
             }
           },
-          "required": ["id", "version", "approved", "views"]
+          "required": ["id", "version", "approved", "views", "actions", "settings"]
         }
       },
       "ExtensionViewDataInput": {
@@ -5264,6 +5334,18 @@
             "additionalProperties": false
           }
         ]
+      },
+      "ExtensionActionRunInput": {
+        "type": "object",
+        "properties": { "confirm": { "type": "boolean", "const": true } },
+        "required": ["confirm"],
+        "additionalProperties": false
+      },
+      "ExtensionSettingSetInput": {
+        "type": "object",
+        "properties": { "value": {} },
+        "required": ["value"],
+        "additionalProperties": false
       },
       "SessionExchangeInput": {
         "type": "object",
@@ -5426,8 +5508,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -5866,8 +5951,11 @@
                             "config.feature",
                             "config.refused",
                             "config.scope",
+                            "extension.action-unknown",
+                            "extension.ambiguous",
                             "extension.data",
                             "extension.kind",
+                            "extension.setting-unknown",
                             "extension.unapproved",
                             "extension.unknown",
                             "node.version-unsupported",
@@ -5990,8 +6078,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -6106,8 +6197,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -6282,8 +6376,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -6406,8 +6503,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -6525,8 +6625,11 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-unknown",
+              "extension.ambiguous",
               "extension.data",
               "extension.kind",
+              "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
               "node.version-unsupported",
@@ -6638,8 +6741,11 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-unknown",
+              "extension.ambiguous",
               "extension.data",
               "extension.kind",
+              "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
               "node.version-unsupported",
@@ -6960,8 +7066,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -7118,8 +7227,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -7646,8 +7758,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -7804,8 +7919,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -9494,8 +9612,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -9643,8 +9764,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -9911,8 +10035,11 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-unknown",
+                    "extension.ambiguous",
                     "extension.data",
                     "extension.kind",
+                    "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
                     "node.version-unsupported",
@@ -10650,9 +10777,36 @@
                 "required": ["name", "kind", "command"],
                 "additionalProperties": false
               }
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "description": { "type": "string" },
+                  "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                },
+                "required": ["name", "description", "view"],
+                "additionalProperties": false
+              }
+            },
+            "settings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "description": { "type": "string" },
+                  "schema": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
+                  "value": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
+                },
+                "required": ["name", "description", "schema"],
+                "additionalProperties": false
+              }
             }
           },
-          "required": ["id", "version", "approved", "views"],
+          "required": ["id", "version", "approved", "views", "actions", "settings"],
           "additionalProperties": false
         }
       },
@@ -10764,6 +10918,18 @@
             "additionalProperties": false
           }
         ]
+      },
+      "ExtensionActionRun": {
+        "type": "object",
+        "properties": { "confirm": { "type": "boolean", "const": true } },
+        "required": ["confirm"],
+        "additionalProperties": false
+      },
+      "ExtensionSettingSet": {
+        "type": "object",
+        "properties": { "value": { "$ref": "#/components/schemas/__shared/$defs/schema3" } },
+        "required": ["value"],
+        "additionalProperties": false
       },
       "SessionExchange": {
         "type": "object",
@@ -11145,6 +11311,84 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionViewData" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions/{id}/actions/{action}": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionActionRunInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+            "in": "path",
+            "name": "action",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions/{id}/settings/{setting}": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionSettingSetInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+            "in": "path",
+            "name": "setting",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionList" } } }
           },
           "4XX": {
             "description": "Default Response",

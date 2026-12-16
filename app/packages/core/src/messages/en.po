@@ -260,8 +260,20 @@ msgid "extension.kind"
 msgstr "The view {view} of extension {id} has the kind {kind}, which this app does not draw. It draws table, list, stat and chart."
 
 #. js-lingui-explicit-id
+msgid "extension.ambiguous"
+msgstr "The view {view} of extension {id} runs the command {command}, which is also the name of one of its actions, so the view does not run: cedarloom ext run could take it for the action. The extension must name them apart."
+
+#. js-lingui-explicit-id
 msgid "extension.data"
 msgstr "The view {view} of extension {id} printed {field} in a form a {kind} view cannot show, so nothing of it is shown."
+
+#. js-lingui-explicit-id
+msgid "extension.action-unknown"
+msgstr "No installed extension {id} has an action {action}. Run cedarloom ext list to see the actions."
+
+#. js-lingui-explicit-id
+msgid "extension.setting-unknown"
+msgstr "No installed extension {id} has a setting {setting}. Run cedarloom ext list to see the settings."
 
 #. js-lingui-explicit-id
 msgid "config.feature"
