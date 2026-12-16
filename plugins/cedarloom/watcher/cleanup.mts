@@ -1,13 +1,15 @@
 // The watcher's daily cleanup (docs/watcher/scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, when a
 // worker of a closed pull request goes with its work salvaged, which local branch of a merged pull request goes, which agent worktree
 // goes, which job folder no jobs.json record lists, which dependency folders of a kept worker, which worker containers and which old
-// session scratch folders go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
+// session scratch folders go, which run journals go, and when the next run is due. It deletes work that only this machine holds only through a salvage.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
 import type { Containers } from '../providers/session/plain.mts';
 import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from './log.mts';
 import { BRANCH } from './policy.mjs';
+import { claimRun } from './run-journal.mts';
 import { grouped, read, rows } from './tasks.mts';
 
 type Git = (...args: string[]) => string;
@@ -379,4 +381,25 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
   for (const name of gone) rmSync(join(salvaged, name), { recursive: true, force: true });
   if (gone.length) done.push(`${gone.length} salvaged jobs`);
   return done;
+}
+
+// The runs (core/journal.mts) whose folders go, keptMs after: an ended run's end; a take's run (claimRun) with no active claim, once
+// jobs.json no longer holds its job, after its release; any other open run without a claim, once jobs.json no longer holds its job (its
+// end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read.
+export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number): string[] {
+  const listed = new Set(jobs.flatMap((j) => [j.job, claimRun(j.job)]));
+  return listRuns().runs.filter((r) => {
+    const since = r.status === 'ended' ? r.endedAt : r.claim.active || listed.has(r.runId) ? null : r.runId.endsWith('.take') ? r.claim.releasedAt : r.startedAt;
+    return since !== null && now - Date.parse(since) >= keptMs;
+  }).map((r) => r.runId);
+}
+
+// Removes the folders of runs, each folded first, so tasks.jsonl, scores.jsonl and proposals.jsonl keep its history. Returns the runs
+// removed and why each other one stayed.
+export function sweepRuns(runs: string[]): { removed: string[]; kept: { run: string; why: string }[] } {
+  const removed: string[] = [], kept: { run: string; why: string }[] = [];
+  for (const run of runs) {
+    try { foldRunToIndexes(run); rmSync(runDir(run), { recursive: true, force: true }); removed.push(run); } catch (e) { kept.push({ run, why: (e as Error).message }); }
+  }
+  return { removed, kept };
 }

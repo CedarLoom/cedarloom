@@ -2299,7 +2299,7 @@ test('cli: take and release record generation-fenced claims in the run journal t
   const dir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z' }]));
-  const journalEvents = () => readFileSync(join(dir, 'runs', 'j1', 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const journalEvents = () => readFileSync(join(dir, 'runs', 'j1.take', 'journal.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const took = cli('take', 'o/r#5');
   assert.equal(took.status, 0, took.stderr);
   assert.deepEqual(readdirSync(dir).sort(), ['jobs.json', 'runs']);
@@ -2321,7 +2321,7 @@ test('cli: take and release record generation-fenced claims in the run journal t
   // An unreadable run journal fails closed for release of an active claim and for take, without mutating existing journals.
   assert.equal(cli('take', 'o/r#5').status, 0);
   const activeCount = journalEvents().length;
-  const corruptDir = join(dir, 'runs', 'corrupt');
+  const corruptDir = join(dir, 'runs', 'corrupt.take');
   mkdirSync(corruptDir, { recursive: true });
   writeFileSync(join(corruptDir, 'journal.jsonl'), '{"seq":1,"event":"invalid"}\n');
   assert.notEqual(cli('release', 'o/r#5').status, 0);
