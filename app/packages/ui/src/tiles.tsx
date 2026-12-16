@@ -8,8 +8,8 @@ export type Tile = { name: string; value: ReactNode; detail?: string };
 /** Key numbers side by side, one per column from a medium width on, as a list. */
 export const Tiles = ({ tiles }: { tiles: readonly Tile[] }): ReactNode => (
   <SimpleGrid role="list" aria-label={text('ui.tiles')} cols={{ base: 1, xs: 2, md: tiles.length }}>
-    {tiles.map(({ name, value, detail }) => (
-      <Paper key={name} role="listitem" withBorder radius="md" p="md">
+    {tiles.map(({ name, value, detail }, index) => (
+      <Paper key={index} role="listitem" withBorder radius="md" p="md">
         <Text size="sm" c="dimmed">
           {name}
         </Text>

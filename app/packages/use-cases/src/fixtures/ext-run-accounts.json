@@ -1,0 +1,8 @@
+{
+  "columns": ["Account", "Active", "5-hour usage", "Weekly usage", "5-hour limit"],
+  "rows": [
+    ["1", true, "62%", "41%", "uses global"],
+    ["2", false, "18%", "27%", "85%"],
+    ["3", false, "0%", "9%", "uses global"]
+  ]
+}

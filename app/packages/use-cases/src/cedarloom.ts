@@ -40,6 +40,10 @@ import {
   ChoicesDocument,
   ChoicesMade,
   ConfigBypass,
+  ExtensionList,
+  ExtensionViewData,
+  type ExtensionViewPath,
+  VIEW_DATA,
   LogDocument,
   type LogQuery,
   type LogRead,
@@ -986,4 +990,42 @@ export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<
   const { file, task, reason } = read.value;
   const tags = { kind: tagOf(task.tags, 'kind'), size: tagOf(task.tags, 'size') };
   return { ok: true, value: { file, ...tags, checks: task.successCriteria, reason } };
+};
+
+/** Each installed extension with its approval and views, from `cedarloom ext list --json`. */
+export const extensionList = (exec: Exec): Promise<Opened<ExtensionList>> =>
+  whole(exec, 'cedarloom', ['ext', 'list', '--json'], ExtensionList);
+
+// The command a view of the list runs and its kind: refused for a view the list does not name, an extension not approved
+// at its pinned commit and a kind the app does not draw.
+const declaredView = (
+  list: ExtensionList,
+  { id, view }: ExtensionViewPath,
+): Opened<{ kind: string; command: string }> => {
+  const extension = list.find((one) => one.id === id);
+  const declared = extension?.views.find(({ name }) => name === view);
+  if (declared === undefined) return { ok: false, refusal: { code: 'extension.unknown', params: { id, view } } };
+  if (extension?.approved !== true) return { ok: false, refusal: { code: 'extension.unapproved', params: { id } } };
+  const { kind } = declared;
+  return Object.hasOwn(VIEW_DATA, kind)
+    ? { ok: true, value: declared }
+    : { ok: false, refusal: { code: 'extension.kind', params: { id, view, kind } } };
+};
+
+/**
+ * A view of an extension: the output of the command it names, from `cedarloom ext run`, checked against the view's kind.
+ * Only an approved extension's command runs; a refused view and data its kind refuses each show only their refusal.
+ */
+export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promise<Opened<ExtensionViewData>> => {
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  const declared = declaredView(list.value, path);
+  if (!declared.ok) return declared;
+  const { kind, command } = declared.value;
+  const ran = await whole(exec, 'cedarloom', ['ext', 'run', path.id, command, '--json'], z.json());
+  if (!ran.ok) return ran;
+  const drawn = ExtensionViewData.safeParse({ kind, data: ran.value });
+  if (drawn.success) return { ok: true, value: drawn.data };
+  const field = ['$', ...(drawn.error.issues[0]?.path.slice(1).map(String) ?? [])].join('.');
+  return { ok: false, refusal: { code: 'extension.data', params: { ...path, kind, field } } };
 };

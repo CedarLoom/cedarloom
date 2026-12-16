@@ -230,6 +230,40 @@
         }
       ]
     ],
+    "extension.data": [
+      "The view ",
+      ["view"],
+      " of extension ",
+      ["id"],
+      " printed ",
+      ["field"],
+      " in a form a ",
+      ["kind"],
+      " view cannot show, so nothing of it is shown."
+    ],
+    "extension.kind": [
+      "The view ",
+      ["view"],
+      " of extension ",
+      ["id"],
+      " has the kind ",
+      ["kind"],
+      ", which this app does not draw. It draws table, list, stat and chart."
+    ],
+    "extension.unapproved": [
+      "The extension ",
+      ["id"],
+      " is not approved at its pinned commit, so none of its views run. Approve it with cedarloom ext approve ",
+      ["id"],
+      ", then load this page again."
+    ],
+    "extension.unknown": [
+      "No installed extension ",
+      ["id"],
+      " has a view ",
+      ["view"],
+      ". Run cedarloom ext list to see the views."
+    ],
     "node.version-unsupported": ["Node.js ", ["found"], " is running; CedarLoom needs Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],

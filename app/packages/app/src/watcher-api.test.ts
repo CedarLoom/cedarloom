@@ -1351,3 +1351,22 @@ describe('POST /api/fix', () => {
     expect(ran).toEqual([]);
   });
 });
+
+describe('the extension routes', () => {
+  it('refuse an id or view the manifest rules refuse before any command runs, and an unapproved extension before ext run', async () => {
+    const listed = [
+      { id: 'standup', version: '0.2.0', approved: false, views: [{ name: 'notes', kind: 'list', command: 'notes' }] },
+    ];
+    const { get, ran } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
+    expect((await get('/api/extensions/--help/views/notes')).slice(0, 2)).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['id'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect((await get('/api/extensions/standup/views/notes')).slice(0, 2)).toEqual([
+      409,
+      { code: 'extension.unapproved', params: { id: 'standup' } },
+    ]);
+    expect(ran).toEqual(['cedarloom ext list --json']);
+  });
+});

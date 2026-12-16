@@ -770,6 +770,9 @@
       ]
     ],
     "ui.empty": ["Keine."],
+    "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
+    "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
+    "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
     "ui.factory.filter": [
       [
         "filter",
@@ -1337,7 +1340,13 @@
     ],
     "ui.nav": ["Ansichten"],
     "ui.nav.close": ["Ansichten schließen"],
-    "ui.nav.group": [["group", "select", { "work": ["Arbeit"], "monitor": ["Überwachung"], "other": ["Einrichtung"] }]],
+    "ui.nav.group": [
+      [
+        "group",
+        "select",
+        { "work": ["Arbeit"], "monitor": ["Überwachung"], "extensions": ["Erweiterungen"], "other": ["Einrichtung"] }
+      ]
+    ],
     "ui.nav.open": ["Ansichten öffnen"],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]

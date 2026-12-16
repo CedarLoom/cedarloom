@@ -10,6 +10,7 @@ import {
   redirect,
   retainSearchParams,
   useLocation,
+  useParams,
   useSearch,
 } from '@tanstack/react-router';
 import {
@@ -21,6 +22,7 @@ import {
   HeartPulse,
   History,
   House,
+  Puzzle,
   SquareKanban,
   TrendingUp,
 } from 'lucide-react';
@@ -82,28 +84,66 @@ const VIEWS = [
   { to: '/settings', view: 'settings', group: 'setup', icon: <Cog size={16} aria-hidden /> },
 ] as const;
 
-// The views by group; a link marks its view as the current page, Home's only on its own path. `picked` runs on a click.
-const Nav = ({ picked }: { picked?: (() => void) | undefined }): ReactNode => (
-  <nav className="nav" aria-label={text('ui.nav')}>
-    {(['work', 'monitor', 'setup'] as const).map((group) => (
-      <div key={group} className="nav-group" role="group" aria-labelledby={`nav-${group}`}>
-        <span id={`nav-${group}`} className="nav-label">
-          {text('ui.nav.group', { group })}
-        </span>
-        <ul>
-          {VIEWS.filter((view) => view.group === group).map(({ to, view, icon }) => (
-            <li key={to}>
-              <Link to={to} activeOptions={{ exact: to === '/' }} onClick={picked}>
-                {icon}
-                {text('ui.view', { view })}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ))}
-  </nav>
-);
+/** A view of an approved extension, as the navigation links it. */
+interface ExtensionLink {
+  id: string;
+  view: string;
+}
+
+// The views by group, the extensions' views in their own; a link marks its view as the current page, Home's only on its
+// own path. `picked` runs on a click.
+const Nav = ({
+  extensions,
+  picked,
+}: {
+  extensions: readonly ExtensionLink[];
+  picked?: (() => void) | undefined;
+}): ReactNode => {
+  const links = (group: 'work' | 'monitor' | 'setup' | 'extensions'): ReactNode =>
+    group === 'extensions'
+      ? extensions.map(({ id, view }) => (
+          <li key={`${id}/${view}`}>
+            <Link to="/x/$id/$view" params={{ id, view }} onClick={picked}>
+              <Puzzle size={16} aria-hidden />
+              {view} <span className="nav-extension">{id}</span>
+            </Link>
+          </li>
+        ))
+      : VIEWS.filter((view) => view.group === group).map(({ to, view, icon }) => (
+          <li key={to}>
+            <Link to={to} activeOptions={{ exact: to === '/' }} onClick={picked}>
+              {icon}
+              {text('ui.view', { view })}
+            </Link>
+          </li>
+        ));
+  const groups = (['work', 'monitor', 'extensions', 'setup'] as const).filter(
+    (group) => group !== 'extensions' || extensions.length > 0,
+  );
+  return (
+    <nav className="nav" aria-label={text('ui.nav')}>
+      {groups.map((group) => (
+        <div key={group} className="nav-group" role="group" aria-labelledby={`nav-${group}`}>
+          <span id={`nav-${group}`} className="nav-label">
+            {text('ui.nav.group', { group })}
+          </span>
+          <ul>{links(group)}</ul>
+        </div>
+      ))}
+    </nav>
+  );
+};
+
+// The views of the approved extensions. A list that fails, as with a CLI without `ext`, shows no group: the app reads
+// CLIs without extensions too, and an extension's view by its address shows the refusal.
+const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
+  const listed = dataOf(
+    useAnswer(['extensions'], client === null ? null : () => client.GET('/api/extensions')).answered,
+  );
+  return (listed ?? [])
+    .filter(({ approved }) => approved)
+    .flatMap(({ id, views }) => views.map(({ name }) => ({ id, view: name })));
+};
 
 // A phone's width, where the navigation and the filter move into a drawer.
 const NARROW = '(max-width: 48em)';
@@ -214,12 +254,12 @@ const useFiltered = (active: (typeof VIEWS)[number] | undefined): boolean => {
 };
 
 // The view's heading beside any compact header badge, such as ownerAsk bypass.
-const PageHeader = ({ view, client }: { view: string | undefined; client: Api | null }): ReactNode =>
-  view === undefined && client === null ? null : (
+const PageHeader = ({ title, client }: { title: string | undefined; client: Api | null }): ReactNode =>
+  title === undefined && client === null ? null : (
     <div className="page-header">
-      {view !== undefined && (
+      {title !== undefined && (
         <Title order={1} size="h2">
-          {text('ui.view', { view })}
+          {title}
         </Title>
       )}
       {client !== null && <BypassBanner client={client} />}
@@ -231,22 +271,27 @@ const PageHeader = ({ view, client }: { view: string | undefined; client: Api | 
 // navigation and the filter in a drawer.
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
-  const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1] ?? ''}` });
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const top = `/${pathname.split('/')[1] ?? ''}`;
   const active = VIEWS.find(({ to }) => to === top);
+  // An extension's view is named by its path; each is a view of its own.
+  const extensionView = useParams({ strict: false, select: (params) => params.view });
+  const shownView = extensionView === undefined ? top : pathname;
   const filtered = useFiltered(active);
   // What the current view offers the filter; null where none offers anything.
   const [offer, setOffer] = useState<Offer | null>(null);
   const main = useRef<HTMLElement>(null);
-  const shown = useRef(top);
+  const shown = useRef(shownView);
   useEffect(() => {
-    if (shown.current === top) return;
-    shown.current = top;
+    if (shown.current === shownView) return;
+    shown.current = shownView;
     main.current?.focus();
-  }, [top]);
+  }, [shownView]);
   const narrow = useNarrow();
+  const extensions = useExtensionLinks(opened.client);
   const side = (picked?: () => void): ReactNode => (
     <>
-      <Nav picked={picked} />
+      <Nav extensions={extensions} picked={picked} />
       <RepoFilter
         offer={{ refs: offer?.refs ?? null, names: [...opened.repos, ...(offer?.names ?? [])] }}
         applies={filtered}
@@ -263,7 +308,10 @@ const Shell = (): ReactNode => {
         {narrow && <PhoneMenu side={side} main={main} />}
       </header>
       <main id="main" tabIndex={-1} ref={main}>
-        <PageHeader view={active?.view} client={opened.client} />
+        <PageHeader
+          title={active === undefined ? extensionView : text('ui.view', { view: active.view })}
+          client={opened.client}
+        />
         <Clock now={Date.now}>
           <OfferContext value={setOffer}>
             <Views {...opened} />
@@ -471,6 +519,17 @@ const routeTree = root.addChildren([
     import('./flow.tsx').then(({ FlowView }) =>
       createLazyRoute('/flow')({ component: () => <FlowView client={useClient()} /> }),
     ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/x/$id/$view' }).lazy(() =>
+    import('./extension-view.tsx').then(({ ExtensionView }) => {
+      const route = createLazyRoute('/x/$id/$view')({
+        component: () => {
+          const { id, view } = route.useParams();
+          return <ExtensionView key={`${id}/${view}`} client={useClient()} id={id} view={view} />;
+        },
+      });
+      return route;
+    }),
   ),
   createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>
     import('./bench.tsx').then(({ Bench }) =>

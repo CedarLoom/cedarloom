@@ -171,6 +171,9 @@ export const MESSAGE_IDS = [
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
+  'ui.extension.empty',
+  'ui.extension.from',
+  'ui.extension.yes-no',
   'ui.factory.filter',
   'ui.factory.for',
   'ui.factory.github',
@@ -594,6 +597,9 @@ export interface MessagePlaceholders {
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
+  'ui.extension.empty': never;
+  'ui.extension.from': 'id';
+  'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
   'ui.factory.for': 'age';
   'ui.factory.github': never;

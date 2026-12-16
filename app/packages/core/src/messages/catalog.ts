@@ -50,6 +50,10 @@ export const MESSAGE_IDS = [
   'config.feature',
   'config.refused',
   'config.scope',
+  'extension.data',
+  'extension.kind',
+  'extension.unapproved',
+  'extension.unknown',
   'node.version-unsupported',
   'plan.file-changed',
   'plan.folder-denied',
@@ -141,6 +145,10 @@ export interface MessagePlaceholders {
   'config.feature': 'key';
   'config.refused': 'key' | 'reason';
   'config.scope': 'key' | 'layer' | 'reason' | 'scope';
+  'extension.data': 'field' | 'id' | 'kind' | 'view';
+  'extension.kind': 'id' | 'kind' | 'view';
+  'extension.unapproved': 'id';
+  'extension.unknown': 'id' | 'view';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';
   'plan.folder-denied': 'denied' | 'path';

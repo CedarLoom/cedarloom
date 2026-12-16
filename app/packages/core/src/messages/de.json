@@ -278,6 +278,40 @@
         }
       ]
     ],
+    "extension.data": [
+      "Die Ansicht ",
+      ["view"],
+      " der Erweiterung ",
+      ["id"],
+      " gab ",
+      ["field"],
+      " in einer Form aus, die eine Ansicht der Art ",
+      ["kind"],
+      " nicht zeigen kann, daher wird nichts davon gezeigt."
+    ],
+    "extension.kind": [
+      "Die Ansicht ",
+      ["view"],
+      " der Erweiterung ",
+      ["id"],
+      " hat die Art ",
+      ["kind"],
+      ", die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+    ],
+    "extension.unapproved": [
+      "Die Erweiterung ",
+      ["id"],
+      " ist für ihren festgelegten Commit nicht freigegeben, daher läuft keine ihrer Ansichten. Geben Sie sie mit cedarloom ext approve ",
+      ["id"],
+      " frei und laden Sie diese Seite dann neu."
+    ],
+    "extension.unknown": [
+      "Keine installierte Erweiterung ",
+      ["id"],
+      " hat eine Ansicht ",
+      ["view"],
+      ". Führen Sie cedarloom ext list aus, um die Ansichten zu sehen."
+    ],
     "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],

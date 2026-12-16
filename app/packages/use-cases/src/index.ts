@@ -15,6 +15,8 @@ export {
   configCompare,
   type ConfigRead,
   costReport,
+  extensionList,
+  extensionView,
   featureStates,
   featureSwitch,
   flow,

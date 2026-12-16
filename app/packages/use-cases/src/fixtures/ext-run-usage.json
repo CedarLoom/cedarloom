@@ -1,0 +1,7 @@
+{
+  "stats": [
+    { "label": "Active account", "value": "1", "detail": "since 09:40" },
+    { "label": "5-hour usage", "value": "62%", "detail": "global limit 90%" },
+    { "label": "Weekly usage", "value": "41%", "detail": "global limit 95%" }
+  ]
+}

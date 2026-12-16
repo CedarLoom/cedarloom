@@ -61,6 +61,14 @@
   white-space: nowrap;
 }
 
+/* The extension of a view in the Extensions group, after the view's name. */
+.nav-extension {
+  margin-left: auto;
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 400;
+}
+
 .nav a:hover,
 .nav a[aria-current="page"] {
   background: var(--cl-raised);

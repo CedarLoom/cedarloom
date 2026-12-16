@@ -22,6 +22,7 @@ import {
   cliUpdate,
   configCompare,
   costReport,
+  extensionView,
   flow,
   improvements,
   mishapLog,
@@ -1420,5 +1421,66 @@ describe('allowlisted CLI fix commands', () => {
     const { exec, ran } = fake({ [command]: printed('done\n') });
     expect(await runCliFix(exec, fix)).toEqual({ ok: true, value: 'done\n' });
     expect(ran).toEqual([command]);
+  });
+});
+
+const EXT_LIST = 'cedarloom ext list --json';
+// cedarloom ext list prints `listed` and ext run of the cswap command `command` prints `out`.
+const extensionOf = (listed: string, command: string, out: string) =>
+  fake({ [EXT_LIST]: printed(listed), [`cedarloom ext run cswap ${command} --json`]: printed(out) });
+const cswapViews = (views: object[]) => JSON.stringify([{ id: 'cswap', version: '1.0.0', approved: true, views }]);
+
+describe('extension view kinds', () => {
+  it.each([
+    ['accounts', 'table'],
+    ['usage', 'stat'],
+    ['switches', 'list'],
+    ['usage-trend', 'chart'],
+  ])('draws the %s view as a %s from the output of the command it names', async (view, kind) => {
+    const out = recorded(`ext-run-${view}.json`);
+    const { exec, ran } = extensionOf(recorded('ext-list.json'), view, out);
+    expect(await extensionView(exec, { id: 'cswap', view })).toEqual({
+      ok: true,
+      value: { kind, data: JSON.parse(out) },
+    });
+    expect(ran).toEqual([EXT_LIST, `cedarloom ext run cswap ${view} --json`]);
+  });
+});
+
+describe('extension view refuses', () => {
+  it('a kind the app does not draw, without running its command', async () => {
+    const { exec, ran } = extensionOf(cswapViews([{ name: 'map', kind: 'map', command: 'map' }]), 'map', '{}');
+    expect(await extensionView(exec, { id: 'cswap', view: 'map' })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.kind', params: { id: 'cswap', view: 'map', kind: 'map' } },
+    });
+    expect(ran).toEqual([EXT_LIST]);
+  });
+
+  it('data that fails its kind, naming the first field it refuses', async () => {
+    const views = [{ name: 'accounts', kind: 'table', command: 'accounts' }];
+    const out = JSON.stringify({ columns: ['Account', 'Usage'], rows: [['1', '62%'], ['2']] });
+    const { exec } = extensionOf(cswapViews(views), 'accounts', out);
+    expect(await extensionView(exec, { id: 'cswap', view: 'accounts' })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.data', params: { id: 'cswap', view: 'accounts', kind: 'table', field: '$.rows' } },
+    });
+  });
+
+  it('an extension not approved at its pinned commit, without running its command', async () => {
+    const { exec, ran } = extensionOf(recorded('ext-list.json'), 'notes', '{}');
+    expect(await extensionView(exec, { id: 'standup', view: 'notes' })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.unapproved', params: { id: 'standup' } },
+    });
+    expect(ran).toEqual([EXT_LIST]);
+  });
+
+  it('a view the list does not name', async () => {
+    const { exec } = extensionOf(recorded('ext-list.json'), 'other', '{}');
+    expect(await extensionView(exec, { id: 'cswap', view: 'other' })).toEqual({
+      ok: false,
+      refusal: { code: 'extension.unknown', params: { id: 'cswap', view: 'other' } },
+    });
   });
 });

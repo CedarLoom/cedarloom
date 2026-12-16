@@ -41,6 +41,12 @@ export {
   OwnerAskBypass,
 } from './choices.ts';
 export {
+  ExtensionList,
+  ExtensionViewData,
+  ExtensionViewPath,
+  VIEW_DATA,
+} from './extensions.ts';
+export {
   AttentionThresholds,
   BenchAdd,
   BenchCandidate,

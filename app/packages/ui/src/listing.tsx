@@ -141,8 +141,8 @@ export const Empty = ({ children, below }: { children: ReactNode; below?: ReactN
 
 const NONE = text('ui.tasks.none');
 
-// A cell without a value, also one a formatter wrote as "none": a muted dash that reads as none.
-const None = (): ReactNode => (
+/** A cell without a value, also one a formatter wrote as "none": a muted dash that reads as none. */
+export const None = (): ReactNode => (
   <Text span c="dimmed">
     <span aria-hidden>–</span>
     <VisuallyHidden>{NONE}</VisuallyHidden>

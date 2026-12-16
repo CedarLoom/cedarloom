@@ -1,0 +1,30 @@
+[
+  {
+    "id": "cswap",
+    "version": "1.0.0",
+    "source": "https://github.com/CedarLoom/cedarloom-cswap.git",
+    "commit": "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+    "approved": true,
+    "catalog": "match",
+    "contributions": {
+      "commands": ["accounts", "usage", "switches", "usage-trend"],
+      "views": ["accounts", "usage", "switches", "usage-trend"]
+    },
+    "views": [
+      { "name": "accounts", "kind": "table", "command": "accounts" },
+      { "name": "usage", "kind": "stat", "command": "usage" },
+      { "name": "switches", "kind": "list", "command": "switches" },
+      { "name": "usage-trend", "kind": "chart", "command": "usage-trend" }
+    ]
+  },
+  {
+    "id": "standup",
+    "version": "0.2.0",
+    "source": "https://github.com/acme/cedarloom-standup.git",
+    "commit": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+    "approved": false,
+    "catalog": "unlisted",
+    "contributions": { "commands": ["notes"], "views": ["notes"] },
+    "views": [{ "name": "notes", "kind": "list", "command": "notes" }]
+  }
+]

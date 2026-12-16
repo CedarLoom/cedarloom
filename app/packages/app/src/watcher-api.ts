@@ -14,6 +14,9 @@ import {
   ConfigCompare,
   CostReport,
   CostWindow,
+  ExtensionList,
+  ExtensionViewData,
+  ExtensionViewPath,
   FeatureStates,
   FeatureSwitch,
   FeatureSwitched,
@@ -66,6 +69,8 @@ import {
   cliUpdate,
   configCompare,
   costReport,
+  extensionList,
+  extensionView,
   featureStates,
   featureSwitch,
   settingSet,
@@ -167,6 +172,8 @@ const BODIES = {
   resourcesPast: ResourcesPast.meta({ id: 'ResourcesPast' }),
   choices: ChoicesMade.meta({ id: 'ChoicesMade' }),
   bypass: OwnerAskBypass.meta({ id: 'OwnerAskBypass' }),
+  extensions: ExtensionList.meta({ id: 'ExtensionList' }),
+  extensionView: ExtensionViewData.meta({ id: 'ExtensionViewData' }),
 };
 
 // Each watched repository without its clone's path, which stays in the server, and whether Changes can show its changes.
@@ -247,6 +254,21 @@ const settingsRoutes = (app: FastifyInstance, { exec, config, projectHere, versi
   const set = { schema: { body: BODIES.set, response: { 200: BODIES.settings, ...ERRORS } } };
   routes.post('/api/settings', set, async ({ body }, reply) =>
     answer(reply, await settingSet(exec, config, projectHere, body)),
+  );
+};
+
+// GET /api/extensions: each installed extension with its approval and views. GET /api/extensions/{id}/views/{view}: the data
+// of a view the list names, checked against its kind.
+const extensionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/extensions', read(BODIES.extensions), async (_req, reply) =>
+    answer(reply, await extensionList(exec)),
+  );
+  // Only an id and a view the list names reach the command line, as the command that view names.
+  const view = { schema: { params: ExtensionViewPath, response: { 200: BODIES.extensionView, ...ERRORS } } };
+  routes.get('/api/extensions/:id/views/:view', view, async ({ params }, reply) =>
+    answer(reply, await extensionView(exec, params)),
   );
 };
 
@@ -470,6 +492,7 @@ export const watcherRoutes = (
   const config = lastAnswer(() => configCompare(exec), machine.now);
   routes.get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await config()));
   agentRoutes(app, machine);
+  extensionRoutes(app, machine);
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),
   );

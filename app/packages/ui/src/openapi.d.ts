@@ -703,6 +703,115 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/extensions/{id}/views/{view}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          view: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionViewData'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/thresholds': {
     parameters: {
       query?: never;
@@ -3038,6 +3147,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3293,6 +3406,10 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.data'
+            | 'extension.kind'
+            | 'extension.unapproved'
+            | 'extension.unknown'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -3387,6 +3504,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3478,6 +3599,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3600,6 +3725,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3695,6 +3824,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3789,6 +3922,10 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.data'
+        | 'extension.kind'
+        | 'extension.unapproved'
+        | 'extension.unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -3880,6 +4017,10 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.data'
+        | 'extension.kind'
+        | 'extension.unapproved'
+        | 'extension.unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -4064,6 +4205,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4173,6 +4318,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4410,6 +4559,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4515,6 +4668,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5080,6 +5237,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5186,6 +5347,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5349,6 +5514,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5670,6 +5839,57 @@ export interface components {
     OwnerAskBypassInput: {
       bypass: boolean;
     };
+    ExtensionListInput: {
+      id: string;
+      version: string;
+      approved: boolean;
+      views: {
+        name: string;
+        kind: string;
+        command: string;
+      }[];
+    }[];
+    ExtensionViewDataInput:
+      | {
+          /** @constant */
+          kind: 'table';
+          data: {
+            columns: string[];
+            rows: (string | number | boolean | null)[][];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'list';
+          data: {
+            items: {
+              label: string;
+              detail?: string;
+            }[];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'stat';
+          data: {
+            stats: {
+              label: string;
+              value: string | number;
+              detail?: string;
+            }[];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'chart';
+          data: {
+            labels: string[];
+            series: {
+              name: string;
+              values: (number | null)[];
+            }[];
+          };
+        };
     SessionExchangeInput: {
       token: string;
     };
@@ -5787,6 +6007,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6042,6 +6266,10 @@ export interface components {
             | 'config.feature'
             | 'config.refused'
             | 'config.scope'
+            | 'extension.data'
+            | 'extension.kind'
+            | 'extension.unapproved'
+            | 'extension.unknown'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -6136,6 +6364,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6227,6 +6459,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6349,6 +6585,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6444,6 +6684,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6538,6 +6782,10 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.data'
+        | 'extension.kind'
+        | 'extension.unapproved'
+        | 'extension.unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -6629,6 +6877,10 @@ export interface components {
         | 'config.feature'
         | 'config.refused'
         | 'config.scope'
+        | 'extension.data'
+        | 'extension.kind'
+        | 'extension.unapproved'
+        | 'extension.unknown'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -6813,6 +7065,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -6922,6 +7178,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7159,6 +7419,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7264,6 +7528,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7829,6 +8097,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -7935,6 +8207,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -8104,6 +8380,10 @@ export interface components {
           | 'config.feature'
           | 'config.refused'
           | 'config.scope'
+          | 'extension.data'
+          | 'extension.kind'
+          | 'extension.unapproved'
+          | 'extension.unknown'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -8425,6 +8705,57 @@ export interface components {
     OwnerAskBypass: {
       bypass: boolean;
     };
+    ExtensionList: {
+      id: string;
+      version: string;
+      approved: boolean;
+      views: {
+        name: string;
+        kind: string;
+        command: string;
+      }[];
+    }[];
+    ExtensionViewData:
+      | {
+          /** @constant */
+          kind: 'table';
+          data: {
+            columns: string[];
+            rows: (string | number | boolean | null)[][];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'list';
+          data: {
+            items: {
+              label: string;
+              detail?: string;
+            }[];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'stat';
+          data: {
+            stats: {
+              label: string;
+              value: string | number;
+              detail?: string;
+            }[];
+          };
+        }
+      | {
+          /** @constant */
+          kind: 'chart';
+          data: {
+            labels: string[];
+            series: {
+              name: string;
+              values: (number | null)[];
+            }[];
+          };
+        };
     SessionExchange: {
       token: string;
     };

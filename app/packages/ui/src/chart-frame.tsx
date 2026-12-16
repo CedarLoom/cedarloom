@@ -152,8 +152,8 @@ const TipBox = ({ id, tip, at, width }: { id: string; tip: Tip; at: number; widt
     <Text size="xs" fw={600}>
       {tip.title}
     </Text>
-    {tip.values.map(({ name, color, swatch, value }) => (
-      <Group key={name} gap={6} wrap="nowrap">
+    {tip.values.map(({ name, color, swatch, value }, index) => (
+      <Group key={index} gap={6} wrap="nowrap">
         {swatch ?? <Swatch color={color} />}
         <Text size="xs">{name}</Text>
         <Text size="xs" fw={600} ml="auto">

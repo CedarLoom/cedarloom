@@ -248,6 +248,22 @@ msgid "command.partial"
 msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
 
 #. js-lingui-explicit-id
+msgid "extension.unknown"
+msgstr "Keine installierte Erweiterung {id} hat eine Ansicht {view}. Führen Sie cedarloom ext list aus, um die Ansichten zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.unapproved"
+msgstr "Die Erweiterung {id} ist für ihren festgelegten Commit nicht freigegeben, daher läuft keine ihrer Ansichten. Geben Sie sie mit cedarloom ext approve {id} frei und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "extension.kind"
+msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+
+#. js-lingui-explicit-id
+msgid "extension.data"
+msgstr "Die Ansicht {view} der Erweiterung {id} gab {field} in einer Form aus, die eine Ansicht der Art {kind} nicht zeigen kann, daher wird nichts davon gezeigt."
+
+#. js-lingui-explicit-id
 msgid "config.feature"
 msgstr "cedarloom config show nennt kein Feature {key}"
 

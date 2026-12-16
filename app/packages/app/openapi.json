@@ -71,6 +71,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -507,6 +511,10 @@
                             "config.feature",
                             "config.refused",
                             "config.scope",
+                            "extension.data",
+                            "extension.kind",
+                            "extension.unapproved",
+                            "extension.unknown",
                             "node.version-unsupported",
                             "plan.file-changed",
                             "plan.folder-denied",
@@ -627,6 +635,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -739,6 +751,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -911,6 +927,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -1031,6 +1051,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -1146,6 +1170,10 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.data",
+              "extension.kind",
+              "extension.unapproved",
+              "extension.unknown",
               "node.version-unsupported",
               "plan.file-changed",
               "plan.folder-denied",
@@ -1255,6 +1283,10 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.data",
+              "extension.kind",
+              "extension.unapproved",
+              "extension.unknown",
               "node.version-unsupported",
               "plan.file-changed",
               "plan.folder-denied",
@@ -1569,6 +1601,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -1722,6 +1758,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -2234,6 +2274,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -2386,6 +2430,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -3998,6 +4046,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -4142,6 +4194,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -4390,6 +4446,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -5068,6 +5128,142 @@
         "required": ["bypass"],
         "additionalProperties": false
       },
+      "ExtensionListInput": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "version": { "type": "string" },
+            "approved": { "type": "boolean" },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "kind": { "type": "string" },
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                },
+                "required": ["name", "kind", "command"]
+              }
+            }
+          },
+          "required": ["id", "version", "approved", "views"]
+        }
+      },
+      "ExtensionViewDataInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "table" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "columns": { "minItems": 1, "type": "array", "items": { "type": "string" } },
+                  "rows": {
+                    "type": "array",
+                    "items": { "type": "array", "items": { "type": ["string", "number", "boolean", "null"] } }
+                  }
+                },
+                "required": ["columns", "rows"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "list" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": { "label": { "type": "string" }, "detail": { "type": "string" } },
+                      "required": ["label"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["items"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "stat" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": { "type": "string" },
+                        "value": { "type": ["string", "number"] },
+                        "detail": { "type": "string" }
+                      },
+                      "required": ["label", "value"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["stats"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "chart" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "labels": { "minItems": 1, "type": "array", "items": { "type": "string" } },
+                  "series": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": { "type": "string" },
+                        "values": {
+                          "type": "array",
+                          "items": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                        }
+                      },
+                      "required": ["name", "values"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["labels", "series"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          }
+        ]
+      },
       "SessionExchangeInput": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -5229,6 +5425,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -5665,6 +5865,10 @@
                             "config.feature",
                             "config.refused",
                             "config.scope",
+                            "extension.data",
+                            "extension.kind",
+                            "extension.unapproved",
+                            "extension.unknown",
                             "node.version-unsupported",
                             "plan.file-changed",
                             "plan.folder-denied",
@@ -5785,6 +5989,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -5897,6 +6105,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -6069,6 +6281,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -6189,6 +6405,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -6304,6 +6524,10 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.data",
+              "extension.kind",
+              "extension.unapproved",
+              "extension.unknown",
               "node.version-unsupported",
               "plan.file-changed",
               "plan.folder-denied",
@@ -6413,6 +6637,10 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.data",
+              "extension.kind",
+              "extension.unapproved",
+              "extension.unknown",
               "node.version-unsupported",
               "plan.file-changed",
               "plan.folder-denied",
@@ -6731,6 +6959,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -6885,6 +7117,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -7409,6 +7645,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -7563,6 +7803,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -9249,6 +9493,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -9394,6 +9642,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -9658,6 +9910,10 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.data",
+                    "extension.kind",
+                    "extension.unapproved",
+                    "extension.unknown",
                     "node.version-unsupported",
                     "plan.file-changed",
                     "plan.folder-denied",
@@ -10369,6 +10625,144 @@
         "required": ["bypass"],
         "additionalProperties": false
       },
+      "ExtensionList": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "version": { "type": "string" },
+            "approved": { "type": "boolean" },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "kind": { "type": "string" },
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                },
+                "required": ["name", "kind", "command"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["id", "version", "approved", "views"],
+          "additionalProperties": false
+        }
+      },
+      "ExtensionViewData": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "table" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "columns": { "minItems": 1, "type": "array", "items": { "type": "string" } },
+                  "rows": {
+                    "type": "array",
+                    "items": { "type": "array", "items": { "type": ["string", "number", "boolean", "null"] } }
+                  }
+                },
+                "required": ["columns", "rows"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "list" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": { "label": { "type": "string" }, "detail": { "type": "string" } },
+                      "required": ["label"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["items"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "stat" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "stats": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": { "type": "string" },
+                        "value": { "type": ["string", "number"] },
+                        "detail": { "type": "string" }
+                      },
+                      "required": ["label", "value"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["stats"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "const": "chart" },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "labels": { "minItems": 1, "type": "array", "items": { "type": "string" } },
+                  "series": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": { "type": "string" },
+                        "values": {
+                          "type": "array",
+                          "items": { "anyOf": [{ "type": "number", "minimum": 0 }, { "type": "null" }] }
+                        }
+                      },
+                      "required": ["name", "values"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["labels", "series"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "data"],
+            "additionalProperties": false
+          }
+        ]
+      },
       "SessionExchange": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -10696,6 +11090,59 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentSetup" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions/{id}/views/{view}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+            "in": "path",
+            "name": "view",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionViewData" } } }
           },
           "4XX": {
             "description": "Default Response",

@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "label": "Switched to account 1", "detail": "09:40, account 3 reached its 5-hour limit" },
+    { "label": "Switched to account 3", "detail": "04:12, account 2 reached its weekly limit" },
+    { "label": "<b>Login</b> for account 2", "detail": "yesterday 18:05" }
+  ]
+}

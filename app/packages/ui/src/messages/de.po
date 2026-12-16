@@ -661,7 +661,19 @@ msgstr "Ansichten schließen"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Arbeit} monitor {Überwachung} other {Einrichtung}}"
+msgstr "{group, select, work {Arbeit} monitor {Überwachung} extensions {Erweiterungen} other {Einrichtung}}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.from"
+msgstr "Von der Erweiterung {id}, von der App aus den ausgegebenen Daten gezeichnet."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.empty"
+msgstr "Diese Ansicht enthält noch nichts."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.yes-no"
+msgstr "{value, select, true {Ja} other {Nein}}"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

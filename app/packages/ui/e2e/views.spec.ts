@@ -3207,6 +3207,77 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 
+// The sample extension cswap of use-cases' fixtures: its list and the output of each view's command.
+const extensionFixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));
+const EXTENSION_KINDS = { accounts: 'table', usage: 'stat', switches: 'list', 'usage-trend': 'chart' };
+const extensions: Answers = {
+  'GET /api/extensions': () => [200, extensionFixture('ext-list.json')],
+  ...Object.fromEntries(
+    Object.entries(EXTENSION_KINDS).map(([view, kind]) => [
+      `GET /api/extensions/cswap/views/${view}`,
+      (): Reply => [200, { kind, data: extensionFixture(`ext-run-${view}.json`) }],
+    ]),
+  ),
+};
+
+test('extension views: one Extensions group links the approved views, each kind drawn by the app, its text as text', async ({
+  page,
+}) => {
+  await changesWith(page, extensions, '/x/cswap/accounts');
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  const main = page.getByRole('main');
+  await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText([
+    'accounts cswap',
+    'usage cswap',
+    'switches cswap',
+    'usage-trend cswap',
+  ]);
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('accounts');
+  await expect(main.getByRole('columnheader')).toHaveText([
+    'Account',
+    'Active',
+    '5-hour usage',
+    'Weekly usage',
+    '5-hour limit',
+  ]);
+  await expect(main.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', 'Yes', '62%', '41%', 'uses global']);
+  await inBothSchemes(page, 'extension-table');
+
+  await nav.getByRole('link', { name: 'usage cswap' }).click();
+  await expect(main).toBeFocused();
+  // An extension's view keeps its own name beside the app's views of the same name.
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('usage');
+  await expect(main.getByRole('list', { name: 'Key numbers' }).getByRole('listitem')).toHaveCount(3);
+  await expect(main).toContainText('5-hour usage62%global limit 90%');
+  await inBothSchemes(page, 'extension-stat');
+
+  await nav.getByRole('link', { name: 'switches cswap' }).click();
+  await expect(main.getByRole('listitem')).toHaveCount(3);
+  // Markup an extension prints stays its text.
+  await expect(main.getByText('<b>Login</b> for account 2')).toBeVisible();
+  await expect(main.locator('b')).toHaveCount(0);
+  await inBothSchemes(page, 'extension-list');
+
+  await nav.getByRole('link', { name: 'usage-trend cswap' }).click();
+  await expect(main.getByRole('img', { name: 'usage-trend' })).toBeVisible();
+  await expect(main).toContainText('Account 1');
+  await inBothSchemes(page, 'extension-chart');
+});
+
+test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {
+  const refused = { code: 'extension.kind', params: { id: 'cswap', view: 'accounts', kind: 'map' } };
+  await changesWith(
+    page,
+    { ...extensions, 'GET /api/extensions/cswap/views/accounts': () => [502, refused] },
+    '/x/cswap/accounts',
+  );
+  const main = page.getByRole('main');
+  await expect(main.getByRole('alert')).toBeVisible();
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await accessibleInBoth(page);
+});
+
 test('the views group into Work, Monitor and Setup, the main content takes the focus, and t switches the theme', async ({
   page,
 }) => {

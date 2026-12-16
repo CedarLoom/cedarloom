@@ -661,7 +661,19 @@ msgstr "Close the views"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Work} monitor {Monitor} other {Setup}}"
+msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} other {Setup}}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.from"
+msgstr "From the extension {id}, drawn by the app from the data it printed."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.empty"
+msgstr "This view holds nothing yet."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.yes-no"
+msgstr "{value, select, true {Yes} other {No}}"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"

@@ -248,6 +248,22 @@ msgid "command.partial"
 msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
 
 #. js-lingui-explicit-id
+msgid "extension.unknown"
+msgstr "No installed extension {id} has a view {view}. Run cedarloom ext list to see the views."
+
+#. js-lingui-explicit-id
+msgid "extension.unapproved"
+msgstr "The extension {id} is not approved at its pinned commit, so none of its views run. Approve it with cedarloom ext approve {id}, then load this page again."
+
+#. js-lingui-explicit-id
+msgid "extension.kind"
+msgstr "The view {view} of extension {id} has the kind {kind}, which this app does not draw. It draws table, list, stat and chart."
+
+#. js-lingui-explicit-id
+msgid "extension.data"
+msgstr "The view {view} of extension {id} printed {field} in a form a {kind} view cannot show, so nothing of it is shown."
+
+#. js-lingui-explicit-id
 msgid "config.feature"
 msgstr "cedarloom config show lists no feature {key}"
 

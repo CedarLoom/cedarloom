@@ -747,6 +747,9 @@
       ]
     ],
     "ui.empty": ["None."],
+    "ui.extension.empty": ["This view holds nothing yet."],
+    "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
+    "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
     "ui.factory.filter": [
       ["filter", "select", { "working": ["Working"], "needs": ["Needs you"], "stuck": ["Stuck"], "other": ["All"] }]
     ],
@@ -1260,7 +1263,13 @@
     ],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
-    "ui.nav.group": [["group", "select", { "work": ["Work"], "monitor": ["Monitor"], "other": ["Setup"] }]],
+    "ui.nav.group": [
+      [
+        "group",
+        "select",
+        { "work": ["Work"], "monitor": ["Monitor"], "extensions": ["Extensions"], "other": ["Setup"] }
+      ]
+    ],
     "ui.nav.open": ["Open the views"],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
