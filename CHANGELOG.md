@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.42.0](https://github.com/CedarLoom/cedarloom/compare/v0.41.0...v0.42.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** add cedarloom capabilities --json and SessionStart active line ([#1713](https://github.com/CedarLoom/cedarloom/issues/1713)) ([c5db568](https://github.com/CedarLoom/cedarloom/commit/c5db5681656ff284d8750fd0bc347023fd85f5a1))
+* **cli:** cedarloom answer posts the owner's choice after reading the question again ([#1715](https://github.com/CedarLoom/cedarloom/issues/1715)) ([0a07591](https://github.com/CedarLoom/cedarloom/commit/0a07591c1d89ee2cfafed5b2b054be6ded4586fc))
+* **cli:** cedarloom ext add, list and remove with manifest validation and pinned user-scope store ([#1695](https://github.com/CedarLoom/cedarloom/issues/1695)) ([deba922](https://github.com/CedarLoom/cedarloom/commit/deba922861581aa857397fb8ce4f8ba802bc2fc2))
+* **cli:** cedarloom ext approve, update and approved catalog ([#1734](https://github.com/CedarLoom/cedarloom/issues/1734)) ([6f4fc80](https://github.com/CedarLoom/cedarloom/commit/6f4fc80dbbf6388e4cd83182f8feb0e399e63ee8))
+* **cli:** cedarloom ext run with scrubbed env, timeout, output cap and schema check ([#1740](https://github.com/CedarLoom/cedarloom/issues/1740)) ([f9be101](https://github.com/CedarLoom/cedarloom/commit/f9be101ca201bbfd9743fcbb1ba2265e64b04bb7))
+* **cli:** expose cedarloom backlog fetch, apply and propose bridge ([#1732](https://github.com/CedarLoom/cedarloom/issues/1732)) ([3aec58e](https://github.com/CedarLoom/cedarloom/commit/3aec58e438090aab14af4c355ab86f9aaeb03469))
+* **cli:** expose cedarloom kaizen, issue and ready-check bridges ([#1731](https://github.com/CedarLoom/cedarloom/issues/1731)) ([5e299b5](https://github.com/CedarLoom/cedarloom/commit/5e299b55174e7b55219d4f356ede4981298546d6))
+* **monitor:** report tokens, sessions and last use per tool, skill and subagent ([#1707](https://github.com/CedarLoom/cedarloom/issues/1707)) ([9163366](https://github.com/CedarLoom/cedarloom/commit/91633664e16d6c37921ac0e6c36fdeb05b192c74))
+* npm-pinned updates, score parts, agent models and non-numeric blockers ([#1711](https://github.com/CedarLoom/cedarloom/issues/1711)) ([c8c5ec1](https://github.com/CedarLoom/cedarloom/commit/c8c5ec101a7c591d9b3ff7805700066ec5547db7))
+* **providers:** add experimental Azure DevOps repository provider ([#1735](https://github.com/CedarLoom/cedarloom/issues/1735)) ([5bee0cd](https://github.com/CedarLoom/cedarloom/commit/5bee0cd98c53f1a214df8dbd7d9996cb31ed1954))
+* **providers:** add experimental Gitea and Forgejo repository provider ([#1718](https://github.com/CedarLoom/cedarloom/issues/1718)) ([9090062](https://github.com/CedarLoom/cedarloom/commit/9090062ec361f432d3dcfb7b2ddb28beaff432b4))
+* **providers:** add experimental GitLab repository provider ([#1698](https://github.com/CedarLoom/cedarloom/issues/1698)) ([bbca946](https://github.com/CedarLoom/cedarloom/commit/bbca9466c9644e7422785755ba2ab5293f604b6c))
+* **providers:** an accounts capability with cswap and signed-in providers ([#1726](https://github.com/CedarLoom/cedarloom/issues/1726)) ([318d4e3](https://github.com/CedarLoom/cedarloom/commit/318d4e3851f420cf0da10d7fec0dfaa4d5f3f907))
+
+
+### Bug fixes
+
+* **adapter:** run Compose devcontainers on Docker with Bake checks on ([#1714](https://github.com/CedarLoom/cedarloom/issues/1714)) ([3046b71](https://github.com/CedarLoom/cedarloom/commit/3046b71ef13d702f54fedbf371375533295b749a))
+* **lint:** define scorer and bench suite file formats and refuse unreadable scorer values ([#1730](https://github.com/CedarLoom/cedarloom/issues/1730)) ([b284770](https://github.com/CedarLoom/cedarloom/commit/b2847708041555defc70d0aef6a53a7ac0937f3c))
+* **monitor:** tighten subagent matching, Codex turns and attribution tests ([#1727](https://github.com/CedarLoom/cedarloom/issues/1727)) ([6e2c709](https://github.com/CedarLoom/cedarloom/commit/6e2c709db798b45987036768acd68b47b9075a10))
+* **sandbox:** forward JIRA_EMAIL into srt sandboxed workers ([#1716](https://github.com/CedarLoom/cedarloom/issues/1716)) ([db570ab](https://github.com/CedarLoom/cedarloom/commit/db570ab52bd5c848e8b68f9f1bff6686c5809f42))
+* **watcher:** accept email-shaped and dotted logins in precheck writers ([#1712](https://github.com/CedarLoom/cedarloom/issues/1712)) ([ef1d59c](https://github.com/CedarLoom/cedarloom/commit/ef1d59c3f2bbac479e6d786a9d455d112f78400a))
+
+
+### Documentation
+
+* **changelog:** reword v0.41.0 sandbox entry ([#1709](https://github.com/CedarLoom/cedarloom/issues/1709)) ([9e9c7ad](https://github.com/CedarLoom/cedarloom/commit/9e9c7ad272c9a4efff3e70f650977e0b20fdd975))
+* **decisions:** add ADR 0013 flow templates and the run journal ([#1717](https://github.com/CedarLoom/cedarloom/issues/1717)) ([29805ef](https://github.com/CedarLoom/cedarloom/commit/29805eff2df4c5c01b563912ab94c356e1a36fc7))
+* **readme:** add Acknowledgements section ([#1708](https://github.com/CedarLoom/cedarloom/issues/1708)) ([07d15a4](https://github.com/CedarLoom/cedarloom/commit/07d15a49384052fbdead6150dd02115cbb31942a))
+* **readme:** add four more Acknowledgements entries ([#1710](https://github.com/CedarLoom/cedarloom/issues/1710)) ([b225c44](https://github.com/CedarLoom/cedarloom/commit/b225c4439a62218ee0597eaa279664c322a6568d))
+
 ## [0.41.0](https://github.com/CedarLoom/cedarloom/compare/v0.40.0...v0.41.0) (2026-12-16)
 
 
