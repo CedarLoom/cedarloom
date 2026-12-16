@@ -22,6 +22,8 @@ export interface SchemaNode {
   'x-on-only'?: boolean | undefined;
   minimum?: number | undefined;
   maximum?: number | undefined;
+  minLength?: number | undefined;
+  pattern?: string | undefined;
 }
 
 export const SchemaNode: z.ZodType<SchemaNode> = z.object({
@@ -56,6 +58,8 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
   'x-on-only': z.boolean().optional(),
   minimum: z.number().optional(),
   maximum: z.number().optional(),
+  minLength: z.number().optional(),
+  pattern: z.string().optional(),
 });
 
 /**

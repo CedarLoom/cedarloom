@@ -6115,6 +6115,8 @@ export interface components {
           'x-on-only'?: boolean;
           minimum?: number;
           maximum?: number;
+          minLength?: number;
+          pattern?: string;
         };
         schema2:
           | string

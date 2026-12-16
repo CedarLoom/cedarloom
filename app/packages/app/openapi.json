@@ -5406,7 +5406,9 @@
               "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema1" },
               "x-on-only": { "type": "boolean" },
               "minimum": { "type": "number" },
-              "maximum": { "type": "number" }
+              "maximum": { "type": "number" },
+              "minLength": { "type": "number" },
+              "pattern": { "type": "string" }
             },
             "additionalProperties": false
           },

@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { inTurn } from './in-turn.ts';
 import { Empty } from './listing.tsx';
 import { Failed, focused, Load, received, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -27,7 +28,8 @@ const fieldOf = ({ name, description, schema, value }: Extension['settings'][num
   source: undefined,
 });
 
-// A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list.
+// A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
+// in the order the saves ran.
 const ExtensionSetting = ({ client, id, field }: { client: Api; id: string; field: SettingField }): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const [step, setStep] = useState<Step>('idle');
@@ -36,21 +38,23 @@ const ExtensionSetting = ({ client, id, field }: { client: Api; id: string; fiel
   const setting = field.path.join('.');
   const save = async (next: JsonValue): Promise<void> => {
     setStep('sending');
-    try {
-      const params = { path: { id, setting } };
-      const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value: next } });
-      if (answer.data === undefined) {
-        setStep({ failed: refusalText(answer.error) });
-        return;
+    await inTurn('extensions', async () => {
+      try {
+        const params = { path: { id, setting } };
+        const answer = await client.POST('/api/extensions/{id}/settings/{setting}', { params, body: { value: next } });
+        if (answer.data === undefined) {
+          setStep({ failed: refusalText(answer.error) });
+          return;
+        }
+        setStep('saved');
+        // A read that started before the save would answer the settings before it.
+        await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
+        queries.setQueryData(['extensions'], received(answer));
+      } catch (error) {
+        setStep({ failed: refusalText(undefined) });
+        throw error;
       }
-      setStep('saved');
-      // A read that started before the save would answer the settings before it.
-      await queries.cancelQueries({ queryKey: ['extensions'], exact: true });
-      queries.setQueryData(['extensions'], received(answer));
-    } catch (error) {
-      setStep({ failed: refusalText(undefined) });
-      throw error;
-    }
+    });
   };
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={setting}>

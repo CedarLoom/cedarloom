@@ -7,17 +7,22 @@ import {
   type DraftKind,
   listItemChoices,
   MODEL_GRADES,
+  type MapEntry,
+  type MapSchema,
+  mapKeyFits,
   type RoleDraft,
   roleAllowsGrade,
   stringSuggestions,
 } from './setting-draft.ts';
 
-/** Draft state held by one `Setting` row, matching its `DraftKind`. */
+/** Draft state held by one `Setting` row: the control's kind and its input; undefined is a value the scope does not set. */
 export type FieldDraft =
   | { kind: 'boolean'; value: boolean | undefined }
   | { kind: 'list'; items: string[] | undefined }
   | { kind: 'role'; role: RoleDraft }
-  | { kind: 'enum' | 'integer' | 'number' | 'string' | 'json'; text: string };
+  | { kind: 'map'; map: MapSchema; entries: MapEntry[] | undefined }
+  | { kind: 'string'; text: string | undefined }
+  | { kind: 'enum' | 'integer' | 'number' | 'json'; text: string };
 
 const DEFAULT_AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 
@@ -87,6 +92,37 @@ interface ListAddRowProps {
   add: (item: string) => void;
 }
 
+// Single-line text input whose Enter key triggers `submit` instead of submitting an outer form.
+const PendingTextInput = ({
+  label,
+  width,
+  value,
+  disabled,
+  onChange,
+  submit,
+}: {
+  label: string;
+  width: number;
+  value: string;
+  disabled: boolean;
+  onChange: (next: string) => void;
+  submit: () => void;
+}): ReactNode => (
+  <TextInput
+    aria-label={label}
+    size="xs"
+    w={width}
+    disabled={disabled}
+    value={value}
+    onChange={(event) => onChange(event.currentTarget.value)}
+    onKeyDown={(event) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      submit();
+    }}
+  />
+);
+
 // Add-item input for a list setting: enum select where schema lists choices, else free-text input.
 const ListAddRow = ({ keyName, choices, pending, disabled, setPending, add }: ListAddRowProps): ReactNode => {
   const label = text('ui.settings.list-item', { key: keyName });
@@ -109,18 +145,13 @@ const ListAddRow = ({ keyName, choices, pending, disabled, setPending, add }: Li
           onChange={(event) => setPending(event.currentTarget.value)}
         />
       ) : (
-        <TextInput
-          aria-label={label}
-          size="xs"
-          w={240}
-          disabled={disabled}
+        <PendingTextInput
+          label={label}
+          width={240}
           value={pending}
-          onChange={(event) => setPending(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            submit();
-          }}
+          disabled={disabled}
+          onChange={setPending}
+          submit={submit}
         />
       )}
       <Button size="xs" variant="default" disabled={disabled || pending.trim() === ''} onClick={submit}>
@@ -350,6 +381,104 @@ const StringControl = ({
   );
 };
 
+interface MapRowProps {
+  keyName: string;
+  map: MapSchema;
+  entry: MapEntry;
+  disabled: boolean;
+  change: (text: string) => void;
+  remove: () => void;
+}
+
+// One key of a map setting: the key, its value input of the map's kind, and Remove.
+const MapRow = ({ keyName, map, entry, disabled, change, remove }: MapRowProps): ReactNode => {
+  const label = { key: keyName, entry: entry.key };
+  const number = {
+    type: 'number',
+    inputMode: map.value === 'integer' ? ('numeric' as const) : ('decimal' as const),
+    step: map.value === 'integer' ? 1 : 'any',
+    min: map.valueNode.minimum,
+    max: map.valueNode.maximum,
+  };
+  return (
+    <Group gap="xs" align="center" wrap="nowrap">
+      <Code miw={80}>{entry.key}</Code>
+      <TextInput
+        aria-label={text('ui.settings.map-value', label)}
+        size="xs"
+        w={160}
+        disabled={disabled}
+        {...(map.value === 'string' ? {} : number)}
+        value={entry.text}
+        onChange={(event) => change(event.currentTarget.value)}
+      />
+      <Button
+        size="xs"
+        variant="default"
+        aria-label={text('ui.settings.map-remove', label)}
+        disabled={disabled}
+        onClick={remove}
+      >
+        {text('ui.settings.remove')}
+      </Button>
+    </Group>
+  );
+};
+
+interface MapControlProps {
+  field: SettingField;
+  map: MapSchema;
+  entries: MapEntry[] | undefined;
+  disabled: boolean;
+  edit: (next: MapEntry[]) => void;
+}
+
+// Key-value rows of a map setting, and an Add row that takes only a key the pattern matches and no row holds.
+const MapControl = ({ field, map, entries, disabled, edit }: MapControlProps): ReactNode => {
+  const [pending, setPending] = useState('');
+  const keyName = field.path.join('.');
+  const current = entries ?? [];
+  const fits = mapKeyFits(
+    map,
+    current.map(({ key }) => key),
+    pending,
+  );
+  const add = () => {
+    if (!fits) return;
+    edit([...current, { key: pending, text: '' }]);
+    setPending('');
+  };
+  return (
+    <Stack gap={6}>
+      <FieldHeading keyName={keyName} description={field.node.description} />
+      {current.map((entry, index) => (
+        <MapRow
+          key={entry.key}
+          keyName={keyName}
+          map={map}
+          entry={entry}
+          disabled={disabled}
+          change={(next) => edit(current.map((row, at) => (at === index ? { key: row.key, text: next } : row)))}
+          remove={() => edit(current.filter((_, at) => at !== index))}
+        />
+      ))}
+      <Group gap="xs" align="flex-end">
+        <PendingTextInput
+          label={text('ui.settings.map-key', { key: keyName })}
+          width={160}
+          value={pending}
+          disabled={disabled}
+          onChange={setPending}
+          submit={add}
+        />
+        <Button size="xs" variant="default" disabled={disabled || !fits} onClick={add}>
+          {text('ui.settings.list-add')}
+        </Button>
+      </Group>
+    </Stack>
+  );
+};
+
 interface ScalarControlProps {
   kind: Exclude<DraftKind, 'boolean' | 'list' | 'role'>;
   field: SettingField;
@@ -439,11 +568,21 @@ export const SettingControl = ({ field, draft, knownModels, disabled, onChange }
         edit={(role) => onChange({ kind: 'role', role })}
       />
     );
+  if (draft.kind === 'map')
+    return (
+      <MapControl
+        field={field}
+        map={draft.map}
+        entries={draft.entries}
+        disabled={disabled}
+        edit={(entries) => onChange({ kind: 'map', map: draft.map, entries })}
+      />
+    );
   return (
     <ScalarControl
       kind={draft.kind}
       field={field}
-      value={draft.text}
+      value={draft.text ?? ''}
       disabled={disabled}
       edit={(next) => onChange({ kind: draft.kind, text: next })}
     />

@@ -7,10 +7,14 @@ import {
   filterSettingFields,
   listDraftOf,
   listItemChoices,
+  mapDraftOf,
+  mapDraftValue,
+  mapOf,
   roleDraftOf,
   roleDraftValue,
   settingActions,
   settingSections,
+  stringDraftValue,
   stringSuggestions,
 } from './setting-draft.ts';
 
@@ -94,6 +98,72 @@ describe('settings apply: the value a control sends', () => {
     expect(draftValue('integer', ' ')).toBeUndefined();
     expect(draftValue('json', '{ "ui": ')).toBeUndefined();
     expect(draftValue('enum', '')).toBeUndefined();
+  });
+});
+
+describe('an emptied string setting', () => {
+  it('sends "" where the schema takes it, nothing where minLength or pattern refuses it, and nothing while untouched', () => {
+    expect(stringDraftValue({ type: 'string' }, '')).toBe('');
+    expect(stringDraftValue({ anyOf: [{ enum: ['plain'] }, { type: 'string' }] }, '')).toBe('');
+    expect(stringDraftValue({ anyOf: [{ enum: ['plain'] }, { type: 'string' }], minLength: 1 }, '')).toBeUndefined();
+    expect(
+      stringDraftValue({ type: 'string', anyOf: [{ enum: ['x'], anyOf: [{ type: 'string' }] }] }, ''),
+    ).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', oneOf: [{ type: 'string', minLength: 1 }] }, '')).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', oneOf: [{ enum: [''] }, { type: 'string', minLength: 1 }] }, '')).toBe(
+      '',
+    );
+    expect(stringDraftValue({ type: 'string', oneOf: [{ type: 'string' }, { enum: [''] }] }, '')).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', minLength: 1 }, '')).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', pattern: '^https://' }, '')).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', pattern: '[' }, '')).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', pattern: '^[a-z]*$' }, '')).toBe('');
+    expect(stringDraftValue({ type: 'string' }, undefined)).toBeUndefined();
+    expect(stringDraftValue({ type: 'string', minLength: 1 }, 'label')).toBe('label');
+  });
+});
+
+describe('map setting', () => {
+  const limits: SchemaNode = {
+    type: 'object',
+    patternProperties: { '^[1-9][0-9]*$': { type: 'number', minimum: 0, maximum: 100 } },
+  };
+  const map = mapOf(limits);
+  if (map === null) throw new Error('the per-account limits are a map');
+
+  it('takes an object of one key pattern to numbers, integers or strings, and nothing else', () => {
+    expect(mapOf({ type: 'object', patternProperties: { '^x$': { type: 'integer' } } })?.value).toBe('integer');
+    expect(mapOf({ type: 'object', patternProperties: { '^x$': { type: 'object' } } })).toBeNull();
+    expect(mapOf({ type: 'object', patternProperties: { '^x$': { enum: ['a'] } } })).toBeNull();
+    expect(mapOf({ type: 'object', enum: [{ x: 1 }], patternProperties: { '^x$': { type: 'number' } } })).toBeNull();
+    expect(mapOf({ type: 'object', patternProperties: { '[': { type: 'number' } } })).toBeNull();
+    expect(
+      mapOf({ type: 'object', patternProperties: { '^x$': { type: 'number' }, '^y$': { type: 'number' } } }),
+    ).toBeNull();
+    expect(mapOf({ type: 'object', properties: {}, patternProperties: { '^x$': { type: 'number' } } })).toBeNull();
+  });
+
+  it('gives the object its rows hold, and none for a key the pattern refuses, a repeated key or a wrong value', () => {
+    const rows = mapDraftOf(map, { '2': 85 });
+    expect(rows).toEqual([{ key: '2', text: '85' }]);
+    expect(mapDraftValue(map, [...(rows ?? []), { key: '4', text: '75' }])).toEqual({ '2': 85, '4': 75 });
+    expect(mapDraftValue(map, [])).toEqual({});
+    expect(mapDraftValue(map, [{ key: '0', text: '75' }])).toBeUndefined();
+    expect(
+      mapDraftValue(map, [
+        { key: '2', text: '85' },
+        { key: '2', text: '75' },
+      ]),
+    ).toBeUndefined();
+    expect(mapDraftValue(map, [{ key: '2', text: 'high' }])).toBeUndefined();
+    expect(mapDraftValue(map, [{ key: '2', text: '' }])).toBeUndefined();
+    expect(mapDraftOf(map, undefined)).toBeUndefined();
+    expect(mapDraftValue(map, undefined)).toBeUndefined();
+    const strings = mapOf({ type: 'object', patternProperties: { '^.*$': { type: 'string', minLength: 1 } } });
+    if (strings === null) throw new Error('the string map should be recognized');
+    expect(mapDraftValue(strings, [{ key: '__proto__', text: 'x' }])).toBeUndefined();
+    expect(mapDraftValue(strings, [{ key: 'a', text: '' }])).toBeUndefined();
+    expect(mapDraftValue(strings, [{ key: 'a', text: 'x' }])).toEqual({ a: 'x' });
   });
 });
 

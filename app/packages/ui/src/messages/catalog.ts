@@ -342,6 +342,9 @@ export const MESSAGE_IDS = [
   'ui.settings.intro',
   'ui.settings.list-add',
   'ui.settings.list-item',
+  'ui.settings.map-key',
+  'ui.settings.map-remove',
+  'ui.settings.map-value',
   'ui.settings.model',
   'ui.settings.no-matches',
   'ui.settings.none',
@@ -786,6 +789,9 @@ export interface MessagePlaceholders {
   'ui.settings.intro': never;
   'ui.settings.list-add': never;
   'ui.settings.list-item': 'key';
+  'ui.settings.map-key': 'key';
+  'ui.settings.map-remove': 'entry' | 'key';
+  'ui.settings.map-value': 'entry' | 'key';
   'ui.settings.model': never;
   'ui.settings.no-matches': never;
   'ui.settings.none': never;

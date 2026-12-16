@@ -24,6 +24,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { inTurn } from './in-turn.ts';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import { type FieldDraft, knownModelsFromValues, SettingControl } from './setting-control.tsx';
@@ -34,29 +35,28 @@ import {
   draftValue,
   filterSettingFields,
   listDraftOf,
+  mapDraftOf,
+  mapDraftValue,
+  mapOf,
   roleDraftOf,
   roleDraftValue,
   settingActions,
   settingSections,
+  stringDraftValue,
 } from './setting-draft.ts';
 
 type Step = 'idle' | { asked: JsonValue } | 'sending' | { saved: JsonValue } | { failed: string };
 
 /** A setting's control state from the value its scope holds. */
 export const initialDraft = (field: SettingField): FieldDraft => {
+  const map = mapOf(field.node);
+  if (map !== null) return { kind: 'map', map, entries: mapDraftOf(map, field.value) };
   const kind = draftKind(field.node, field.path);
   if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
   if (kind === 'list') return { kind, items: listDraftOf(field.value) };
   if (kind === 'role') return { kind, role: roleDraftOf(field.path, field.value) };
+  if (kind === 'string') return { kind, text: field.value === undefined ? undefined : draftOf(kind, field.value) };
   return { kind, text: draftOf(kind, field.value) };
-};
-
-const emptyDraft = (field: SettingField): FieldDraft => {
-  const kind = draftKind(field.node, field.path);
-  if (kind === 'boolean') return { kind, value: undefined };
-  if (kind === 'list') return { kind, items: undefined };
-  if (kind === 'role') return { kind, role: { mode: 'unset' } };
-  return { kind, text: '' };
 };
 
 /** The value a setting's control holds, undefined while it holds none of its kind. */
@@ -64,6 +64,8 @@ export const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonV
   if (draft.kind === 'boolean') return draft.value;
   if (draft.kind === 'list') return draft.items;
   if (draft.kind === 'role') return roleDraftValue(field.path, draft.role);
+  if (draft.kind === 'map') return mapDraftValue(draft.map, draft.entries);
+  if (draft.kind === 'string') return stringDraftValue(field.node, draft.text);
   return draftValue(draft.kind, draft.text);
 };
 
@@ -124,26 +126,29 @@ const Ask = ({
   </Paper>
 );
 
-// Sends a setting's value, or null to remove it, stepping `step` through it; the settings it answers replace the read.
+// Sends a setting's value, or null to remove it, stepping `step` through it; the settings it answers replace the read, in
+// the order the saves ran.
 const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (step: Step) => void) => {
   const queries = useQueryClient();
   return async (value: JsonValue): Promise<boolean> => {
     step('sending');
-    try {
-      const body = { path: field.path, scope, value };
-      const { data, error, response } = await client.POST('/api/settings', { body });
-      if (data === undefined) {
-        step({ failed: refusalText(error) });
-        return false;
+    return inTurn('settings', async () => {
+      try {
+        const body = { path: field.path, scope, value };
+        const { data, error, response } = await client.POST('/api/settings', { body });
+        if (data === undefined) {
+          step({ failed: refusalText(error) });
+          return false;
+        }
+        step({ saved: value });
+        await queries.cancelQueries({ queryKey: ['settings'] });
+        queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
+        return true;
+      } catch (error) {
+        step({ failed: refusalText(undefined) });
+        throw error;
       }
-      step({ saved: value });
-      await queries.cancelQueries({ queryKey: ['settings'] });
-      queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
-      return true;
-    } catch (error) {
-      step({ failed: refusalText(undefined) });
-      throw error;
-    }
+    });
   };
 };
 
@@ -203,7 +208,7 @@ const Setting = ({ client, field, scope, knownModels }: SettingProps): ReactNode
   const value = currentDraftValue(field, draft);
   const sending = step === 'sending';
   const send = async (next: JsonValue) => {
-    if ((await set(next)) && next === null) setDraft(emptyDraft(field));
+    if ((await set(next)) && next === null) setDraft(initialDraft({ ...field, value: undefined }));
   };
   const start = (next: JsonValue) => (field.effects.length > 0 ? setStep({ asked: next }) : void send(next));
   const asked = typeof step === 'object' && 'asked' in step;

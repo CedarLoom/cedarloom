@@ -3424,6 +3424,7 @@ test('extension settings form: each setting by its schema, Save sends the value 
     {
       ...extensions,
       'POST /api/extensions/cswap/settings/threshold': () => [200, extensionFixture('ext-list.json')],
+      'POST /api/extensions/cswap/settings/account-thresholds': () => [200, extensionFixture('ext-list.json')],
     },
     '/settings?tab=extensions',
   );
@@ -3432,14 +3433,27 @@ test('extension settings form: each setting by its schema, Save sends the value 
   await expect(threshold).toHaveValue('90');
   await expect(threshold).toHaveAttribute('max', '100');
   await expect(cswap.getByRole('spinbutton', { name: 'weekly-threshold' })).toHaveValue('');
-  await expect(cswap.getByRole('textbox', { name: 'account-thresholds' })).toHaveValue('{\n  "2": 85\n}');
+  // The per-account limits edit as one row per account.
+  const limits = cswap.getByRole('group', { name: 'account-thresholds' });
+  await expect(limits.getByRole('spinbutton', { name: 'Value of 2 in account-thresholds' })).toHaveValue('85');
   // The extension without settings has no section.
   await expect(page.getByRole('group', { name: 'standup' })).toHaveCount(0);
   await inBothSchemes(page, 'extension-settings');
   await threshold.fill('85');
   await cswap.getByRole('group', { name: 'threshold', exact: true }).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('status')).toBeVisible();
-  expect(sent).toEqual([['/api/extensions/cswap/settings/threshold', { value: 85 }]]);
+  const newKey = limits.getByRole('textbox', { name: 'New key for account-thresholds' });
+  await newKey.fill('0');
+  await expect(limits.getByRole('button', { name: 'Add' })).toBeDisabled();
+  await newKey.fill('4');
+  await limits.getByRole('button', { name: 'Add' }).click();
+  await limits.getByRole('spinbutton', { name: 'Value of 4 in account-thresholds' }).fill('75');
+  await limits.getByRole('button', { name: 'Save' }).click();
+  await expect(limits.getByRole('status')).toBeVisible();
+  expect(sent).toEqual([
+    ['/api/extensions/cswap/settings/threshold', { value: 85 }],
+    ['/api/extensions/cswap/settings/account-thresholds', { value: { '2': 85, '4': 75 } }],
+  ]);
 });
 
 test('the views group into Work, Monitor and Setup, the main content takes the focus, and t switches the theme', async ({

@@ -1196,6 +1196,18 @@ msgid "ui.settings.list-item"
 msgstr "Neuer Eintrag für {key}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.map-key"
+msgstr "Neuer Schlüssel für {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.map-value"
+msgstr "Wert von {entry} in {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.map-remove"
+msgstr "{entry} aus {key} entfernen"
+
+#. js-lingui-explicit-id
 msgid "ui.settings.role-mode"
 msgstr "Modus für {key}"
 
