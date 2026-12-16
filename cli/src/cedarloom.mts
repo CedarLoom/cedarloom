@@ -4,14 +4,14 @@
 // but doctor's cache of the CedarLoom Directory's data and of the day's usage scan (doctor.mts), the status line's counts and the
 // head repository of each run todo read (todo.mts).
 import { spawn, type SpawnSyncOptions } from 'node:child_process';
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { run } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, type HostSkills, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): HostSkills {
@@ -656,22 +656,64 @@ async function update() {
   if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
   const endFirst = running && PLUGIN_AGENTS[active].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
+  let claudeDriftedFile: string | undefined;
   for (const host of hosts) {
     const bin = bins.get(host)!;
     if (host === 'claude') {
       // Refresh the cedarloom marketplace first so we can read the target tag's skills-version.json before updating cedarloom@cedarloom.
-      const addOwn = run(bin, ['plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`], { stdio: 'inherit', ...NPM_LIMITS });
-      if (addOwn.status !== 0) throw new Error(`claude plugin marketplace add ${REPO_SOURCE}#${tag} failed`);
-      const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
-      const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
-      const cmds: { args: string[]; optional?: true }[] = [
-        { args: ['plugin', 'marketplace', 'add', `${targetPin.repo}#v${targetPin.version}`] },
-        { args: ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
-        { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
-      ];
-      for (const { args, optional } of cmds) {
-        const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
-        if (out.status !== 0 && !optional) throw new Error(`claude ${args.join(' ')} failed`);
+      // When Claude Code managed or user settings declare a registered marketplace under extraKnownMarketplaces, `marketplace add`
+      // from another source/ref is refused; refresh it in place with `marketplace update` instead. Run from a private 0700 folder
+      // under stateFolder() (with any relative CLAUDE_CONFIG_DIR resolved first) so project settings in cwd or shared /tmp never
+      // steer a user-scope update.
+      mkdirSync(stateFolder(), { recursive: true });
+      const claudeCwd = mkdtempSync(join(stateFolder(), 'claude-update-'));
+      chmodSync(claudeCwd, 0o700);
+      const claudeEnv = process.env['CLAUDE_CONFIG_DIR']
+        ? { ...process.env, CLAUDE_CONFIG_DIR: resolve(process.env['CLAUDE_CONFIG_DIR']) }
+        : process.env;
+      const claudeOpts = { cwd: claudeCwd, env: claudeEnv, stdio: 'inherit' as const, ...NPM_LIMITS };
+      try {
+        const refreshMarket = (market: string, sourceRef: string, optionalWhenUnregisteredExtra?: true) => {
+          const extraFile = claudeExtraMarketplaceFile(market);
+          const useUpdate = extraFile !== undefined && claudeHasKnownMarketplace(market);
+          const args = useUpdate ? ['plugin', 'marketplace', 'update', market] : ['plugin', 'marketplace', 'add', sourceRef];
+          const out = run(bin, args, claudeOpts);
+          if (out.status !== 0) {
+            const note = extraFile ? ` (declared under extraKnownMarketplaces in ${extraFile})` : '';
+            if (optionalWhenUnregisteredExtra && extraFile !== undefined && !useUpdate) {
+              console.error(`warning: claude ${args.join(' ')} failed${note}; skipping optional ${market} refresh`);
+              return undefined;
+            }
+            throw new Error(`claude ${args.join(' ')} failed${note}`);
+          }
+          return useUpdate ? extraFile : undefined;
+        };
+        const extraFile = refreshMarket(MARKETPLACE, `${REPO_SOURCE}#${tag}`);
+        const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
+        const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
+        const skillsExtraFile = refreshMarket(targetPin.marketplace, `${targetPin.repo}#v${targetPin.version}`, true);
+        const cmds: { args: string[]; optional?: true }[] = [
+          { args: ['plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
+          { args: ['plugin', 'update', `${targetPin.bundle}@${targetPin.marketplace}`, '--scope', 'user'], optional: true },
+        ];
+        for (const { args, optional } of cmds) {
+          const out = run(bin, args, claudeOpts);
+          if (out.status !== 0 && !optional) throw new Error(`claude ${args.join(' ')} failed`);
+        }
+        const installedClaude = installOf('claude')?.version;
+        if (extraFile && installedClaude && installedClaude !== version) {
+          claudeDriftedFile = extraFile;
+          console.error(`warning: Claude Code installed ${installedClaude} instead of ${version} because extraKnownMarketplaces in ${extraFile} declares ${MARKETPLACE}`);
+        }
+        if (skillsExtraFile) {
+          const skillsRecords = (readJson(installedList()) as { plugins?: Record<string, { scope?: string; version?: string }[]> } | undefined)?.plugins?.[`${targetPin.bundle}@${targetPin.marketplace}`];
+          const installedSkills = skillsRecords?.find((i) => i.scope === 'user')?.version;
+          if (installedSkills && installedSkills !== targetPin.version) {
+            console.error(`warning: Claude Code installed ${targetPin.bundle} ${installedSkills} instead of ${targetPin.version} because extraKnownMarketplaces in ${skillsExtraFile} declares ${targetPin.marketplace}`);
+          }
+        }
+      } finally {
+        rmSync(claudeCwd, { recursive: true, force: true });
       }
       continue;
     }
@@ -715,7 +757,11 @@ async function update() {
       }
     }
   }
-  if (newerWaiting) console.log(`v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
+  if (newerWaiting) {
+    console.log(claudeDriftedFile
+      ? `v${latest} still waits for npm; updated other installs to ${version} (Claude Code follows extraKnownMarketplaces in ${claudeDriftedFile}). Run cedarloom update again once npm has ${latest}.`
+      : `v${latest} still waits for npm; installed ${version} everywhere. Run cedarloom update again once npm has ${latest}.`);
+  }
   if (!running) return;
   // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
   const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
