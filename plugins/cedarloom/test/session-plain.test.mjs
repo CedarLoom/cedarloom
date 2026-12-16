@@ -763,3 +763,60 @@ echo $! > '${child}'
   assert.equal(existsSync(child), true);
   assert.equal(alive(), false);
 });
+
+test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
+  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false });
+  assert.equal(cap('--agent', 'opencode').status, 2);
+  assert.equal(cap().status, 2);
+});
+
+test('plain provider: status names the session for Claude Code and Codex, and null for Antigravity', async () => {
+  const sid = '11111111-2222-3333-4444-555555555555';
+  const tid = '66666666-7777-8888-9999-aaaaaaaaaaaa';
+  const { root, bin, env, repo, start } = withClaude([]);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"type":"result","session_id":"${sid}"}\\n'
+`, { mode: 0o755 });
+  const r = start();
+  assert.equal(r.status, 0, r.stderr);
+  const { job, worktree } = JSON.parse(r.stdout);
+  let out;
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.deepEqual(out.session, { id: sid, open: `cd '${worktree}' && claude --resume ${sid}` });
+
+  // Codex: thread_id from thread.started event.
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"type":"thread.started","thread_id":"${tid}"}\\n{"type":"turn.completed"}\\n'
+`, { mode: 0o755 });
+  const brief = join(root, 'codex-brief.md');
+  writeFileSync(brief, 'brief\n');
+  const cr = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'codex', '--permission-mode', 'auto', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  assert.equal(cr.status, 0, cr.stderr);
+  const { job: cjob, worktree: cwt } = JSON.parse(cr.stdout);
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', cjob], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.deepEqual(out.session, { id: tid, open: `cd '${cwt}' && codex resume ${tid}` });
+
+  // Antigravity: always null.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"status":"SUCCESS"}\\n'
+`, { mode: 0o755 });
+  const ar = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'bypassPermissions', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  assert.equal(ar.status, 0, ar.stderr);
+  const { job: ajob } = JSON.parse(ar.stdout);
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', ajob], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.equal(out.session, null);
+});

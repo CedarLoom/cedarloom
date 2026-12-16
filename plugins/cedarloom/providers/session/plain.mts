@@ -2,7 +2,7 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|seatbelt [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -21,6 +21,7 @@ import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '.
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
+import type { Capabilities, SessionLink } from './run.mts';
 
 // A worker's job names its agent and the sandbox it runs in; a regenerate job runs regenerate.mts and no agent (script).
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string } | { script: true });
@@ -965,11 +966,43 @@ function continueJob(id: string, argv: string[]) {
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };
 }
 
-// A worker job's status names its sandbox.
+// A word for sh, whatever it holds.
+export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
+
+// The worker's own session id and shell command to open it, from output.jsonl: Claude Code's session_id from its result object,
+// Codex's thread_id from its thread.started event, null for Antigravity, regenerate jobs, or before the output names one.
+function sessionOf(id: string, job: Job): SessionLink | null {
+  if ('script' in job || job.agent === 'antigravity') return null;
+  let output = '';
+  try {
+    output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  if (job.agent === 'claude') {
+    const sid = runsOf(output).findLast((r) => r.session !== null)?.session ?? null;
+    return sid ? { id: sid, open: `cd ${quoted(job.worktree)} && claude --resume ${sid}` } : null;
+  }
+  if (job.agent === 'codex') {
+    for (const line of output.split('\n')) {
+      let v: { type?: unknown; thread_id?: unknown } | null;
+      try { v = JSON.parse(line) as { type?: unknown; thread_id?: unknown } | null; } catch { continue; }
+      if (v?.type === 'thread.started' && typeof v.thread_id === 'string' && JOB_ID.test(v.thread_id)) {
+        return { id: v.thread_id, open: `cd ${quoted(job.worktree)} && codex resume ${v.thread_id}` };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+// A worker job's status names its sandbox and session link.
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   const out = statusOf(id, job);
-  return 'script' in job ? out : { ...out, sandbox: job.sandbox };
+  const session = sessionOf(id, job);
+  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox };
 }
 
 function statusOf(id: string, job: Job) {
@@ -1247,12 +1280,24 @@ function cleanup(id: string, mode: Mode) {
   return removeJob(jobsDir(), id, job, mode);
 }
 
+// Parses `capabilities --agent <agent>` and returns the validated worker agent.
+export function capabilitiesAgent(argv: string[]): WorkerAgent {
+  const { values } = parseArgs({ args: argv, options: { agent: { type: 'string' } }, strict: true });
+  return workerOf({ agent: values['agent'] }).agent;
+}
+
+function capabilities(argv: string[]): Capabilities {
+  const a = capabilitiesAgent(argv);
+  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity' };
+}
+
 function main() {
   const [command, ...rest] = process.argv.slice(2);
   // Its stdout is the agent's output file: nothing of its own goes there.
   if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '', rest[3] ?? '', rest[4] ?? '');
   try {
-    const out = command === 'start' ? start(rest)
+    const out = command === 'capabilities' ? capabilities(rest)
+      : command === 'start' ? start(rest)
       : command === 'regenerate' ? regenerate(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
@@ -1260,7 +1305,7 @@ function main() {
       : command === 'resume' ? resume(rest[0] ?? '')
       : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
-      : (() => { throw new Error('usage: plain.mts start|regenerate|status|stop|pause|resume|cleanup|continue'); })();
+      : (() => { throw new Error('usage: plain.mts capabilities|start|regenerate|status|stop|pause|resume|cleanup|continue'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {

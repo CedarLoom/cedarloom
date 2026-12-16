@@ -23,6 +23,7 @@ const provider = join(root, 'provider.mjs');
 const runs = join(root, 'provider.log');
 writeFileSync(provider, `import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 appendFileSync(${JSON.stringify(runs)}, args.join(' ') + '\\n');
 const [cmd, id] = args;
 console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new', branch: 'feat/7-x' }

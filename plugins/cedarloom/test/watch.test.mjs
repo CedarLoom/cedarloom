@@ -1,38 +1,41 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
 import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
-const run = (name, conclusion) => ({ name, workflowName: 'ci', status: 'COMPLETED', conclusion, startedAt: '2026-12-01T10:00:00Z', completedAt: '2026-12-01T10:05:00Z' });
-const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', statusCheckRollup: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
+const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:00:00Z', completedAt: conclusion ? '2026-12-01T10:05:00Z' : '', url: '' });
+const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
 const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], ...over });
-const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
+const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
 
 test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
-  const check = (name, workflowName, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflowName, status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
+  const check = (name, workflow, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflow, state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
   // Pull requests run ci's build and unit; Pages has a build job too, which runs on pushes only.
-  const prChecks = new Set(['build\nci', 'unit\nci']);
+  const prChecks = new Set(['run\nbuild\nci', 'run\nunit\nci']);
   const pages = check('build', 'Pages', 'FAILURE', 7);
   const release = check('release-please', 'Release', 'FAILURE', 8);
-  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks, githubLinks), {
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks, 'o/r', githubLinks), {
     state: 'SUCCESS',
     pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
   });
-  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks, githubLinks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks, 'o/r', githubLinks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
   // Without a pull request check read, every check counts.
-  assert.equal(headState([release], new Set(), githubLinks).state, 'FAILURE');
+  assert.equal(headState([release], new Set(), 'o/r', githubLinks).state, 'FAILURE');
 });
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
@@ -40,8 +43,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   for (const [over, context, action] of [
     [{}, { merge: false }, 'wait'],
     [red, {}, 'follow-up'],
-    [{ statusCheckRollup: [run('checks', 'SUCCESS'), { name: 'slow', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
-    [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
+    [{ checks: [run('checks', 'SUCCESS'), { ...run('slow', null), startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
+    [{ checks: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
     [{ headRefName: 'release-please--branches--main' }, {}, 'skip'],
@@ -72,9 +75,9 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
 });
 
 test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {
-  assert.equal(decide(pr({ statusCheckRollup: [] }), ctx()).action, 'merge');
+  assert.equal(decide(pr({ checks: [] }), ctx()).action, 'merge');
   const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
-  assert.equal(decide(pr({ statusCheckRollup: [], mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ threads: () => [thread] })).action, 'follow-up');
+  assert.equal(decide(pr({ checks: [], mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ threads: () => [thread] })).action, 'follow-up');
 });
 
 test('watch: a head merges once it was first seen 3 minutes ago, and a new head starts the wait again', () => {
@@ -92,14 +95,14 @@ test('watch: a head merges once it was first seen 3 minutes ago, and a new head 
 
 test('watch: a removed or renamed test file, an added .skip(, a test file without a patch and one renamed from no test weaken tests, an added test and a removed source file do not', () => {
   const files = [
-    { filename: 'src/old.mjs', status: 'removed', additions: 0, patch: '@@ -1 +0,0 @@\n-x' },
-    { filename: 'test/a.test.mjs', status: 'modified', additions: 2, patch: "@@ -1,0 +2,2 @@ it('a', () => {});\n+it.skip('b', () => {});\n+it('c', () => {});" },
-    { filename: 'test/gone.test.mjs', status: 'removed', additions: 0 },
-    { filename: 'src/moved.mjs', previous_filename: 'test/moved.test.mjs', status: 'renamed', additions: 0 },
-    { filename: 'test/bin.test.mjs', status: 'modified', additions: 0 },
-    { filename: 'test/x.test.mjs', previous_filename: 'src/x.mjs', status: 'renamed', additions: 0, patch: '@@ -1 +1 @@\n-a\n+b' },
-    { filename: 'test/new.test.mjs', status: 'added', additions: 1, patch: "@@ -0,0 +1 @@\n+it('d', () => {});" },
-  ];
+    { path: 'src/old.mjs', status: 'removed', additions: 0, patch: '@@ -1 +0,0 @@\n-x' },
+    { path: 'test/a.test.mjs', status: 'modified', additions: 2, patch: "@@ -1,0 +2,2 @@ it('a', () => {});\n+it.skip('b', () => {});\n+it('c', () => {});" },
+    { path: 'test/gone.test.mjs', status: 'removed', additions: 0 },
+    { path: 'src/moved.mjs', previousPath: 'test/moved.test.mjs', status: 'renamed', additions: 0 },
+    { path: 'test/bin.test.mjs', status: 'modified', additions: 0 },
+    { path: 'test/x.test.mjs', previousPath: 'src/x.mjs', status: 'renamed', additions: 0, patch: '@@ -1 +1 @@\n-a\n+b' },
+    { path: 'test/new.test.mjs', status: 'added', additions: 1, patch: "@@ -0,0 +1 @@\n+it('d', () => {});" },
+  ].map((f) => ({ previousPath: null, patch: null, ...f }));
   assert.deepEqual(weakenedTests(files), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/moved.test.mjs deleted', 'test/bin.test.mjs has no patch on GitHub', 'test/x.test.mjs renamed from src/x.mjs']);
 });
 
@@ -130,8 +133,8 @@ test('watch: a pull request that would merge waits while the default branch is r
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.statusCheckRollup, ...over });
-  const pending = { statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] };
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.checks, ...over });
+  const pending = { checks: [{ ...run('checks', null), startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
     pr({ baseRefName: 'develop' }),
@@ -140,7 +143,7 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
     pr({ headRefName: 'release-please--branches--main' }),
     pr({ author: { login: 'app/rabbit' } }),
     pr({ author: { login: 'stranger' } }),
-    pr({ statusCheckRollup: [] }),
+    pr({ checks: [] }),
     pr(pending),
     pr(red),
     pr({ headRefOid: 'd'.repeat(40) }),
@@ -151,7 +154,7 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
   assert.equal(adoptRed([own], opt())?.number, 10);
   assert.equal(adoptRed([owner], opt())?.number, 11);
   // Only the repository's own runs count: a green rollup whose own runs failed is not adopted.
-  assert.equal(adoptRed([own], opt({ own: () => red.statusCheckRollup })), null);
+  assert.equal(adoptRed([own], opt({ own: () => red.checks })), null);
   // Already adopted stays adopted while checks are pending on a head containing the red commit, and drops on failure, draft or close.
   assert.equal(adoptRed([pr({ number: 11, ...pending }), own], opt({ current: 11 }))?.number, 11);
   assert.equal(adoptRed([pr({ number: 11, ...red }), own], opt({ current: 11 }))?.number, 10);
@@ -189,7 +192,7 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
 
 test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request and answered review bot threads; strict asks the owner', () => {
   // A worker stopped at its usage cap: needs-owner at strict, none at balanced and auto while no check is red.
-  const pending = { statusCheckRollup: [{ ...run('checks', null), status: 'IN_PROGRESS' }] };
+  const pending = { checks: [run('checks', null)] };
   assert.equal(capDefault('strict', pr()), false);
   for (const ask of ['balanced', 'auto']) {
     for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over)), true, JSON.stringify({ ask, over }));
@@ -253,7 +256,7 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   // A capped worker's pull request takes the default with a red check too, never over needs-owner.
   assert.deepEqual([capDefault('bypass', pr(red)), capDefault('auto', pr(red)), capDefault('bypass', pr({ labels: [{ name: 'needs-owner' }] }))], [true, false, false]);
   // The config's sensitive paths and weakened tests merge at bypass; the built-in owner-only paths and an unread comparison do not.
-  const file = (filename, over = {}) => ({ filename, status: 'modified', additions: 1, patch: '+x', ...over });
+  const file = (path, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '+x', ...over });
   const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
   assert.deepEqual(mergeHold(billing, [], ['src/billing'], 'auto'), { owner: 'sensitive paths src/billing/pay.ts', taken: null });
   assert.deepEqual(mergeHold(billing, [], ['src/billing'], 'bypass'), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(' });
@@ -384,7 +387,7 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
 test('watch: a follow-up that left the head, or two in a row on the same failed checks, hands the pull request to the owner', () => {
   const count = (body) => say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at abc: ${body}${AGENT}`, '2026-12-01T10:00:00Z');
   const second = say('me', 'OWNER', `CedarLoom follow-up 2 of 6 at def: CI red: test. A worker is on it.${AGENT}`, '2026-12-01T10:30:00Z');
-  const fails = (head, check) => pr({ headRefOid: head, statusCheckRollup: [run(check, 'FAILURE')] });
+  const fails = (head, check) => pr({ headRefOid: head, checks: [run(check, 'FAILURE')] });
   const stop = (d) => [d.action, d.reason];
   assert.deepEqual(stop(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] }))), ['needs-owner', 'a follow-up left the head at abc']);
   assert.equal(decide(fails('def', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.')] })).n, 2);
@@ -395,7 +398,7 @@ test('watch: a follow-up that left the head, or two in a row on the same failed 
   // New trusted text, a cancelled check (rerun first) and a conflict follow-up's head since go on.
   const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T11:00:00Z');
   assert.equal(decide(fails('abc', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), asks] })).action, 'follow-up');
-  assert.equal(decide(pr({ headRefOid: 'def', statusCheckRollup: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
+  assert.equal(decide(pr({ headRefOid: 'def', checks: [run('test', 'CANCELLED')] }), ctx({ texts: [count('CI red: test. A worker is on it.')] })).action, 'follow-up');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T10:15:00Z');
   assert.deepEqual(stop(decide(fails('jkl', 'test'), ctx({ texts: [count('CI red: test. A worker is on it.'), merged, second] }))), ['needs-owner', '2 follow-ups ran and still CI red: test']);
   // A rerun in place of a worker changed nothing by design.
@@ -424,7 +427,7 @@ test('watch: a pull request that waits for a review asks the owners of its chang
   assert.deepEqual(changedOwners(text, ['docs/a.md']), { logins: ['mdowner'], teams: [] });
   assert.deepEqual(changedOwners(text, ['docs/sub/a.md', 'src/x.js']), { logins: ['writer', 'js'], teams: [['acme', 'web']] });
   assert.deepEqual(changedOwners(text, ['build/logs/x.txt', 'a/build/logs/y', 'none/z']), { logins: ['logs', 'all'], teams: [] });
-  const team = (id, ...file_patterns) => ({ file_patterns, minimum_approvals: 1, reviewer: { id, type: 'Team' } });
+  const team = (id, ...patterns) => ({ patterns, team: id });
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md'), team(3, 'other/*')], ['src/a/b.js', 'README.md']), [1, 2]);
   assert.deepEqual(rulesetTeams([team(1, 'src/**/*.js'), team(2, '*.md')], ['src/b.js', 'docs/x.md']), [1]);
   assert.deepEqual(rulesetTeams([team(1, '/src/*.js')], ['src/a.js']), [1]);
@@ -684,10 +687,10 @@ test('watch: a live process keeps cl:session past sessionHours', () => {
 });
 
 test('watch: a run that lost a runner is rerun in place of a worker, a code failure brings its step log to the brief', () => {
-  const job = (name, conclusion, started_at, completed_at, steps = []) => ({ id: 1, name, conclusion, started_at, completed_at, steps });
-  const step = (name, conclusion, started_at, completed_at) => ({ name, conclusion, started_at, completed_at });
+  const job = (name, conclusion, startedAt, completedAt, steps = []) => ({ id: 1, name, conclusion, startedAt, completedAt, steps });
+  const step = (name, conclusion, startedAt, completedAt) => ({ name, conclusion, startedAt, completedAt });
   const gate = job('checks', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:36Z', [step('Every needed job passed', 'failure', '2026-12-07T16:08:33Z', '2026-12-07T16:08:34Z')]);
-  const lost = { id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
+  const lost = { id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z'), gate] };
   const unit = job('unit', 'failure', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z', [step('Test', 'failure', '2026-12-07T15:53:40Z', '2026-12-07T15:53:59Z')]);
   // fail-fast: the code failure started before the cancelled sibling ended.
   const failFast = { ...lost, jobs: [unit, job('mac', 'cancelled', '2026-12-07T15:53:31Z', '2026-12-07T15:54:01Z')] };
@@ -698,18 +701,18 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.equal(infrastructure({ ...lost, jobs: [job('mac', 'cancelled', '2026-12-07T15:53:29Z', '2026-12-07T16:08:30Z', [step('Test', 'cancelled', '2026-12-07T15:53:40Z', '2026-12-07T16:08:29Z')]), gate] }), false);
   const d = { n: 1, reasons: ['CI red: mac, checks'], failed: ['mac', 'checks'], texts: [] };
   assert.deepEqual(reruns(d, [lost]).map((r) => r.id), [9]);
-  assert.deepEqual(reruns(d, [{ ...lost, run_attempt: 2 }]), []);
+  assert.deepEqual(reruns(d, [{ ...lost, attempt: 2 }]), []);
   // A red default branch: a run whose only failed job lost its runner is rerun once; a failed step or a second attempt is not.
   assert.deepEqual(infraReruns([lost]).map((r) => r.id), [9]);
   assert.deepEqual(infraReruns([lost, { ...failFast, id: 8 }]), []);
-  assert.deepEqual(infraReruns([{ ...lost, run_attempt: 2 }]), []);
+  assert.deepEqual(infraReruns([{ ...lost, attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
   // A rerun would count as the follow-up that answered the minor bot text it carries.
   assert.deepEqual(reruns({ ...d, texts: [minorText] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
   // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
   assert.deepEqual(reruns(d, [lost, { ...failFast, id: 8 }]), []);
-  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', run_attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
+  assert.deepEqual(reruns({ ...d, reasons: ['CI red: Lint'], failed: ['Lint'] }, [{ id: 7, name: 'Lint', conclusion: 'startup_failure', attempt: 1, jobs: [] }]).map((r) => r.id), [7]);
   // A job that passed in the lost run does not cover a failed check of the same name elsewhere.
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'unit'] }, [{ ...lost, jobs: [...lost.jobs, job('unit', 'success', '2026-12-07T15:53:31Z', '2026-12-07T15:54:00Z')] }]), []);
   const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
@@ -720,9 +723,9 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
 });
 
 test('watch: a failed job whose runner log says no runner took it is rerun in place of a follow-up worker', () => {
-  const steps = [{ name: 'Test', conclusion: 'failure', started_at: '2026-12-07T15:53:40Z', completed_at: '2026-12-07T15:53:59Z' }];
-  const job = (log) => ({ id: 1, name: 'unit', conclusion: 'failure', started_at: '2026-12-07T15:53:31Z', completed_at: '2026-12-07T15:54:00Z', steps, log });
-  const run = (log) => ({ id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job(log)] });
+  const steps = [{ name: 'Test', conclusion: 'failure', startedAt: '2026-12-07T15:53:40Z', completedAt: '2026-12-07T15:53:59Z' }];
+  const job = (log) => ({ id: 1, name: 'unit', conclusion: 'failure', startedAt: '2026-12-07T15:53:31Z', completedAt: '2026-12-07T15:54:00Z', steps, log });
+  const run = (log) => ({ id: 9, name: 'Checks', conclusion: 'failure', attempt: 1, jobs: [job(log)] });
   const d = { n: 1, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts')]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
@@ -781,4 +784,215 @@ test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minut
   assert.throws(() => call('secondary'));
   assert.deepEqual(ran, ['denied', 'a', 'secondary', 'too many', 'd', 'secondary']);
   assert.deepEqual(logged.map((line) => /no GitHub call until (\S+)$/.exec(line)?.[1]), ['2026-12-08T10:01:00.000Z', '2026-12-08T10:03:00.000Z', '2026-12-08T10:04:00.000Z']);
+});
+
+// Runs one watcher cycle in an isolated child process with a custom session provider and ready issues, returning jobs.json, log lines
+// and the calls the provider recorded.
+function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-caps-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const provider = join(root, 'provider.mjs');
+  const calls = join(root, 'calls.jsonl');
+  writeFileSync(calls, '');
+  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+${providerBody}
+`);
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 2,
+    session: provider,
+    workerPermissionMode: 'auto',
+    worktreesBesideClone: true,
+    terminalCommand: ['my-term', '-e'],
+    workers: { plugins: ['extra@market'] },
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: { repos: { 'o/r': { path: clone } } },
+    ...configOver,
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = issues.map((n) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
+  const full = (n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+${issues.map((n) => `  "api repos/o/r/issues/${n}") printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobsPath = join(state, 'cedarloom', 'watcher', 'jobs.json');
+  const jobs = (() => { try { return JSON.parse(readFileSync(jobsPath, 'utf8')); } catch { return []; } })();
+  return {
+    provider,
+    jobs,
+    log: run.stdout,
+    calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+  };
+}
+
+test('watcher: start options by capabilities: passes only options capabilities allow and caches capabilities per run', () => {
+  // Provider allowing all four start options: receives all four, and capabilities is queried once for two starts on the same agent.
+  const all = runCapabilitiesPoll({
+    issues: [1, 2],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'running', result: null }));`,
+  });
+  assert.equal(all.jobs.length, 2);
+  assert.deepEqual(all.calls.filter((c) => c[0] === 'capabilities'), [['capabilities', '--agent', 'claude']]);
+  const allStarts = all.calls.filter((c) => c[0] === 'start');
+  assert.equal(allStarts.length, 2);
+  for (const args of allStarts) {
+    assert.equal(args[args.indexOf('--permission-mode') + 1], 'auto');
+    assert.equal(args[args.indexOf('--plugins') + 1], '["extra@market"]');
+    assert.equal(args.includes('--worktrees-beside-clone'), true);
+    assert.equal(args[args.indexOf('--terminal-command') + 1], '["my-term","-e"]');
+  }
+
+  // Provider allowing none of those four options: receives none of them even though all four are configured.
+  const none = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-1' } : { job: args[1], status: 'running', result: null }));`,
+  });
+  assert.equal(none.jobs.length, 1);
+  const [noneStart] = none.calls.filter((c) => c[0] === 'start');
+  for (const flag of ['--permission-mode', '--plugins', '--worktrees-beside-clone', '--terminal-command']) {
+    assert.equal(noneStart.includes(flag), false, `unexpected ${flag} in ${noneStart.join(' ')}`);
+  }
+});
+
+test('watcher: provider without capabilities: a provider path that does not answer capabilities fails its starts with a logged reason', () => {
+  const missing = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.error('unknown subcommand: capabilities'); process.exit(2); }
+console.log(JSON.stringify({ job: 'should-not-start' }));`,
+  });
+  assert.deepEqual(missing.jobs, []);
+  assert.equal(missing.calls.some((c) => c[0] === 'start'), false);
+  assert.match(missing.log, /did not answer capabilities for claude/);
+
+  // A provider that prints a JSON object missing capability booleans also fails its starts.
+  const malformed = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true })); process.exit(0); }
+console.log(JSON.stringify({ job: 'should-not-start' }));`,
+  });
+  assert.deepEqual(malformed.jobs, []);
+  assert.equal(malformed.calls.some((c) => c[0] === 'start'), false);
+  assert.match(malformed.log, /did not answer capabilities for claude/);
+});
+
+test('watcher: session per repository: starts each repository with its watch entry session provider and keeps top-level session as default', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-session-repo-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const makeClone = (repo) => {
+    const dir = join(root, repo.replace('/', '-'));
+    mkdirSync(dir, { recursive: true });
+    initRepo(dir)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
+    return dir;
+  };
+  const makeProvider = (name) => {
+    const script = join(root, `${name}.mjs`);
+    writeFileSync(script, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
+`);
+    return script;
+  };
+  const defaultProvider = makeProvider('def');
+  const ownerProvider = makeProvider('own');
+  const repoProvider = makeProvider('rep');
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 4,
+    session: defaultProvider,
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: {
+      owners: {
+        acme: {
+          session: ownerProvider,
+          repos: {
+            'acme/a': { path: makeClone('acme/a') },
+            'acme/b': { path: makeClone('acme/b'), session: repoProvider },
+          },
+        },
+      },
+      repos: {
+        'other/c': { path: makeClone('other/c') },
+      },
+    },
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = (n) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
+  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: `https://api.github.com/repos/${repo}`, user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/${repo}/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"users/acme/repos"*|*"orgs/acme/repos"*) echo '[]' ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}},"r2":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R acme/a"*) printf '%s\\n' '${JSON.stringify(listed(1)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R acme/b"*) printf '%s\\n' '${JSON.stringify(listed(2)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R other/c"*) printf '%s\\n' '${JSON.stringify(listed(3)).replaceAll("'", "'\\''")}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/acme/a/issues/1") printf '%s\\n' '${JSON.stringify(full('acme/a', 1)).replaceAll("'", "'\\''")}' ;;
+  "api repos/acme/b/issues/2") printf '%s\\n' '${JSON.stringify(full('acme/b', 2)).replaceAll("'", "'\\''")}' ;;
+  "api repos/other/c/issues/3") printf '%s\\n' '${JSON.stringify(full('other/c', 3)).replaceAll("'", "'\\''")}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobs = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'jobs.json'), 'utf8'));
+  const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
+  assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
 });
