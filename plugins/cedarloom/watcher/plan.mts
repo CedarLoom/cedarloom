@@ -125,7 +125,7 @@ export function planBody(list: (Stored & { ticked?: boolean })[]): string {
 const hostsOf = (repo: string, gh: Run) => hosted(resolveConfig({ project: null, repo }).providers, gh);
 
 // The plans of source in repo, open or closed, newest first. Only a person with triage access labels an issue.
-export const plans = (repo: string, source: string, gh: Run) => hostsOf(repo, gh).issues.list<Listed>(repo, { state: 'all', label: source, limit: 1000 }, 'number,state,title,body,url,labels').filter((p) => p.title.startsWith(PREFIX));
+export const plans = (repo: string, source: string, gh: Run) => hostsOf(repo, gh).issues.list(repo, { state: 'all', label: source, limit: 1000 }).filter((p) => p.title.startsWith(PREFIX));
 const isOpen = (p: Listed) => p.state.toLowerCase() === 'open';
 const hasAccepted = (p: Pick<Listed, 'labels'>) => p.labels.some((l) => l.name.toLowerCase() === PLAN_ACCEPTED);
 
@@ -138,7 +138,7 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
   const found = plans(repo, source, gh);
   // Whether issue n of repo is open; a deleted one is not.
   const issueOpen = (n: number) => {
-    try { return tracker.view<{ state: string }>(repo, n, 'state').state.toLowerCase() === 'open'; } catch (e) {
+    try { return tracker.view(repo, n).state.toLowerCase() === 'open'; } catch (e) {
       if (/Could not resolve to an issue/i.test(String((e as { stderr?: string }).stderr ?? (e as Error).message))) return false;
       throw e;
     }
@@ -202,15 +202,15 @@ const issueBody = (repo: string, plan: number, i: Stored) => [
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { repo: string; n: number; gh: Run; readyLabel: string | null; trustedAuthors?: string[] }) {
   const { repository, issues: tracker } = hostsOf(repo, gh);
-  const plan = tracker.view<{ state: string; title: string; body: string; labels: { name: string }[]; createdAt: string }>(repo, n, 'state,title,body,labels,createdAt');
+  const plan = tracker.view(repo, n);
   const labels = plan.labels.map((l) => l.name.toLowerCase());
   if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || !SOURCES.some((s) => labels.includes(s))) throw new Error(`${repo}#${n} is no open plan: its title starts with ${JSON.stringify(PREFIX)} and it carries ${SOURCES.join(' or ')}`);
   if (!labels.includes(PLAN_ACCEPTED)) throw new Error(`${repo}#${n} has no ${PLAN_ACCEPTED} label: the owner accepts a plan by adding it`);
   const writes = writers((login) => repository.permission(repo, login));
   // A person with triage access can label an issue, but only write access marks work ready (watcher ready issues). A label added as
   // the plan was filed (the guard does not read a new issue's labels from gh api --input) is no owner's acceptance.
-  const event = tracker.events<{ label: string; login: string; at: string }>(repo, n, '.[] | select(.event == "labeled") | {label: .label.name, login: .actor.login, at: .created_at}', false).findLast((e) => e.label.toLowerCase() === PLAN_ACCEPTED);
-  const refused = !event || !(trustedAuthors.includes(event.login) || writes(event.login)) ? `${PLAN_ACCEPTED} was added by ${event?.login ?? 'nobody known'}, who has no write access`
+  const event = tracker.events(repo, n, false).findLast((e) => e.event === 'labeled' && e.label?.toLowerCase() === PLAN_ACCEPTED);
+  const refused = !event?.actor || !(trustedAuthors.includes(event.actor) || writes(event.actor)) ? `${PLAN_ACCEPTED} was added by ${event?.actor ?? 'nobody known'}, who has no write access`
     : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${PLAN_ACCEPTED} was added as the plan was filed`
     : parse(plan.body).problem;
   if (refused) {
@@ -221,10 +221,10 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
   }
   const { list } = parse(plan.body);
   const trusted = trusts({ trustedAuthors }, writes);
-  const comments = tracker.comments<{ user: { login: string }; author_association: string; body: string; created_at: string }>(repo, n, '.[] | {user: {login: .user.login}, author_association, body, created_at}', false).filter((c) => !byAgent(c.body) && trusted(c));
+  const comments = tracker.comments(repo, n, false).filter((c) => !byAgent(c.body) && trusted(c));
   // An answer names only the items that existed when it was posted, so `accept all` takes none a later run added.
   const named = new Set(comments.flatMap((c) => [...lf(c.body).matchAll(ANSWER)].flatMap((m) => {
-    const known = list.filter((i) => Date.parse(i.at) <= Date.parse(c.created_at)).map((i) => i.n);
+    const known = list.filter((i) => Date.parse(i.at) <= Date.parse(c.at)).map((i) => i.n);
     return m[1]!.toLowerCase() === 'all' ? known : m[1]!.split(',').map((s) => Number(s.trim())).filter((k) => known.includes(k));
   })));
   const accepted = list.filter((i) => i.ticked || named.has(i.n));
@@ -248,7 +248,7 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
 }
 
 // The open plans of repo that carry PLAN_ACCEPTED.
-export const acceptedPlans = (repo: string, gh: Run) => hostsOf(repo, gh).issues.list<{ number: number; title: string; labels: { name: string }[] }>(repo, { state: 'open', label: PLAN_ACCEPTED, limit: 100 }, 'number,title,labels').filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => SOURCES.includes(l.name.toLowerCase()))).map((p) => p.number);
+export const acceptedPlans = (repo: string, gh: Run) => hostsOf(repo, gh).issues.list(repo, { state: 'open', label: PLAN_ACCEPTED, limit: 100 }).filter((p) => p.title.startsWith(PREFIX) && p.labels.some((l) => SOURCES.includes(l.name.toLowerCase()))).map((p) => p.number);
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {

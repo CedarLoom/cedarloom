@@ -4,7 +4,8 @@ import { acceptPlan, checkItem, filePlan, items, planBody } from '../watcher/pla
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 
-// A fake gh holding the issues of acme/app by number: each issue's state, labels, label events, body and comments.
+// A fake gh holding the issues of acme/app by number: each issue's state, labels, label events, body and comments. It prints a comment
+// and an event as the issue provider's jq filters shape them.
 const PERMISSIONS = { owner: 'admin', triager: 'triage' };
 function github(issues = {}) {
   let next = 100;
@@ -29,8 +30,8 @@ function github(issues = {}) {
     }
     if (group === 'issue' && sub === 'comment') { issues[n].comments.push({ user: { login: 'cedarloom-bot' }, author_association: 'OWNER', body: input }); return ''; }
     if (group === 'issue' && sub === 'close') { issues[n].state = 'CLOSED'; issues[n].reason = flag('--reason'); return ''; }
-    if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)].comments.map((c) => JSON.stringify(c)).join('\n');
-    if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)].events ?? []).map(([login, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ label: 'cl:plan-accepted', login, at })).join('\n');
+    if (group === 'api' && /issues\/\d+\/comments$/.test(sub)) return issues[sub.split('/').at(-2)].comments.map((c) => JSON.stringify({ author: c.user.login, association: c.author_association, body: c.body, at: c.created_at ?? '', url: '' })).join('\n');
+    if (group === 'api' && /issues\/\d+\/events$/.test(sub)) return (issues[sub.split('/').at(-2)].events ?? []).map(([actor, at = '2026-12-23T09:00:00Z']) => JSON.stringify({ event: 'labeled', label: 'cl:plan-accepted', actor, at })).join('\n');
     if (group === 'api' && /collaborators\/.+\/permission$/.test(sub)) return JSON.stringify({ permission: PERMISSIONS[sub.split('/').at(-2)] ?? 'read' });
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };

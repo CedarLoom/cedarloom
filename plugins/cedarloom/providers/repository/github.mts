@@ -1,29 +1,25 @@
 // The GitHub repository provider (contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
-import type { Check, DefaultBranch, OpenPullRequest, OwnedRepository, Page, RepositoryLinks, RepositoryProvider, Run } from './contract.mts';
-type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo'; stderrOf?: (text: string) => void };
+import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
+type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
 // A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
-// default the caller's. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe. stderrOf
-// gets gh's stderr of each call that ran, one gh ended with 0 too; a failed call throws with gh's status, stdout and stderr.
-export const runner = ({ program: file, env, stderr = 'pipe', stderrOf, ...limits }: RunOptions = {}): Run => (args, input) => {
+// default the caller's, either without GH_FORCE_TTY and CLICOLOR_FORCE. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe; a failed call throws with gh's status, stdout and stderr.
+// The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
+// reads one line at a time.
+const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
+export const runner = ({ program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
   const gh = file ?? ghProgram();
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  if (stderrOf) {
-    const out = spawnSync(gh, args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
-    stderrOf(out.stderr ?? '');
-    if (out.error || out.status !== 0) throw Object.assign(out.error ?? new Error(`gh exited ${out.status ?? out.signal}`), { status: out.status, signal: out.signal, stdout: out.stdout ?? '', stderr: out.stderr ?? '' });
-    return out.stdout;
-  }
   const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
-  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', ...(env ? { env: env() } : {}), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
 };
 
 // gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
@@ -128,14 +124,24 @@ const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: St
 // its last reply where that reply carries the agent line, else null.
 const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then ($r.nodes[0].author.login // null) else null end)}`;
 const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
-// A check context of the GraphQL API, and that check as gh prints it in a statusCheckRollup.
-type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
-const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt targetUrl }';
-const checkOf = (c: Context): Check => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '', detailsUrl: c.targetUrl ?? '' }
-  : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' });
+// A check context of the GraphQL API: a check run, or a commit status (context), and that check in the contract's shape. A status is
+// pending while PENDING or EXPECTED, else completed with its state as conclusion (SUCCESS, FAILURE, ERROR).
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
+const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl }';
+const checkOf = (c: Context): Check => {
+  if (c.context !== undefined) {
+    const pending = ['PENDING', 'EXPECTED'].includes(c.state ?? '');
+    return { name: c.context, workflow: null, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state ?? null, runId: null, startedAt: c.createdAt ?? '', completedAt: '', url: c.targetUrl ?? '' };
+  }
+  const done = c.status === 'COMPLETED';
+  const run = c.checkSuite?.workflowRun;
+  // databaseId may be null: the run's id then comes from its details URL, so ownChecks still asks which repository's head it ran on.
+  const link = githubLinks.parseWebUrl(c.detailsUrl ?? '');
+  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '' };
+};
 const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
-const PR_CHECKS = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name conclusion checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context } } } } } } } } } } }';
+const PR_CHECKS = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } } } } } }`;
 const HEAD_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { target { oid } } } }';
 // An owner's own repositories, paged; ownerAffiliations keeps out a user's repositories of others it collaborates on.
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
@@ -147,18 +153,40 @@ type Branch = Record<string, Blob> & { defaultBranchRef?: { name: string; target
 // The fields of an open pull request, and that pull request as gh pr list prints it: gh names a GitHub App author app/<slug> and an
 // empty review decision "".
 const PR_NODE = `number url title author { kind: __typename login } headRefName headRefOid baseRefName isDraft isCrossRepository labels(first: 100) { nodes { name } } mergeable mergeStateStatus reviewDecision createdAt updatedAt commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ${CONTEXT} } } } } } }`;
-type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'statusCheckRollup'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+type PrNode = Omit<OpenPullRequest, 'author' | 'labels' | 'reviewDecision' | 'checks'> & { author: { kind: string; login: string } | null; labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
 const listedPr = ({ author, labels, reviewDecision, commits, ...pr }: PrNode): OpenPullRequest => ({
   ...pr, author: author && { login: author.kind === 'Bot' ? `app/${author.login}` : author.login }, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
-  statusCheckRollup: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
+  checks: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(checkOf),
 });
 type Heads = Record<string, { pullRequests?: { totalCount?: number; nodes?: PrNode[] }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null>;
 // What a digest compares: head, state, draft, merge conflict, reviews, the last update and the count of check runs and statuses in
 // each state, so a check that completes changes it while the rollup stays pending.
 const DIGEST = 'headRefOid state isDraft mergeable updatedAt reviews { totalCount } commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 1) { checkRunCountsByState { state count } statusContextCountsByState { state count } } } } } }';
+// The gh pr list fields of ListedPullRequest, and a check as gh prints it in a statusCheckRollup, in the contract's shape: a check
+// run's run comes from its link.
+const PR_LIST = 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt,files,changedFiles';
+type Rollup = { __typename?: string; name?: string; workflowName?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; context?: string; state?: string; targetUrl?: string };
+const rolledUp = (c: Rollup): Check => {
+  if (c.context !== undefined) return checkOf({ context: c.context, state: c.state ?? '', createdAt: c.startedAt ?? '', targetUrl: c.targetUrl ?? '' });
+  const run = githubLinks.parseWebUrl(c.detailsUrl ?? '');
+  return { ...checkOf({ name: c.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' }), workflow: c.workflowName ?? '', runId: run?.kind === 'run' ? run.number : null };
+};
+// Conclusions of an ended check that gh pr checks files under the pending bucket: neither runs again.
+const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
+// The conclusion of a gh pr checks bucket, for a check whose state gh leaves empty.
+const BUCKETS: Record<string, string> = { pass: 'SUCCESS', skipping: 'SKIPPED', cancel: 'CANCELLED', fail: 'FAILURE' };
+// The gh pr view fields of PullRequest.
+const PR_VIEW = 'number,state,author,body,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeStateStatus,autoMergeRequest,createdAt,closedAt,mergedAt,mergeCommit';
 // gh fills {owner} and {repo} from the current folder's repository.
 const HERE = '{owner}/{repo}';
 const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
+// A REST ruleset as a Ruleset, and a REST workflow run as a CiRun.
+const RULESET = '{target: (.target // "branch"), active: (.enforcement == "active"), bypassed: (.current_user_can_bypass == "always" or .current_user_can_bypass == "exempt"), include: (.conditions.ref_name.include // []), exclude: (.conditions.ref_name.exclude // []), rules: [.rules[]?.type]}';
+const RUN = '{id, name, path, workflowId: .workflow_id, event, status, conclusion, attempt: .run_attempt, headSha: .head_sha, headRepository: (.head_repository.full_name // null), createdAt: .created_at, updatedAt: .updated_at, url: .html_url}';
+// Each alert kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
+const ALERTS: Record<AlertKind, string> = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' };
+// A REST review or review comment as a Post, its time from at.
+const POST = (at: string) => `{author: .user.login, association: .author_association, body: (.body // ""), at: ${at}, url: .html_url}`;
 // The path of a pull request's reviews or review comments.
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 
@@ -186,6 +214,7 @@ const path = (page: Page) => {
 export const githubLinks: RepositoryLinks = {
   webUrl: (repo, page) => `https://${host()}/${repo}/${path(page)}`,
   cloneUrl: (repo) => `https://${host()}/${repo}.git`,
+  closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // As gh reads a remote: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly owner/repo once the slashes
   // around it and a .git suffix are dropped. An scp host without a dot, or gh's host with a -suffix, is an ssh alias of it.
   // ssh.github.com, github.com's ssh endpoint on port 443, is github.com.
@@ -213,7 +242,7 @@ export const githubLinks: RepositoryLinks = {
 // The provider over run, a runner or the budget.
 export const github = (run: Run): RepositoryProvider => {
   const gh = (...args: string[]) => run(args);
-  const graphql: RepositoryProvider['graphql'] = (query, variables = {}, read = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
+  const graphql = (query: string, variables: Record<string, string | number> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
   const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
   return {
@@ -227,28 +256,45 @@ export const github = (run: Run): RepositoryProvider => {
     ownerAccount: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number },
     rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
 
-    repository: (repo) => JSON.parse(gh('api', `repos/${repo}`)),
-    // --slurp: one array of the pages.
-    rulesets: (repo) => JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/rulesets`)),
-    ruleset: (repo, id) => JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`)),
-    branch: (repo, name) => JSON.parse(gh('api', `repos/${repo}/branches/${name}`)),
+    repository: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{admin: (.permissions.admin == true), defaultBranch: (.default_branch // "")}')),
+    // The list names each ruleset; its conditions and rules come with the ruleset alone.
+    // A ruleset deleted between the list and its read answers 404 and protects nothing; any other failed read throws.
+    rulesets: (repo) => listed(gh('api', '--paginate', `repos/${repo}/rulesets`, '--jq', '.[].id')).flatMap((id): Ruleset[] => {
+      try {
+        return [JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`, '--jq', RULESET))];
+      } catch (error) {
+        if (/HTTP 404/.test((error as { stderr?: string }).stderr ?? '')) return [];
+        throw error;
+      }
+    }),
     ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
-    requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?')),
+    requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]? | select(.reviewer.type == "Team") | {patterns: .file_patterns, team: .reviewer.id}')),
     branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
     branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
-    commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`)),
+    commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '{message: .commit.message, date: (.commit.committer.date // null)}')),
     commitDate: (repo, sha) => gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim(),
     commitParents: (repo, sha) => listed(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.parents[].sha')),
     compareStatus: (repo, base, head, onePage) => gh('api', `repos/${repo}/compare/${base}...${head}${onePage ? '?per_page=1' : ''}`, '--jq', '.status').trim(),
-    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files')),
+    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files | if . == null then null else map({path: .filename, previousPath: .previous_filename, status, additions, patch}) end')),
     treeFiles: (repo, ref) => listed(gh('api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path')),
     treeLinks: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] },
     blobText: (repo, sha) => Buffer.from(gh('api', `repos/${repo}/git/blobs/${sha}`, '--jq', '.content'), 'base64').toString(),
-    contents: (repo, path) => JSON.parse(gh('api', `repos/${repo}/contents/${path}`)),
+    folderFiles: (repo, path) => listed(gh('api', `repos/${repo}/contents/${path}`, '--jq', 'if type == "array" then .[] | select(.type == "file") | .name else empty end')),
     rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
 
-    pullRequests: (repo, { state, head, author, limit }, fields) => JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', fields)),
-    pullRequest: (repo, n, fields) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', fields)),
+    pullRequests: (repo, { state, head, author, limit }) => (JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', 'number,headRefName,headRefOid,isCrossRepository,labels,createdAt,closedAt')) as PullRequestRef[])
+      .map((pr) => ({ ...pr, labels: pr.labels.map((l) => ({ name: l.name })), closedAt: pr.closedAt && !pr.closedAt.startsWith('0001-') ? pr.closedAt : null })),
+    openPullRequestList: (repo, limit) => (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', PR_LIST)) as (Omit<ListedPullRequest, 'checks' | 'labels'> & { labels: { name: string }[]; statusCheckRollup: Rollup[] | null })[])
+      .map(({ statusCheckRollup, labels, author, ...pr }) => ({ ...pr, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), checks: (statusCheckRollup ?? []).map(rolledUp) })),
+    pullRequest: (repo, n) => {
+      const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_VIEW)) as Omit<PullRequest, 'autoMerge' | 'mergeCommit'> & { autoMergeRequest: unknown; mergeCommit: { oid: string } | null };
+      const { autoMergeRequest, mergeCommit, author, labels, ...rest } = pr;
+      // gh prints a time not yet set as null or as the zero time.
+      const time = (at: string | null) => (at && !at.startsWith('0001-') ? at : null);
+      return { ...rest, author: author && { login: author.login }, labels: labels.map((l) => ({ name: l.name })), closedAt: time(rest.closedAt), mergedAt: time(rest.mergedAt), autoMerge: Boolean(autoMergeRequest), mergeCommit: mergeCommit?.oid ?? null };
+    },
+    pullRequestCommits: (repo, n) => listed(gh('pr', 'view', String(n), '-R', repo, '--json', 'commits', '--jq', '.commits[].oid')),
+    closingIssues: (repo, n) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'closingIssuesReferences', '--jq', '[.closingIssuesReferences[] | {repo: (.repository.owner.login + "/" + .repository.name), number}]')) as { repo: string; number: number }[],
     pullRequestState: (repo, n) => {
       const [state = '', merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');
       return { state, merged: merged === 'true' };
@@ -263,7 +309,7 @@ export const github = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
-    pullRequestChecks: <T,>(n: string, repo?: string) => {
+    pullRequestChecks: (n, repo) => {
       const args = ['pr', 'checks', n, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'];
       // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
       let out: { status: number | string | null; stdout: string; stderr: string };
@@ -273,17 +319,23 @@ export const github = (run: Run): RepositoryProvider => {
         if (typeof failed.code === 'string') throw new Error(`gh pr checks: ${failed.message}`);
         out = { status: failed.status ?? failed.signal ?? null, stdout: failed.stdout ?? '', stderr: failed.stderr ?? '' };
       }
-      try { return JSON.parse(out.stdout) as T[]; } catch {
+      let checks: { name: string; bucket: string; state: string; link: string; workflow: string }[];
+      try { checks = JSON.parse(out.stdout); } catch {
         if (/no checks reported/.test(out.stderr)) return [];
         throw new Error(`gh pr checks exited ${out.status}: ${escaped(out.stderr.trim())}`);
       }
+      return checks.map((c) => {
+        const pending = c.bucket === 'pending' && !ENDED.has(c.state);
+        const run = githubLinks.parseWebUrl(c.link);
+        return { name: c.name, workflow: c.workflow, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state || (BUCKETS[c.bucket] ?? 'FAILURE'), runId: run?.kind === 'run' ? run.number : null, startedAt: '', completedAt: '', url: c.link };
+      });
     },
 
     requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
     reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
-    requestReviewers: (repo, n, fields) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...fields.flatMap((f) => ['-f', f])); },
-    reviews: (repo, n, jq, cached) => texts(repo, n, 'reviews', jq, cached),
-    reviewComments: (repo, n, jq, cached) => texts(repo, n, 'comments', jq, cached),
+    requestReviewers: (repo, n, { users, teams }) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...users.flatMap((u) => ['-f', `reviewers[]=${u}`]), ...teams.flatMap((t) => ['-f', `team_reviewers[]=${t}`])); },
+    reviews: (repo, n, cached) => texts(repo, n, 'reviews', `.[] | ${POST('.submitted_at')} + {state}`, cached),
+    reviewComments: (repo, n, cached) => texts(repo, n, 'comments', `.[] | ${POST('.created_at')}`, cached),
     unresolvedThreads: (repo, n) => {
       const { owner, name } = ownerName(repo ?? HERE);
       return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));
@@ -292,14 +344,14 @@ export const github = (run: Run): RepositoryProvider => {
     resolveThread: (id) => { graphql(RESOLVE, { id }); },
 
     runHeadRepository: (repo, id) => gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim(),
-    headRuns: (repo, head) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')),
-    branchRuns: (repo, branch, jq) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=100`, '--jq', jq)),
-    completedRuns: (repo, branch) => conditional(run, `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed`, '.workflow_runs[]'),
+    headRuns: (repo, head) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', `.workflow_runs[] | ${RUN}`)),
+    branchRuns: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=100`, '--jq', `.workflow_runs[] | ${RUN}`)),
+    completedRuns: (repo, branch) => conditional(run, `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed`, `.workflow_runs[] | ${RUN}`),
     activeWorkflows: (repo) => conditional<number>(run, `repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'),
-    runJobs: (repo, id) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[]')),
+    runJobs: (repo, id) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', `.jobs[] | {id, name, conclusion, startedAt: .started_at, completedAt: .completed_at, steps: [.steps[]? | {name, conclusion, startedAt: .started_at, completedAt: .completed_at}]}`)),
     jobLog: (repo, id) => gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${id}/logs`),
     rerunFailed: (repo, id) => { gh('run', 'rerun', String(id), '--failed', '-R', repo); },
-    alerts: (repo, path) => conditional(run, `repos/${repo}/${path}`, '.[]'),
+    alerts: (repo, kind) => conditional(run, `repos/${repo}/${ALERTS[kind]}`, `.[] | {number, severity: ${kind === 'dependabot' ? '.security_advisory.severity' : '.rule.security_severity_level'}, ecosystem: .dependency.package.ecosystem, package: .dependency.package.name, manifest: .dependency.manifest_path, patched: .security_vulnerability.first_patched_version.identifier}`),
 
     ownerRepositories: (owner) => parsed<OwnedRepository>(graphql(DISCOVER, { owner }, { paginate: true, jq: '.data.repositoryOwner.repositories.nodes[]' })),
     defaultBranch: (repo, paths) => {
@@ -332,9 +384,8 @@ export const github = (run: Run): RepositoryProvider => {
         return { count: typeof r.pullRequests?.totalCount === 'number' ? r.pullRequests.totalCount : null, prs: list > 0 && r.pullRequests?.nodes ? r.pullRequests.nodes.map(listedPr) : null, head: target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null } };
       });
     },
-    commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup.contexts.nodes[]' })).map(checkOf),
-    recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' }))
-      .map((c) => (c.context !== undefined ? { context: c.context } : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', conclusion: c.conclusion ?? null })),
+    commitChecks: (repo, sha) => parsed<Context>(graphql(CONTEXTS, { ...ownerName(repo), oid: sha }, { paginate: true, jq: '.data.repository.object.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
+    recentPullRequestChecks: (repo) => parsed<Context>(graphql(PR_CHECKS, ownerName(repo), { jq: '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]' })).map(checkOf),
     headFiles: (repo, numbers) => {
       // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.
       const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { headRefOid files(first: 100) { nodes { path } } }`).join(' ')} } }`;
@@ -345,7 +396,5 @@ export const github = (run: Run): RepositoryProvider => {
       });
     },
     pullRequestDigest: (repo, numbers) => graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${numbers.map((n) => `p${n}: pullRequest(number: ${n}) { ${DIGEST} }`).join(' ')} } }`, ownerName(repo)),
-
-    graphql,
   };
 };

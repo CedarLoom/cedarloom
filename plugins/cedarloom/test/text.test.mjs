@@ -174,6 +174,10 @@ test('check refuses a template closing line left empty', () => {
   assert.deepEqual(check('## Linked issue\n\nCloses acme/app#7\n', template), []);
   assert.deepEqual(check('## Linked issue\n\nCloses #\n\n## Risk\n\nNone\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
   assert.deepEqual(check('## Linked issue\n\nNone\n', template), []);
+  const custom = { closingLine: (repo, n) => `Resolves ${repo}!${n}` };
+  assert.ok(fill('pr', { ...closingPr, closes: ['acme/app#7'] }, undefined, custom).text.includes('## Linked issue\n\nResolves acme/app!7\n'));
+  assert.deepEqual(lint('## Linked issue\n\nResolves acme/app!7\n', template, undefined, custom).problems, []);
+  assert.deepEqual(lint('## Linked issue\n\nCloses #\n', template, undefined, custom).problems, ["closing line: write Resolves owner/repo!number for the task's issue, or None when it has none"]);
 });
 
 test('text pr one call fills the repository template by its headings, adds a section it lacks, and checks it, printing only the failures', () => {
@@ -206,7 +210,7 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
   const root = mkdtempSync(join(tmpdir(), 'text-template-'));
   // A fake gh: lists an upper-case template in every folder and prints the path of a file it was asked for, or fails as gh does for a missing one.
   const gh = join(root, 'gh');
-  writeFileSync(gh, '#!/bin/sh\nif [ "$2" = -H ]; then printf -- "---\\n\\n## From %s\\n" "$4"; else echo \'[{"name":"PULL_REQUEST_TEMPLATE.md","type":"file"}]\'; fi\n', { mode: 0o755 });
+  writeFileSync(gh, '#!/bin/sh\nif [ "$2" = -H ]; then printf -- "---\\n\\n## From %s\\n" "$4"; else echo PULL_REQUEST_TEMPLATE.md; fi\n', { mode: 0o755 });
   const missing = join(root, 'gh-404');
   writeFileSync(missing, '#!/bin/sh\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n', { mode: 0o755 });
   const own = join(root, 'own');

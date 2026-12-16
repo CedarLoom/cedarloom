@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rosettaWarnings, warnings } from '../skills/setup/scripts/warnings.mts';
 
-const ruleset = (target, include, types, extra = {}) => ({ target, enforcement: 'active', conditions: { ref_name: { include, exclude: [] } }, rules: types.map((type) => ({ type })), ...extra });
+const ruleset = (target, include, types, extra = {}) => ({ target, active: true, bypassed: false, include, exclude: [], rules: types, ...extra });
 const base = { repo: 'acme/app', admin: false, defaultBranch: 'main', rulesets: [], stable: true, tag: 'app-v1.2.0' };
 const kinds = (lines) => lines.map((l) => (l.startsWith('Your gh login') ? 'admin' : l.includes('release tag') ? 'tag' : l.includes('branch stable') ? 'stable' : l));
 
@@ -21,12 +21,12 @@ test('setup warnings: rulesets that cover the tag and stable, rules split over t
 
 test('setup warnings: a ruleset that is not active, the login can always bypass or is exempt from, excludes the ref, has the wrong target or a pattern that misses (a trailing ** stops at /) still warns', () => {
   const rulesets = [
-    ruleset('tag', ['refs/tags/**'], ['deletion', 'update'], { enforcement: 'evaluate' }),
-    ruleset('tag', ['~ALL'], ['deletion', 'update'], { current_user_can_bypass: 'always' }),
-    ruleset('branch', ['~ALL'], ['deletion', 'non_fast_forward'], { current_user_can_bypass: 'exempt' }),
+    ruleset('tag', ['refs/tags/**'], ['deletion', 'update'], { active: false }),
+    ruleset('tag', ['~ALL'], ['deletion', 'update'], { bypassed: true }),
+    ruleset('branch', ['~ALL'], ['deletion', 'non_fast_forward'], { bypassed: true }),
     ruleset('tag', ['refs/**', 'refs/tags/[!a]*', 'refs/tags/[z-a]*'], ['deletion', 'update']),
     ruleset('branch', ['refs/heads/[a-r]table'], ['deletion', 'non_fast_forward']),
-    ruleset('tag', ['refs/tags/*'], ['deletion', 'update'], { conditions: { ref_name: { include: ['~ALL'], exclude: ['refs/tags/app-*'] } } }),
+    ruleset('tag', ['refs/tags/*'], ['deletion', 'update'], { include: ['~ALL'], exclude: ['refs/tags/app-*'] }),
     ruleset('branch', ['refs/tags/app-v1.2.0', 'refs/heads/stable'], ['deletion']),
     ruleset('branch', ['refs/heads/stab?e/*', '~DEFAULT_BRANCH'], ['non_fast_forward']),
   ];

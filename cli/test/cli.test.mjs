@@ -977,8 +977,8 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
     number: n, url: `https://github.com/o/r/pull/${n}`, title: `p${n}`, author: { login: 'me' },
     headRefName: `b-${n}`, headRefOid: `sha${n}`, baseRefName: 'main', isDraft: false, isCrossRepository: false,
     labels: labels.map((name) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus, reviewDecision: '',
-    statusCheckRollup: [check(21)], createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:05:00Z',
-    files: [], changedFiles: 0, ...extra,
+    checks: [{ name: 'ci', workflow: 'w', state: 'completed', conclusion: 'SUCCESS', runId: 21, startedAt: '2026-12-14T00:00:00Z', completedAt: '', url: 'https://github.com/o/r/actions/runs/21/job/1' }],
+    createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:05:00Z', files: [], changedFiles: 0, ...extra,
   });
   writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 21: { repo: 'o/r', at: now } }));
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
@@ -1020,6 +1020,15 @@ esac
   }));
   const aged = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+
+  // A fresh entry without its checks is no clean pull request without checks: its repository reads GitHub.
+  const unchecked = { ...polledPr(1, 'CLEAN', ['needs-owner']), checks: undefined };
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
+    pulls: { 'o/r#1': unchecked },
+  }));
+  const live = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(live.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 });
 
 test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
@@ -2099,7 +2108,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   writeFileSync(join(home, 'wt-8', 'notes.txt'), 'mine\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view "?" -R acme/app --json state,closedAt") echo '{"state":"MERGED","closedAt":"${closedAt}"}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view "?" -R acme/app --json number,"*) echo '{"number":7,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/7","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"${closedAt}","closedAt":"${closedAt}","mergedAt":"${closedAt}","mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:${process.env.PATH}` })('clean', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { rows } = JSON.parse(out.stdout);

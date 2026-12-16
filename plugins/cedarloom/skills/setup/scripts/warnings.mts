@@ -7,17 +7,13 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { programOf } from '../../backlog/scripts/backlog.mts';
-import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
-import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
+import type { RepositoryProvider, Ruleset } from '../../../providers/repository/contract.mts';
 import { resolveConfig } from '../../../core/config.mts';
+import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
 import { help } from '../../../core/help.mts';
 
-type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
-
-// As the GitHub repository provider's REPO_NAME: no . or .. as the repository.
-const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
 // ruleset docs say: no wildcard or [set] matches /, **/ at the start of a folder is zero or more folders, any other ** is *.
@@ -44,9 +40,9 @@ function matcher(pattern: string, defaultBranch: string): (ref: string) => boole
 // The rule types of the active rulesets of target that cover ref and that the gh login can neither always bypass nor is exempt
 // from; an exclude pattern wins over an include one.
 function ruleTypes({ rulesets, defaultBranch }: Facts, target: 'branch' | 'tag', ref: string): Set<string> {
-  const covers = (patterns: string[] | undefined) => (patterns ?? []).some((p) => matcher(p, defaultBranch)(ref));
-  const active = rulesets.filter((r) => r.enforcement === 'active' && !['always', 'exempt'].includes(r.current_user_can_bypass ?? '') && (r.target ?? 'branch') === target && covers(r.conditions?.ref_name?.include) && !covers(r.conditions?.ref_name?.exclude));
-  return new Set(active.flatMap((r) => (r.rules ?? []).map((rule) => rule.type)));
+  const covers = (patterns: string[]) => patterns.some((p) => matcher(p, defaultBranch)(ref));
+  const active = rulesets.filter((r) => r.active && !r.bypassed && r.target === target && covers(r.include) && !covers(r.exclude));
+  return new Set(active.flatMap((r) => r.rules));
 }
 
 export function warnings(facts: Facts): string[] {
@@ -79,45 +75,53 @@ const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Er
 // The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
 export function gather(repo: string, tag: string | undefined, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
   const failed: string[] = [];
-  const read = <T,>(what: string, get: () => T, fallback: T, missing?: T): T => {
+  const read = <T,>(what: string, get: () => T, fallback: T): T => {
     try {
       return get();
     } catch (e) {
-      if (missing !== undefined && /HTTP 404/.test(firstLine(e))) return missing;
       failed.push(`Could not read ${what} of ${repo} (${firstLine(e)}): check it on GitHub.`);
       return fallback;
     }
   };
-  const meta = read<{ permissions?: { admin?: boolean }; default_branch?: string }>('the repository', () => repository.repository(repo), {});
-  const list = read<{ id: number }[][]>('the rulesets', () => repository.rulesets(repo), []).flat();
-  const rulesets = list.map((r) => read<Ruleset>(`ruleset ${r.id}`, () => repository.ruleset(repo, r.id), {}));
-  const stable = read<boolean | object>('the branch stable', () => repository.branch(repo, 'stable'), true, false) !== false;
-  return { facts: { repo, admin: meta.permissions?.admin === true, defaultBranch: meta.default_branch ?? '', rulesets, stable, tag }, failed };
+  const meta = read('the repository', () => repository.repository(repo), { admin: false, defaultBranch: '' });
+  const rulesets = read('the rulesets', () => repository.rulesets(repo), []);
+  const stable = read('the branch stable', () => repository.branchHead(repo, 'stable') !== null, true);
+  return { facts: { repo, ...meta, rulesets, stable, tag }, failed };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   const [repo, tag, ...rest] = process.argv.slice(2);
-  const program = ghProgram();
-  if (!repo || !REPO.test(repo) || rest.length || !program) {
-    console.error(program ? 'usage: node warnings.mts <owner/repo> [<release tag>]' : 'gh is not in an absolute folder of PATH');
+  if (!repo || !REPO_NAME.test(repo) || rest.length) {
+    console.error('usage: node warnings.mts <owner/repo> [<release tag>]');
     process.exitCode = 2;
   } else {
-    const { facts, failed } = gather(repo, tag, github(runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })));
     const hosts: string[] = [];
-    try { hosts.push(...providerWarnings(resolveConfig({ project: null, repo }))); } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
-    const machine: string[] = [];
-    // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
-    const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
-    if (podman) {
-      const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
-      try {
-        // Rosetta applies to applehv machines only; no such machine: nothing to check.
-        const names = ((run(['list', '--format', 'json']) ?? []) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
-        if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
-      } catch (e) {
-        machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
+    let providers = { repository: 'github', issues: 'github' };
+    try {
+      const config = resolveConfig({ project: null, repo });
+      providers = config.providers;
+      hosts.push(...providerWarnings(config));
+    } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
+    const program = hostProgram('repository', providers.repository);
+    if (!program) {
+      console.error(`${providers.repository} CLI is not in an absolute folder of PATH`);
+      process.exitCode = 2;
+    } else {
+      const { facts, failed } = gather(repo, tag, hosted(providers, runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })).repository);
+      const machine: string[] = [];
+      // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
+      const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
+      if (podman) {
+        const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
+        try {
+          // Rosetta applies to applehv machines only; no such machine: nothing to check.
+          const names = ((run(['list', '--format', 'json']) ?? []) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
+          if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
+        } catch (e) {
+          machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
+        }
       }
+      for (const line of [...failed, ...warnings(facts), ...hosts, ...machine]) console.log(line);
     }
-    for (const line of [...failed, ...warnings(facts), ...hosts, ...machine]) console.log(line);
   }
 }
