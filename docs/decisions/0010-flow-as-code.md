@@ -4,7 +4,7 @@ The fixed spine and the rejection of named flows are superseded by [0013](0013-f
 
 ## Context
 
-CedarLoom checks every change on one path: classify, build, review, fix, gate, pull request, follow-up and merge. The review depth per risk class and the follow-up caps are code in `plugins/cedarloom/core/flow.mts`. Two config keys add commands at two places of that path: `preGate` before the gate and `regenerate` for a conflict follow-up. Projects and extensions ask for checks at further places, and each new place would otherwise become a key of its own.
+CedarLoom checks every change on one path: classify, build, review, fix, gate, pull request, follow-up and merge. The review depth per risk class and the follow-up caps are code in `plugins/cedarloom/core/flow.mts`. Two config keys added commands at two places of that path: one before the gate and one for a conflict follow-up. Projects and extensions ask for checks at further places, and each new place would otherwise become a key of its own.
 
 ## Decision
 
@@ -17,12 +17,12 @@ The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what vari
 | Point | Runs in | Fails |
 |---|---|---|
 | `ready.before` | the watcher, before a start | closed |
-| `gate.before` | `gate.mts`, before the gate command (today's `preGate`) | closed |
+| `gate.before` | `gate.mts`, before the gate command | closed |
 | `review.before` | `review.mts`, before the reviewers | open, closed at critical |
 | `review.findings` | `review.mts`, after the reviewers | open, closed at critical |
 | `pr.before` | `text.mts pr` | closed |
 | `followUp.redCi` | the watcher, on a red check | open |
-| `followUp.conflict` | the watcher, in the dev container (today's `regenerate`) | open |
+| `followUp.conflict` | the watcher, in the dev container | open |
 | `merge.before` | the watcher, after the built-in merge checks | closed, with a `bypass` setting per step |
 
 - **Add-only effects.** A step adds a hold, a finding or context. It never skips a step, approves, merges or lowers a risk class.

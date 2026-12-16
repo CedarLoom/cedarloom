@@ -402,8 +402,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ user: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
     ...['infra/*', '/infra', './infra', 'a/../infra', 'a//b', '*.tf'].map((path) => [{ user: { sensitivePaths: ['ok/dir/', path] } }, /sensitivePaths: must be a list of paths from the repository root/]),
-    ...[[], ['/bin/sh'], ['-x'], [1]].map((run) => [{ project: { preGate: [{ run }] } }, /cedarloom\.json: preGate\[0\]\.run: must be a list of strings, the first a program's name on PATH/]),
-    [{ project: { preGate: [{ run: ['oxlint'], files: [] }] } }, /cedarloom\.json: preGate\[0\]\.files: must be a non-empty list of git pathspecs/],
+    ...[[], ['/bin/sh'], ['-x'], [1]].map((run) => [{ project: { flow: { points: { gate: { before: [{ run }] } } } } }, /cedarloom\.json: flow\.points\.gate\.before\[0\]\.run: must be a list of strings, the first a program's name on PATH/]),
+    [{ project: { flow: { points: { gate: { before: [{ run: ['oxlint'], files: [] }] } } } } }, /cedarloom\.json: flow\.points\.gate\.before\[0\]\.files: must be a non-empty list of git pathspecs/],
     [{ project: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
     [{ user: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ user: { watch: { repos: { 'owner/repo': { path: 'relative/path' } } } } }, /watch\.repos\["owner\/repo"\]\.path: must be the absolute path/],
@@ -995,6 +995,44 @@ test('config: project flow only tightens: against the layers before it, a looser
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
     [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],
   ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
+});
+
+test('config: gate.before steps from every layer in order, each with its layer; followUp.conflict from the project config alone', () => {
+  const at = setup({ user: { flow: { points: { gate: { before: [{ run: ['oxlint'], files: ['*.mts'] }] } } }, repos: { 'owner/repo': { flow: { points: { gate: { before: [{ run: ['prettier', '--write'] }] } } } } } },
+    project: { flow: { points: { gate: { before: [{ '//': 'unused exports', run: ['knip'] }] }, followUp: { conflict: { steps: [{ container: 'pnpm install --lockfile-only' }], gate: { container: 'pnpm test' } } } } } }, origin: 'git@github.com:owner/repo.git' });
+  const { points } = resolveConfig(at).flow;
+  assert.deepEqual(points.gate.before, [{ run: ['oxlint'], files: ['*.mts'], layer: 'user' }, { run: ['prettier', '--write'], layer: 'local' }, { run: ['knip'], layer: 'project' }]);
+  assert.deepEqual(points.followUp.conflict, { steps: [{ container: 'pnpm install --lockfile-only' }], gate: { container: 'pnpm test' }, layer: 'project' });
+  assert.deepEqual(resolveConfig(setup({})).flow.points, { gate: { before: [] }, followUp: { conflict: null } });
+  const run = spawnSync(process.execPath, [script, at.project], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(run.stdout.includes('flow.points.gate.before: run oxlint on *.mts (user); run prettier --write (local); run knip (project)'), run.stdout);
+  assert.ok(run.stdout.includes('flow.points.followUp.conflict: container pnpm install --lockfile-only (project); gate container pnpm test (project)'), run.stdout);
+  assert.ok(run.stdout.includes('flow.points.merge.before: not run in this version'), run.stdout);
+  for (const [files, message] of [
+    [{ user: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }], gate: { container: 'make test' } } } } } } }, /flow\.points\.followUp\.conflict\.steps\[0\]\.container: followUp\.conflict takes no container step from the user config/],
+    [{ user: { flow: { points: { gate: { before: [{ run: ['a'] }, { run: ['b'] }, { run: ['c'] }, { run: ['d'] }, { run: ['e'] }, { run: ['f'] }] } } } } }, /flow\.points\.gate\.before: must be a list of at most 5 steps/],
+    [{ user: { flow: { points: { gate: { before: [{ container: 'make' }] } } } } }, /flow\.points\.gate\.before\[0\]\.container: gate\.before takes no container step from the user config/],
+    [{ user: { flow: { points: { merge: { before: [{ run: ['check'] }] } } } } }, /flow\.points\.merge\.before: this version runs no step at merge\.before/],
+    [{ project: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }] } } } } } }, /flow\.points\.followUp\.conflict\.gate: must be a container step/],
+    [{ project: { preGate: [{ run: ['oxlint'] }] } }, null],
+  ]) {
+    if (message) assert.throws(() => resolveConfig(setup(files)), message, JSON.stringify(files));
+    // The old key is no key: a project config's unknown key is ignored, never run.
+    else assert.deepEqual([resolveConfig(setup(files)).ignored, resolveConfig(setup(files)).flow.points.gate.before], [['preGate'], []]);
+  }
+});
+
+test('config: no project run at watcher points: a project run step at a point the watcher runs refuses the file', () => {
+  for (const point of ['followUp.conflict', 'followUp.redCi', 'merge.before', 'ready.before']) {
+    const [step, name] = point.split('.');
+    const value = point === 'followUp.conflict' ? { steps: [{ run: ['make'] }], gate: { container: 'make test' } } : [{ run: ['make'] }];
+    const at = point === 'followUp.conflict' ? 'flow\\.points\\.followUp\\.conflict\\.steps\\[0\\]' : `flow\\.points\\.${step}\\.${name}\\[0\\]`;
+    const files = { project: { flow: { points: { [step]: { [name]: value } } } } };
+    assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && new RegExp(`${at}\\.run: ${point.replace('.', '\\.')} takes no run step from the project config; a cloned repository must not choose a command the watcher runs on this machine`).test(e.message), point);
+  }
+  // A project container step at a point this version does not run yet is a newer version's: ignored, never run.
+  assert.deepEqual(resolveConfig(setup({ project: { flow: { points: { merge: { before: [{ container: 'make check' }] } } } } })).ignored, ['flow.points.merge.before']);
 });
 
 test('config: known models and efforts per agent print in config show --json and config schema --json', () => {

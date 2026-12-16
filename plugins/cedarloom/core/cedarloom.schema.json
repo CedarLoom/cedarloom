@@ -139,6 +139,16 @@
         }
       }
     },
+    "containerStep": {
+      "title": "{ container }",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^//": {} },
+      "required": ["container"],
+      "properties": {
+        "container": { "type": "string", "minLength": 1, "maxLength": 500, "description": "A shell command line, run with sh -c inside the repository's dev container." }
+      }
+    },
     "paths": {
       "title": "array of paths",
       "type": "array",
@@ -387,10 +397,80 @@
           },
           "description": "The review gates per risk class, field by field over your user and local config."
         },
-        "followUps": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2, "description": "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it." }
+        "followUps": { "type": "integer", "minimum": 0, "maximum": 10, "default": 2, "description": "The follow-ups a pull request gets before the watcher hands it to you. Here only lower than the layers before it." },
+        "points": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^//": {} },
+          "properties": {
+            "gate": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "before": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "items": {
+                    "title": "{ run, files }",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "patternProperties": { "^//": {} },
+                    "required": ["run"],
+                    "properties": {
+                      "run": {
+                        "type": "array",
+                        "minItems": 1,
+                        "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }],
+                        "items": { "type": "string" },
+                        "description": "The program's name, which is looked up on PATH, then its arguments. No shell runs it. The changed files it takes follow as more arguments."
+                      },
+                      "files": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": { "type": "string", "minLength": 1 },
+                        "description": "Git pathspecs of the changed files the step takes, such as *.mts, which matches in every folder. Without it, the step takes every changed file."
+                      }
+                    }
+                  },
+                  "description": "Fast checks, such as a formatter that writes, a quick lint or an unused-export check, that the workflow's gate.mts runs in order before the gate, after those of your user and local config, each on the files changed since the base, uncommitted and untracked ones too, deleted ones not, appended as arguments. The call names the files a step rewrote, to be committed. A step no changed file matches is skipped. A step that fails, or runs past 5 minutes, ends the call with its exit code and output, and the gate does not run.",
+                  "examples": [[{ "run": ["pnpm", "exec", "oxlint", "--fix"], "files": ["*.mts"] }, { "run": ["pnpm", "exec", "knip"] }]]
+                }
+              },
+              "description": "The gate step's points."
+            },
+            "followUp": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^//": {} },
+              "properties": {
+                "conflict": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": { "^//": {} },
+                  "required": ["steps", "gate"],
+                  "properties": {
+                    "steps": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 5,
+                      "items": { "$ref": "#/$defs/containerStep" },
+                      "description": "Container steps, run in order inside the repository's dev container, that rewrite the conflicting generated files from the merged sources. They may change only those files."
+                    },
+                    "gate": { "$ref": "#/$defs/containerStep", "description": "The container step, run the same way after the steps, that must pass before the merge is pushed. It may change no tracked file." }
+                  },
+                  "description": "How the watcher finishes a pull request whose merge with the default branch conflicts only in generated files (lockfiles, *.generated.* files, screenshots), without a worker: it takes the default branch's side of each, runs the steps and the gate in the repository's dev container, each stopped after 30 minutes, and pushes the merge. Without it, or without a dev container config on the default branch, a worker resolves the conflict.",
+                  "examples": [{ "steps": [{ "container": "pnpm install --lockfile-only" }], "gate": { "container": "pnpm test" } }]
+                }
+              },
+              "description": "The follow-up step's points."
+            }
+          },
+          "description": "Checks at the flow's hook points: gate.before before the gate, followUp.conflict for a conflict in generated files only. Steps here add to those of your user and local config; this file sets no other point."
+        }
       },
-      "description": "The review gates per risk class and the follow-up cap. This file may only tighten them against your user and local config: a looser value refuses the file on that machine.",
-      "examples": [{ "gates": { "routine": { "recheck": "always" } }, "followUps": 1 }]
+      "description": "The review gates per risk class, the follow-up cap and the steps at the hook points. This file may only tighten the gates against your user and local config: a looser value refuses the file on that machine.",
+      "examples": [{ "gates": { "routine": { "recheck": "always" } }, "followUps": 1, "points": { "gate": { "before": [{ "run": ["pnpm", "exec", "knip"] }] } } }]
     },
     "resumeOnReply": {
       "type": "boolean",
@@ -407,60 +487,6 @@
       "enum": ["strict", "balanced", "auto"],
       "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
       "examples": ["strict"]
-    },
-    "preGate": {
-      "type": "array",
-      "items": {
-        "title": "{ run, files }",
-        "type": "object",
-        "additionalProperties": false,
-        "patternProperties": {
-          "^//": {}
-        },
-        "required": ["run"],
-        "properties": {
-          "run": {
-            "type": "array",
-            "minItems": 1,
-            "prefixItems": [{ "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$" }],
-            "items": { "type": "string" },
-            "description": "The program's name, which is looked up on PATH, then its arguments. No shell runs it. The changed files it takes follow as more arguments."
-          },
-          "files": {
-            "type": "array",
-            "minItems": 1,
-            "items": { "type": "string", "minLength": 1 },
-            "description": "Git pathspecs of the changed files the command takes, such as *.mts, which matches in every folder. Without it, the command takes every changed file."
-          }
-        }
-      },
-      "description": "Fast commands, such as a formatter that writes and a quick lint, that the workflow's gate.mts runs in order before the gate, each on the files changed since the base, uncommitted and untracked ones too, deleted ones not, appended as arguments. The call names the files a command rewrote, to be committed. A command no changed file matches is skipped. A command that fails ends the call with its exit code and output, and the gate does not run. Add the steps whose failures cost a whole gate run.",
-      "examples": [[{ "run": ["pnpm", "exec", "oxlint", "--fix"], "files": ["*.mts"] }]]
-    },
-    "regenerate": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^//": {}
-      },
-      "required": ["commands", "gate"],
-      "properties": {
-        "commands": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 10,
-          "items": { "type": "string", "minLength": 1, "maxLength": 500 },
-          "description": "Shell command lines, run in order with sh -c inside the repository's dev container, that rewrite the conflicting generated files from the merged sources."
-        },
-        "gate": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 500,
-          "description": "The shell command line, run the same way after the commands, that must pass before the merge is pushed."
-        }
-      },
-      "description": "How the watcher finishes a pull request whose merge with the default branch conflicts only in generated files (lockfiles, *.generated.* files, screenshots), without a worker: it takes the default branch's side of each, runs these commands and the gate in the repository's dev container, and pushes the merge. Without it, or without a dev container config on the default branch, a worker resolves the conflict.",
-      "examples": [{ "commands": ["pnpm install --lockfile-only"], "gate": "pnpm test" }]
     },
     "readyIssues": {
       "type": "object",
