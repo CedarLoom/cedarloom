@@ -8,7 +8,6 @@
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
@@ -16,10 +15,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
-import { runs, WORKERS, type WorkerAgent } from '../providers/agent/contract.mts';
+import { WORKERS, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
-import type { Post } from '../providers/issues/contract.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { parseQuestion, QUESTION } from '../core/question.mts';
@@ -31,20 +29,18 @@ import { keepPoll, pastReadings, processCwds, readResources, type Resources } fr
 import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, keep, RATE_LIMIT, watcherEnv } from './policy.mjs';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
-import { trusts, writers } from './precheck.mjs';
+import { writers } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
-import { accountsMap, buildFor, configFacts, hookSettings, type Facts, type LabelRole } from '../core/config.mts';
+import { accountsMap, hookSettings, type LabelRole } from '../core/config.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
-import { size } from '../skills/workflow/scripts/text.mts';
 import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { type Taken } from './choices.mts';
-import { areasOf, enabledOf, limitsOf, sessionOf, type OwnerAsk, scopeRoom } from './order.mts';
+import { enabledOf, limitsOf, sessionOf, type OwnerAsk } from './order.mts';
 import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
-import { criticalIssue, filesOf, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
@@ -58,16 +54,12 @@ import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBri
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
-import { brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, fenced, greenWait, held, heldThreads, hasLabel, lastPost, isRed, labelComment, NO_TRY, OUT_OF_TIME, PAUSED, POLL, questionComment, QUICK_MINUTES, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, sessionEnd, skipReason, staleSession, startedLine, pace, WORKTREE_MINUTES, wantsReview, watchable, workerEnd, type Budget, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { addLabel, ALERTS, branchKey, type Build, type Candidate, CAPS, CLEAN_NOW, cloneDir, cloneOf, CLONES, comment, COMMIT, commitDate, type Config, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isPaused, isUp, type Job, JOBS, KAIZEN, key, labelsOf, lead, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, type OwnerStep, ownerStep, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, READY, READY_COMMENTS, record, repoConfig, repositoryOf, RESOURCES, type Role, SALVAGE, sameLabel, SCHEDULES, type Status, STOP_REASON, TAKEN, type Takes, task, TASKS, trackerOf, unlabel, setUserProviders, VERSION, WATCHER, type Watcher, WORKER, writeJson } from './common.mts';
-import { admitted, areaScopes, ciWaited, configDirs, DISK_FLOOR, ended, endWaits, GONE, hostRoom, limitOf, NO_RESULT_ENDS, provider, queue, QUEUE_READ, readCaps, runStart, scopeHeld, scopesNow, SERVER_ERROR, spent, startAll, startWorker, timesOf } from './starts.mts';
-import { chose, closeDone, continueLimited, defaulted, endFix, headOf, issueState, isTaken, labelEvents, labelTimes, late, limitEnd, openAfter5xx, ownerIssue, prOf, RETRY, RETRY_BRANCH, retryOnce, retryPost, setAside, settle, stalled, texts, toOwner, uncapped, wait, waitsOn } from './ends.mts';
+import { brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, generatedOnly, moreOf, defaultComment, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, labelComment, NO_TRY, OUT_OF_TIME, PAUSED, POLL, questionComment, QUICK_MINUTES, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, sessionEnd, skipReason, staleSession, startedLine, pace, WORKTREE_MINUTES, wantsReview, watchable, workerEnd, type Budget, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { ALERTS, branchKey, type Build, type Candidate, CAPS, CLEAN_NOW, cloneDir, cloneOf, CLONES, comment, COMMIT, commitDate, type Config, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isPaused, isUp, type Job, JOBS, KAIZEN, key, labelsOf, lead, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, type OwnerStep, ownerStep, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, record, repoConfig, repositoryOf, RESOURCES, type Role, SALVAGE, sameLabel, SCHEDULES, type Status, STOP_REASON, TAKEN, type Takes, task, TASKS, trackerOf, unlabel, setUserProviders, VERSION, WATCHER, type Watcher, writeJson } from './common.mts';
+import { admitted, ciWaited, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, queue, QUEUE_READ, readCaps, runStart, scopeHeld, scopesNow, SERVER_ERROR, spent, startAll, startWorker, timesOf } from './starts.mts';
+import { chose, closeDone, continueLimited, defaulted, endFix, issueState, isTaken, labelEvents, labelTimes, late, limitEnd, openAfter5xx, ownerIssue, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { closeRed, endRed, failedLogs, failedRuns, fixRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-
-// The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
-// it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
-// which Config types what the watcher reads.
-const factsOf = (cfg: Config, { candidate, usage }: { candidate: Candidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
+import { factsOf, openBlockers, pollIssues } from './issues.mts';
 
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
@@ -1152,266 +1144,6 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
   }
 }
 
-// Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
-// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
-// issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
-// claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read
-// ready issues again, so a slot that frees goes to them before a scheduled run.
-// cfg: the repository's config, whose ready label, models.build and config facts it reads, and whose trustedAuthors, with
-// writes (write access), decide whose issue text counts (precheck.mjs trusts); queued: the issues the owner's queue starts here,
-// which need no label; labelled: the labelled ones are read too.
-function pollIssues(repo: string, clone: () => string, base: string, head: string | undefined, prs: Pr[], cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, queued: Queued[], labelled: boolean) {
-  const { trustedAuthors, models: { build } } = cfg;
-  const names = labelsOf(repo);
-  const ready = names.ready;
-  const at = `${repo} ready issues`;
-  // Set again below while a pickable issue waits, true once one waits for the host limit, false for a limit of its scope only; such
-  // an issue is read again on the next poll.
-  const waiting = (host: boolean) => { if (host || !poll.readyWaits.has(repo.toLowerCase())) poll.readyWaits.set(repo.toLowerCase(), host); };
-  poll.readyWaits.delete(repo.toLowerCase());
-  // Without --force, so an owner's color and description stay.
-  const labelKey = `${repo.toLowerCase()} ${ready.toLowerCase()}`;
-  if (labelled && !poll.readyLabelled.has(labelKey)) {
-    for (const [name, description] of [[ready, 'Ready for a CedarLoom worker'], ...PRIORITIES]) try { trackerOf(repo).createLabel(repo, { name, description, color: 'ededed' }); } catch (e) {
-      if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
-    }
-    poll.readyLabelled.add(labelKey);
-  }
-  const listed = labelled ? trackerOf(repo).list(repo, { state: 'open', label: ready, limit: 100 }) : [];
-  // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
-  // An issue a build worker of jobs.json holds is not read again, also one whose claim was not labelled.
-  const taken = new Set(poll.jobs.filter((j) => j.ready !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase()).map((j) => j.issue));
-  const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))].filter((i) => !taken.has(i.number));
-  const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name)));
-  // A labelled read into ready.json (a queue-only read lists no labelled issue), without the issues a worker took; blockers null
-  // where it read none (a held issue, or no room). An unreadable file is this file's own cache, so it starts over.
-  // shortcut: a repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
-  const board = (blockersOf: (i: (typeof issues)[number]) => string[] | null, started: number[] = []) => {
-    if (!labelled) return;
-    let kept: unknown = {};
-    try { kept = readJson(READY, {}); } catch { /* starts over */ }
-    if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
-    const others = kept as Record<string, unknown>;
-    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), blockers: blockersOf(i) })) };
-    try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`, 'error'); }
-  };
-  board(() => null);
-  if (!issues.length) return note(poll, at, 'none');
-  const first = issues.find(free);
-  if (!first) return noteHeld(poll, at, `${issues.length} held`);
-  // An issue as a ready start of the start order; waits: one held at this read, with why.
-  const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: `${repo}#${i.number}`, number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }) });
-  const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
-  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
-  // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
-  // counts, a size's included: each issue's start checks its own.
-  const cap = admitted(poll, { build: { ...build, candidates: [...build.candidates, ...(build.sized ?? [])] } });
-  const room = cap.limit - poll.running.size;
-  if (room < 1) {
-    poll.issuesRead.delete(repo.toLowerCase());
-    if (queued.length) poll.issuesRead.delete(QUEUE_READ);
-    unread('it waits for room under the worker cap');
-    waiting(true);
-    return noteHeld(poll, at, `held: ${cap.line}`);
-  }
-  // The limits per scope hold each issue as its turn comes, once every repository's pull requests are read.
-  const limit = { room, waits: 'room under the worker cap' };
-  // Who last added the label, from the timeline, read again only once the issue changed.
-  const labeler = (n: number, updatedAt: string) => {
-    const at = `${key(repo, n)} ${ready.toLowerCase()}`;
-    const known = poll.labelers.get(at);
-    if (known?.updatedAt === updatedAt) return known.login;
-    const login = trackerOf(repo).timeline(repo, n)
-      .filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === ready.toLowerCase()).at(-1)?.actor ?? null;
-    poll.labelers.set(at, { updatedAt, login });
-    return login;
-  };
-  // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
-  const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
-  // Where the repository has areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf,
-  // ready.mts filesOf); and the open pull requests' files, which count in their areas (areaScopes).
-  const areas = areasOf(poll.cfg.watch, repo);
-  if (areas.length) readPrFiles(repo, prs, poll);
-  const files = areas.length ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
-  // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
-  const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
-  board(blockersRead);
-  // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
-  const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
-  // Whether an issue has the watcher's retry comment (retryOnce), read again only once the issue changed, as a new comment changes it.
-  // A failed read holds that issue alone as a retry for this poll, so it neither stops the other issues' starts nor loses an escalation.
-  const retried = (i: (typeof issues)[number]) => {
-    const at = key(repo, i.number);
-    const known = poll.retried.get(at);
-    if (known?.updatedAt === i.updatedAt) return known.retry;
-    let retry: boolean;
-    try {
-      retry = trackerOf(repo).comments(repo, i.number, false).some((p) => retryPost(p.author, p.body, poll.self ?? ''));
-    } catch (e) {
-      log(`${repo}#${i.number}: comments not read, taken as a retry this poll: ${message(e)}`, 'warn');
-      return true;
-    }
-    poll.retried.set(at, { updatedAt: i.updatedAt, retry });
-    return retry;
-  };
-  // A critical issue starts on the build role's first candidate or one within the bench margin, a retried one on the first alone, at
-  // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
-  // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
-  // An open area keeps Infinity room in this pass so one held issue never hides another in the same area; an already-full area keeps 0.
-  const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : criticalIssue(i.body) ? 'critical work' : null);
-  const pullStates = new Map<string, ReturnType<typeof pullState>>();
-  const pull = (ref: string) => {
-    const k = ref.toLowerCase();
-    const known = pullStates.get(k);
-    if (known !== undefined) return known;
-    const state = pullState(ref);
-    pullStates.set(k, state);
-    return state;
-  };
-  const options = { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names };
-  const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build, critical: true }) : null;
-  const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
-  const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
-  const aloneCandidates = criticalRoom?.fits === false || retryRoom?.fits === false
-    ? candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && waitsAlone(i); })
-    : [];
-  const held = aloneCandidates.length
-    ? pick(aloneCandidates, { ...options, room: Infinity, areaRoom: areaRoom.map((a) => ({ ...a, room: a.room < 1 ? 0 : Infinity })) }).picked
-    : [];
-  for (const i of issues.filter((i) => held.includes(i.number))) {
-    poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-    waits(i, tier(i), `${alone(i)} waits for ${alone(i) === 'critical work' ? 'the first build candidate or one within the bench margin' : 'the first build candidate'}: ${(alone(i) === 'critical work' ? criticalRoom : retryRoom)?.line}`);
-  }
-  const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
-  const trusted = trusts({ trustedAuthors }, writes);
-  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
-  for (const { number, reason } of skipped) {
-    // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
-    if (reason === `it waits for ${limit.waits}`) waiting(true);
-    const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
-    if (i && c) waits(i, tier(c), reason);
-  }
-  if (!picked.length) return note(poll, at, 'none picked');
-  note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
-  // The issues this poll started a worker for, which leave ready.json.
-  const started: number[] = [];
-  for (const n of picked) {
-    const issue = issues.find((i) => i.number === n);
-    const candidate = candidates.find((i) => i.number === n);
-    if (!issue || !candidate) continue;
-    // Checked as its turn comes: the starts before it in the order took their slots.
-    queue(poll, startOf(issue, tier(candidate)), (hold) => {
-      // It starts on its size's build candidates, where models.build names some, critical work on the first candidate or one within the
-      // bench margin, and a retry (the watcher's retry comment), also of critical work, on the first alone, so a retry runs on another model than the one that
-      // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
-      // (hostWaits) nor a scheduled run (readyWaits).
-      const sized = size(issue.body);
-      const risky = criticalIssue(issue.body);
-      const retry = retried(issue);
-      const own = risky || retry ? build : buildFor(build, sized);
-      if (own !== build && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
-        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
-      }
-      // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
-      // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
-      const first = risky || retry;
-      const now = (first ? hostRoom : admitted)(poll, { build: own, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
-      const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
-      if (!now.fits || limit) {
-        // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
-        if (!limit?.startsWith('area ')) {
-          poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-          if (now.fits || !first) waiting(!now.fits);
-        }
-        return hold(`not picked: it waits for room under ${limit ?? 'the worker cap'}`);
-      }
-      // Read again as it starts: its text, author and state now, not those of the listing.
-      const item = trackerOf(repo).read(repo, n);
-      // A transferred issue redirects to its new repository, whose trust this read does not decide.
-      if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || item.repo.toLowerCase() !== repo.toLowerCase()) return hold(`not started: it is no longer an open issue of ${repo}`, null);
-      // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
-      const has = item.labels.map((l) => l.name.toLowerCase());
-      const claimed = [names.session, names.needsHuman].find((l) => has.includes(l.toLowerCase()));
-      if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
-      const comments = trackerOf(repo).comments(repo, n, false);
-      // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
-      const pushed = retriedBranch(comments, poll.self ?? '', n);
-      const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
-      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
-      if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
-      // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
-      const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
-      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
-      poll.running.add(live(job));
-      record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
-      let claim = '';
-      try { addLabel(repo, n, names.session); dropLabel(repo, n, ready); } catch (e) { claim = `; claim not labelled, jobs.json holds it: ${message(e)}`; }
-      started.push(n);
-      board(blockersRead, started);
-      note(poll, `${repo}#${n}`, `build worker ${job.job} started on ${brief.branch}${claim}`);
-    });
-  }
-}
-
-// Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
-function bodyToOwner(repo: string, n: number, item: Post, ready: string, queued: boolean) {
-  const by = item.author ?? 'a deleted account';
-  // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
-  toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, queued, null);
-  dropLabel(repo, n, ready);
-  return `its body is by ${by}, whose text does not count; labelled ${labelsOf(repo).needsHuman}`;
-}
-
-// One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
-// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead.
-// ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
-// comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, ready }: { labelled: boolean; trusted: (post: Post) => boolean; ready: string }, poll: Poll) {
-  let all: Record<string, Record<string, string>> = {};
-  try {
-    const kept = readJson<unknown>(READY_COMMENTS, {});
-    if (kept && typeof kept === 'object' && !Array.isArray(kept)) all = kept as typeof all;
-  } catch { /* starts over */ }
-  const mine = Object.fromEntries(Object.entries(all[repo.toLowerCase()] ?? {}).filter(([n]) => !labelled || issues.some((i) => String(i.number) === n)));
-  for (const { number, problems } of failing) {
-    const issue = issues.find((i) => i.number === number);
-    const hash = createHash('sha256').update(issue?.body ?? '').digest('hex');
-    if (mine[number] === hash) continue;
-    const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
-    try {
-      const item = trackerOf(repo).read(repo, number);
-      if (!trusted(item)) {
-        note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
-        continue;
-      }
-      trackerOf(repo).comment(repo, number, agentPost(text));
-      mine[number] = hash;
-    } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`, 'warn'); }
-  }
-  try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`, 'error'); }
-}
-
-// The files of repo's default branch base at its head commit, read once per head, on each read where the head is unknown: one REST
-// call for the whole tree.
-// shortcut: GitHub truncates a tree past 100,000 entries; a path an issue names beyond them names no file or a new one.
-function treeOf(repo: string, head: string | undefined, base: string, poll: Pick<Poll, 'trees'>): string[] {
-  const kept = (poll.trees ??= new Map()).get(repo.toLowerCase());
-  if (head !== undefined && kept?.head === head) return kept.files;
-  const tracked = repositoryOf(repo).treeFiles(repo, head ?? base);
-  if (head !== undefined) poll.trees.set(repo.toLowerCase(), { head, files: tracked });
-  return tracked;
-}
-
-// The files each open pull request changes, into prFiles: one read per poll for those whose head is not read yet, kept by head.
-export function readPrFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[], poll: Pick<Poll, 'prFiles'>): void {
-  const unread = prs.filter((pr) => poll.prFiles.get(key(repo, pr.number))?.head !== pr.headRefOid);
-  if (unread.length) for (const got of repositoryOf(repo).headFiles(repo, unread.map((pr) => pr.number))) poll.prFiles.set(key(repo, got.number), { head: got.head, files: got.files });
-  const open = new Set(prs.map((pr) => key(repo, pr.number)));
-  for (const k of poll.prFiles.keys()) if (k.startsWith(`${repo.toLowerCase()}#`) && !open.has(k)) poll.prFiles.delete(k);
-}
-
 // Each scheduled run that is switched on and whose trigger fires (schedules.mts trigger) starts as one job, on its models or else
 // models.build, after the ready issues, as queueRun holds it. schedules.json keeps per run what kept gives, the time its last start or
 // skip used up and the default branch's head (head, newest commits in history) at its last start, so a restart starts nothing twice, a
@@ -1728,14 +1460,6 @@ export function closeLine(repo: string, n: number, issue: number, self: string):
   return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
 }
 
-// The watcher's (self) retry comment is the record of the branch issue n's retried worker pushed: the branch it names, where that
-// is one of issue n's branches (branchOf), else undefined.
-function retriedBranch(comments: Post[], self: string, n: number): string | undefined {
-  const post = comments.findLast((c) => retryPost(c.author, c.body, self));
-  const named = post?.body?.slice(RETRY.length).match(new RegExp(`${RETRY_BRANCH} \`([^\`]+)\``))?.[1];
-  return named !== undefined && new RegExp(`^(?:feat|fix)/${n}-[a-z0-9-]+$`).test(named) ? named : undefined;
-}
-
 // repo's ownerAsk by the config its default branch holds; strict when that config cannot be read.
 function askOf(repo: string): OwnerAsk {
   try { return repoConfig(repo)?.cfg.ownerAsk ?? 'strict'; } catch (e) {
@@ -1767,22 +1491,6 @@ export function unwatched(memory: Pick<Memory, 'clock' | 'polled'>, jobs: Job[],
   if (gap <= 60_000) return false;
   for (const job of jobs) if (!job.handled) (job.waited ??= []).push({ cause: 'unwatched', from: new Date(wall - gap).toISOString(), to: new Date(wall).toISOString() });
   return true;
-}
-
-// A queued issue: its state, text, labels and the pull requests that close it.
-// The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-const openBlockers = (repo: string, n: number) => trackerOf(repo).blockers(repo, n, true).filter((b) => b.state === 'OPEN')
-  .map((b) => `${b.repo}#${b.number}`);
-
-// The state of pull request ref (owner/repo#number), read on every ready read: a merge need not change the issue that waits for it. A
-// failed read (a number that is no pull request, a repository it cannot read, a rate limit) gives its error's first line, so it holds
-// only the issue that names the pull request; the rate gate keeps its own wait.
-function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string } {
-  const [, repo = '', n = ''] = /^(.+)#(\d+)$/.exec(ref) ?? [];
-  try {
-    const { state, merged } = repositoryOf(repo).pullRequestState(repo, n);
-    return merged ? 'merged' : state === 'open' ? 'open' : 'closed';
-  } catch (e) { return { unread: String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' }; }
 }
 
 // The owner's queue (queue.json), read as ready issues are: at start, every 10 minutes, on `poll` (which the cedarloom command's queue
