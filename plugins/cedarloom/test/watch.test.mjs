@@ -18,7 +18,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], fixBots: () => true, ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';

@@ -11,7 +11,7 @@ const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', im
 
 // A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex on PATH, which echoes
 // its arguments and its stdin; runs review.mts run main with a brief there and the given options.
-function review(reviewers, options = ['--risk', 'routine']) {
+function review(reviewers, options = ['--risk', 'routine'], user = {}) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -19,7 +19,7 @@ function review(reviewers, options = ['--risk', 'routine']) {
   git('commit', '-qam', 'change');
   const home = mkdtempSync(join(tmpdir(), 'review-run-home-'));
   mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { review: reviewers } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, models: { review: reviewers } }));
   const bin = mkdtempSync(join(tmpdir(), 'review-run-bin-'));
   // app-server fails, so the config takes the model name as it is.
   writeFileSync(join(bin, 'codex'), '#!/bin/sh\n[ "$1" = app-server ] && exit 1\necho "codex $*"\ncat\n', { mode: 0o755 });
@@ -72,6 +72,16 @@ test('review run: fix rounds by risk: a second routine or elevated fix round exi
   assert.match(review(reviewers, ['--risk', 'critical', '--round', '3']).stderr, /fix round 3 is past the 2 a critical change allows/);
   // No risk class is a usage error.
   assert.equal(review(reviewers, []).status, 2);
+});
+
+test('review run: the gates come from flow.gates of the config: more rounds, a recheck never, no review at all', () => {
+  const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
+  const gates = (routine) => ({ flow: { gates: { routine } } });
+  assert.equal(review(reviewers, ['--risk', 'routine', '--round', '2', '--blocking-fixed'], gates({ fixRounds: 2 })).status, 0);
+  const never = review(reviewers, ['--risk', 'routine', '--round', '1', '--blocking-fixed'], gates({ recheck: 'never' }));
+  assert.deepEqual([never.status, never.stdout], [2, '']);
+  assert.match(never.stderr, /a routine change gets no recheck \(flow\.gates\.routine\.recheck is never\)/);
+  for (const round of ['0', '1']) assert.match(review(reviewers, ['--risk', 'routine', '--round', round, '--blocking-fixed'], gates({ review: 0, recheck: 'always' })).stderr, /a routine change gets no review \(flow\.gates\.routine\.review is 0\)/, round);
 });
 
 test('review run: recheck only after blocking: a routine recheck runs after a fix round that fixed a Blocking finding, else exits 2; a critical one always runs', () => {

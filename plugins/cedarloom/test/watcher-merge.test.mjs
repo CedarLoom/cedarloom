@@ -546,3 +546,11 @@ test('watcher merge: generated conflict red gate: a gate that fails pushes nothi
   assert.ok(workerTried(next, 14), next.join('\n'));
   assert.ok(!next.some((l) => l.includes('regenerate job') && l.includes('started')), next.join('\n'));
 });
+
+test('watcher: the follow-up cap comes from flow.followUps: at 0 a red pull request goes to the owner with no follow-up', () => {
+  const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const own = (lines) => lines.filter((l) => l.startsWith('o/a#10: '));
+  const capped = gate([10], { conclusion: 'FAILURE', files, config: { flow: { followUps: 0 } } });
+  assert.deepEqual(own(capped.lines), ['o/a#10: needs-owner: 0 follow-ups ran and still CI red: checks']);
+  assert.ok(capped.gh.includes('api -X POST repos/o/a/issues/10/labels -f labels[]=needs-owner'), capped.gh.join('\n'));
+});
