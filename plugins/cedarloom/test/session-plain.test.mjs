@@ -46,6 +46,19 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
   }
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
   assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
+  const prevGitea = process.env.GITEA_HOST;
+  const prevForgejo = process.env.FORGEJO_HOST;
+  try {
+    process.env.GITEA_HOST = 'gitea.example.com';
+    process.env.FORGEJO_HOST = 'codeberg.org';
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 12 }));
+    assert.equal(readResult(worktree, () => 'git@gitea.example.com:acme/app.git\n').pr, 'https://gitea.example.com/acme/app/pulls/12');
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://codeberg.org/acme/app/pulls/9' }));
+    assert.equal(readResult(worktree, () => 'https://codeberg.org/acme/app.git\n').pr, 'https://codeberg.org/acme/app/pulls/9');
+  } finally {
+    if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;
+    if (prevForgejo === undefined) delete process.env.FORGEJO_HOST; else process.env.FORGEJO_HOST = prevForgejo;
+  }
 });
 
 test('readResult reads a default and a done commit as text and refuses another type', () => {

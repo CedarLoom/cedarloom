@@ -1,0 +1,27 @@
+{
+  "source": "https://docs.gitea.com/api/1.22/#tag/repository/operation/repoListCollaborators",
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": [
+    {
+      "id": 1,
+      "login": "owner1",
+      "permissions": {
+        "admin": true,
+        "push": true,
+        "pull": true
+      }
+    },
+    {
+      "id": 2,
+      "login": "alice",
+      "permissions": {
+        "admin": false,
+        "push": true,
+        "pull": true
+      }
+    }
+  ]
+}

@@ -19,9 +19,16 @@ export const GH_ENV: ProviderEnv = {
   repo: ['GH_REPO'],
 };
 
+export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
+export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the
 // variables of its CLI.
-export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
+export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
+  github: { experimental: false, guarded: true, env: GH_ENV },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV },
+};
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
 // (dependabot, code-scanning, secret-scanning) and number.

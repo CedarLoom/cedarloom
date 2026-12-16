@@ -6,6 +6,7 @@ import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
 import { githubIssues } from '../providers/issues/github.mts';
 import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
+import { forgejoLinks, giteaLinks } from '../providers/repository/gitea.mts';
 import { budget, ghProgram, github, githubLinks } from '../providers/repository/github.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
@@ -54,13 +55,19 @@ export const unguarded = (providers: Record<Hosted, string>) => {
 const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 
-// The repository and issue providers by name, each made over a runner of its tool. Experimental issue providers load lazily on demand
+// The repository and issue providers by name, each made over a runner of its tool. Experimental providers load lazily on demand
 // so commands and hooks on the default GitHub provider do not parse and strip every optional provider module at startup.
 const load = createRequire(import.meta.url);
 const lazyIssues = (file: string, key: string) => (run?: Run): IssueProvider =>
   (load(file) as Record<string, (run?: Run) => IssueProvider>)[key]!(run);
+const lazyRepository = (file: string, key: string) => (run?: Run): RepositoryProvider =>
+  (load(file) as Record<string, (run?: Run) => RepositoryProvider>)[key]!(run);
 const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
-  repository: { github: (run = budget) => github(run) },
+  repository: {
+    github: (run = budget) => github(run),
+    gitea: lazyRepository('../providers/repository/gitea.mts', 'giteaRepository'),
+    forgejo: lazyRepository('../providers/repository/gitea.mts', 'forgejoRepository'),
+  },
   issues: {
     github: (run = budget) => githubIssues(run),
     linear: lazyIssues('../providers/issues/linear.mts', 'linearIssues'),
@@ -71,8 +78,8 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
     azure: lazyIssues('../providers/issues/azure.mts', 'azureIssues'),
   },
 };
-const LINKS: Record<string, RepositoryLinks> = { github: githubLinks };
-const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram };
+const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitea: giteaLinks, forgejo: forgejoLinks };
+const PROGRAMS: Record<string, () => string | undefined> = { github: ghProgram, gitea: () => process.execPath, forgejo: () => process.execPath };
 const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const make = Object.hasOwn(makers, name) ? makers[name] : undefined;
@@ -91,13 +98,21 @@ export const hostProgram = (capability: Hosted, name: string): string | undefine
   status(capability, name);
   return Object.hasOwn(PROGRAMS, name) ? PROGRAMS[name]!() : undefined;
 };
+// The repository and provider links an origin URL names on any registered repository provider's host. Non-GitHub providers run first
+// because GitHub's dotless SSH alias rule would otherwise claim another host's remote.
+export const originMatch = (url: string): { repo: string; links: RepositoryLinks } | undefined => {
+  for (const name of names('repository')) if (name !== 'github') { const l = links(name); const repo = l.parseRepository(url); if (repo) return { repo, links: l }; }
+  const repo = githubLinks.parseRepository(url);
+  return repo ? { repo, links: githubLinks } : undefined;
+};
+export const originRepository = (url: string): string | undefined => originMatch(url)?.repo;
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
-// runner (the watcher's API budget for GitHub), a script's own runner or a test's otherwise. A single Run function is shared only
-// when both capabilities use the same provider name; mixed pairs take { repository?, issues? } or default each other capability.
+// runner (the watcher's API budget for GitHub, HTTP for non-GitHub providers). A bare Run function is forwarded only to GitHub
+// capabilities so gh CLI runners never reach HTTP providers; pass { repository?, issues? } to inject a custom runner for any provider.
 // Throws on a name the capability does not know.
 export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record<Hosted, Run>>) => {
-  const repoRun = typeof run === 'function' ? run : run?.repository;
-  const issueRun = typeof run === 'function' ? (names.issues === names.repository ? run : undefined) : run?.issues;
+  const repoRun = typeof run === 'function' ? (names.repository === 'github' ? run : undefined) : run?.repository;
+  const issueRun = typeof run === 'function' ? (names.issues === 'github' ? run : undefined) : run?.issues;
   return {
     repository: made('repository', HOSTS.repository, names.repository, repoRun),
     issues: made('issues', HOSTS.issues, names.issues, issueRun),

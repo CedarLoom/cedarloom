@@ -32,7 +32,7 @@ const LINKS = LINUX ? [] : ['/var', '/tmp', '/etc'];
 const DEVICES = LINUX ? [] : ['/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd'];
 // Denied for reading even below an allow that covers them: keys, tokens, keyrings and password stores, the agents' own homes, and the
 // container engines, whose sockets would be a way out. In the home folder, then elsewhere.
-const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(LINUX ? ['.local/share/keyrings', '.password-store'] : ['Library/Keychains', '.orbstack'])];
+const SECRET_HOME = ['.ssh', '.config/gh', '.config/tea', '.config/gt', '.config/gitea', '.config/gitea-cli', '.config/forgejo-cli', '.local/share/forgejo-cli', '.codex', '.claude', '.gnupg', '.aws', '.kube', '.docker', '.colima', '.lima', '.rd', '.local/share/containers', '.config/containers', ...(LINUX ? ['.local/share/keyrings', '.password-store'] : ['Library/Keychains', 'Library/Application Support/tea', 'Library/Application Support/gt', 'Library/Application Support/gitea', 'Library/Application Support/gitea-cli', 'Library/Application Support/forgejo-cli', 'Library/Application Support/Cyborus.forgejo-cli', '.orbstack'])];
 const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/podman', '/run/user'] : ['/private/tmp/podman', '/private/var/run/docker.sock'];
 // The names srt 0.0.83 denies writes to in the worker's checkout, on both platforms (DANGEROUS_FILES and getDangerousDirectories() of
 // its dist/sandbox/sandbox-utils.js). On Linux it puts a placeholder at each missing one, which a SIGKILL leaves on the host.

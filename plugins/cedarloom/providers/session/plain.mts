@@ -16,7 +16,7 @@ import { executable, hookFreeGit } from '../../core/git.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
-import { githubLinks } from '../repository/github.mts';
+import { originMatch } from '../../core/registry.mts';
 import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
@@ -154,21 +154,21 @@ export const writeJob = <T extends { job: string },>(root: string, record: T) =>
 };
 
 // The URL of a pull request of the repository origin names, from its number or its URL; a URL of another repository or path is refused.
-// The repository provider's links parse and build both: GitHub's, the only provider.
 // shortcut: origin is read at status time and a worker can rewrite it, so this holds for an honest worker only; record the
 // repository at start once result.pr drives an action.
 function prOf(pr: unknown, origin: () => string): string {
-  let repo: string | undefined;
+  let matched: ReturnType<typeof originMatch>;
   try {
-    repo = githubLinks.parseRepository(origin().trim());
+    matched = originMatch(origin().trim());
   } catch (e) {
     throw new Error(`${RESULT}: pr not checked: ${(e as Error).message}`);
   }
-  if (repo === undefined) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on the host gh asks: set GH_HOST for an origin on another host`);
-  const link = typeof pr === 'string' ? githubLinks.parseWebUrl(pr) : undefined;
+  if (matched === undefined) throw new Error(`${RESULT}: pr not checked: origin's URL names no repository on a configured host`);
+  const { repo, links } = matched;
+  const link = typeof pr === 'string' ? links.parseWebUrl(pr) : undefined;
   const n = Number.isSafeInteger(pr) && (pr as number) > 0 ? pr as number : link?.kind === 'pullRequest' && link.repo.toLowerCase() === repo.toLowerCase() ? link.number : undefined;
   if (n === undefined) throw new Error(`${RESULT}: pr is no pull request URL or number of ${repo}`);
-  return githubLinks.webUrl(repo, { kind: 'pullRequest', number: n });
+  return links.webUrl(repo, { kind: 'pullRequest', number: n });
 }
 
 // The worker writes the result file: a link or a FIFO in its place must not make this read follow it or wait. origin reads the

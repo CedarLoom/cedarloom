@@ -1,0 +1,45 @@
+{
+  "source": "https://docs.gitea.com/api/1.22/#tag/repository/operation/repoGetAllCommits",
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": [
+    {
+      "sha": "bbbb2222bbbb2222bbbb2222bbbb2222bbbb2222",
+      "commit": {
+        "message": "feat: add cache",
+        "committer": {
+          "date": "2026-12-15T10:00:00Z"
+        }
+      },
+      "parents": [
+        {
+          "sha": "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111"
+        }
+      ],
+      "author": {
+        "login": "alice"
+      },
+      "verification": {
+        "verified": true
+      }
+    },
+    {
+      "sha": "aaaa1111aaaa1111aaaa1111aaaa1111aaaa1111",
+      "commit": {
+        "message": "chore: init",
+        "committer": {
+          "date": "2026-12-14T10:00:00Z"
+        }
+      },
+      "parents": [],
+      "author": {
+        "login": "gitea-actions"
+      },
+      "verification": {
+        "verified": false
+      }
+    }
+  ]
+}

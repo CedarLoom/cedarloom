@@ -20,27 +20,33 @@ const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipPr
   }
 }).repository;
 const NUMBER = /^[1-9]\d*$/;
-// GraphQL node ids: the current form and the older base64 one.
+// GitHub GraphQL node ids (current and legacy base64) or Gitea/Forgejo thread ids (no traversal).
 const NODE_ID = /^[\w+/=-]+$/;
+const THREAD_ID = (id: string) => NODE_ID.test(id) || (/^(?:gitea|forgejo):[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#[1-9]\d*$/.test(id) && !id.includes('..'));
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const [command, ...rest] = process.argv.slice(2);
   const [pr = '', comment = '', file = ''] = rest;
-  if (command === 'list' && rest.length === 1 && NUMBER.test(pr)) {
-    console.log(JSON.stringify(repositoryOf().unresolvedThreads(null, pr), null, 2));
-  } else if (command === 'reply' && rest.length === 3 && NUMBER.test(pr) && NUMBER.test(comment)) {
-    let text: string;
-    try { text = readFileSync(file, 'utf8').trimEnd(); } catch (e) { text = ''; console.error(`${file}: ${(e as Error).message}`); }
-    // A text that already ends with the agent line keeps one.
-    if (text.endsWith(AGENT_LINE)) text = text.slice(0, -AGENT_LINE.length);
-    if (!text.trim()) { console.error(`${file}: no text to post`); process.exitCode = 2; }
-    else console.log(repositoryOf().replyInThread(null, pr, comment, agentPost(text)));
-  } else if (command === 'resolve' && rest.length && rest.every((id) => NODE_ID.test(id))) {
-    const repository = repositoryOf();
-    for (const id of rest) repository.resolveThread(id);
-  } else {
-    console.error('usage: node threads.mts list <pr> | reply <pr> <comment id> <file> | resolve <thread id>...');
-    process.exitCode = 2;
+  try {
+    if (command === 'list' && rest.length === 1 && NUMBER.test(pr)) {
+      console.log(JSON.stringify(repositoryOf().unresolvedThreads(null, pr), null, 2));
+    } else if (command === 'reply' && rest.length === 3 && NUMBER.test(pr) && NUMBER.test(comment)) {
+      let text: string;
+      try { text = readFileSync(file, 'utf8').trimEnd(); } catch (e) { text = ''; console.error(`${file}: ${(e as Error).message}`); }
+      // A text that already ends with the agent line keeps one.
+      if (text.endsWith(AGENT_LINE)) text = text.slice(0, -AGENT_LINE.length);
+      if (!text.trim()) { console.error(`${file}: no text to post`); process.exitCode = 2; }
+      else console.log(repositoryOf().replyInThread(null, pr, comment, agentPost(text)));
+    } else if (command === 'resolve' && rest.length && rest.every(THREAD_ID)) {
+      const repository = repositoryOf();
+      for (const id of rest) repository.resolveThread(id);
+    } else {
+      console.error('usage: node threads.mts list <pr> | reply <pr> <comment id> <file> | resolve <thread id>...');
+      process.exitCode = 2;
+    }
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 1;
   }
 }
