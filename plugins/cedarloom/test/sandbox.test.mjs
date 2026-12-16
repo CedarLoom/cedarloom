@@ -221,15 +221,20 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain')), false);
 });
 
-// An ended srt job of the plain provider under state (its XDG_STATE_HOME), its worktree a full clone of its own of clone at origin/HEAD,
-// in a slot of its own outside the job folder, as prepareJob makes it: its id, folder and worktree.
+// An ended srt job of the plain provider under state (its XDG_STATE_HOME), its worktree a repository of its own with clone's origin URL
+// and remote-tracking refs, detached at origin/HEAD, in a slot of its own outside the job folder, as prepareJob makes it: its id,
+// folder and worktree.
 function cloneJob(state, clone) {
   const id = randomUUID();
   const dir = join(state, 'cedarloom', 'session', 'plain', id);
   const worktree = join(state, 'cedarloom', 'session', 'plain', 'slots', 'clone-0123456789ab', id);
   for (const folder of [dir, dirname(worktree)]) mkdirSync(folder, { recursive: true });
-  gitAt(clone)('clone', '-q', '--no-local', '--no-checkout', clone, worktree);
-  gitAt(worktree)('checkout', '-q', '--detach', 'origin/HEAD');
+  gitAt(clone)('init', '-q', worktree);
+  const job = gitAt(worktree);
+  job('remote', 'add', 'origin', gitAt(clone)('remote', 'get-url', 'origin').toString().trim());
+  job('fetch', '-q', '--no-tags', clone, '+refs/remotes/origin/*:refs/remotes/origin/*');
+  job('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  job('checkout', '-q', '--detach', 'origin/HEAD');
   writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'srt' }));
   writeFileSync(join(dir, 'settings.json'), '{}\n');
   return { id, dir, worktree };
@@ -400,7 +405,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
   assert.deepEqual([continued.status, /the job's clone is kept: its \.git\/objects\/info\/alternates borrows objects/.test(continued.stderr), readdirSync(dir).sort(), existsSync(worktree)], [2, true, ['job.json', 'settings.json'], true], continued.stderr);
 });
 
-test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck, has no alternates and is salvaged', async () => {
+test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck and is salvaged, and holds no alternates, local branch or tag of the clone', async () => {
   const { startJob } = await import('../providers/session/plain.mts');
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
   const clone = clonedRepo(root);
@@ -412,6 +417,15 @@ test('sandbox: job clone survives shared gc: with its base gone from the clone a
   seed('commit', '-qm', 'base');
   seed('push', '-q', join(root, 'origin.git'), 'base');
   const tip = seed('rev-parse', 'HEAD').toString().trim();
+  // An unpushed local branch of the clone, with a local tag on it.
+  const own = gitAt(clone);
+  own('checkout', '-q', '-b', 'unpushed');
+  writeFileSync(join(clone, 'unpushed.txt'), 'local only\n');
+  own('add', 'unpushed.txt');
+  own('commit', '-qm', 'unpushed');
+  own('-c', 'tag.gpgsign=false', 'tag', 'local-tag');
+  own('checkout', '-q', 'main');
+  const unpushed = own('rev-parse', 'unpushed:unpushed.txt').toString().trim();
   writeFileSync(join(root, 'brief.md'), 'do it');
   const state = join(root, 'state');
   // prepareJob makes the job's clone; the launch writes job.json as plain's does.
@@ -428,6 +442,9 @@ test('sandbox: job clone survives shared gc: with its base gone from the clone a
   assert.equal(gitAt(worktree)('log', '--format=%s', 'origin/main..HEAD').toString(), 'work\nbase\n');
   gitAt(worktree)('fsck', '--connectivity-only');
   assert.equal(existsSync(join(worktree, '.git', 'objects', 'info', 'alternates')), false);
+  // The clone's local branches and tags stay out of the job's clone, and so do the objects only they reach.
+  assert.equal(gitAt(worktree)('for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/tags/').toString(), '');
+  assert.throws(() => gitAt(worktree)('cat-file', '-e', unpushed));
   const saved = join(root, 'saved');
   const out = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', saved], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(saved, 'commits.bundle'))], [0, true, false, true], out.stdout + out.stderr);

@@ -344,8 +344,8 @@ function claimSlot(parent: string, slot: (n: number) => string) {
 // A job's agent-free part: fetches from, adds the job's detached worktree at it in the lowest free slot of the clone, slots/<clone>/<n>
 // under root (the clone's folder name and a hash of its path), or with beside <repo>.worktrees/slot-<n>, beside a new job folder under
 // root, with merge merges that commit in (mergeInto), adds excluded (paths in the worktree) to its info/exclude, then runs launch. With
-// clone the worktree is a full clone of its own (--no-local), with origin's URL and the clone's remote-tracking refs. It holds every
-// object its refs reach, so no gc in the clone breaks it. What the worker writes, objects and refs included, stays in its own git
+// clone the worktree is a repository of its own, with origin's URL and a fetch of the clone's remote-tracking refs alone. It holds
+// every object those refs reach, so no gc in the clone breaks it. What the worker writes, objects and refs included, stays in its own git
 // folder, and the clone is never written. Otherwise it is a linked worktree, which shares the clone's git folder. launch gets the
 // worktree's git folder, read before anything runs in it, for job.json's gitDir (salvage.mts Checkout). A launch that throws takes
 // the worktree and the job folder with it, unless its error sets keepJob.
@@ -373,14 +373,13 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
     if (!clone) git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
     if (clone) {
       const head = git(repo, 'rev-parse', '--verify', `refs/remotes/origin/${from}^{commit}`);
-      // From the clone's top: git clone takes no subfolder of a checkout, which --repo may name.
-      git(repo, 'clone', '--quiet', '--no-local', '--no-checkout', top, worktree);
-      git(worktree, 'remote', 'set-url', 'origin', origin);
-      // git clone names the clone's local branches origin/*: the clone's own remote-tracking refs take their place.
-      git(worktree, 'fetch', '--quiet', '--prune', '--no-tags', top, '+refs/remotes/origin/*:refs/remotes/origin/*');
+      git(repo, 'init', '--quiet', worktree);
+      git(worktree, 'remote', 'add', 'origin', origin);
+      // Only the clone's remote-tracking refs and the objects they reach, from its top, as git fetch takes no subfolder of a checkout.
+      // No local branch, tag or alternates file of the clone comes along.
+      git(worktree, 'fetch', '--quiet', '--no-tags', top, '+refs/remotes/origin/*:refs/remotes/origin/*');
       git(worktree, 'update-ref', `refs/remotes/origin/${from}`, head);
-      // git clone pointed origin/HEAD at the clone's checked-out branch, whose ref the prune can drop: the clone's own origin/HEAD
-      // where the job has its ref, else the base, which salvage needs.
+      // The clone's own origin/HEAD where the job has its ref, else the base, which salvage needs.
       let originHead = `refs/remotes/origin/${from}`;
       try {
         const own = git(repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
