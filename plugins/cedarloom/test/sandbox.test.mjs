@@ -1158,7 +1158,7 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
 });
 
 test('sandbox: container sandbox antigravity: an Antigravity worker is refused without workers.antigravityToken, and with it runs its pinned CLI on the Gemini API by its key by name, without its own sandbox, with CedarLoom as its global plugin, and commits', async (t) => {
-  const { root, clone, bin, brief, plain, secrets, sources, configHome } = setup();
+  const { root, clone, bin, brief, plain, path, secrets, sources, configHome } = setup();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const log = join(root, 'engine.log');
   fakeEngine(bin, log, 'podman');
@@ -1170,6 +1170,10 @@ test('sandbox: container sandbox antigravity: an Antigravity worker is refused w
   git('add', '-A');
   git('commit', '-qm', 'dev container');
   git('push', '-q', 'origin', 'HEAD:main');
+  // Without agy on the host, which names the CLI the container runs, the start is refused.
+  const noAgy = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'auto', '--sandbox', 'podman'], { PATH: path.split(delimiter).filter((folder) => !existsSync(join(folder, 'agy'))).join(delimiter) });
+  assert.equal(noAgy.status, 3, noAgy.stderr);
+  assert.match(noAgy.stderr, /^refused start: podman: agy is in no absolute folder of PATH/);
   // The host's agy, which the start finds, and the pinned CLI the container runs by its program name: both record their arguments and
   // env, commit, push a branch and write the result.
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
