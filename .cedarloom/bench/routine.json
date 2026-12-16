@@ -236,7 +236,8 @@
       "prompt": "**Goal:** `cedarloom overview --json` reads `capped`, `held` and `needsOwner` states from structured watcher JSON/JSONL files instead of regex-matching English sentences in `watcher.log`, and `.github/scripts/check.mjs` runs Oxlint across `cli/` and `.github/scripts/*.mjs`.\n\n**Why:** Risk: routine (CLI state reader and lint coverage). Log wording tweaks silently break regex scraping in `cli/src/cedarloom.mts`, and 2,100+ lines of `cli/` currently bypass Oxlint.\n\n**Done when:**\n- `overview --json` derives job and held states without regex-matching English prose in `watcher.log`. Check: `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/cli.test.mjs`\n- `node .github/scripts/check.mjs` lints `plugins`, `cli` and `.github/scripts` with zero warnings or errors. Check: `node .github/scripts/check.mjs`\n\n**Size:** M",
       "successCriteria": [
         "node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/cli.test.mjs",
-        "node .github/scripts/check.mjs"
+        "node .github/scripts/check.mjs",
+        "grep -E \"oxlint.*'cli'\" .github/scripts/check.mjs | grep -qF \"'.github/scripts'\""
       ],
       "startingRepoRefs": [
         "bdfeebbea43dd06e94b9679e3de4a1481777e0cb"
