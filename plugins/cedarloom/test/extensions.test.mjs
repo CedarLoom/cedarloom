@@ -1378,7 +1378,7 @@ test('ext set checks the schema', async (t) => {
   ]) {
     const res = await invokeExt(badArgs, { env });
     assert.equal(res.status, 1, badArgs.join(' '));
-    assert.equal(existsSync(settingsFile), false, badArgs.join(' '));
+    assert.equal(readdirSync(store).includes('settings.json'), false, badArgs.join(' '));
   }
 
   // 4. Valid JSON values (including negative integers) are stored with mode 0600 and appear in ext list --json.
@@ -1386,7 +1386,12 @@ test('ext set checks the schema', async (t) => {
   assert.equal(ok1.status, 0, ok1.stderr);
   const ok2 = await invokeExt(['set', 'cfg-ext', 'offset', '-5'], { env });
   assert.equal(ok2.status, 0, ok2.stderr);
-  assert.equal(statSync(settingsFile).mode & 0o777, 0o600);
+  const settingsFd = openSync(settingsFile, 'r');
+  try {
+    assert.equal(fstatSync(settingsFd).mode & 0o777, 0o600);
+  } finally {
+    closeSync(settingsFd);
+  }
 
   const afterList = await invokeExt(['list', '--json'], { env });
   assert.equal(afterList.status, 0, afterList.stderr);
