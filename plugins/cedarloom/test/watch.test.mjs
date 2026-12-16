@@ -1027,7 +1027,8 @@ test('watcher: taken task: a job a person took is not stopped, ended or followed
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: trusted text. A worker is on it.${AGENT}`, '2026-12-01T11:40:00Z');
   assert.equal(decide(pr(), ctx({ ...after, texts: [...after.texts, count], headDate: '2026-12-01T11:50:00Z', taken: window })).action, 'merge');
 
-  // cycle: job a, a follow-up on o/r#7, reports done; job b, a build worker on issue o/r#9, runs past its 1 minute cap. A person took both.
+  // cycle: job a, a follow-up on o/r#7, green and clean, reports done; job b, a build worker on issue o/r#9, runs past its 1 minute cap.
+  // A person took both.
   const root = mkdtempSync(join(tmpdir(), 'watcher-taken-'));
   const state = join(root, 'state');
   const configHome = join(root, 'config');
@@ -1055,7 +1056,9 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(60) }, 'o/r#9': { at: ago(60) } }));
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+  const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
   const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
   const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
   const poll = () => {
@@ -1067,10 +1070,11 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
     `], { encoding: 'utf8', env });
     assert.equal(out.status, 0, out.stderr);
     const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
-    return { jobs: Object.fromEntries(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j])), provider: read(calls), gh: read(ghCalls) };
+    return { jobs: Object.fromEntries(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j])), provider: read(calls), gh: read(ghCalls), log: out.stdout };
   };
   const held = poll();
   assert.deepEqual(held.provider, []);
+  assert.match(held.log, /o\/r#7: skip: taken/);
   assert.deepEqual(held.gh.filter((c) => c.includes('/issues/7') || c.includes('/issues/9') || c.includes('pr merge')), []);
   for (const id of ['a', 'b']) {
     const j = held.jobs[id];
@@ -1083,4 +1087,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   assert.ok(released.gh.some((c) => c.includes('repos/o/r/issues/7/labels/cl%3Asession')), released.gh.join('\n'));
   assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
   assert.equal(released.jobs.b.outOfTime, true);
+  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release.
+  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(0) } }));
+  assert.match(poll().log, /o\/r#7: skip: taken/);
 });
