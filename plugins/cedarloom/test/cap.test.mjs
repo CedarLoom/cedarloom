@@ -134,10 +134,10 @@ test('list cap: the watcher\'s list carries each job\'s cap in force and its usa
   assert.deepEqual(usage(), [['l3', { tokens: { used: 1105, cap: 10_000 } }], ['l4', { tokens: { used: null, cap: null } }]]);
 });
 
-test('cap restarts: on a pull request whose worker the watcher stopped past its cap, cap removes the cap stop\'s needs-owner and a follow-up goes on under the new cap; another\'s needs-owner stays', () => {
+test('cap restarts: on a pull request whose worker the watcher stopped past its cap, cap removes the cap stop\'s cl:needs-human and a follow-up goes on under the new cap; another\'s cl:needs-human stays', () => {
   const stopped = (n) => job(`k${n}`, { repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T23:00:00Z', handled: true, outOfTime: true, capped: { metric: 'tokens', cap: 1000 }, caps: { tokens: 1000 }, used: { tokens: 1500 }, outcome: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([stopped(5), stopped(6)]));
-  const labelled = `${JSON.stringify({ event: 'labeled', label: 'needs-owner', at: '2026-12-09T00:00:01Z' })}\n`;
+  const labelled = `${JSON.stringify({ event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T00:00:01Z' })}\n`;
   writeFileSync(join(root, 'comments-5'), `${JSON.stringify(capStop)}\n`);
   writeFileSync(join(root, 'events-5'), labelled);
   // #6: a question of its follow-up came after the cap stop, while the label stayed on.
@@ -146,13 +146,13 @@ test('cap restarts: on a pull request whose worker the watcher stopped past its 
 
   const raised = script('cap', 'o/a#5', '3000');
   assert.equal(raised.json.needsOwner, 'removed');
-  assert.match(raised.gh, /^api -X DELETE repos\/o\/a\/issues\/5\/labels\/needs-owner$/m);
+  assert.match(raised.gh, /^api -X DELETE repos\/o\/a\/issues\/5\/labels\/cl%3Aneeds-human$/m);
   const other = script('cap', 'o/a#6', '3000');
   assert.notEqual(other.json.needsOwner, 'removed');
   assert.doesNotMatch(other.gh, /DELETE/);
 
   const pr = (number, labels) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${number}-x`, headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: T0 });
-  writeFileSync(prs, JSON.stringify([pr(5, []), pr(6, [{ name: 'needs-owner' }])]));
+  writeFileSync(prs, JSON.stringify([pr(5, []), pr(6, [{ name: 'cl:needs-human' }])]));
   // A home that does not exist: the host check cannot read the machine's load and allows 2.
   const home = process.env.HOME;
   process.env.HOME = join(root, 'no-home');
@@ -195,10 +195,10 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   }));
   writeFileSync(join(dir, 'tasks.jsonl'), `\n${JSON.stringify({ event: 'ended', at: '2026-12-09T02:00:00Z', repo: 'o/a', issue: 26, pr: null, job: 'u26', start: '2026-12-09T00:00:00Z', exitAt: null })}`);
   const stopped = (n) => job(`v${n}`, { repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T23:00:00Z', handled: true, outOfTime: true, capped: { metric: 'tokens', cap: 1000 }, caps: { tokens: 1000 }, used: { tokens: 1500 }, outcome: true });
-  const labelled = `${JSON.stringify({ event: 'labeled', label: 'needs-owner', at: '2026-12-09T00:00:01Z' })}\n`;
+  const labelled = `${JSON.stringify({ event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T00:00:01Z' })}\n`;
   writeFileSync(join(root, 'comments-5'), `${JSON.stringify(capStop)}\n`);
   writeFileSync(join(root, 'events-5'), labelled);
-  // #6: a question came after the cap stop, so another reason holds its needs-owner.
+  // #6: a question came after the cap stop, so another reason holds its cl:needs-human.
   writeFileSync(join(root, 'comments-6'), [capStop, agent('CedarLoom follow-up question:\n\n> Which one?', '2026-12-09T00:02:00Z')].map((c) => JSON.stringify(c)).join('\n') + '\n');
   writeFileSync(join(root, 'events-6'), labelled);
   const issues = [21, 22, 23, 24, 25, 28].map((n) => job(`u${n}`, { repo: 'o/a', issue: n }));
@@ -234,18 +234,18 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   poll();
   assert.deepEqual(JSON.parse(readFileSync(capsFile, 'utf8'))['o/a#21'], owner);
 
-  // On the capped pull requests, one poll removes the cap stop's needs-owner and the follow-up goes on; another reason's stays. A home
+  // On the capped pull requests, one poll removes the cap stop's cl:needs-human and the follow-up goes on; another reason's stays. A home
   // that does not exist: the host check cannot read the machine's load and allows 2.
   writeFileSync(capsFile, '{}');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([stopped(5), stopped(6)]));
   const pr = (number, labels) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${number}-x`, headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: T0 });
-  writeFileSync(prs, JSON.stringify([pr(5, []), pr(6, [{ name: 'needs-owner' }])]));
+  writeFileSync(prs, JSON.stringify([pr(5, []), pr(6, [{ name: 'cl:needs-human' }])]));
   const home = process.env.HOME;
   process.env.HOME = join(root, 'no-home');
   writeFileSync(calls, '');
   try { poll(); } finally { process.env.HOME = home; }
   const gh = readFileSync(calls, 'utf8');
-  assert.match(gh, /^api -X DELETE repos\/o\/a\/issues\/5\/labels\/needs-owner$/m);
+  assert.match(gh, /^api -X DELETE repos\/o\/a\/issues\/5\/labels\/cl%3Aneeds-human$/m);
   assert.doesNotMatch(gh, /DELETE repos\/o\/a\/issues\/6\//);
   // The capped pull request's follow-up goes on in its stopped worker's worktree.
   assert.deepEqual(readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((x) => [x.run, x.of]), [['continue', 'v5']]);

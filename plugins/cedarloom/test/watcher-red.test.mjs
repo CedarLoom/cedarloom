@@ -119,15 +119,15 @@ test('watcher red default branch: the fix of a red default branch comes first in
   const { lines, gh } = run(new Map());
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));
   // The owner issue opens while the fix waits.
-  assert.match(gh, /^issue create -R o\/r --title Main red at bbbbbbb --label needs-owner /m);
+  assert.match(gh, /^issue create -R o\/r --title Main red at bbbbbbb --label cl:needs-human /m);
   assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
-test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with needs-owner and its reason, and no second worker starts for that commit', () => {
+test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with cl:needs-human and its reason, and no second worker starts for that commit', () => {
   jobs([busy, { job: 'fix', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
   const { lines, gh } = run(new Map());
   const edit = gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
-  assert.match(edit, /--add-label needs-owner/);
+  assert.match(edit, /--add-label cl:needs-human/);
   assert.match(edit, /> The failure is in a third-party service\./);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.red === RED).map((j) => [j.job, j.handled]), [['fix', true]]);
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
@@ -157,7 +157,7 @@ test('watcher red rerun asked: a fix worker that found no cause in the code gets
     jobs([busy, fix]);
     const asked = run(new Map());
     assert.deepEqual(asked.gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
-    assert.match(edit(asked.gh), /--add-label needs-owner/);
+    assert.match(edit(asked.gh), /--add-label cl:needs-human/);
     assert.match(edit(asked.gh), /> The runner lost its network\./);
     // Pending while the rerun runs, then still red after it, with the fix's record gone from jobs.json: no second rerun and no fix
     // worker, and the owner issue stays open.
@@ -170,11 +170,11 @@ test('watcher red rerun asked: a fix worker that found no cause in the code gets
     assert.doesNotMatch(red.gh, /^run rerun /m);
     assert.doesNotMatch(red.gh, /^issue close /m);
     assert.ok(!red.lines.some((l) => l.startsWith('o/r main: ')), red.lines.join('\n'));
-    // A rerun asked for runs already rerun once is none: the owner issue keeps needs-owner.
+    // A rerun asked for runs already rerun once is none: the owner issue keeps cl:needs-human.
     jobs([busy, { ...fix, job: 'rerun-again' }]);
     const again = run(new Map());
     assert.doesNotMatch(again.gh, /^run rerun /m);
-    assert.match(edit(again.gh), /--add-label needs-owner/);
+    assert.match(edit(again.gh), /--add-label cl:needs-human/);
   } finally {
     writeFileSync(redRunsFile, '');
     writeFileSync(stateFile, 'FAILURE');
@@ -227,7 +227,7 @@ const openIssue = [{ number: 6, title: TITLE, state: 'OPEN', body: 'https://gith
 
 test('watcher red workflow: a failed scheduled run opens one owner issue that quotes failing step, and a newer passing push run leaves it', () => {
   const gh = workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
-  const created = gh.filter((l) => l.startsWith(`issue create -R o/r --title ${TITLE} --label needs-owner `));
+  const created = gh.filter((l) => l.startsWith(`issue create -R o/r --title ${TITLE} --label cl:needs-human `));
   assert.equal(created.length, 1, gh.join('\n'));
   assert.match(created[0], /actions\/runs\/7/);
   assert.match(created[0], /refresh \/ Fetch the directory/);
@@ -237,7 +237,7 @@ test('watcher red workflow: a failed scheduled run opens one owner issue that qu
 
 test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', () => {
   const edit = workflowCase([wfRun(8, 'failure')], openIssue).find((l) => l.startsWith('issue edit 6 -R o/r '));
-  assert.match(edit, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label needs-owner /);
+  assert.match(edit, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label cl:needs-human /);
   assert.match(edit, /actions\/runs\/8/);
   const again = workflowCase([wfRun(7, 'failure')], openIssue);
   assert.ok(!again.some((l) => l.startsWith('issue edit 6 ') || l.startsWith(`issue create -R o/r --title ${TITLE}`)), again.join('\n'));

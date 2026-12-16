@@ -247,21 +247,21 @@ test('config: a command reviewer run by its printed run line reads the brief, no
 });
 
 test('config get: --get prints one resolved value as plain text, a list one item per line, an object as JSON; an unknown key exits 2 with the usage', () => {
-  const at = setup({ user: { trustedAuthors: ['review-bot', 'lint-bot'], readyIssues: { label: 'go' }, models: { review: [{ command: 'my-review' }] } } });
+  const at = setup({ user: { trustedAuthors: ['review-bot', 'lint-bot'], labels: { ready: 'go' }, models: { review: [{ command: 'my-review' }] } } });
   const get = (key) => spawnSync(process.execPath, [script, at.project, '--get', key], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   for (const [key, out] of [
-    ['readyIssues.label', 'go\n'],
+    ['labels.ready', 'go\n'],
     ['daysKept', '7\n'],
     ['trustedAuthors', 'review-bot\nlint-bot\n'],
     ['dispatchWorkflows', ''],
-    ['readyIssues', '{"enabled":false,"label":"go"}\n'],
+    ['readyIssues', '{"enabled":false}\n'],
     ['models.review', `{"command":"my-review","run":"test -r review.txt && cat review.txt | sh -c 'my-review'","layer":"user"}\n`],
   ]) {
     const run = get(key);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, out, key);
   }
-  for (const key of ['nope', 'readyIssues.nope', 'trustedAuthors.0', 'readyIssues.label.length', 'constructor', '']) {
+  for (const key of ['nope', 'readyIssues.nope', 'trustedAuthors.0', 'labels.ready.length', 'constructor', '']) {
     const run = get(key);
     assert.equal(run.status, 2, key);
     assert.equal(run.stdout, '');
@@ -479,7 +479,7 @@ test('config: readyIssues and schedules switch on only in the user or local conf
   const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
   const none = resolved(undefined, undefined);
   assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
-    readyIssues: { enabled: false, label: 'cl:ready' },
+    readyIssues: { enabled: false },
     schedules: { enabled: true, minRoom: 30, spacing: 10, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
   });
   for (const [user, project, enabled] of [
@@ -489,13 +489,26 @@ test('config: readyIssues and schedules switch on only in the user or local conf
     [{ readyIssues: { enabled: false }, ...local({ readyIssues: { enabled: true } }) }, undefined, false],
     [{ readyIssues: { enabled: true } }, { readyIssues: { enabled: false } }, false],
   ]) assert.equal(resolved(user, project).readyIssues.enabled, enabled, JSON.stringify({ user, project }));
-  assert.equal(resolved({ readyIssues: { label: 'ready' }, ...local({ readyIssues: { label: 'agent: go' } }) }, undefined).readyIssues.label, 'agent: go');
   // A run switched on locally, its time trigger switched off by the project config: the time stays.
   const maintain = { enabled: true, time: { on: true, at: 'Tue 05:00' }, merges: { on: true, count: 10 }, models: pair('opus', 'high') };
   const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { spacing: 0, runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
   assert.deepEqual(on, { enabled: true, minRoom: 50, spacing: 0, runs: { maintain: { enabled: true, time: { on: false, at: 'Tue 05:00' }, merges: { on: true, count: 12 }, models: pair('opus', 'high') }, backlog: run('Thu 04:00') } });
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { enabled: false } }).schedules.enabled, false);
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { runs: { maintain: { enabled: false } } } }).schedules.runs.maintain.enabled, false);
+});
+
+test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
+  const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).labels;
+  const renamed = resolved({ labels: { needsHuman: 'needs-owner', ready: 'go' }, repos: { 'owner/repo': { labels: { ready: 'agent: go' } } } });
+  assert.deepEqual([renamed.needsHuman, renamed.ready, renamed.session], ['needs-owner', 'agent: go', 'cl:session']);
+  // Two roles may not share a name, ignoring case: in one layer, or once the layers are merged.
+  assert.throws(() => resolved({ labels: { ready: 'Go', deferred: 'go' } }), /labels: ready and deferred share a name/);
+  assert.throws(() => resolved({ labels: { ready: 'CL:Session' } }), /labels: ready and session share a name over the layers/);
+  assert.throws(() => resolved({ labels: { ready: 'go' }, repos: { 'owner/repo': { labels: { session: 'go' } } } }), /labels: ready and session share a name over the layers/);
+});
+
+test('config: project labels refused: a cedarloom.json that sets labels is refused', () => {
+  assert.throws(() => resolveConfig({ ...setup({ project: { labels: { needsHuman: 'ok-to-merge' } } }), repo: 'owner/repo' }), /cedarloom\.json: labels: set it in the user or local config/);
 });
 
 test('config: a malformed readyIssues or schedules is refused', () => {
@@ -511,7 +524,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ project: { scheduleHours: 4 } }, /cedarloom\.json: scheduleHours: user-only/],
     [{ user: { scheduleHours: 4, repos: { 'owner/repo': { scheduleHours: 4 } } } }, /repos\["owner\/repo"\]\.scheduleHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ user: { scheduleHours: hours } }, /scheduleHours: must be a whole number from 1 to 168/]),
-    [{ user: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled, label/],
+    [{ user: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled$/m],
     ...[0, 1001, 2.5, '3'].flatMap((n) => [
       [{ user: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ user: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
@@ -519,7 +532,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     ]),
     ...[0, 65, 2.5, '3'].map((n) => [{ user: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 64/]),
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
-    ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
+    ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -544,7 +557,6 @@ test('config: a project config may only switch off, raise merges.count or name a
     ['schedules.runs.maintain.merges.on', { schedules: { runs: { maintain: { merges: { on: true } } } } }],
   ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: a project config may only switch off`));
   for (const [path, value] of [
-    ['readyIssues.label', { readyIssues: { label: 'go' } }],
     ['schedules.minRoom', { schedules: { minRoom: 80 } }],
     ['schedules.spacing', { schedules: { spacing: 0 } }],
     ['schedules.runs.maintain.models', { schedules: { runs: { maintain: { models: pair('fable', 'max') } } } }],
@@ -633,7 +645,7 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -649,8 +661,8 @@ test('config: --json gives sources per key: the layer that decides each feature 
     kaizen: { value: false, default: false, layer: 'default', model: true },
   });
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
   );
 });
 

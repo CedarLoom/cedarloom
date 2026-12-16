@@ -12,7 +12,7 @@ import { hookSettings, LOGIN } from '../core/config.mts';
 import { QUESTION } from '../core/question.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
-import { NEEDS_OWNER, NOT_PASSED, type Text } from './watch.mts';
+import { NOT_PASSED, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
@@ -82,8 +82,8 @@ type Run = Pick<CiRun, 'headSha' | 'createdAt' | 'updatedAt' | 'status' | 'concl
 type LabelEvent = { event: string; label: string; at: string };
 // The closed event of pull request pr from GitHub's data: its CI rounds (the Actions runs of each of its heads, from the first created
 // to the last updated, once all completed: red when one did not pass), its reviews (a submitted GitHub review with a body or a verdict,
-// or a comment with findings, each from the last push before it), the watcher's questions on it and each needs-owner label's time on it.
-export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; mergeCommit: string | null; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[] }): Event {
+// or a comment with findings, each from the last push before it), the watcher's questions on it and each span it carried needsHuman, its needsHuman label's name.
+export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; mergeCommit: string | null; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[]; needsHuman: string }): Event {
   const heads = Map.groupBy(c.runs, (r) => r.headSha);
   const ci = [...heads.values()].filter((rs) => rs.every((r) => r.status === 'completed')).map((rs): Ci => ({
     start: iso(first(rs.map((r) => r.createdAt)) ?? ''),
@@ -95,7 +95,7 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
     .map((t): Review => ({ start: ci.findLast((r) => r.start <= iso(t.at))?.start ?? opened, end: iso(t.at), findings: findings(t.body) }))
     .sort((a, b) => a.end.localeCompare(b.end));
   const owner: Span[] = [];
-  for (const e of c.labels.filter((e) => e.label === NEEDS_OWNER).sort((a, b) => a.at.localeCompare(b.at))) {
+  for (const e of c.labels.filter((e) => e.label.toLowerCase() === c.needsHuman.toLowerCase()).sort((a, b) => a.at.localeCompare(b.at))) {
     const open = owner.at(-1)?.end === null ? owner.at(-1) : undefined;
     if (e.event === 'labeled' && !open) owner.push({ start: iso(e.at), end: null });
     else if (e.event === 'unlabeled' && open) open.end = iso(e.at);
@@ -271,11 +271,11 @@ export function within(waits: { from: string; to?: string }[], start: number, en
 }
 // A task's phase spans as waits; one without its end lasts.
 const asWaits = (spans: (Span | null)[]) => spans.flatMap((s) => (s === null ? [] : [{ from: s.start, ...(s.end === null ? {} : { to: s.end }) }]));
-// A task's waits on the owner: its needs-owner spans and its jobs' owner waits. A worker's question sets the label while the worker
+// A task's waits on the owner: its needsHuman label spans and its jobs' owner waits. A worker's question sets the label while the worker
 // waits: within() counts that time once.
 const ownerWaits = (t: Task) => [...asWaits(t.phases.owner), ...t.jobs.flatMap((j) => j.ownerWaits)];
 // A task's waits by cause in hours, to its end or now while it runs: queue, from its first queued event to its claim; owner, its
-// needs-owner spans and its jobs' owner waits; ci, its CI rounds; limit, its jobs' limit waits.
+// needsHuman label spans and its jobs' owner waits; ci, its CI rounds; limit, its jobs' limit waits.
 export function waits(t: Task, now: string): Record<'queue' | 'owner' | 'ci' | 'limit', number> {
   const end = Date.parse(t.end ?? now);
   const hours = (ms: number) => Math.round((ms / HOUR) * 100) / 100;

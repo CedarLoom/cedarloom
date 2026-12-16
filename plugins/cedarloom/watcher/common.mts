@@ -21,7 +21,7 @@ import { checkKey, ownChecks } from './merge.mjs';
 import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from './log.mts';
 import { agentPost } from './thread.mjs';
-import { type Grades, type Reviewer as ConfigReviewer } from '../core/config.mts';
+import { type Grades, type Labels, type Reviewer as ConfigReviewer } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
 import { type OwnerAsk, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
@@ -29,7 +29,7 @@ import { type Caps } from './caps.mts';
 import { type Metric, type Metrics } from './metrics.mts';
 import { type Event, type WaitCause } from './tasks.mts';
 import { type Run, type Schedules } from './schedules.mts';
-import { headState, isRed, NEEDS_OWNER, type DefaultHead, type Green, type PushOnly, type Pr } from './watch.mts';
+import { headState, isRed, type DefaultHead, type Green, type PushOnly, type Pr } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -39,7 +39,7 @@ import { headState, isRed, NEEDS_OWNER, type DefaultHead, type Green, type PushO
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
-// sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's readyIssues.label, which marks a
+// sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's ready label (labels.ready), which marks a
 // job as one; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
 // schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
@@ -75,7 +75,7 @@ export type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidat
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 export type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean }; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 export const HOUR = 60 * 60_000;
@@ -106,7 +106,7 @@ export const CAPS = join(DIR, 'caps.json');
 // taken.json: the tasks a person took (`take`), owner/repo#n in lower case to when, which `take` and `release` write and each poll reads.
 export const TAKEN = join(DIR, 'taken.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
-// request needs-owner (Owned), by key(repo, n). The cedarloom command's overview reads both.
+// request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
 export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
@@ -150,12 +150,24 @@ export const providerNames = new Map<string, Record<Hosted, string>>();
 let userProviders: Record<Hosted, string> | undefined;
 export const setUserProviders = (providers: Record<Hosted, string>) => { userProviders = providers; };
 const userNames = () => (userProviders ??= loader([]).providers);
+// The label names of each repository (core/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
+const labelNames = new Map<string, Labels>();
+export const remember = (repo: string, cfg: Pick<Config, 'providers' | 'labels'>) => { providerNames.set(repo.toLowerCase(), cfg.providers); labelNames.set(repo.toLowerCase(), cfg.labels); };
 export function namesOf(repo: string) {
   const known = providerNames.get(repo.toLowerCase());
   if (known) return known;
-  const names = loader(['--repo', repo]).providers;
-  providerNames.set(repo.toLowerCase(), names);
-  return names;
+  const cfg = loader(['--repo', repo]);
+  remember(repo, cfg);
+  return cfg.providers;
+}
+// Whether a label's name is label, case aside.
+export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
+export function labelsOf(repo: string) {
+  const known = labelNames.get(repo.toLowerCase());
+  if (known) return known;
+  const cfg = loader(['--repo', repo]);
+  remember(repo, cfg);
+  return cfg.labels;
 }
 export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
 export const trackerOf = (repo: string) => hosted(namesOf(repo)).issues;
@@ -189,9 +201,9 @@ export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url
 // The loader's JSON.
 export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));
-// The owner steps that notify: a needs-owner label, a green pull request held for the owner's merge, a red default branch's owner
+// The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
 // issue, and a failed step on a pull request.
-export type OwnerStep = 'needs-owner' | 'owner merge' | 'red default branch' | 'step failed';
+export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
 // The notices of this poll, which sendNotices sends after it.
 export const pending: string[] = [];
 // Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
@@ -209,8 +221,8 @@ export function ownerStep(step: OwnerStep, repo: string, n: number) {
   pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: n })}`);
 }
 // The REST call creates the label when the repository has none of that name.
-export const label = (repo: string, n: number, step: OwnerStep = 'needs-owner') => { trackerOf(repo).addLabel(repo, n, NEEDS_OWNER); ownerStep(step, repo, n); };
-// Why the watcher labelled a pull request needs-owner: the line it logged for it and, for a worker it stopped past its usage cap, that
+export const label = (repo: string, n: number, step: OwnerStep = 'needs-human') => { trackerOf(repo).addLabel(repo, n, labelsOf(repo).needsHuman); ownerStep(step, repo, n); };
+// Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
 // cap's metric, else null.
 type Owned = { reason: string; cap: Metric | null };
 // owner.json, rewritten with change by the watcher process alone; one that cannot be read or written is logged and left as it is.
@@ -221,13 +233,13 @@ const owned = (change: (all: Record<string, Owned>) => void) => {
   change(all);
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
-// A pull request goes to the owner: needs-owner, then its reason in owner.json.
-export const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-owner') => {
+// A pull request goes to the owner: needs-human, then its reason in owner.json.
+export const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human') => {
   label(repo, n, step);
   owned((all) => { all[key(repo, n)] = { reason, cap }; });
 };
-export const unlabel = (repo: string, n: number) => trackerOf(repo).removeLabel(repo, n, NEEDS_OWNER);
-// The watcher lifts needs-owner: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
+export const unlabel = (repo: string, n: number) => trackerOf(repo).removeLabel(repo, n, labelsOf(repo).needsHuman);
+// The watcher lifts needs-human: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
 // watcher, whose next label of that pull request replaces the reason.
 export const ownerLift = (repo: string, n: number) => {
   unlabel(repo, n);
@@ -304,7 +316,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
-// watcher's gh login; unanswered: each needs-owner pull request that waits, by the state it was last read at (its updatedAt, merge
+// watcher's gh login; unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
 // default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
@@ -313,7 +325,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
 // and the default branch's head they were read at; scoped: each watched repository at its last read, by its name in lower case:
-// the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
+// the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-human, read as a
 // start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
 // agents that refused a worker's start or work since the watcher started, each with its reason, which get no start until it restarts; noResult: per agent, its
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
@@ -393,7 +405,7 @@ export function repoConfig(repo: string) {
     if (found !== undefined) { codeowners = { file, text: found }; break; }
   }
   const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
-  providerNames.set(repo.toLowerCase(), cfg.providers);
+  remember(repo, cfg);
   const keys = cfg.ignored.join(', ');
   const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
   if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line, 'warn'); ignoredLogged.add(line); }
