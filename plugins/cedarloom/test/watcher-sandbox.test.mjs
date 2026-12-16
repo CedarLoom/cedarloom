@@ -14,8 +14,8 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 mkdirSync(process.env.HOME, { recursive: true });
-// The sandbox the user config names: seatbelt where the loader takes it, else none, which the plain provider requires as well.
-const SANDBOX = process.platform === 'darwin' ? 'seatbelt' : 'none';
+// The sandbox the user config names: srt where the loader takes it, else none, which the plain provider requires as well.
+const SANDBOX = process.platform === 'darwin' ? 'srt' : 'none';
 
 // A copy of the plugin whose plain provider records each command line and answers as a running worker; the watcher reaches it by its
 // name, plain, and imports the real provider's exports through it.
