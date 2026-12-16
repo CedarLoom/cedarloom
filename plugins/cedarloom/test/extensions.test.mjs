@@ -286,9 +286,11 @@ test('ext add refuses a pinned commit no branch or tag of the source holds', (t)
   // A commit a branch holds below its tip installs, also with the store inside a repository whose own config sets a rewrite, with
   // safe.bareRepository=explicit, and with a malformed old commit in the source's history.
   const first = git(repo, 'rev-list', '--max-parents=0', 'HEAD');
+  writeFileSync(join(repo, 'later.txt'), 'later\n');
+  commitAll(repo, 'v2');
   git(repo, 'checkout', '-q', '-b', 'old');
   const tree = git(repo, 'rev-parse', `${first}^{tree}`);
-  const bad = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { cwd: repo, input: `tree ${tree}\nauthor A <a@example.com> 0 +9999\ncommitter A <a@example.com> 0 +9999\n\nbad zone\n`, encoding: 'utf8' }).trim();
+  const bad = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--literally', '--stdin'], { cwd: repo, input: `tree ${tree}\nauthor A <a@example.com> 0 +0000\n\nno committer\n`, encoding: 'utf8' }).trim();
   git(repo, 'update-ref', 'refs/heads/old', bad);
   git(repo, 'checkout', '-q', 'main');
   const home = join(root, 'home');
