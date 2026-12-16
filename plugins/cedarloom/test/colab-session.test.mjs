@@ -411,10 +411,8 @@ test('colab session: ZERO GitHub tokens ever enter the Colab VM (Steps 1, 2, and
     pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
 
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = (input, init) => origFetch(String(input).replace('https://api.github.com', api), init);
   try {
-    await runColabJob(jobId, s.env, { remoteUrl: s.bareRemote });
+    await runColabJob(jobId, s.env, { remoteUrl: s.bareRemote, apiUrl: api });
     const list = s.calls();
     const execs = list.filter((c) => c.cmd === 'exec');
     assert.equal(execs.length, 3);
@@ -457,12 +455,11 @@ test('colab session: ZERO GitHub tokens ever enter the Colab VM (Steps 1, 2, and
       gitUserName: 'Test Author', gitUserEmail: 'test@example.com',
       pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
     }));
-    await runColabJob(jobIdBad, { ...s.env, FAKE_MISSING_MARKER: '1' }, { remoteUrl: s.bareRemote });
+    await runColabJob(jobIdBad, { ...s.env, FAKE_MISSING_MARKER: '1' }, { remoteUrl: s.bareRemote, apiUrl: api });
     const badRec = JSON.parse(readFileSync(join(jobDirBad, 'job.json'), 'utf8'));
     assert.equal(badRec.status, 'failed');
     assert.match(badRec.reason, /CEDARLOOM_BUNDLE marker/);
   } finally {
-    globalThis.fetch = origFetch;
     server.close();
     rmSync(s.root, { recursive: true, force: true });
   }
@@ -470,8 +467,6 @@ test('colab session: ZERO GitHub tokens ever enter the Colab VM (Steps 1, 2, and
 
 test('colab session: H100 fallback to A100, failed agent downloads logs/result, failed teardown exposed in status, orphan blocks second GPU, and exclusive named-session ownership', async () => {
   const { server, api } = await startMockGitHubApp();
-  const origFetch = globalThis.fetch;
-  globalThis.fetch = (input, init) => origFetch(String(input).replace('https://api.github.com', api), init);
 
   // Case 1: H100 -> A100 fallback; agent fails -> downloads logs & result.json AND status reports failed (not done).
   const s1 = setupEnv({ extraEnv: { FAKE_NO_H100: '1', FAKE_AGENT_FAIL: '1' } });
@@ -487,7 +482,7 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
   try {
-    await runColabJob(jobId1, s1.env, { remoteUrl: s1.bareRemote });
+    await runColabJob(jobId1, s1.env, { remoteUrl: s1.bareRemote, apiUrl: api });
     const list1 = s1.calls();
     const news1 = list1.filter((c) => c.cmd === 'new');
     assert.equal(news1.length, 2);
@@ -517,7 +512,7 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
   try {
-    await runColabJob(jobIdTd, sTd.env, { remoteUrl: sTd.bareRemote });
+    await runColabJob(jobIdTd, sTd.env, { remoteUrl: sTd.bareRemote, apiUrl: api });
     const stTd = JSON.parse(spawnSync(process.execPath, [COLAB_SCRIPT, 'status', jobIdTd], { env: sTd.env, encoding: 'utf8' }).stdout);
     assert.equal(stTd.status, 'failed');
     assert.match(stTd.reason, /could not stop session cedarloom-job-td/);
@@ -540,7 +535,7 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     pid: process.pid, started: '', startedAt: new Date().toISOString(), status: 'running',
   }));
   try {
-    await runColabJob(jobId2, s2.env, { remoteUrl: s2.bareRemote });
+    await runColabJob(jobId2, s2.env, { remoteUrl: s2.bareRemote, apiUrl: api });
     assert.equal(s2.calls().filter((c) => c.cmd === 'new').length, 1);
     const rec2 = JSON.parse(readFileSync(join(jobDir2, 'job.json'), 'utf8'));
     assert.equal(rec2.status, 'failed');
@@ -565,7 +560,7 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     keepSession: true,
   }));
   try {
-    await runColabJob(jobId3, s3.env, { remoteUrl: s3.bareRemote });
+    await runColabJob(jobId3, s3.env, { remoteUrl: s3.bareRemote, apiUrl: api });
     assert.equal(s3.calls().some((c) => c.cmd === 'stop'), false);
     assert.equal(existsSync(sharedCfg), true);
     const stopRes = spawnSync(process.execPath, [COLAB_SCRIPT, 'stop-session', 'pool-1'], { env: s3.env, encoding: 'utf8' });
@@ -601,7 +596,6 @@ test('colab session: H100 fallback to A100, failed agent downloads logs/result, 
     assert.equal(job2Rec.reusedSession, true);
     await waitPidGone(job2Rec.pid);
   } finally {
-    globalThis.fetch = origFetch;
     server.close();
     rmSync(s3.root, { recursive: true, force: true });
   }
