@@ -5,7 +5,9 @@ import type { WorkerAgent } from '../providers/agent/contract.mts';
 import type { Run as Runner } from '../providers/repository/contract.mts';
 import { PUBLIC } from './alerts.mts';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
-import { FROM_BACKLOG, FROM_MAINTAIN, PLAN_TITLE } from './watch.mts';
+import { PLAN_TITLE } from './watch.mts';
+import type { Labels } from '../core/config.mts';
+import type { Source } from './plan.mts';
 
 // Each run's skill and its arguments.
 export const RUNS = { maintain: 'recurring audit-only', backlog: 'autonomous' } as const;
@@ -121,11 +123,11 @@ export function trigger({ run, r, last, used, merges, issues, now }: { run: Run;
 // The items a backlog run's change read takes: the newest issues and pull requests changed since a time.
 export const CHANGE_PAGE = 10;
 // Whether the items of a change read hold a change: any but the watcher's (self's) own run plan issues (plan.mts: titled PLAN_TITLE and
-// labelled FROM_BACKLOG or a PLANS label), which the runs file and the owner ticks, closes, edits or relabels. An item without its
+// labelled with the fromBacklog label or a PLANS one, by labels), which the runs file and the owner ticks, closes, edits or relabels. An item without its
 // author's login (a deleted account) is another author's. A full page counts as a change, as more may follow.
-export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string): boolean {
-  const own = [FROM_BACKLOG, ...Object.values(PLANS)];
-  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login?.toLowerCase() !== self.toLowerCase() || !(i.title.startsWith(PLAN_TITLE) && i.labels.some((l) => own.includes(l))));
+export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string, labels: Labels): boolean {
+  const own = (['fromBacklog', ...Object.values(PLANS)] as Source[]).map((r) => labels[r].toLowerCase());
+  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login?.toLowerCase() !== self.toLowerCase() || !(i.title.startsWith(PLAN_TITLE) && i.labels.some((l) => own.includes(l.toLowerCase()))));
 }
 
 // Why a scheduled start waits behind the newest scheduled start of the machine's jobs (a run's or the analysis's), or null: one starts
@@ -156,8 +158,8 @@ export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: 
   ].join('\n');
 }
 
-// The run whose findings the watcher files as one plan issue (plan.mts) by this label; the backlog run files its own plan.
-export const PLANS: Partial<Record<Run, string>> = { maintain: FROM_MAINTAIN };
+// The run whose findings the watcher files as one plan issue (plan.mts) by this label role; the backlog run files its own plan.
+export const PLANS: Partial<Record<Run, Source>> = { maintain: 'fromMaintain' };
 
 // Files the first MAX_DRAFTS drafts of a done run's result as one plan issue of its PLANS label in repo, or adds them to its open plan
 // (filePlan). A draft that fails checkItem, names a local path or mentions a login (publicProblem) is not filed: dropped gives why.

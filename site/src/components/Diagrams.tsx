@@ -407,7 +407,7 @@ export function BuildToMerge(): ReactNode {
         ['worker', 'watcher', 'pull request, summary, question', true],
         ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
         ['watcher', 'watcher', 'merge on, checks green, no sensitive path: merge', false],
-        ['watcher', 'you', 'a sensitive path or a refused merge: needs-owner', false],
+        ['watcher', 'you', 'a sensitive path or a refused merge: cl:needs-human', false],
       ]}
     />
   );

@@ -92,7 +92,7 @@ function throughput() {
   mkdirSync(watcher, { recursive: true });
   mkdirSync(bin);
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ readyIssues: { label: 'cl:ready-for-agent' } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ labels: { ready: 'cl:ready-for-agent' } }));
   // gh prints what its --jq keeps of the issue events: each event's name, label, actor and time; issue 6 cannot be read.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const path = process.argv[3];

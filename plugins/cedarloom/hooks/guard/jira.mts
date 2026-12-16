@@ -2,7 +2,7 @@
 // Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs allowRemovals; a transition's target the
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { FILLED, JR_ADMIN, JR_BODY, JR_REMOVAL, JR_TOKEN, LABEL } from './categories.mts';
-import { optionValues, ownerLabel, positionals, type ApiRequest } from './github.mts';
+import { holdsOwnerLabel, optionValues, ownerLabel, positionals, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
 // Whether a value is one the guard cannot read: filled in by the shell.
@@ -10,9 +10,11 @@ const unread = (value: string) => /[$`]/.test(value) || value.includes(FILLED);
 // Whether a status or link type closes a work item without the owner: Won't Do or Duplicate, read without case, spaces and
 // punctuation, or a value the guard cannot read.
 const closing = (values: string[]) => values.some((v) => unread(v) || ['wontdo', 'duplicate', 'duplicates', 'isduplicatedby'].includes(v.toLowerCase().replace(/[^a-z]/g, '')));
+// Whether a Jira REST body may write labels: unparsed text, or a JSON/form labels field.
+const setsLabels = (text: string, parsed: boolean) => !parsed || /"labels"\s*:|"labelsfields"\s*:|"fieldid"\s*:\s*"labels"|\blabels\s*[=:]/.test(text);
+
 // Whether label values name an owner's label or one the guard cannot read.
 const labelsRefused = (values: string[], allow: boolean) => values.some(unread) || ownerLabel(values, allow);
-
 // Top-level resources below rest/api/<version> whose writes change projects, schemes, workflows, roles, groups, users, fields,
 // webhooks or the site's settings.
 const ADMIN = new Set(['project', 'projectcategory', 'permissionscheme', 'notificationscheme', 'issuesecurityschemes', 'workflow', 'workflows', 'workflowscheme', 'role', 'group', 'user', 'webhook', 'field', 'fieldconfiguration', 'screens', 'issuetype', 'issuetypescheme', 'status', 'statuses', 'resolution', 'priority', 'application-properties', 'settings']);
@@ -32,7 +34,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   if (resource === 'issue') {
     const itself = key !== '' && !['bulk', 'archive', 'unarchive'].includes(key) && parts.length === 2;
     // A work item write (create, bulk create, edit) sets labels from its body.
-    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || labelsRefused(text.match(/cl:[\w-]+/g) ?? [], allow))) return LABEL;
+    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(text, allow)))) return LABEL;
     if (allow) return null;
     if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return JR_REMOVAL;
     if (itself && /"description"\s*:/.test(text)) return JR_BODY;
@@ -41,7 +43,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
   // as a removal.
   if (resource === 'bulk' && key === 'issues') {
-    if (['fields', 'move'].includes(sub) && (input || labelsRefused(text.match(/cl:[\w-]+/g) ?? [], allow))) return LABEL;
+    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(text, allow)))) return LABEL;
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
     // A bulk edit names the description as a field id.
     return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;
