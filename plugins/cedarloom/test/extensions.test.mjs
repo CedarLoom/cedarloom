@@ -1386,12 +1386,16 @@ test('ext set checks the schema', async (t) => {
   assert.equal(ok1.status, 0, ok1.stderr);
   const ok2 = await invokeExt(['set', 'cfg-ext', 'offset', '-5'], { env });
   assert.equal(ok2.status, 0, ok2.stderr);
-  const settingsFd = openSync(settingsFile, 'r');
-  try {
-    assert.equal(fstatSync(settingsFd).mode & 0o777, 0o600);
-  } finally {
-    closeSync(settingsFd);
-  }
+  const readSettings = () => {
+    const fd = openSync(settingsFile, 'r');
+    try {
+      assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+      return JSON.parse(readFileSync(fd, 'utf8'));
+    } finally {
+      closeSync(fd);
+    }
+  };
+  assert.equal(readSettings()['cfg-ext'].interval, 30);
 
   const afterList = await invokeExt(['list', '--json'], { env });
   assert.equal(afterList.status, 0, afterList.stderr);
@@ -1402,7 +1406,7 @@ test('ext set checks the schema', async (t) => {
   // 5. A later refused set leaves the existing stored value intact.
   const badLater = await invokeExt(['set', 'cfg-ext', 'interval', '999'], { env });
   assert.equal(badLater.status, 1);
-  assert.equal(JSON.parse(readFileSync(settingsFile, 'utf8'))['cfg-ext'].interval, 30);
+  assert.equal(readSettings()['cfg-ext'].interval, 30);
 
   // 6. Defense-in-depth: even if extensions.json holds a secret setting schema, ext set refuses it.
   const recFile = join(store, 'extensions.json');
@@ -1413,12 +1417,12 @@ test('ext set checks the schema', async (t) => {
   const secSet = await invokeExt(['set', 'cfg-ext', 'secret-key', '"tok"'], { env });
   assert.equal(secSet.status, 1);
   assert.match(secSet.stderr, /marked secret/);
-  assert.equal(Object.hasOwn(JSON.parse(readFileSync(settingsFile, 'utf8'))['cfg-ext'], 'secret-key'), false);
+  assert.equal(Object.hasOwn(readSettings()['cfg-ext'], 'secret-key'), false);
   writeFileSync(recFile, origRecs);
 
   // 7. ext remove cleans up the removed extension's settings entry.
   assert.equal((await invokeExt(['remove', 'cfg-ext'], { env })).status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')), {});
+  assert.deepEqual(readSettings(), {});
 });
 
 test('ext run passes settings', async (t) => {
