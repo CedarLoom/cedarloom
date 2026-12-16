@@ -431,23 +431,24 @@ function guarded(words: string[], depth: number): string[][] {
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
   if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
-    let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
-    if (at >= 1) {
-      // A package given by -p or --package names no command: the command is the first word after it, or after a -- that follows it,
-      // that names the cedarloom command, as in npx -p @cedarloom/cli --loglevel silent cedarloom merge. A package given as the
-      // command, as in npx @cedarloom/cli merge, runs with the words after it.
-      if (/^(-p|--package)$/.test(rest[at - 1] ?? '')) {
-        const dash = rest.indexOf('--', at + 1);
-        at = rest.findIndex((w, k) => k > (dash > 0 ? dash : at) && CLI_FILES.has(program(w)));
-        if (at < 0) return [];
+    const out: string[][] = [];
+    for (let k = 1; k < rest.length; k++) {
+      const w = rest[k]!;
+      // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
+      // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
+      const isPkg = /^@cedarloom\/cli(@|$)/i.test(w) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
+      if (CLI_FILES.has(program(w)) || isPkg) {
+        let next = k + 1;
+        while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
+        out.push(['cedarloom', ...rest.slice(next)]);
       }
-      while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
-      return [['cedarloom', ...rest.slice(at + 1)]];
+      if (EXT_FILES.has(program(w))) {
+        let next = k + 1;
+        while (rest[next]?.startsWith('-')) next += 1;
+        out.push(['cedarloom', 'ext', ...rest.slice(next)]);
+      }
     }
-    let extAt = rest.findIndex((w, k) => k > 0 && EXT_FILES.has(program(w)));
-    if (extAt < 1) return [];
-    while (rest[extAt + 1]?.startsWith('-')) extAt += 1;
-    return [['cedarloom', 'ext', ...rest.slice(extAt + 1)]];
+    return out;
   }
   return Object.hasOwn(JUDGES, name) ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
