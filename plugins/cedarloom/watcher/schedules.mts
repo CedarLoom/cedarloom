@@ -1,7 +1,7 @@
 // The watcher's scheduled runs (docs/watcher/scheduled.md#scheduled-runs), with I/O only through the gh it is given: whether a run is on and due, the brief it gets and the
 // plan it leaves. Each run applies nothing and leaves one plan issue (plan.mts) for the owner, who accepts its items: the maintain run
 // leaves its findings in its result, which the watcher files (PLANS); the backlog run files its proposals itself.
-import type { WorkerAgent } from '../providers/agent/contract.mts';
+import type { Agent } from '../providers/agent/contract.mts';
 import type { Run as Runner } from '../providers/repository/contract.mts';
 import { PUBLIC } from './alerts.mts';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
@@ -10,7 +10,7 @@ import { FROM_BACKLOG, FROM_MAINTAIN, PLAN_TITLE } from './watch.mts';
 // Each run's skill and its arguments.
 export const RUNS = { maintain: 'recurring audit-only', backlog: 'autonomous' } as const;
 export type Run = keyof typeof RUNS;
-type Candidate = { agent: WorkerAgent; model: string; effort?: string };
+type Candidate = { agent: Agent; model: string; effort?: string };
 export type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 export type Schedules = { enabled: boolean; minRoom: number; spacing: number; runs: Record<Run, ScheduledRun> };
 // What a run does beyond its skill: the backlog run reads only trusted text, which its fetch filters (backlog.mts --trusted-only).

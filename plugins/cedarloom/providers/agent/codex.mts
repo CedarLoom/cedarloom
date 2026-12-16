@@ -326,7 +326,6 @@ function models(file: string): Promise<string[]> {
 
 export const codex = {
   program: 'codex',
-  worker: true,
   models,
   reviewRun: (model, effort) => ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, '-c', `model_reasoning_effort="${effort}"`, '-'],
   flags,

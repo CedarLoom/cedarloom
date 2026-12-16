@@ -157,8 +157,12 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  for (const cli of ['claude', 'codex', 'agy', 'opencode']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
+  // OpenCode's global config, which loads this plugin folder.
+  const openDir = join(root, 'opencode');
+  mkdirSync(openDir);
+  writeFileSync(join(openDir, 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('..', import.meta.url))] }));
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, OPENCODE_CONFIG_DIR: openDir };
   const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
@@ -212,6 +216,10 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.equal((await finished(agy.job)).status, 'done');
   assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
   provider('cleanup', agy.job);
+  const open = provider('start', '--sandbox', 'none', '--agent', 'opencode', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'openrouter/moonshotai/kimi-k3.1-pro', '--effort', 'high').out;
+  assert.equal((await finished(open.job)).status, 'done');
+  assert.equal(log(open.job), `run --format json --archived --auto --model openrouter/moonshotai/kimi-k3.1-pro#high ${PROMPT}\nrepo-${open.job.slice(0, 8)}\n`);
+  provider('cleanup', open.job);
 
   // Two workers of one repository started at once each get their own Compose project, so devcontainer up makes two containers.
   // The project name keeps only what Compose takes from the clone's folder name.
@@ -242,6 +250,15 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   assert.equal(rooted.status, 2);
   assert.match(rooted.stderr, /^the main checkout has /);
   rmSync(join(repo, '.codex'), { recursive: true });
+  // OpenCode loads a checkout's opencode.json as project config, which can add plugins.
+  writeFileSync(join(repo, 'opencode.json'), '{}\n');
+  execFileSync('git', ['-C', repo, 'add', 'opencode.json']);
+  execFileSync('git', ['-C', repo, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'opencode config']);
+  execFileSync('git', ['-C', repo, 'push', '-q', 'origin', 'HEAD:refs/heads/configured']);
+  execFileSync('git', ['-C', repo, 'reset', '-q', '--hard', 'HEAD~1']);
+  const configured = spawnSync(process.execPath, [SCRIPT, 'start', '--sandbox', 'none', '--agent', 'opencode', '--repo', repo, '--branch', 'configured', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  assert.equal(configured.status, 2);
+  assert.match(configured.stderr, /^the branch has .*opencode\.json/);
 
   const beside = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', 'slot-1'));
@@ -793,7 +810,7 @@ test('plain provider: capabilities reports each flag per agent and refuses an un
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true });
   assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false });
   assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false });
-  assert.equal(cap('--agent', 'opencode').status, 2);
+  assert.equal(cap('--agent', 'gemini').status, 2);
   assert.equal(cap().status, 2);
 });
 

@@ -53,7 +53,7 @@ All four hosts run the same hook scripts and skills, with host-specific limits (
 | [Claude Code](/reference#install) | `/cedarloom:<name>` or `/<name>` | Working rules (sessions and subagents), guard, plugin review agents and built-in review commands | Refuses `AskUserQuestion` and plan mode | Yes (`plain`, `terminal`, `orca`) |
 | [Codex](/reference#codex) | `$cedarloom:<name>` | Working rules and guard (after trusting hooks in `/hooks`); copy agents to a Codex agents folder | Instruction only; read at session start | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
 | [Antigravity](/reference#antigravity) | `/<name>` | Working rules, guard and plugin review agents | Refuses `ask_question`, not plan mode | Yes (`plain`, `terminal`, `orca`; `auto` or `bypassPermissions`) |
-| [OpenCode](/reference#opencode) | `@cedarloom-<name>` | Working rules per request, guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | No (interactive only) |
+| [OpenCode](/reference#opencode) | `@cedarloom-<name>` | Working rules per request, guard; install review agents with `plugins/cedarloom/opencode/install.mts` | Refuses `question`, not the `plan` agent | Experimental (`plain`, `terminal`; `auto` or `bypassPermissions`) |
 
 ## Reference
 

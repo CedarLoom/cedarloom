@@ -185,7 +185,7 @@ test('accounts config picks the provider', async (t) => {
     [],
     ['unknown', 'claude'],
     ['read'],
-    ['read', 'opencode'],
+    ['read', 'gemini'],
     ['read', '--provider', 'codex=cswap', 'codex'],
     ['read', '--provider', 'claude=cswap', '--provider', 'claude=signed-in', 'claude'],
     ['read', '--provider', 'badformat', 'claude'],

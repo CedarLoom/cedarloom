@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime, DEV_CONFIGS, type RegenerateSpec } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { pickAccount, type AccountProviderName, type PickedAccount } from '../providers/accounts/contract.mts';
-import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
+import { runs, AGENTS, type Lines, type Agent } from '../providers/agent/contract.mts';
 import { parseCapabilities, PROVIDERS, type Capabilities, type SessionLink } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import type { LabelHistory, Post } from '../providers/issues/contract.mts';
@@ -36,7 +36,8 @@ import { BRANCH, escaped, keep, RATE_LIMIT, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { accountsMap, buildFor, configFacts, hookSettings, type Facts, type Reviewer as ConfigReviewer } from '../core/config.mts';
+import { accountsMap, buildFor, configFacts, hookSettings, rowOn, type Facts, type Grade, type Grades, type Reviewer as ConfigReviewer } from '../core/config.mts';
+import { openRoutes } from '../providers/model/run.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
@@ -91,15 +92,15 @@ import { adoptRed, brief, BYPASS, capDefault, conflictedFiles, mergeConflicts, g
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
 // follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
 // generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent.
-type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: WorkerAgent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
-type Limit = { agent: WorkerAgent; resetsAt: string | null };
+type Limit = { agent: Agent; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
-type Candidate = { agent: WorkerAgent; model: string; effort?: string };
+type Candidate = { agent: Agent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
 type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] };
@@ -107,7 +108,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -678,6 +679,27 @@ function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
     return usable.slice(0, 1);
   }
 }
+// The open-model routes each list of open models found, asked again after ROUTES_KEPT: a route search can hold a poll up to 10 s.
+const ROUTES_KEPT = 5 * 60_000;
+const routesFound = new Map<string, { at: number; found: Record<string, string | null> }>();
+function keptRoutes(models: string[]) {
+  const key = models.join('\0');
+  const kept = routesFound.get(key);
+  if (kept && Date.now() - kept.at < ROUTES_KEPT) return kept.found;
+  const found = openRoutes(models);
+  routesFound.set(key, { at: Date.now(), found });
+  return found;
+}
+// A graded build's candidates with OpenCode's at its place in agents: the grade's first open model a route takes (rowOn), none where no
+// route takes one. A sized or listed build names its own.
+function withOpen(build: Build, cfg: Config): Candidate[] {
+  if (build.grade === undefined || !cfg.agents.includes('opencode')) return build.candidates;
+  const row = rowOn(cfg.grades, 'opencode', build.grade as Grade, keptRoutes);
+  if (!row) return build.candidates;
+  const after = build.candidates.findIndex((c) => cfg.agents.indexOf(c.agent) > cfg.agents.indexOf('opencode'));
+  const at = after < 0 ? build.candidates.length : after;
+  return [...build.candidates.slice(0, at), { agent: 'opencode', model: row.model }, ...build.candidates.slice(at)];
+}
 function hostRoom(poll: Poll, role: Role) {
   const { build, claude = false, fix = false, critical = false, retry = false, judge = false } = role;
   const alone = critical || retry;
@@ -688,23 +710,23 @@ function hostRoom(poll: Poll, role: Role) {
   // Critical work keeps the first candidate that can run, also once its agent refused a worker, and another only where the bench shows
   // it at most CRITICAL_MARGIN below the first (withinMargin); a retry, also of critical work, keeps the first alone: without another they wait
   // rather than moving on.
-  const usable = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
+  const usable = withOpen(build, cfg).filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, why]) => `${agent} (${why})`).join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.agent))], () => hostReadings(accountsMap(cfg.accounts)));
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
   // request counts under its own agent. A job that waits after its usage limit runs on no agent.
-  const held = new Map<string, WorkerAgent>();
+  const held = new Map<string, Agent>();
   for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
-  const byAgent: Partial<Record<WorkerAgent, number>> = {};
+  const byAgent: Partial<Record<Agent, number>> = {};
   for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   const now = Date.now();
   const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
-  const quiet = (h: WorkerAgent) => poll.noResult?.get(h)?.until ?? 0;
+  const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   const order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
   if (!order.length) {
     const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
@@ -718,7 +740,7 @@ function hostRoom(poll: Poll, role: Role) {
 
 // Capabilities per session provider and agent, read once per watcher run; a provider that does not answer fails its starts.
 const capabilities = new Map<string, Capabilities>();
-function capabilitiesOf(name: string, agent: WorkerAgent): Capabilities {
+function capabilitiesOf(name: string, agent: Agent): Capabilities {
   const k = `${name}\0${agent}`;
   const cached = capabilities.get(k);
   if (cached) return cached;
@@ -742,7 +764,7 @@ const sandboxArgs = (provider: string, sandbox: string) => {
   return [];
 };
 // Live running workers per account id for agent: keeps the newest live job per live(j), matching byAgent in hostRoom.
-function runningByAccount(poll: Poll, agent: WorkerAgent): Record<string, number> {
+function runningByAccount(poll: Poll, agent: Agent): Record<string, number> {
   const held = new Map<string, Job>();
   for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && poll.running.has(live(j))) held.set(live(j), j);
   const counts: Record<string, number> = {};
@@ -1461,7 +1483,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
-type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<Agent, string>; sessionSeen: Map<string, number>; noResult?: Map<Agent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 // The label that lifts the usage caps of its task when a writer adds it (uncapped).
 const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [FROM_MAINTAIN, "A maintain run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
@@ -1549,7 +1571,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<Agent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -2754,9 +2776,9 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
-  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>>; extra: Partial<Record<WorkerAgent, WorkerAgent[]>> }>();
+  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<Agent, number>>; extra: Partial<Record<Agent, Agent[]>> }>();
   // A suite's configurations on one agent, Claude's on a waiting model.
-  const onAgent = (suite: Suite, a: WorkerAgent): Suite => {
+  const onAgent = (suite: Suite, a: Agent): Suite => {
     const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
     return a === 'claude' && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
   };
@@ -2769,16 +2791,16 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
       const named = [...new Set(found.suite.tasks.map((t) => t.repo?.toLowerCase()))];
       const entry = named.length === 1 ? repos.find(([repo]) => repo.toLowerCase() === named[0]) : undefined;
       const tasks = ofSplit(found.suite, 'dev').tasks.length;
-      const runs = Object.fromEntries(WORKERS.map((a) => [a, tasks * onAgent(found.suite, a).configurations.length]));
+      const runs = Object.fromEntries(AGENTS.map((a) => [a, tasks * onAgent(found.suite, a).configurations.length]));
       if (!entry) skip(`the suite ${name} names no one watched repository in its tasks (repo, else a title owner/repo#n)`);
       else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
       else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
       else {
         let repoCfg: Config;
         try { repoCfg = loader(['--repo', entry[0]]); } catch (e) { skip(message(e)); continue; }
-        const extra = Object.fromEntries(WORKERS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
+        const extra = Object.fromEntries(AGENTS.filter((a) => (runs[a] ?? 0) > 0).map((a) => {
           const { reviewer, judge } = diffReviewers(repoCfg.models, a);
-          const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x): x is WorkerAgent => x !== a && (WORKERS as string[]).includes(x)))] : [];
+          const others = reviewer && judge ? [...new Set([reviewer.agent, judge.agent].filter((x) => x !== a))] : [];
           return [a, others];
         }));
         suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs, extra });
@@ -2787,9 +2809,9 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs, extra: s.extra })) } : null;
   const judges = features.judge ? judgesOf() : [];
-  const benchAgents = WORKERS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
+  const benchAgents = AGENTS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
   const extraAgents = [...suites.values()].flatMap((s) => Object.values(s.extra).flat());
-  const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
+  const agents = [...new Set([...benchAgents, ...extraAgents, ...judges.map((j) => j.agent as Agent)])];
   if (!agents.length) return;
   const measured = measure(DIR, agents, () => hostReadings(accountsMap(cfg.accounts)));
   let samples: ReturnType<typeof parseUsageSamples> = null;
@@ -2798,10 +2820,10 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const max = typeof cfg.maxWorkers === 'number' ? cfg.maxWorkers : measured.config?.maxWorkers;
   const workers = Math.min(HARD_MAX, typeof max === 'number' ? max : measured.machine?.cores ?? HARD_MAX);
   const now = Date.now();
-  const left = (agent: WorkerAgent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
-  const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<WorkerAgent, ReturnType<typeof left>>>;
+  const left = (agent: Agent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
+  const leftByAgent = Object.fromEntries(agents.map((a) => [a, left(a)])) as Partial<Record<Agent, ReturnType<typeof left>>>;
   const benchLeft = benchAgents.map((a) => ({ agent: a, left: leftByAgent[a] ?? null }));
-  const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: leftByAgent[j.agent as WorkerAgent] ?? null }));
+  const judgeLeft = judges.map((j) => ({ agent: j.agent as Agent, left: leftByAgent[j.agent as Agent] ?? null }));
   const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites, room: leftByAgent } : null, judgeLeft);
   const chosen = (next?.kind === 'bench' ? benchLeft : judgeLeft).find((j) => j.agent === next?.agent)?.left;
   if (!next || !chosen) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');

@@ -846,7 +846,8 @@ const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 // A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
-// The worker agents of the plugin's providers/agent/contract.mts (WORKERS); the CLI imports no plugin code.
+// The worker agents with a signed-in account to note, of the plugin's providers/agent/contract.mts: OpenCode's API keys are no
+// sign-in. The CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };

@@ -179,6 +179,7 @@ function launch(job: Job, worker: Worker, brief: string) {
 // The worker of start and continue: Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting; Orca starts Codex without --dangerously-bypass-hook-trust.
 function workerFrom(values: { agent?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }) {
   const worker = workerOf(values);
+  refuseOpenCode(worker.agent);
   agent(worker.agent).refuseUntrustedHooks?.();
   if (worker.mode !== undefined) console.error(`--permission-mode ${worker.mode} is ignored: Orca's agent permission setting applies`);
   return worker;
@@ -206,7 +207,7 @@ function start(argv: string[]) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Read from the branch's commit, and the one --merge merges in, before Orca makes a worktree.
-  if (worker.agent === 'codex') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  if (worker.agent === 'codex' || worker.agent === 'opencode') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -343,8 +344,13 @@ function cleanup(id: string, mode: Mode) {
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
+// OpenCode's main interface, which Orca launches, takes no model, and a worker must run the picked one.
+function refuseOpenCode(name: string) {
+  if (name === 'opencode') throw new Error('orca runs no OpenCode worker: OpenCode\'s main interface takes no model; use the plain or terminal session provider');
+}
+
 function capabilities(argv: string[]): Capabilities {
-  capabilitiesAgent(argv);
+  refuseOpenCode(capabilitiesAgent(argv));
   return { permissionMode: false, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false };
 }
 

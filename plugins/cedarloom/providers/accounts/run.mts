@@ -7,7 +7,7 @@ import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { help } from '../../core/help.mts';
-import { WORKERS, type AgentUsage, type WorkerAgent } from '../agent/contract.mts';
+import { AGENTS, type AgentUsage, type Agent } from '../agent/contract.mts';
 import { accountsProvider, AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountLoginCheck, type AccountProviderName, type AccountsConfig } from './contract.mts';
 
 const USAGE = 'usage: node run.mts read [--provider <agent>=<name>]... <claude | codex | antigravity>... | node run.mts check [--provider <agent>=<name>]... <claude | codex | antigravity>';
@@ -16,17 +16,17 @@ const READ_MS = 20_000;
 const SELF = fileURLToPath(import.meta.url);
 
 // The reading of one agent through its accounts provider. Never throws.
-export const readAccount = (name: WorkerAgent, configured?: AccountsConfig, now = Date.now()): Promise<AgentUsage> =>
+export const readAccount = (name: Agent, configured?: AccountsConfig, now = Date.now()): Promise<AgentUsage> =>
   accountsProvider(pickAccountsProvider(name, configured)).read(name, now);
 
 // The login check of one agent through its accounts provider. Never throws.
-export function checkAccounts(name: WorkerAgent, configured?: AccountsConfig): Promise<AccountLoginCheck> {
+export function checkAccounts(name: Agent, configured?: AccountsConfig): Promise<AccountLoginCheck> {
   const p = accountsProvider(pickAccountsProvider(name, configured));
   return p.check ? p.check(name) : Promise.resolve({ provider: p.name, state: 'skipped', text: `${p.name} has no login check` });
 }
 
 // The readings of agents, each read in parallel in a process of its own so a synchronous caller waits at most READ_MS. Never throws.
-export function readAccounts(agents: WorkerAgent[], configured?: AccountsConfig): AgentUsage[] {
+export function readAccounts(agents: Agent[], configured?: AccountsConfig): AgentUsage[] {
   if (!agents.length) return [];
   const flags = configured
     ? Object.entries(configured).flatMap(([a, p]) => (p ? ['--provider', `${a}=${p}`] : []))
@@ -38,28 +38,28 @@ export function readAccounts(agents: WorkerAgent[], configured?: AccountsConfig)
   return agents.map((a) => ({ agent: a, reader: 'providers/accounts/run.mts', state: 'unknown', why: 'the accounts readers failed' }));
 }
 
-function parseCli(argv: string[]): { command: 'read' | 'check'; configured: AccountsConfig; agents: WorkerAgent[] } | null {
+function parseCli(argv: string[]): { command: 'read' | 'check'; configured: AccountsConfig; agents: Agent[] } | null {
   const [command, ...rest] = argv;
   if (command !== 'read' && command !== 'check') return null;
   const configured: AccountsConfig = {};
-  const agents: WorkerAgent[] = [];
+  const agents: Agent[] = [];
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] ?? '';
     if (arg === '--provider') {
       const value = rest[++i] ?? '';
       const eq = value.indexOf('=');
       if (eq <= 0) return null;
-      const a = value.slice(0, eq) as WorkerAgent;
+      const a = value.slice(0, eq) as Agent;
       const p = value.slice(eq + 1) as AccountProviderName;
-      if (!(WORKERS as readonly string[]).includes(a)) return null;
+      if (!(AGENTS as readonly string[]).includes(a)) return null;
       if (!AGENT_ACCOUNTS_PROVIDERS[a].includes(p)) return null;
       if (Object.hasOwn(configured, a)) return null;
       configured[a] = p;
     } else if (arg.startsWith('-')) {
       return null;
     } else {
-      if (!(WORKERS as readonly string[]).includes(arg)) return null;
-      agents.push(arg as WorkerAgent);
+      if (!(AGENTS as readonly string[]).includes(arg)) return null;
+      agents.push(arg as Agent);
     }
   }
   if (!agents.length) return null;
