@@ -8,8 +8,8 @@
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_MERGE, FILLED, GIT_ALIAS, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, runGh } from './github.mts';
+import { CALL_WRITE, CLI_MERGE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
+import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -524,8 +524,17 @@ function gitCategory(args: string[]) {
   return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
 }
 
-// The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
-const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? CLI_MERGE : null);
+// The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config;
+// issue edit and issue split cannot set owner-only labels.
+function cliCategory(args: string[], _command: string, allow: boolean) {
+  if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
+  if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
+    const flag = args[1] === 'edit' ? 'add-label' : 'label';
+    const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
+    if (ownerLabel(labels, allow)) return LABEL;
+  }
+  return null;
+}
 // The category of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 const callCategory = ([capability = '', operation = '']: string[]) =>
   (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;

@@ -85,8 +85,16 @@ export const USAGE = `usage: cedarloom <command>
                                    with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
+  ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
+                                   at least one Check: command fails on origin/HEAD
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
                                    check of a spec; prints the issue's link, else the failures, and files nothing
+  issue view <ref> [--json]        read an issue, its comments and blockers through the configured IssueProvider
+  issue edit <ref> [options]       edit an issue's title, body, labels or milestone through the configured IssueProvider
+  issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
+                                   create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
+  issue block <ref> <blocker> [--remove] [--json]
+                                   add or remove a blocked-by dependency on an issue through the configured IssueProvider
   watch add <owner>                watch every repository of a user or organization on the host
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -132,6 +140,8 @@ export const USAGE = `usage: cedarloom <command>
                                    grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
+  kaizen improve <read|group|rank|file|report> [args...]
+                                   run the kaizen improvement backend (improve.mts) and forward its arguments and exit code
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -177,7 +187,10 @@ export type Command =
   | { name: 'cap'; task: string; value: string }
   | { name: 'take' | 'release'; task: string }
   | { name: 'ready'; issue: string }
+  | { name: 'ready-check'; file: string; redFirst: boolean }
   | { name: 'issue new'; repo: string; file: string }
+  | { name: 'issue'; args: string[] }
+  | { name: 'kaizen improve'; args: string[] }
   | { name: 'config show'; json: boolean }
   | { name: 'config schema' }
   | { name: 'capabilities' }
@@ -240,6 +253,9 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'ext') return ext(argv.slice(1));
+  if (first === 'issue') return issueArgs(argv.slice(1));
+  if (first === 'kaizen') return kaizenArgs(argv.slice(1));
+  if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
@@ -278,10 +294,6 @@ export function parse(argv: string[]): Command {
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
       return { name: 'ready', issue: second };
-    case 'issue':
-      if (second !== 'new' || !fourth) throw new Usage('issue new <owner/repo> <file>');
-      count(4);
-      return { name: 'issue new', repo: repoArg(third), file: resolve(fourth) };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -535,6 +547,45 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   throw new Usage('ext add <git url> [--commit <sha>], ext list [--json] or ext remove <id>');
+}
+
+// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
+function issueArgs(args: string[]): Command {
+  const [sub, ...rest] = args;
+  if ((sub === '--help' || sub === '-h') && !rest.length) return { name: 'help' };
+  if (sub === 'new') {
+    if (rest.length !== 2 || !rest[1]) throw new Usage('issue new <owner/repo> <file>');
+    return { name: 'issue new', repo: repoArg(rest[0]), file: resolve(rest[1]) };
+  }
+  if (sub && ['view', 'edit', 'split', 'block'].includes(sub)) {
+    if (!rest.length) throw new Usage(`issue ${sub}: missing arguments`);
+    return { name: 'issue', args: [sub, ...rest] };
+  }
+  throw new Usage('issue new <owner/repo> <file> | issue view <ref> [--json] | issue edit <ref> [options] | issue split <ref> <file>... [options] | issue block <ref> <blocker> [--remove] [--json]');
+}
+
+// ready-check <file> [--red-first]: forwarded to the plugin's skills/workflow/scripts/text.mts ready.
+function readyCheckArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  let file: string | undefined;
+  let redFirst = false;
+  for (const arg of args) {
+    if (arg === '--red-first' && !redFirst) redFirst = true;
+    else if (!file && arg && !arg.startsWith('-')) file = resolve(arg);
+    else throw new Usage('ready-check <file> [--red-first]');
+  }
+  if (!file) throw new Usage('ready-check <file> [--red-first]');
+  return { name: 'ready-check', file, redFirst };
+}
+
+// kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's skills/kaizen/scripts/improve.mts.
+function kaizenArgs(args: string[]): Command {
+  const [sub, action, ...rest] = args;
+  if ((sub === '--help' || sub === '-h') && !action) return { name: 'help' };
+  if (sub !== 'improve' || !action) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  if ((action === '--help' || action === '-h') && !rest.length) return { name: 'kaizen improve', args: ['--help'] };
+  if (!['read', 'group', 'rank', 'file', 'report'].includes(action)) throw new Usage('kaizen improve <read|group|rank|file|report> [args...]');
+  return { name: 'kaizen improve', args: [action, ...rest] };
 }
 
 // config set's arguments: [--scope <scope>] <key> <value>.
@@ -3355,7 +3406,25 @@ async function main(c: Command) {
     case 'cap': return cap(c.task, c.value);
     case 'take': case 'release': return take(c.name, c.task);
     case 'ready': return ready(c.issue);
+    case 'ready-check': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'issue new': return issueNew(c.repo, c.file);
+    case 'issue': {
+      const out = run(process.execPath, [join(pluginFolder(), 'providers', 'issues', 'issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    case 'kaizen improve': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'scripts', 'improve.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
