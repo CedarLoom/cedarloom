@@ -24,6 +24,7 @@ export const GH_ENV: ProviderEnv = {
 export const GL_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', extra: ['GITLAB_SUBFOLDER'], config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
 export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
 export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the
 // variables of its CLI.
@@ -32,6 +33,7 @@ export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
   gitlab: { experimental: true, guarded: true, env: GL_ENV },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV },
 };
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind
