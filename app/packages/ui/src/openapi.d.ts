@@ -589,6 +589,120 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/agents/role': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AgentRoleEditInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AgentSetup'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/agents/schedule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['AgentScheduleEditInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AgentSetup'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/thresholds': {
     parameters: {
       query?: never;
@@ -3643,22 +3757,65 @@ export interface components {
       }[];
     };
     AgentSetupInput: {
+      repo: string | null;
+      projectHere: boolean;
+      agents: string[];
+      knownModels: {
+        [key: string]: string[];
+      };
       roles: {
         /** @enum {string} */
-        role: 'build' | 'light' | 'review' | 'verifier';
-        agent: string | null;
-        model: string | null;
+        role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
+        reviewer: number | null;
+        candidates: {
+          agent: string;
+          model: string;
+          effort: string | null;
+        }[];
         command: string | null;
-        effort: string | null;
-        layer: string | null;
+        layer: string;
       }[];
+      verifier: {
+        agent: string;
+        model: string;
+        effort: string | null;
+      };
+      schedulesEnabled: boolean;
       automations: {
         run: string;
+        enabled: boolean;
         on: boolean;
-        time: string | null;
+        timeOn: boolean;
+        time: string;
         merges: number | null;
       }[];
     };
+    AgentRoleEditInput: {
+      /** @enum {string} */
+      role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
+      reviewer?: number | null;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      candidates: {
+        agent: string;
+        model: string;
+        effort: string | null;
+      }[];
+    };
+    AgentScheduleEditInput:
+      | {
+          run: string;
+          /** @enum {string} */
+          scope: 'user' | 'local' | 'project';
+          enabled: boolean;
+          at?: string;
+        }
+      | {
+          run: string;
+          /** @enum {string} */
+          scope: 'user' | 'local' | 'project';
+          at: string;
+        };
     AttentionThresholdsInput: {
       stalePollMinutes: number;
       failedTaskHours: number;
@@ -6276,22 +6433,65 @@ export interface components {
       }[];
     };
     AgentSetup: {
+      repo: string | null;
+      projectHere: boolean;
+      agents: string[];
+      knownModels: {
+        [key: string]: string[];
+      };
       roles: {
         /** @enum {string} */
-        role: 'build' | 'light' | 'review' | 'verifier';
-        agent: string | null;
-        model: string | null;
+        role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
+        reviewer: number | null;
+        candidates: {
+          agent: string;
+          model: string;
+          effort: string | null;
+        }[];
         command: string | null;
-        effort: string | null;
-        layer: string | null;
+        layer: string;
       }[];
+      verifier: {
+        agent: string;
+        model: string;
+        effort: string | null;
+      };
+      schedulesEnabled: boolean;
       automations: {
         run: string;
+        enabled: boolean;
         on: boolean;
-        time: string | null;
+        timeOn: boolean;
+        time: string;
         merges: number | null;
       }[];
     };
+    AgentRoleEdit: {
+      /** @enum {string} */
+      role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
+      reviewer?: number | null;
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
+      candidates: {
+        agent: string;
+        model: string;
+        effort: string | null;
+      }[];
+    };
+    AgentScheduleEdit:
+      | {
+          run: string;
+          /** @enum {string} */
+          scope: 'user' | 'local' | 'project';
+          enabled: boolean;
+          at?: string;
+        }
+      | {
+          run: string;
+          /** @enum {string} */
+          scope: 'user' | 'local' | 'project';
+          at: string;
+        };
     AttentionThresholds: {
       stalePollMinutes: number;
       failedTaskHours: number;

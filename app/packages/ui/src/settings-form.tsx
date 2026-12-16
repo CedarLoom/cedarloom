@@ -10,59 +10,60 @@ import {
   Button,
   Code,
   Group,
-  NativeSelect,
   Paper,
-  Radio,
+  SegmentedControl,
   Stack,
+  Switch,
   Text,
-  Textarea,
   TextInput,
   Title,
+  UnstyledButton,
 } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Failed, focused, type Received, refusalText } from './load.tsx';
 import { text } from './message.ts';
-import { type DraftKind, draftKind, draftOf, draftValue } from './setting-draft.ts';
+import { type FieldDraft, knownModelsFromValues, SettingControl } from './setting-control.tsx';
+import {
+  booleanDraftOf,
+  draftKind,
+  draftOf,
+  draftValue,
+  filterSettingFields,
+  listDraftOf,
+  roleDraftOf,
+  roleDraftValue,
+  settingActions,
+  settingSections,
+} from './setting-draft.ts';
 
 type Step = 'idle' | { asked: JsonValue } | 'sending' | { saved: JsonValue } | { failed: string };
 
-// The reason a scope cannot be picked here, or null.
-const unavailable = ({ repo, projectHere }: SettingsRead, scope: ConfigScope): string | null => {
-  if (scope === 'local' && repo === null) return 'no_repo';
-  if (scope === 'project' && !projectHere) return 'not_top';
-  return null;
+const initialDraft = (field: SettingField): FieldDraft => {
+  const kind = draftKind(field.node, field.path);
+  if (kind === 'boolean') return { kind, value: booleanDraftOf(field.value) };
+  if (kind === 'list') return { kind, items: listDraftOf(field.value) };
+  if (kind === 'role') return { kind, role: roleDraftOf(field.path, field.value) };
+  return { kind, text: draftOf(kind, field.value) };
 };
 
-// The scopes to show the settings of, each one the app cannot write here disabled with its reason.
-const ScopePick = ({
-  read,
-  scope,
-  pick,
-}: {
-  read: SettingsRead;
-  scope: ConfigScope;
-  pick: (scope: ConfigScope) => void;
-}): ReactNode => (
-  <Radio.Group<ConfigScope> label={text('ui.settings.scopes')} value={scope} onChange={pick}>
-    <Stack gap="xs" mt="xs">
-      {ConfigScope.options.map((option) => {
-        const reason = unavailable(read, option);
-        return (
-          <Radio
-            key={option}
-            value={option}
-            label={text('ui.feature.scope', { scope: option })}
-            disabled={reason !== null}
-            description={reason === null ? undefined : text('ui.settings.unavailable', { reason })}
-          />
-        );
-      })}
-    </Stack>
-  </Radio.Group>
-);
+const emptyDraft = (field: SettingField): FieldDraft => {
+  const kind = draftKind(field.node, field.path);
+  if (kind === 'boolean') return { kind, value: undefined };
+  if (kind === 'list') return { kind, items: undefined };
+  if (kind === 'role') return { kind, role: { mode: 'unset' } };
+  return { kind, text: '' };
+};
+
+const currentDraftValue = (field: SettingField, draft: FieldDraft): JsonValue | undefined => {
+  if (draft.kind === 'boolean') return draft.value;
+  if (draft.kind === 'list') return draft.items;
+  if (draft.kind === 'role') return roleDraftValue(field.path, draft.role);
+  return draftValue(draft.kind, draft.text);
+};
 
 // What a change of the setting affects, as badges.
 const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =>
@@ -71,54 +72,6 @@ const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =
       {text('ui.settings.effect', { effect })}
     </StatusBadge>
   ));
-
-// The control of a setting's text, labeled with its key.
-const Control = ({
-  kind,
-  field,
-  draft,
-  edit,
-  disabled,
-}: {
-  kind: DraftKind;
-  field: SettingField;
-  draft: string;
-  edit: (draft: string) => void;
-  disabled: boolean;
-}): ReactNode => {
-  const label = <Code fz="inherit">{field.path.join('.')}</Code>;
-  const shared = { label, description: field.node.description, disabled };
-  if (kind === 'boolean' || kind === 'enum') {
-    const values = kind === 'boolean' ? [true, false] : (field.node.enum ?? []);
-    const data = [
-      { value: '', label: text('ui.settings.none') },
-      ...values.map((value) => ({
-        value: JSON.stringify(value),
-        label: typeof value === 'string' ? value : JSON.stringify(value),
-      })),
-    ];
-    return <NativeSelect {...shared} data={data} value={draft} onChange={(event) => edit(event.currentTarget.value)} />;
-  }
-  if (kind === 'json')
-    return (
-      <Textarea
-        {...shared}
-        autosize
-        minRows={1}
-        ff="monospace"
-        value={draft}
-        onChange={(event) => edit(event.currentTarget.value)}
-      />
-    );
-  return (
-    <TextInput
-      {...shared}
-      inputMode={kind === 'string' ? undefined : 'decimal'}
-      value={draft}
-      onChange={(event) => edit(event.currentTarget.value)}
-    />
-  );
-};
 
 // What the scope holds of the setting, the layer that decides it and its default.
 const Held = ({ field }: { field: SettingField }): ReactNode => {
@@ -169,8 +122,7 @@ const Ask = ({
   </Paper>
 );
 
-// Sends a setting's value, or null to remove it, stepping `step` through it; the settings it answers replace the read. It
-// tells whether the change is made.
+// Sends a setting's value, or null to remove it, stepping `step` through it; the settings it answers replace the read.
 const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (step: Step) => void) => {
   const queries = useQueryClient();
   return async (value: JsonValue): Promise<boolean> => {
@@ -183,7 +135,6 @@ const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (ste
         return false;
       }
       step({ saved: value });
-      // A read that started before the change would answer with the settings before it.
       await queries.cancelQueries({ queryKey: ['settings'] });
       queries.setQueryData<Received<SettingsRead>>(['settings'], { answer: { data, response }, kept: null });
       return true;
@@ -194,7 +145,7 @@ const useSet = (client: Api, field: SettingField, scope: ConfigScope, step: (ste
   };
 };
 
-// Save, enabled once the text holds a new value, and Remove where the scope sets the setting.
+// Save appears only when the value changed; Remove stays for keys set in this config.
 const Actions = ({
   field,
   value,
@@ -206,13 +157,16 @@ const Actions = ({
   sending: boolean;
   start: (value: JsonValue) => void;
 }): ReactNode => {
-  const changed = value !== undefined && (field.hidden || JSON.stringify(value) !== JSON.stringify(field.value));
+  const { showSave, showRemove } = settingActions(field, value);
+  if (!showSave && !showRemove) return null;
   return (
     <Group gap="xs">
-      <Button size="xs" loading={sending} disabled={!changed} onClick={() => value !== undefined && start(value)}>
-        {text('ui.settings.save')}
-      </Button>
-      {(field.value !== undefined || field.hidden) && (
+      {showSave && value !== undefined && (
+        <Button size="xs" loading={sending} onClick={() => start(value)}>
+          {text('ui.settings.save')}
+        </Button>
+      )}
+      {showRemove && (
         <Button size="xs" variant="default" disabled={sending} onClick={() => start(null)}>
           {text('ui.settings.remove')}
         </Button>
@@ -232,25 +186,34 @@ const Outcome = ({ step, field, scope }: { step: Step; field: SettingField; scop
   );
 };
 
-// A setting of the scope: its control, what the scope holds, Save and Remove; a change that affects security or merging asks
-// first. A refusal keeps the text entered.
-const Setting = ({ client, field, scope }: { client: Api; field: SettingField; scope: ConfigScope }): ReactNode => {
-  const kind = draftKind(field.node);
-  const [draft, setDraft] = useState(draftOf(kind, field.value));
+interface SettingProps {
+  client: Api;
+  field: SettingField;
+  scope: ConfigScope;
+  knownModels: Record<string, readonly string[]>;
+}
+
+// A setting of the scope: its typed control, what the scope holds, Save (when changed) and Remove; security/merging asks first.
+const Setting = ({ client, field, scope, knownModels }: SettingProps): ReactNode => {
+  const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const [step, setStep] = useState<Step>('idle');
   const set = useSet(client, field, scope, setStep);
-  const value = draftValue(kind, draft);
+  const value = currentDraftValue(field, draft);
   const sending = step === 'sending';
   const send = async (next: JsonValue) => {
-    // A removed value leaves the control empty, a saved one the text entered, and a refusal what it held.
-    if ((await set(next)) && next === null) setDraft('');
+    if ((await set(next)) && next === null) setDraft(emptyDraft(field));
   };
   const start = (next: JsonValue) => (field.effects.length > 0 ? setStep({ asked: next }) : void send(next));
   const asked = typeof step === 'object' && 'asked' in step;
   return (
     <Stack gap={4} align="stretch" role="group" aria-label={field.path.join('.')}>
-      {/* The confirmation sends the value it names, so the text stays as it is while it is open. */}
-      <Control kind={kind} field={field} draft={draft} edit={setDraft} disabled={sending || asked} />
+      <SettingControl
+        field={field}
+        draft={draft}
+        knownModels={knownModels}
+        disabled={sending || asked}
+        onChange={setDraft}
+      />
       <Held field={field} />
       {typeof step === 'object' && 'asked' in step ? (
         <Ask
@@ -268,64 +231,159 @@ const Setting = ({ client, field, scope }: { client: Api; field: SettingField; s
   );
 };
 
-// The settings under one top-level key, with its description and what a change of it affects.
-const Section = ({
-  client,
-  read,
-  name,
-  fields,
-  scope,
-}: {
+interface SectionProps {
   client: Api;
   read: SettingsRead;
   name: string;
   fields: SettingField[];
+  setCount: number;
   scope: ConfigScope;
-}): ReactNode => {
+  knownModels: Record<string, readonly string[]>;
+  forceOpen: boolean;
+}
+
+// Collapsible section for one top-level key, with its count, effects, description and fields.
+const Section = ({ client, read, name, fields, setCount, scope, knownModels, forceOpen }: SectionProps): ReactNode => {
+  const [open, setOpen] = useState(true);
+  const expanded = forceOpen || open;
   const id = `settings-${name}`;
+  const panelId = `settings-panel-${name}`;
   const top = settingSection(read.schema, name, scope);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
       <Stack gap="sm">
-        <Group gap="sm">
-          <Title order={2} size="h4" id={id}>
-            <Code fz="inherit">{name}</Code>
-          </Title>
-          <Effects effects={fields[0]?.effects ?? []} />
-        </Group>
-        {top?.description !== undefined && fields.length > 1 && <Text>{top.description}</Text>}
-        {fields.map((field) => (
-          // Another scope starts the field afresh from its value.
-          <Setting key={`${scope} ${field.path.join('.')}`} client={client} field={field} scope={scope} />
-        ))}
+        <UnstyledButton
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          onClick={() => setOpen((now) => !now)}
+          w="100%"
+        >
+          <Group gap="sm" justify="space-between" wrap="wrap">
+            <Group gap="xs">
+              {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+              <Title order={2} size="h4" id={id}>
+                <Code fz="inherit">{name}</Code>
+              </Title>
+              <Effects effects={fields[0]?.effects ?? []} />
+            </Group>
+            <Text size="xs" c="dimmed">
+              {text('ui.settings.section-count', { set: setCount, total: fields.length })}
+            </Text>
+          </Group>
+        </UnstyledButton>
+        {expanded && (
+          <Stack gap="md" id={panelId}>
+            {top?.description !== undefined && fields.length > 1 && <Text size="sm">{top.description}</Text>}
+            {fields.map((field) => (
+              <Setting
+                key={`${scope} ${field.path.join('.')}`}
+                client={client}
+                field={field}
+                scope={scope}
+                knownModels={knownModels}
+              />
+            ))}
+          </Stack>
+        )}
       </Stack>
     </Paper>
   );
 };
 
+// Compact segmented config layer picker, disabling unavailable layers with a short note.
+const CompactScopePick = ({
+  read,
+  scope,
+  pick,
+}: {
+  read: SettingsRead;
+  scope: ConfigScope;
+  pick: (scope: ConfigScope) => void;
+}): ReactNode => {
+  const data = ConfigScope.options.map((option) => ({
+    value: option,
+    label: text('ui.settings.scope-short', { scope: option }),
+    disabled: (option === 'local' && read.repo === null) || (option === 'project' && !read.projectHere),
+  }));
+  const unavailableNotes = [
+    read.repo === null ? text('ui.settings.unavailable', { reason: 'no_repo' }) : null,
+    read.projectHere ? null : text('ui.settings.unavailable', { reason: 'not_top' }),
+  ].filter((note): note is string => note !== null);
+  return (
+    <Stack gap={4}>
+      <Group gap="sm" align="center" wrap="wrap">
+        <Text size="sm" fw={500} id="settings-scope-label">
+          {text('ui.settings.scopes')}
+        </Text>
+        <SegmentedControl
+          aria-labelledby="settings-scope-label"
+          size="xs"
+          data={data}
+          value={scope}
+          onChange={(value) => {
+            const parsed = ConfigScope.safeParse(value);
+            if (parsed.success) pick(parsed.data);
+          }}
+        />
+      </Group>
+      {unavailableNotes.map((note) => (
+        <Text key={note} size="xs" c="dimmed">
+          {note}
+        </Text>
+      ))}
+    </Stack>
+  );
+};
+
 /**
- * The Settings tab: each setting of cedarloom's config schema a scope may set, by its top-level key, with its value in the
- * scope, the layer that decides it, its default and what it affects; Save runs `cedarloom config set --scope <scope> <key>
- * <JSON value>`, Remove the same with null, after a confirmation where it affects security or merging.
+ * The All settings tab: schema-driven typed inputs (toggle, enum, number, text, list, model role candidate editor),
+ * searchable and collapsible sections, a set-only filter, a compact segmented config picker, and Save shown only when
+ * changed, writing through `cedarloom config set` with security/merge confirmations.
  */
 export const SettingsForm = ({ client, read }: { client: Api; read: SettingsRead }): ReactNode => {
   const [scope, setScope] = useState<ConfigScope>('user');
-  const fields = settingFields(read, scope);
-  const names = [...new Set(fields.map(({ path }) => path[0] ?? ''))];
+  const [query, setQuery] = useState('');
+  const [setOnly, setSetOnly] = useState(false);
+  const visible = filterSettingFields(settingFields(read, scope), { query, setOnly });
+  const sections = settingSections(visible);
+  const knownModels = knownModelsFromValues(read.values.user);
   return (
-    <Stack>
+    <Stack gap="md">
       <Text>{text('ui.settings.all')}</Text>
-      <ScopePick read={read} scope={scope} pick={setScope} />
-      {names.map((name) => (
-        <Section
-          key={name}
-          client={client}
-          read={read}
-          name={name}
-          fields={fields.filter(({ path }) => path[0] === name)}
-          scope={scope}
+      <CompactScopePick read={read} scope={scope} pick={setScope} />
+      <Group gap="md" align="flex-end" wrap="wrap">
+        <TextInput
+          label={text('ui.settings.search')}
+          placeholder={text('ui.settings.search-placeholder')}
+          size="xs"
+          w={280}
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
         />
-      ))}
+        <Switch
+          label={text('ui.settings.set-only')}
+          checked={setOnly}
+          onChange={(event) => setSetOnly(event.currentTarget.checked)}
+          pb={4}
+        />
+      </Group>
+      {sections.length === 0 ? (
+        <Text c="dimmed">{text('ui.settings.no-matches')}</Text>
+      ) : (
+        sections.map(({ name, fields, setCount }) => (
+          <Section
+            key={name}
+            client={client}
+            read={read}
+            name={name}
+            fields={fields}
+            setCount={setCount}
+            scope={scope}
+            knownModels={knownModels}
+            forceOpen={query.trim() !== ''}
+          />
+        ))
+      )}
     </Stack>
   );
 };

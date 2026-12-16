@@ -1,4 +1,6 @@
 import {
+  AgentRoleEdit,
+  AgentScheduleEdit,
   AgentSetup,
   AttentionThresholds,
   BenchAdd,
@@ -47,6 +49,8 @@ import {
   WatcherRuns,
 } from '@cedarloom/core';
 import {
+  agentRoleSet,
+  agentScheduleSet,
   agentSetup,
   attentionThresholds,
   benchAdd,
@@ -116,6 +120,8 @@ export interface Machine {
 const BODIES = {
   config: ConfigCompare.meta({ id: 'ConfigCompare' }),
   agents: AgentSetup.meta({ id: 'AgentSetup' }),
+  agentRole: AgentRoleEdit.meta({ id: 'AgentRoleEdit' }),
+  agentSchedule: AgentScheduleEdit.meta({ id: 'AgentScheduleEdit' }),
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
@@ -190,6 +196,23 @@ const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
   );
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
+};
+
+// GET /api/agents: model roles and scheduled runs. POST /api/agents/role and /schedule: writes through cedarloom config set.
+const agentRoutes = (app: FastifyInstance, { exec, projectHere, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/agents', read(BODIES.agents), async (_req, reply) =>
+    answer(reply, await agentSetup(exec, projectHere)),
+  );
+  const role = { schema: { body: BODIES.agentRole, response: { 200: BODIES.agents, ...ERRORS } } };
+  routes.post('/api/agents/role', role, async ({ body }, reply) =>
+    answer(reply, await agentRoleSet(exec, projectHere, body)),
+  );
+  const schedule = { schema: { body: BODIES.agentSchedule, response: { 200: BODIES.agents, ...ERRORS } } };
+  routes.post('/api/agents/schedule', schedule, async ({ body }, reply) =>
+    answer(reply, await agentScheduleSet(exec, projectHere, body)),
+  );
 };
 
 // GET /api/features: each feature switch and its state. POST /api/features/switch: turns one on or off in a config scope.
@@ -394,7 +417,7 @@ export const watcherRoutes = (
   const { refuse, answer, kept } = replies(machine.version);
   const config = lastAnswer(() => configCompare(exec), machine.now);
   routes.get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await config()));
-  routes.get('/api/agents', read(BODIES.agents), async (_req, reply) => answer(reply, await agentSetup(exec)));
+  agentRoutes(app, machine);
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),
   );

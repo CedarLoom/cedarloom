@@ -241,7 +241,7 @@ msgstr "From cedarloom report: what your agents did in the window, across Claude
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, user, local or project."
+msgstr "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"
@@ -250,6 +250,90 @@ msgstr "{section, select, roles {Model roles} other {Scheduled runs}}"
 #. js-lingui-explicit-id
 msgid "ui.agents.state"
 msgstr "{state, select, on {On} other {Off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.scopes"
+msgstr "Config layer to write"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.layer"
+msgstr "Set by {layer}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.order-hint"
+msgstr "First agent runs first."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.model"
+msgstr "Model"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.effort"
+msgstr "Effort"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.move-up"
+msgstr "Move up"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.move-down"
+msgstr "Move down"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.remove-agent"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.add-agent"
+msgstr "Add agent"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.reset"
+msgstr "Reset"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-saved"
+msgstr "Saved {role} in the {scope} config."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.verifier"
+msgstr "Derived from the build role; edit build to change it."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.command-reviewer"
+msgstr "Command reviewer (read-only)"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.enabled"
+msgstr "Enabled"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.day"
+msgstr "Day"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.day-group"
+msgstr "{group, select, weekly {Weekly} biweekly {Every 2 weeks} other {Monthly}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.time"
+msgstr "Time"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.merges"
+msgstr "Merge trigger: every {count} merges"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.schedules-off"
+msgstr "Scheduled runs are switched off globally (schedules.enabled is false)."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.schedule-saved"
+msgstr "Saved {run} in the {scope} config."
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"
@@ -946,6 +1030,46 @@ msgstr "Make the change"
 #. js-lingui-explicit-id
 msgid "ui.settings.save"
 msgstr "Save"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.search"
+msgstr "Search settings"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.search-placeholder"
+msgstr "Filter by key or description"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.set-only"
+msgstr "Only set in this config"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.no-matches"
+msgstr "No settings match the current filter."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.section-count"
+msgstr "{set, plural, =0 {{total} settings} other {{set} of {total} set}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.list-add"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.list-item"
+msgstr "New item for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-mode"
+msgstr "Mode for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-mode-option"
+msgstr "{mode, select, unset {Not set} grade {Grade} other {Custom candidates}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-grade"
+msgstr "Grade for {key}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.remove"

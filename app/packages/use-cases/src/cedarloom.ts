@@ -1,5 +1,9 @@
 import {
+  type AgentRoleEdit,
+  type AgentScheduleEdit,
+  agentScopeRefusal,
   type AgentSetup,
+  agentSetupOf,
   type BenchAdd,
   type BenchCandidate,
   BenchScope,
@@ -24,6 +28,7 @@ import {
   type Finding,
   type Flow,
   flowWaits,
+  formatCandidates,
   type JsonValue,
   Improvements,
   JobRows,
@@ -48,6 +53,7 @@ import {
   type Report,
   Resources,
   ResourcesPast,
+  roleAllowedInProject,
   RubricScores,
   SchemaNode,
   ScoreEstimate,
@@ -151,45 +157,103 @@ const whole = async <T>(
 export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
   whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
 
-type RoleRow = AgentSetup['roles'][number];
-const candidate = (
-  role: RoleRow['role'],
-  { agent, model, effort }: ConfigShow['verifier'],
-  layer: RoleRow['layer'],
-): RoleRow => ({ role, agent, model, command: null, effort: effort ?? null, layer });
-
 /** Each model role and scheduled run, from `cedarloom config show --json`. */
-export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
+export const agentSetup = async (exec: Exec, projectHere = false): Promise<Opened<AgentSetup>> => {
   const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
-  if (!read.ok) return read;
-  const { models, verifier, schedules } = read.value;
-  const roles = [
-    ...(['build', 'light'] as const).flatMap((role) =>
-      models[role].candidates.map((c) => candidate(role, c, models[role].layer)),
-    ),
-    ...models.review.flatMap((reviewer) =>
-      'command' in reviewer
-        ? [
-            {
-              role: 'review' as const,
-              agent: null,
-              model: null,
-              command: reviewer.command,
-              effort: null,
-              layer: reviewer.layer,
-            },
-          ]
-        : reviewer.candidates.map((c) => candidate('review', c, reviewer.layer)),
-    ),
-    candidate('verifier', verifier, null),
-  ];
-  const automations = Object.entries(schedules.runs).map(([run, { enabled, time, merges }]) => ({
-    run,
-    on: schedules.enabled && enabled && (time.on || merges.on),
-    time: time.on ? time.at : null,
-    merges: merges.on ? merges.count : null,
-  }));
-  return { ok: true, value: { roles, automations } };
+  return read.ok ? { ok: true, value: agentSetupOf(read.value, projectHere) } : read;
+};
+
+/**
+ * Sets a model role's ordered candidates in a config scope through `cedarloom config set`, keeping other reviewers of
+ * `models.review` intact, and answers with the updated agent setup.
+ */
+export const agentRoleSet = async (
+  exec: Exec,
+  projectHere: boolean,
+  edit: AgentRoleEdit,
+): Promise<Opened<AgentSetup>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
+  if (!shown.ok) return shown;
+  const key = `models.${edit.role}`;
+  const refusal = agentScopeRefusal(
+    { repo: shown.value.repo, projectHere },
+    edit.scope,
+    key,
+    roleAllowedInProject(edit.role),
+  );
+  if (refusal !== null) return { ok: false, refusal };
+  let value: string;
+  if (edit.role === 'review') {
+    const index = edit.reviewer ?? 0;
+    const target = shown.value.models.review[index];
+    if (target === undefined || 'command' in target)
+      return { ok: false, refusal: { code: 'setting.unknown', params: { key } } };
+    const nextReview = shown.value.models.review.map((entry, at) => {
+      if (at === index) return formatCandidates(edit.candidates);
+      return 'command' in entry
+        ? { command: entry.command }
+        : formatCandidates(
+            entry.candidates.map(({ agent, model, effort }) => ({ agent, model, effort: effort ?? null })),
+          );
+    });
+    value = JSON.stringify(nextReview);
+  } else {
+    if (edit.reviewer !== undefined && edit.reviewer !== null)
+      return { ok: false, refusal: { code: 'setting.unknown', params: { key } } };
+    value = JSON.stringify(formatCandidates(edit.candidates));
+  }
+  const set = await configSet(exec, edit.scope, key, value);
+  return set.ok ? agentSetup(exec, projectHere) : set;
+};
+
+// Runs each `[key, value]` through `cedarloom config set` in order, stopping at the first refusal.
+const configSetAll = async (
+  exec: Exec,
+  scope: ConfigScope,
+  writes: readonly [string, string][],
+): Promise<Opened<null>> => {
+  const [first, ...rest] = writes;
+  if (first === undefined) return { ok: true, value: null };
+  const set = await configSet(exec, scope, first[0], first[1]);
+  return set.ok ? configSetAll(exec, scope, rest) : set;
+};
+
+// Keys to write for a scheduled run edit, enabling `time.on` outside project scope when needed so a schedule takes effect.
+const scheduleWrites = (
+  prefix: string,
+  edit: AgentScheduleEdit,
+  current: ConfigShow['schedules']['runs'][string],
+): [string, string][] => {
+  const writes: [string, string][] = [];
+  const enabled = 'enabled' in edit ? edit.enabled : undefined;
+  if (enabled !== undefined) writes.push([`${prefix}.enabled`, String(enabled)]);
+  if (edit.at !== undefined) writes.push([`${prefix}.time.at`, JSON.stringify(edit.at)]);
+  const needsTimeOn =
+    edit.scope !== 'project' && !current.time.on && (edit.at !== undefined || (enabled === true && !current.merges.on));
+  if (needsTimeOn) writes.push([`${prefix}.time.on`, 'true']);
+  return writes;
+};
+
+/**
+ * Updates a scheduled run's enabled switch and/or day and time in a config scope through `cedarloom config set`, and
+ * answers with the updated agent setup.
+ */
+export const agentScheduleSet = async (
+  exec: Exec,
+  projectHere: boolean,
+  edit: AgentScheduleEdit,
+): Promise<Opened<AgentSetup>> => {
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
+  if (!shown.ok) return shown;
+  const prefix = `schedules.runs.${edit.run}`;
+  const current = Object.hasOwn(shown.value.schedules.runs, edit.run)
+    ? shown.value.schedules.runs[edit.run]
+    : undefined;
+  if (current === undefined) return { ok: false, refusal: { code: 'setting.unknown', params: { key: prefix } } };
+  const refusal = agentScopeRefusal({ repo: shown.value.repo, projectHere }, edit.scope, prefix);
+  if (refusal !== null) return { ok: false, refusal };
+  const set = await configSetAll(exec, edit.scope, scheduleWrites(prefix, edit, current));
+  return set.ok ? agentSetup(exec, projectHere) : set;
 };
 
 /**

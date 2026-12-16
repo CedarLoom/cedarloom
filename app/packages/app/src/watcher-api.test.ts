@@ -1124,3 +1124,46 @@ describe('settings apply refusals', () => {
     expect(ran).toEqual([]);
   });
 });
+
+describe('agents edit routes', () => {
+  const show = readFileSync(new URL('../../use-cases/src/fixtures/config-show.json', import.meta.url), 'utf8');
+
+  it('agents role edit: POST /api/agents/role writes through cedarloom config set and answers the updated setup', async () => {
+    const value = JSON.stringify([{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }]);
+    const line = `cedarloom config set --scope user models.build ${value}`;
+    const { send, ran } = await served({ [SHOW]: show, [line]: 'written\n' });
+    const [status, body] = await send('POST', '/api/agents/role', {
+      role: 'build',
+      scope: 'user',
+      candidates: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }],
+    });
+    expect(status).toBe(200);
+    expect(body.projectHere).toBe(true);
+    expect(body.repo).toBe('acme/app');
+    expect(ran).toEqual([SHOW, line, SHOW]);
+  });
+
+  it('agents schedule edit: POST /api/agents/schedule writes enabled and time.at and refuses unknown runs with 409', async () => {
+    const enabledLine = 'cedarloom config set --scope local schedules.runs.maintain.enabled false';
+    const timeLine = 'cedarloom config set --scope local schedules.runs.maintain.time.at "Wed 07:15"';
+    const { send, ran } = await served({ [SHOW]: show, [enabledLine]: 'written\n', [timeLine]: 'written\n' });
+    const [status] = await send('POST', '/api/agents/schedule', {
+      run: 'maintain',
+      scope: 'local',
+      enabled: false,
+      at: 'Wed 07:15',
+    });
+    expect(status).toBe(200);
+    expect(ran).toEqual([SHOW, enabledLine, timeLine, SHOW]);
+
+    const [refusedStatus, refusedBody] = await send('POST', '/api/agents/schedule', {
+      run: 'unknown',
+      scope: 'user',
+      enabled: false,
+    });
+    expect([refusedStatus, refusedBody]).toEqual([
+      409,
+      { code: 'setting.unknown', params: { key: 'schedules.runs.unknown' } },
+    ]);
+  });
+});

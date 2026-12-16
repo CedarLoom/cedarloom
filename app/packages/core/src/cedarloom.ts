@@ -23,36 +23,9 @@ export type ConfigCompare = z.infer<typeof ConfigCompare>;
 export const ConfigLayer = z.enum(['default', 'user', 'local', 'project']);
 export type ConfigLayer = z.infer<typeof ConfigLayer>;
 
-// The config layer that set a role: default, user, local or project since cedarloom 0.36.0, default, machine, local or committed before.
-const Layer = z.string();
-
 /** The scopes `cedarloom config set --scope` writes: the user config, its entry of the repository here, the repository's cedarloom.json. */
 export const ConfigScope = ConfigLayer.exclude(['default']);
 export type ConfigScope = z.infer<typeof ConfigScope>;
-const Candidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
-const Role = z.object({ candidates: z.array(Candidate), layer: Layer });
-
-/** `cedarloom config show --json`: the model of each role with the config layer that set it, and the scheduled runs. */
-export const ConfigShow = z.object({
-  models: z.object({
-    build: Role,
-    light: Role,
-    review: z.array(z.union([Role, z.object({ command: z.string(), layer: Layer })])),
-  }),
-  verifier: Candidate,
-  schedules: z.object({
-    enabled: z.boolean(),
-    runs: z.record(
-      z.string(),
-      z.object({
-        enabled: z.boolean(),
-        time: z.object({ on: z.boolean(), at: z.string() }),
-        merges: z.object({ on: z.boolean(), count: z.int() }),
-      }),
-    ),
-  }),
-});
-export type ConfigShow = z.infer<typeof ConfigShow>;
 
 /**
  * When Home marks the watcher's last poll and a task that gave up red: past these minutes, within these hours; and an
@@ -79,27 +52,6 @@ export const ConfigThresholds = z
       .default(THRESHOLD_DEFAULTS),
   })
   .transform(({ app }) => app);
-
-/**
- * The agents: a row per model candidate of each role, a command reviewer's with its command in place of agent and model, and the
- * verifier without a layer; a row per scheduled run, on while the schedules, the run and one of its triggers are.
- */
-export const AgentSetup = z.strictObject({
-  roles: z.array(
-    z.strictObject({
-      role: z.enum(['build', 'light', 'review', 'verifier']),
-      agent: z.string().nullable(),
-      model: z.string().nullable(),
-      command: z.string().nullable(),
-      effort: z.string().nullable(),
-      layer: Layer.nullable(),
-    }),
-  ),
-  automations: z.array(
-    z.strictObject({ run: z.string(), on: z.boolean(), time: z.string().nullable(), merges: z.int().nullable() }),
-  ),
-});
-export type AgentSetup = z.infer<typeof AgentSetup>;
 
 /** `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page. */
 export const OwnerSteps = z.object({

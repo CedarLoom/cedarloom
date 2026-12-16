@@ -1,11 +1,34 @@
 {
   "messages": {
     "ui.again": ["Erneut versuchen"],
-    "ui.agents.intro": [
-      "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, user, local oder project."
+    "ui.agents.add-agent": ["Agent hinzufügen"],
+    "ui.agents.agent": ["Agent"],
+    "ui.agents.command-reviewer": ["Befehls-Prüfer (schreibgeschützt)"],
+    "ui.agents.day": ["Tag"],
+    "ui.agents.day-group": [
+      ["group", "select", { "weekly": ["Wöchentlich"], "biweekly": ["Alle 2 Wochen"], "other": ["Monatlich"] }]
     ],
+    "ui.agents.effort": ["Aufwand"],
+    "ui.agents.enabled": ["Aktiviert"],
+    "ui.agents.intro": [
+      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand sowie für jeden geplanten Lauf Zustand und Zeitplan. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
+    ],
+    "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
+    "ui.agents.merges": ["Merge-Auslöser: alle ", ["count"], " Merges"],
+    "ui.agents.model": ["Modell"],
+    "ui.agents.move-down": ["Nach unten"],
+    "ui.agents.move-up": ["Nach oben"],
+    "ui.agents.order-hint": ["Der erste Agent läuft zuerst."],
+    "ui.agents.remove-agent": ["Entfernen"],
+    "ui.agents.reset": ["Zurücksetzen"],
+    "ui.agents.role-saved": [["role"], " in der ", ["scope"], "-Konfiguration gespeichert."],
+    "ui.agents.schedule-saved": [["run"], " in der ", ["scope"], "-Konfiguration gespeichert."],
+    "ui.agents.schedules-off": ["Geplante Läufe sind global ausgeschaltet (schedules.enabled ist false)."],
+    "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
     "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.agents.time": ["Uhrzeit"],
+    "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
     "ui.attention.group": [
       [
         "kind",
@@ -1424,9 +1447,17 @@
     "ui.settings.intro": [
       "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
     ],
+    "ui.settings.list-add": ["Hinzufügen"],
+    "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
     "ui.settings.model": ["Ruft ein Modell auf"],
+    "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
     "ui.settings.none": ["Nicht gesetzt"],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.role-grade": ["Stufe für ", ["key"]],
+    "ui.settings.role-mode": ["Modus für ", ["key"]],
+    "ui.settings.role-mode-option": [
+      ["mode", "select", { "unset": ["Nicht gesetzt"], "grade": ["Stufe"], "other": ["Eigene Kandidaten"] }]
+    ],
     "ui.settings.save": ["Speichern"],
     "ui.settings.saved": [
       [
@@ -1453,6 +1484,12 @@
       ["scope", "select", { "user": ["Benutzer"], "local": ["Lokal"], "other": ["Projekt"] }]
     ],
     "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
+    "ui.settings.search": ["Einstellungen suchen"],
+    "ui.settings.search-placeholder": ["Nach Schlüssel oder Beschreibung filtern"],
+    "ui.settings.section-count": [
+      ["set", "plural", { "0": [["total"], " Einstellungen"], "other": [["set"], " von ", ["total"], " gesetzt"] }]
+    ],
+    "ui.settings.set-only": ["Nur in dieser Konfiguration gesetzte"],
     "ui.settings.source": [
       [
         "layer",

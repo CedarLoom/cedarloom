@@ -241,7 +241,7 @@ msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Cl
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, user, local oder project."
+msgstr "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand sowie für jeden geplanten Lauf Zustand und Zeitplan. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"
@@ -250,6 +250,90 @@ msgstr "{section, select, roles {Modellrollen} other {Geplante Läufe}}"
 #. js-lingui-explicit-id
 msgid "ui.agents.state"
 msgstr "{state, select, on {An} other {Aus}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.scopes"
+msgstr "Konfigurationsebene für Änderungen"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.layer"
+msgstr "Gesetzt durch {layer}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.order-hint"
+msgstr "Der erste Agent läuft zuerst."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.model"
+msgstr "Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.effort"
+msgstr "Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.move-up"
+msgstr "Nach oben"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.move-down"
+msgstr "Nach unten"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.remove-agent"
+msgstr "Entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.add-agent"
+msgstr "Agent hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.reset"
+msgstr "Zurücksetzen"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-saved"
+msgstr "{role} in der {scope}-Konfiguration gespeichert."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.verifier"
+msgstr "Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.command-reviewer"
+msgstr "Befehls-Prüfer (schreibgeschützt)"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.enabled"
+msgstr "Aktiviert"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.day"
+msgstr "Tag"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.day-group"
+msgstr "{group, select, weekly {Wöchentlich} biweekly {Alle 2 Wochen} other {Monatlich}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.time"
+msgstr "Uhrzeit"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.merges"
+msgstr "Merge-Auslöser: alle {count} Merges"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.schedules-off"
+msgstr "Geplante Läufe sind global ausgeschaltet (schedules.enabled ist false)."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.schedule-saved"
+msgstr "{run} in der {scope}-Konfiguration gespeichert."
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"
@@ -946,6 +1030,46 @@ msgstr "Änderung ausführen"
 #. js-lingui-explicit-id
 msgid "ui.settings.save"
 msgstr "Speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.search"
+msgstr "Einstellungen suchen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.search-placeholder"
+msgstr "Nach Schlüssel oder Beschreibung filtern"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.set-only"
+msgstr "Nur in dieser Konfiguration gesetzte"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.no-matches"
+msgstr "Keine Einstellungen passen zum aktuellen Filter."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.section-count"
+msgstr "{set, plural, =0 {{total} Einstellungen} other {{set} von {total} gesetzt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.list-add"
+msgstr "Hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.list-item"
+msgstr "Neuer Eintrag für {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-mode"
+msgstr "Modus für {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-mode-option"
+msgstr "{mode, select, unset {Nicht gesetzt} grade {Stufe} other {Eigene Kandidaten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-grade"
+msgstr "Stufe für {key}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.remove"

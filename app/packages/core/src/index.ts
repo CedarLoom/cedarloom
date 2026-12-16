@@ -1,4 +1,25 @@
 export {
+  addCandidate,
+  AgentRoleEdit,
+  AgentScheduleEdit,
+  agentScopeRefusal,
+  AgentSetup,
+  agentSetupOf,
+  type AutomationRun,
+  BIWEEKLY_DAYS,
+  ConfigShow,
+  EFFORT_LEVELS,
+  formatCandidates,
+  formatScheduleAt,
+  MONTHLY_DAYS,
+  parseScheduleAt,
+  removeCandidate,
+  reorderCandidates,
+  type RoleGroup,
+  roleAllowedInProject,
+  WEEKDAYS,
+} from './agents.ts';
+export {
   ApplyRefusal,
   DoctorReport,
   DoctorResult,
@@ -20,7 +41,6 @@ export {
   OwnerAskBypass,
 } from './choices.ts';
 export {
-  AgentSetup,
   AttentionThresholds,
   BenchAdd,
   BenchCandidate,
@@ -34,7 +54,6 @@ export {
   ConfigCompare,
   ConfigFeatures,
   ConfigScope,
-  ConfigShow,
   ConfigThresholds,
   CostReport,
   CostWindow,

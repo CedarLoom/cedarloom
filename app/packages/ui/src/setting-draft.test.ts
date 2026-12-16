@@ -1,5 +1,82 @@
+import { type SchemaNode, type SettingsRead, settingFields } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
-import { draftKind, draftValue } from './setting-draft.ts';
+import {
+  booleanDraftOf,
+  draftKind,
+  draftValue,
+  filterSettingFields,
+  listDraftOf,
+  listItemChoices,
+  roleDraftOf,
+  roleDraftValue,
+  settingActions,
+  settingSections,
+  stringSuggestions,
+} from './setting-draft.ts';
+
+const roleSchema: SchemaNode = { anyOf: [{ enum: ['fast', 'standard', 'frontier'] }, { type: 'array' }] };
+
+const schema: SchemaNode = {
+  type: 'object',
+  properties: {
+    models: {
+      'x-scopes': ['user', 'local', 'project'],
+      properties: { build: roleSchema, review: roleSchema, light: roleSchema },
+    },
+    merge: { type: 'boolean', default: false, 'x-scopes': ['user', 'local', 'project'] },
+    mode: { enum: ['here', 'away'], 'x-scopes': ['user', 'local'] },
+    workerPermissionMode: { enum: ['default', 'auto', 'dontAsk'], 'x-scopes': ['user'] },
+    daysKept: { type: 'integer', minimum: 1, 'x-scopes': ['user', 'local'] },
+    usage: {
+      'x-scopes': ['user'],
+      properties: { lines: { properties: { claude: { properties: { fiveHour: { type: 'number' } } } } } },
+    },
+    readyIssues: {
+      'x-scopes': ['user', 'local'],
+      properties: { label: { type: 'string', description: 'Issue label that starts workers.' } },
+    },
+    session: {
+      'x-scopes': ['user'],
+      anyOf: [{ enum: ['plain', 'terminal', 'orca'] }, { type: 'string' }],
+    },
+    sensitivePaths: { type: 'array', items: { type: 'string' }, 'x-scopes': ['user', 'local', 'project'] },
+    agents: {
+      type: 'array',
+      items: { enum: ['claude', 'codex', 'antigravity', 'opencode'] },
+      'x-scopes': ['user'],
+    },
+    schedules: {
+      'x-scopes': ['user', 'local'],
+      properties: { runs: { properties: { maintain: { properties: { models: { type: 'array' } } } } } },
+    },
+    watch: {
+      'x-scopes': ['user'],
+      properties: { logDays: { type: 'integer', description: 'Days to keep watcher logs.' } },
+    },
+    notify: {
+      'x-scopes': ['user'],
+      properties: { ntfy: { type: 'string', description: 'The https URL of an ntfy topic.' } },
+    },
+  },
+};
+
+const read: SettingsRead = {
+  schema,
+  values: {
+    user: {
+      merge: false,
+      daysKept: 14,
+      sensitivePaths: ['infra'],
+      models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    },
+    local: { mode: 'away' },
+    project: { merge: true },
+  },
+  hidden: { user: ['notify.ntfy'], local: [], project: [] },
+  sources: { merge: 'user', daysKept: 'user' },
+  repo: 'acme/app',
+  projectHere: true,
+};
 
 describe('settings apply: the value a control sends', () => {
   it('sends text as a string, a choice and JSON as their value, and a number only of its kind', () => {
@@ -17,5 +94,102 @@ describe('settings apply: the value a control sends', () => {
     expect(draftValue('integer', ' ')).toBeUndefined();
     expect(draftValue('json', '{ "ui": ')).toBeUndefined();
     expect(draftValue('enum', '')).toBeUndefined();
+  });
+});
+
+describe('all settings typed inputs', () => {
+  it('picks toggle, enum choice, number, text, list, model role or json from the config schema', () => {
+    const fields = new Map(settingFields(read, 'user').map((field) => [field.path.join('.'), field]));
+    const kindOf = (key: string) => {
+      const field = fields.get(key);
+      if (field === undefined) throw new Error(`missing field ${key}`);
+      return draftKind(field.node, field.path);
+    };
+    expect(kindOf('merge')).toBe('boolean');
+    expect(kindOf('workerPermissionMode')).toBe('enum');
+    expect(kindOf('daysKept')).toBe('integer');
+    expect(kindOf('usage.lines.claude.fiveHour')).toBe('number');
+    expect(kindOf('readyIssues.label')).toBe('string');
+    expect(kindOf('session')).toBe('string');
+    expect(kindOf('sensitivePaths')).toBe('list');
+    expect(kindOf('agents')).toBe('list');
+    expect(kindOf('models.build')).toBe('role');
+    expect(kindOf('models.review')).toBe('role');
+    expect(kindOf('schedules.runs.maintain.models')).toBe('role');
+    const nodeOf = (key: string) => fields.get(key)?.node ?? {};
+    expect(stringSuggestions(nodeOf('session'))).toEqual(['plain', 'terminal', 'orca']);
+    expect(listItemChoices(nodeOf('agents'))).toEqual(['claude', 'codex', 'antigravity', 'opencode']);
+    expect(booleanDraftOf(false)).toBe(false);
+    expect(booleanDraftOf(undefined)).toBeUndefined();
+    expect(listDraftOf(['a', 'b'])).toEqual(['a', 'b']);
+  });
+
+  it('round-trips model role grades and ordered candidates, including single-reviewer models.review', () => {
+    expect(roleDraftOf(['models', 'build'], 'frontier')).toEqual({ mode: 'grade', grade: 'frontier' });
+    expect(roleDraftValue(['models', 'build'], { mode: 'grade', grade: 'standard' })).toBe('standard');
+    const buildDraft = roleDraftOf(['models', 'build'], [{ agent: 'claude', model: 'opus', effort: 'high' }]);
+    expect(buildDraft).toEqual({
+      mode: 'candidates',
+      candidates: [{ agent: 'claude', model: 'opus', effort: 'high' }],
+    });
+    expect(
+      roleDraftValue(['models', 'build'], {
+        mode: 'candidates',
+        candidates: [{ agent: 'antigravity', model: 'gemini-4-neon-high', effort: null }],
+      }),
+    ).toEqual([{ agent: 'antigravity', model: 'gemini-4-neon-high' }]);
+    const reviewDraft = roleDraftOf(['models', 'review'], [[{ agent: 'codex', model: 'gpt-6', effort: 'high' }]]);
+    expect(reviewDraft).toEqual({
+      mode: 'candidates',
+      candidates: [{ agent: 'codex', model: 'gpt-6', effort: 'high' }],
+    });
+    expect(roleDraftValue(['models', 'review'], reviewDraft)).toEqual([
+      [{ agent: 'codex', model: 'gpt-6', effort: 'high' }],
+    ]);
+  });
+});
+
+describe('all settings search', () => {
+  it('filters settings by key and description and groups matching fields into collapsible sections', () => {
+    const fields = settingFields(read, 'user');
+    const byKey = filterSettingFields(fields, { query: 'logDays', setOnly: false });
+    expect(byKey.map(({ path }) => path.join('.'))).toEqual(['watch.logDays']);
+    const byDesc = filterSettingFields(fields, { query: 'ntfy', setOnly: false });
+    expect(byDesc.map(({ path }) => path.join('.'))).toEqual(['notify.ntfy']);
+    const sections = settingSections(filterSettingFields(fields, { query: 'models.', setOnly: false }));
+    expect(sections.map(({ name, fields: group, setCount }) => [name, group.length, setCount])).toEqual([
+      ['models', 3, 1],
+    ]);
+  });
+});
+
+describe('all settings set only', () => {
+  it('keeps only settings set in the picked scope, including hidden secrets', () => {
+    const userOnly = filterSettingFields(settingFields(read, 'user'), { query: '', setOnly: true });
+    expect(userOnly.map(({ path }) => path.join('.'))).toEqual([
+      'models.build',
+      'merge',
+      'daysKept',
+      'sensitivePaths',
+      'notify.ntfy',
+    ]);
+    const localOnly = filterSettingFields(settingFields(read, 'local'), { query: '', setOnly: true });
+    expect(localOnly.map(({ path }) => path.join('.'))).toEqual(['mode']);
+  });
+});
+
+describe('all settings save', () => {
+  it('shows Save only when a setting value changed and Remove only when set in this config', () => {
+    expect(settingActions({ value: undefined, hidden: false }, undefined)).toEqual({
+      showSave: false,
+      showRemove: false,
+    });
+    expect(settingActions({ value: 30, hidden: false }, 30)).toEqual({ showSave: false, showRemove: true });
+    expect(settingActions({ value: 30, hidden: false }, 14)).toEqual({ showSave: true, showRemove: true });
+    expect(settingActions({ value: undefined, hidden: false }, true)).toEqual({ showSave: true, showRemove: false });
+    expect(settingActions({ value: undefined, hidden: true }, 'https://ntfy.example/t')).toEqual({
+      showSave: true,
+      showRemove: true,
+    });
   });
 });

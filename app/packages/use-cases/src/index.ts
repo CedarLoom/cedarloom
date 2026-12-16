@@ -1,6 +1,8 @@
 export { apply, StepFailed } from './apply.ts';
 export { benchRuns } from './bench-runs.ts';
 export {
+  agentRoleSet,
+  agentScheduleSet,
   agentSetup,
   attentionThresholds,
   benchAdd,

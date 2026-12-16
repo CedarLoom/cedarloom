@@ -6,9 +6,30 @@
  */
 export const MESSAGE_IDS = [
   'ui.again',
+  'ui.agents.add-agent',
+  'ui.agents.agent',
+  'ui.agents.command-reviewer',
+  'ui.agents.day',
+  'ui.agents.day-group',
+  'ui.agents.effort',
+  'ui.agents.enabled',
   'ui.agents.intro',
+  'ui.agents.layer',
+  'ui.agents.merges',
+  'ui.agents.model',
+  'ui.agents.move-down',
+  'ui.agents.move-up',
+  'ui.agents.order-hint',
+  'ui.agents.remove-agent',
+  'ui.agents.reset',
+  'ui.agents.role-saved',
+  'ui.agents.schedule-saved',
+  'ui.agents.schedules-off',
+  'ui.agents.scopes',
   'ui.agents.section',
   'ui.agents.state',
+  'ui.agents.time',
+  'ui.agents.verifier',
   'ui.attention.group',
   'ui.attention.pill',
   'ui.attention.severity',
@@ -254,14 +275,24 @@ export const MESSAGE_IDS = [
   'ui.settings.effect',
   'ui.settings.held',
   'ui.settings.intro',
+  'ui.settings.list-add',
+  'ui.settings.list-item',
   'ui.settings.model',
+  'ui.settings.no-matches',
   'ui.settings.none',
   'ui.settings.remove',
+  'ui.settings.role-grade',
+  'ui.settings.role-mode',
+  'ui.settings.role-mode-option',
   'ui.settings.save',
   'ui.settings.saved',
   'ui.settings.scope-note',
   'ui.settings.scope-short',
   'ui.settings.scopes',
+  'ui.settings.search',
+  'ui.settings.search-placeholder',
+  'ui.settings.section-count',
+  'ui.settings.set-only',
   'ui.settings.source',
   'ui.settings.tab',
   'ui.settings.unavailable',
@@ -344,9 +375,30 @@ export const MESSAGE_IDS = [
  */
 export interface MessagePlaceholders {
   'ui.again': never;
+  'ui.agents.add-agent': never;
+  'ui.agents.agent': never;
+  'ui.agents.command-reviewer': never;
+  'ui.agents.day': never;
+  'ui.agents.day-group': 'group';
+  'ui.agents.effort': never;
+  'ui.agents.enabled': never;
   'ui.agents.intro': never;
+  'ui.agents.layer': 'layer';
+  'ui.agents.merges': 'count';
+  'ui.agents.model': never;
+  'ui.agents.move-down': never;
+  'ui.agents.move-up': never;
+  'ui.agents.order-hint': never;
+  'ui.agents.remove-agent': never;
+  'ui.agents.reset': never;
+  'ui.agents.role-saved': 'role' | 'scope';
+  'ui.agents.schedule-saved': 'run' | 'scope';
+  'ui.agents.schedules-off': never;
+  'ui.agents.scopes': never;
   'ui.agents.section': 'section';
   'ui.agents.state': 'state';
+  'ui.agents.time': never;
+  'ui.agents.verifier': never;
   'ui.attention.group': 'kind';
   'ui.attention.pill': 'pill';
   'ui.attention.severity': 'severity';
@@ -592,14 +644,24 @@ export interface MessagePlaceholders {
   'ui.settings.effect': 'effect';
   'ui.settings.held': 'held';
   'ui.settings.intro': never;
+  'ui.settings.list-add': never;
+  'ui.settings.list-item': 'key';
   'ui.settings.model': never;
+  'ui.settings.no-matches': never;
   'ui.settings.none': never;
   'ui.settings.remove': never;
+  'ui.settings.role-grade': 'key';
+  'ui.settings.role-mode': 'key';
+  'ui.settings.role-mode-option': 'mode';
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
   'ui.settings.scope-note': 'file' | 'repo' | 'scope';
   'ui.settings.scope-short': 'scope';
   'ui.settings.scopes': never;
+  'ui.settings.search': never;
+  'ui.settings.search-placeholder': never;
+  'ui.settings.section-count': 'set' | 'total';
+  'ui.settings.set-only': never;
   'ui.settings.source': 'layer';
   'ui.settings.tab': 'tab';
   'ui.settings.unavailable': 'reason';

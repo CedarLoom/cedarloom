@@ -1,11 +1,34 @@
 {
   "messages": {
     "ui.again": ["Try again"],
-    "ui.agents.intro": [
-      "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, user, local or project."
+    "ui.agents.add-agent": ["Add agent"],
+    "ui.agents.agent": ["Agent"],
+    "ui.agents.command-reviewer": ["Command reviewer (read-only)"],
+    "ui.agents.day": ["Day"],
+    "ui.agents.day-group": [
+      ["group", "select", { "weekly": ["Weekly"], "biweekly": ["Every 2 weeks"], "other": ["Monthly"] }]
     ],
+    "ui.agents.effort": ["Effort"],
+    "ui.agents.enabled": ["Enabled"],
+    "ui.agents.intro": [
+      "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
+    ],
+    "ui.agents.layer": ["Set by ", ["layer"]],
+    "ui.agents.merges": ["Merge trigger: every ", ["count"], " merges"],
+    "ui.agents.model": ["Model"],
+    "ui.agents.move-down": ["Move down"],
+    "ui.agents.move-up": ["Move up"],
+    "ui.agents.order-hint": ["First agent runs first."],
+    "ui.agents.remove-agent": ["Remove"],
+    "ui.agents.reset": ["Reset"],
+    "ui.agents.role-saved": ["Saved ", ["role"], " in the ", ["scope"], " config."],
+    "ui.agents.schedule-saved": ["Saved ", ["run"], " in the ", ["scope"], " config."],
+    "ui.agents.schedules-off": ["Scheduled runs are switched off globally (schedules.enabled is false)."],
+    "ui.agents.scopes": ["Config layer to write"],
     "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
     "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.agents.time": ["Time"],
+    "ui.agents.verifier": ["Derived from the build role; edit build to change it."],
     "ui.attention.group": [
       [
         "kind",
@@ -1339,9 +1362,17 @@
     "ui.settings.intro": [
       "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
     ],
+    "ui.settings.list-add": ["Add"],
+    "ui.settings.list-item": ["New item for ", ["key"]],
     "ui.settings.model": ["Calls a model"],
+    "ui.settings.no-matches": ["No settings match the current filter."],
     "ui.settings.none": ["Not set"],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.role-grade": ["Grade for ", ["key"]],
+    "ui.settings.role-mode": ["Mode for ", ["key"]],
+    "ui.settings.role-mode-option": [
+      ["mode", "select", { "unset": ["Not set"], "grade": ["Grade"], "other": ["Custom candidates"] }]
+    ],
     "ui.settings.save": ["Save"],
     "ui.settings.saved": [
       [
@@ -1366,6 +1397,12 @@
     ],
     "ui.settings.scope-short": [["scope", "select", { "user": ["User"], "local": ["Local"], "other": ["Project"] }]],
     "ui.settings.scopes": ["The config to show and change"],
+    "ui.settings.search": ["Search settings"],
+    "ui.settings.search-placeholder": ["Filter by key or description"],
+    "ui.settings.section-count": [
+      ["set", "plural", { "0": [["total"], " settings"], "other": [["set"], " of ", ["total"], " set"] }]
+    ],
+    "ui.settings.set-only": ["Only set in this config"],
     "ui.settings.source": [
       [
         "layer",

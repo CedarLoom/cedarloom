@@ -1988,9 +1988,18 @@ test('settings: All settings shows the settings of a scope, with the config that
   await expect(page.getByRole('group', { name: 'notify.ntfy' })).toContainText(
     'its value is a secret and stays hidden',
   );
-  await expect(page.getByRole('group', { name: 'merge', exact: true }).last()).toContainText(
-    'Your user config decides it.',
-  );
+  const merge = page.getByRole('group', { name: 'merge', exact: true }).last();
+  await expect(merge).toContainText('Your user config decides it.');
+  await expect(merge.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await merge.getByRole('switch', { name: 'merge' }).click();
+  await expect(merge.getByRole('button', { name: 'Save' })).toBeVisible();
+  await page.getByLabel('Only set in this config').click();
+  await expect(page.getByRole('group', { name: 'daysKept' })).toHaveCount(0);
+  await page.getByLabel('Only set in this config').click();
+  await page.getByLabel('Search settings').fill('logDays');
+  await expect(page.getByRole('group', { name: 'watch.logDays' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'notify.ntfy' })).toHaveCount(0);
+  await page.getByLabel('Search settings').fill('');
   await accessibleInBoth(page);
 });
 
@@ -2058,7 +2067,7 @@ test('settings: /config and /agents lead to their tabs of Settings', async ({ pa
   await page.goto(new URL('/agents', url).href);
   await expect(page).toHaveURL(/\/settings\?tab=agents/);
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Agents');
-  await expect(page.getByRole('main').getByRole('table').first()).toBeVisible();
+  await expect(page.getByRole('group', { name: 'light' })).toBeVisible();
   await accessibleInBoth(page);
 });
 
@@ -2454,32 +2463,112 @@ test('the Config and Owner steps views show what cedarloom prints, ready to copy
   await inBothSchemes(page, 'steps');
 });
 
-// A role of a model, a reviewer by its command and the verifier, which has no layer.
+// Model roles with a command reviewer and derived verifier, and two scheduled runs.
 const agents = {
+  repo: 'acme/app',
+  projectHere: true,
+  agents: ['claude', 'codex', 'antigravity', 'opencode'],
+  knownModels: {
+    claude: ['opus', 'sonnet', 'haiku'],
+    codex: ['gpt-6.2-sol', 'gpt-6.1-terra'],
+    antigravity: ['gemini-4-neon-high'],
+    opencode: [],
+  },
   roles: [
-    { role: 'light', agent: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
-    { role: 'review', agent: null, model: null, command: 'review-bot', effort: null, layer: 'committed' },
-    { role: 'verifier', agent: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: null },
+    {
+      role: 'light',
+      reviewer: null,
+      candidates: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }],
+      command: null,
+      layer: 'default',
+    },
+    {
+      role: 'review',
+      reviewer: 0,
+      candidates: [],
+      command: 'review-bot',
+      layer: 'project',
+    },
   ],
+  verifier: { agent: 'codex', model: 'gpt-6', effort: 'xhigh' },
+  schedulesEnabled: true,
   automations: [
-    { run: 'maintain', on: true, time: 'Mon 04:00', merges: null },
-    { run: 'backlog', on: false, time: null, merges: 40 },
+    { run: 'maintain', enabled: true, on: true, timeOn: true, time: 'Mon 04:00', merges: null },
+    { run: 'backlog', enabled: false, on: false, timeOn: false, time: 'Thu 04:00', merges: 40 },
   ],
 };
 
-test('the view of agents shows each model role and each scheduled run', async ({ page }) => {
-  await changesWith(page, { 'GET /api/agents': () => [200, agents] }, '/agents');
-  const [roles, runs] = [
-    page.getByRole('main').getByRole('table').first(),
-    page.getByRole('main').getByRole('table').nth(1),
-  ];
-  await expect(roles.locator('tbody tr')).toHaveText([
-    'lightclaudesonnetmediumdefault',
-    'reviewreview-bot–none–nonecommitted',
-    'verifiercodexgpt-6xhigh–none',
-  ]);
-  await expect(runs.locator('tbody tr')).toHaveText(['maintainOnMon 04:00–none', 'backlogOff–none40']);
+const agentsAfterRole = {
+  ...agents,
+  roles: [
+    {
+      role: 'light',
+      reviewer: null,
+      candidates: [
+        { agent: 'codex', model: 'gpt-6.2-sol', effort: 'medium' },
+        { agent: 'claude', model: 'sonnet', effort: 'medium' },
+      ],
+      command: null,
+      layer: 'local',
+    },
+    agents.roles[1],
+  ],
+};
+
+const agentsAfterSchedule = {
+  ...agentsAfterRole,
+  automations: [
+    { run: 'maintain', enabled: false, on: false, timeOn: true, time: '2w Wed 06:30', merges: null },
+    agents.automations[1],
+  ],
+};
+
+test('the view of agents edits model roles and scheduled runs in the picked config layer', async ({ page }) => {
+  const sent: [string, unknown][] = [];
+  await changesWith(
+    page,
+    {
+      'GET /api/agents': () => [200, agents],
+      'POST /api/agents/role': () => [200, agentsAfterRole],
+      'POST /api/agents/schedule': () => [200, agentsAfterSchedule],
+    },
+    '/agents',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
+  });
+  await expect(page.getByRole('group', { name: 'review' })).toContainText('review-bot');
+  await expect(page.getByRole('group', { name: 'verifier' })).toContainText('codex / gpt-6 / xhigh');
   await inBothSchemes(page, 'agents');
+
+  await page.getByRole('radio', { name: /^Local:/ }).click();
+  const light = page.getByRole('group', { name: 'light' });
+  await light.getByRole('button', { name: 'Add agent' }).click();
+  await light.getByRole('button', { name: 'Move up 2' }).click();
+  await light.getByRole('button', { name: 'Save' }).click();
+  await expect(light.getByRole('status')).toHaveText('Saved light in the local config.');
+
+  const maintain = page.getByRole('group', { name: 'maintain' });
+  await maintain.getByRole('switch', { name: 'Enabled' }).click();
+  await maintain.getByLabel('Day').selectOption('2w Wed');
+  await maintain.getByLabel('Time').fill('06:30');
+  await maintain.getByRole('button', { name: 'Save' }).click();
+  await expect(maintain.getByRole('status')).toHaveText('Saved maintain in the local config.');
+  expect(sent).toEqual([
+    [
+      '/api/agents/role',
+      {
+        role: 'light',
+        reviewer: null,
+        scope: 'local',
+        candidates: [
+          { agent: 'codex', model: 'gpt-6.2-sol', effort: 'medium' },
+          { agent: 'claude', model: 'sonnet', effort: 'medium' },
+        ],
+      },
+    ],
+    ['/api/agents/schedule', { run: 'maintain', scope: 'local', enabled: false, at: '2w Wed 06:30' }],
+  ]);
 });
 
 // A window of the usage report: two repositories and sessions without one.
