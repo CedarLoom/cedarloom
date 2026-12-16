@@ -1,5 +1,5 @@
 // Locates the pinned @cedarloom/skills package or host-installed skill plugins and reads their SKILL.md and shared references.
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -205,6 +205,38 @@ export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | 
     skills.push({ name, description, autoinvoke, path, content: body });
   }
   return { root: pkgRoot, skills };
+}
+
+// Returns the installed Claude Code plugin folders for cedarloom-skills and its transitive cedarloom-<skill> plugins,
+// so isolated workers loading cedarloom via --plugin-dir can satisfy its cross-marketplace dependency.
+export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] {
+  const explicit = explicitSkillsRoot(opts);
+  if (explicit !== undefined) return [];
+  const env = opts.env ?? process.env;
+  const home = absEnv(env, 'HOME') ?? homedir();
+  const pluginsDir = absEnv(env, 'CLAUDE_CODE_PLUGIN_CACHE_DIR') ?? join(absEnv(env, 'CLAUDE_CONFIG_DIR') ?? join(home, '.claude'), 'plugins');
+  const raw = readText(join(pluginsDir, 'installed_plugins.json'));
+  if (!raw) return [];
+  const pin = skillsVersion();
+  const wanted = [`${pin.bundle}@${pin.marketplace}`, ...pin.skills.map((s) => `cedarloom-${s}@${pin.marketplace}`)];
+  try {
+    const parsed = JSON.parse(raw) as { plugins?: Record<string, { installPath?: string }[]> };
+    const seen = new Set<string>();
+    const dirs: string[] = [];
+    for (const id of wanted) {
+      for (const entry of parsed.plugins?.[id] ?? []) {
+        const p = entry.installPath;
+        if (typeof p !== 'string' || !p || !isAbsolute(p) || seen.has(p)) continue;
+        if (statSync(p, { throwIfNoEntry: false })?.isDirectory()) {
+          seen.add(p);
+          dirs.push(p);
+        }
+      }
+    }
+    return dirs;
+  } catch {
+    return [];
+  }
 }
 
 // Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cedarloom-spec plugin, or node_modules).
