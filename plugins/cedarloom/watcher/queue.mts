@@ -1,10 +1,11 @@
 // The owner's local issue queue (docs/watcher/start-order.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
 // entries across the watched repositories, the first to start first. An entry starts its open blockers first, depth first in their
 // listed order, then itself once they are closed.
+import { REPO_NAME } from '../core/registry.mts';
 import { NEEDS_OWNER, SESSION } from './watch.mts';
 
-// An entry: owner/repo#number.
-export const ENTRY = /^([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+)#([1-9]\d{0,9})$/;
+// An entry: owner/repo#number (or org/project/repo#number for Azure DevOps Services).
+export const ENTRY = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d{0,9})$`);
 // An issue as the watcher reads it: open or not, its labels, whether an open pull request of its repository closes it (pulled), and its
 // open blockers as owner/repo#number, read only when needed.
 export type Read = { open: boolean; labels: string[]; pulled: boolean; blockers: () => string[] };

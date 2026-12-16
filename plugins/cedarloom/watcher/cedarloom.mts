@@ -25,7 +25,7 @@ import { ALERT_KINDS, type AlertKind, type Check, type CiRun, type ComparedFile,
 import { hookFreeGit } from '../core/git.mts';
 import { type Flow, type Risk } from '../core/flow.mts';
 import { formatQuestion, parseQuestion, QUESTION, quote, type Question } from '../core/question.mts';
-import { budget, calls, hosted, onRateLimit, provider as registered, unguarded, type Hosted } from '../core/registry.mts';
+import { budget, calls, hosted, onRateLimit, provider as registered, REPO_NAME, unguarded, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
@@ -889,7 +889,6 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
 // The head repository (owner/name) of each run of a watched repository read so far, by run id: it never changes.
 // Shared with cedarloom todo through run-heads.json, which keeps entries for 30 days.
 const RUN_HEADS_KEPT = 30 * 24 * HOUR;
-const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 type RunHead = { repo: string; at: string };
 const runHeads = new Map<number, string>();
 function readRunHeads(): Map<number, RunHead> {
@@ -900,7 +899,7 @@ function readRunHeads(): Map<number, RunHead> {
   return new Map(entries.flatMap(([id, e]): [number, RunHead][] => {
     if (!(Number(id) > 0) || !e || typeof e !== 'object' || Array.isArray(e)) return [];
     const { repo, at } = e as Record<string, unknown>;
-    return typeof repo === 'string' && (repo === '' || REPO.test(repo)) && typeof at === 'string' && Date.parse(at) > since ? [[Number(id), { repo, at }]] : [];
+    return typeof repo === 'string' && (repo === '' || REPO_NAME.test(repo)) && typeof at === 'string' && Date.parse(at) > since ? [[Number(id), { repo, at }]] : [];
   }));
 }
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
