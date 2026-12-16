@@ -254,9 +254,9 @@ test('cli: config schema matches config set: each key and feature takes a value 
     return { object: Object.fromEntries((form.required ?? []).map((k) => [k, sample(form.properties[k])])), array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
   };
   const SCOPES = ['user', 'local', 'project'];
-  // sandboxDomains holds only a worker under sandbox srt: its user case runs with srt set. The local and project cases run with no user
-  // config, refused as user-only.
-  const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' } };
+  // sandboxDomains holds only a worker under sandbox srt, and sandboxNetwork one under a container sandbox: each user case runs with that
+  // sandbox set. The local and project cases run with no user config, refused as user-only.
+  const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' }, sandboxNetwork: { value: 'none', user: '{"sandbox":"podman"}\n' } };
   const cases = [
     ...Object.entries(schema.properties).filter(([key]) => !NEEDS[key]).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
     ...Object.entries(schema.properties.features.properties).flatMap(([name, form]) => [

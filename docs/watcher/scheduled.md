@@ -89,7 +89,7 @@ It saves nothing, and the worktree stays, while a git operation is unfinished, w
 
 ## Machine checks
 
-With `containerEngine` set to `"podman"` in the user config, the watcher runs its machine checks on Podman before each poll. Without it, it checks nothing, and a Podman this machine has installed but its workers do not use holds no start. No other engine is checked:
+With `containerEngine` set in the user config, the watcher runs its machine checks on that engine before each poll. Without it, it checks nothing, and an engine this machine has installed but its workers do not use holds no start. No other engine is checked. With `"docker"` it checks that `docker info` exits 0 within 30 seconds (**Docker answers**). With `"podman"`:
 
 - **Podman answers.** `podman info` exits 0 within 30 seconds. A `podman` on no folder of PATH fails this check, and so, outside Linux, where Podman runs in a VM, does a `podman machine list` that fails or times out.
 - **Podman VM disk.** On the first running Podman machine, its root file system is under 80 % full, read with `podman machine ssh <machine> 'df --output=pcent /'`. A disk it cannot read fails the check too.
