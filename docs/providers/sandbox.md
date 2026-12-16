@@ -8,7 +8,7 @@ The user config's `sandbox` picks the backend for every worker. Only one runs to
 
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| plain | `srt` on macOS; on Linux not yet ([#1440](https://github.com/CedarLoom/cedarloom/issues/1440)) | not yet: srt refuses it, as Codex starts a sandbox of its own; a container backend is planned ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) | not yet: srt refuses it, and no backend is planned, as it runs in no container ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) |
+| plain | `srt` on macOS and Linux | not yet: srt refuses it, as Codex starts a sandbox of its own; a container backend is planned ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) | not yet: srt refuses it, and no backend is planned, as it runs in no container ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) |
 | terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
@@ -22,13 +22,30 @@ The `srt` backend runs each worker under srt, Anthropic's sandbox runtime ([`@an
 npm install -g @anthropic-ai/sandbox-runtime@0.0.83
 ```
 
-It needs Node.js 22.12 or later. Before any worktree is made, `start` and `continue` check it, and each failed check refuses the start with exit 3:
+It needs Node.js 22.12 or later. On macOS srt runs the worker under Seatbelt. On Linux it runs it under bubblewrap, with a seccomp filter, and needs these tools as well (Debian and Ubuntu package names; other distributions name them their own way):
+
+```sh
+sudo apt-get install bubblewrap socat ripgrep openssh-client
+```
+
+bubblewrap makes an unprivileged user namespace. Ubuntu 24.04 and later restrict those through AppArmor. The tested step lifts that restriction for the whole machine:
+
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+Put it in a file in `/etc/sysctl.d/` to keep it after a restart. The narrower way, an AppArmor profile that grants `userns` to `/usr/bin/bwrap` alone, is untested here.
+
+Before any worktree is made, `start` and `continue` check srt, and each failed check refuses the start with exit 3:
 
 - `srt` is on `PATH`, and its real file is `dist/cli.js` of the installed package;
 - that file, its package folder and every `node_modules` folder Node.js would load it from lie outside each folder a worker writes, `/tmp/claude` included;
-- `srt --version` prints `0.0.83`.
+- `srt --version` prints `0.0.83`;
+- on Linux, `bwrap`, `socat` and `rg` are on `PATH` and `/usr/bin/ssh-keygen` is there, or the reason names each missing one and the install line;
+- on Linux, the package holds srt's seccomp helper for this processor, x64 or arm64: without it srt would leave unix sockets open;
+- on Linux, bubblewrap makes a user namespace. When AppArmor's restriction is on, the reason names the sysctl and the grant; otherwise it gives bubblewrap's output.
 
-CedarLoom runs srt as `node <its real cli.js>`, never through its `#!/usr/bin/env node` line. Once the worktree is there, srt runs `/usr/bin/true` with the job's settings. A failure is retried once, then refuses with exit 3 and takes the worktree back.
+Another system refuses: srt runs workers on macOS and Linux only. CedarLoom runs srt as `node <its real cli.js>`, never through its `#!/usr/bin/env node` line. Once the worktree is there, srt runs `/usr/bin/true` with the job's settings. A failure is retried once, then refuses with exit 3 and takes the worktree back.
 
 ## Network
 
@@ -131,8 +148,10 @@ Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom
 - `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` hold your identity, from the clone's `git config user.name` and `user.email`.
 - `GH_CONFIG_DIR` points at `home/.config/gh` in the job folder, made once at the first launch. The sandbox reads `gh`'s install folder, which may not be a secret folder of your home.
 - The sandbox reads your user config as its one file, `cedarloom.json`, and of the shared clone's git folder only the objects.
-- The host writes the job's srt settings to `srt.json` in the job folder before each run, with mode `600`. Reads are denied from `/` down. They are opened for the system folders, the job's own files, the toolchain, Node.js and `gh`. So are the plugins and your user config. Your secret folders (`~/.ssh`, `~/.config/gh`, `~/.codex`, `~/.claude`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/Library/Keychains`) and the container engines' folders and sockets stay denied.
-- Temp files go to `tmp/` in the job folder. srt hands the worker `CLAUDE_CODE_TMPDIR` as its `TMPDIR`. Apple's `mktemp` ignores `TMPDIR`, so a `mktemp` in the job's `bin/` gives it that folder. srt keeps its own sockets in `srt/`, which the worker cannot reach.
+- The host writes the job's srt settings to `srt.json` in the job folder before each run, with mode `600`. Reads are denied from `/` down. They are opened for the system folders, the job's own files, the toolchain, Node.js and `gh`. So are the plugins and your user config. On Linux the system folders are `/usr`, `/etc` and the `/bin`, `/sbin` and `/lib` folders that link there, never `/tmp`, `/var`, `/run` or `/home`. srt's package folder is opened there too, as srt runs its seccomp helper from it inside.
+- Your secret folders stay denied: `~/.ssh`, `~/.config/gh`, `~/.codex`, `~/.claude`, `~/.gnupg`, `~/.aws`, `~/.kube`, and the container engines' folders and sockets. On macOS so does `~/Library/Keychains`. On Linux so do the keyrings in `~/.local/share/keyrings`, `~/.password-store`, Podman's folders, the Docker sockets and `/run/user`.
+- Temp files go to `tmp/` in the job folder. srt hands the worker `CLAUDE_CODE_TMPDIR` as its `TMPDIR`. Apple's `mktemp` ignores `TMPDIR`, so a `mktemp` in the job's `bin/` gives it that folder.
+- srt keeps its own sockets in a folder of its own. On macOS that is `srt/` in the job folder, which the worker cannot reach. On Linux it is `/tmp/cedarloom-srt-<job>`, as a socket path has room for 108 bytes only. The worker reads that folder there but cannot open a socket in it. srt removes its sockets when it ends; the empty folder stays until the system clears `/tmp`.
 - The host writes the key once, before the worker runs, to `signing/key` in the job folder, with mode `400`. In `signing/` the sandbox reads that file alone and writes nothing. The key goes with the job folder at cleanup, and with a `continue` that fails. A job that cleanup keeps keeps its key until it goes.
 
 The `none` sandbox reads none of these keys and adds nothing to the worker's environment.
@@ -146,19 +165,22 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 
 ## Limits
 
-srt narrows what a worker reads, writes and connects to, through macOS's Seatbelt. These hold under it:
+srt narrows what a worker reads, writes and connects to, through macOS's Seatbelt, or on Linux through bubblewrap and a seccomp filter. These hold under it:
 
-- **The shared kernel.** The worker runs as your user, on your kernel, and shares its CPU, memory and disk with no quota. A bug in the kernel, in Seatbelt or in srt lets it out.
+- **The shared kernel.** The worker runs as your user, on your kernel, and shares its CPU, memory and disk with no quota. A bug in the kernel, in Seatbelt, bubblewrap or srt lets it out.
 - **srt's beta status.** srt is young, so CedarLoom runs one version only. A new version takes a CedarLoom release.
-- **`/tmp/claude`.** srt always lets a sandbox write `/tmp/claude`. Every job shares it, and so do your own sandboxed Claude Code sessions.
-- **`trustd`.** `gh` checks TLS certificates through macOS's `trustd`, so the settings set `enableWeakerNetworkIsolation`. That opens a way out through `trustd`.
+- **`/tmp/claude`.** srt always lets a sandbox write `/tmp/claude`. Every job shares it, and so do your own sandboxed Claude Code sessions. On Linux srt binds it back whenever it exists, so a worker reads what other srt sessions left there.
+- **`trustd`.** On macOS `gh` checks TLS certificates through `trustd`, so the settings set `enableWeakerNetworkIsolation`. That opens a way out through `trustd`. The Linux settings leave it off.
 - **What a host carries.** A worker can send data to any host it reaches. Through a CDN it can reach other hosts by domain fronting. Even a strict list with `github.com` and `api.anthropic.com` lets it send data under credentials other than yours.
-- **Files srt protects.** In the worktree srt always denies writes to `.gitmodules`, `.mcp.json`, `.vscode/` and `.claude/agents/`, so a worker cannot change them.
-- **The Keychain.** The sandbox denies `~/Library/Keychains`, so a search of your login keychain inside finds nothing. It still reaches the Security services that check TLS certificates. A tool that keeps its login in the Keychain has none inside, so the worker runs on the [configured tokens](#the-keys).
+- **Files srt protects.** In the worktree srt always denies writes to `.gitmodules`, `.mcp.json`, `.vscode/` and `.claude/agents/`, so a worker cannot change them. On Linux srt puts an empty placeholder at each such name that is missing, and a SIGKILL of srt leaves them in the worktree. The job's clone keeps these names out of git, so neither the worker's commits nor salvage take them.
+- **The Keychain and keyrings.** On macOS the sandbox denies `~/Library/Keychains`, so a search of your login keychain inside finds nothing. It still reaches the Security services that check TLS certificates. On Linux it denies `~/.local/share/keyrings` and `~/.password-store`, and the seccomp filter blocks the unix socket of a Secret Service. A tool that keeps its login there has none inside, so the worker runs on the [configured tokens](#the-keys).
+- **Unix sockets on Linux.** srt's seccomp filter refuses every unix socket inside, so a tool that talks to a local daemon over one, as an SSH agent or a container engine, fails.
+- **Hidden folders on Linux.** bubblewrap hides a denied folder under an empty temporary file system. A write there succeeds inside and vanishes when the worker ends; the host's files stay as they were. `/sys` stays readable.
+- **Nested sandboxes on Linux.** A worker cannot start bubblewrap, `unshare` or another sandbox inside. Inside a Podman container with SELinux, bubblewrap itself needs `--security-opt label=disable` and `--security-opt unmask=ALL`, or `--privileged`.
 - **Processes it detaches.** A child process stays in the sandbox, under the same rules, and can outlive the worker. `stop` signals the job's process group. A process that left the group keeps running until it ends or you kill it.
 - **The open network.** Without `sandboxDomains` the worker reaches any public host over HTTPS, and no plain HTTP site ([Network](#network)). No local service, host on your network or cloud metadata is reachable.
-- **File metadata.** Any path's metadata stays readable. The worker can test whether a path exists and read its size, mode and times, also in a folder it cannot list.
-- **`sandbox-exec` is deprecated.** srt runs Apple's `sandbox-exec`, which its manual page marks deprecated. Should a macOS release drop it, the probe fails and `start` refuses the worker with exit 3 instead of running it outside the sandbox.
+- **File metadata on macOS.** Any path's metadata stays readable. The worker can test whether a path exists and read its size, mode and times, also in a folder it cannot list. On Linux a hidden path reads as missing.
+- **`sandbox-exec` is deprecated.** On macOS srt runs Apple's `sandbox-exec`, which its manual page marks deprecated. Should a macOS release drop it, the probe fails and `start` refuses the worker with exit 3 instead of running it outside the sandbox. On Linux the same holds when a kernel or AppArmor setting takes away unprivileged user namespaces: the start's check refuses.
 - **Signals.** srt passes `SIGTERM` on and then exits 0. So `status` reads a stopped worker from its result file and its record, never from srt's exit code.
 - **A CLI killed alone.** srt turns the CLI's death by a signal into exit 0 or 1, so the runner sees no signal. A CLI the system kills alone, as for lack of memory, can thus get the one resume ([The plain provider](session.md#the-plain-provider)). `stop` reaches the worker through its process group.
 - **Runs outside the sandbox.** The bench ([bench.mts](../../plugins/cedarloom/bench/bench.mts)) starts its worker CLIs itself. The judge of `cedarloom score` runs its agent CLI on your account, Claude Code with no tools and Codex in its read-only sandbox. The weekly analysis is a worker, sandboxed as any other.
