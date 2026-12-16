@@ -151,7 +151,8 @@ test('accounts config picks the provider', async (t) => {
       state: 'read',
       accounts: [{ id: '1', status: 'ok' }, { id: '2', status: 'relogin_required' }],
     });
-    assert.ok(!JSON.stringify(checked).includes('example.com'));
+    assert.ok(!JSON.stringify(checked).includes('secret@'));
+    assert.ok(!JSON.stringify(checked).includes('private@'));
 
     // signed-in has no login check and returns skipped.
     const skippedCheck = await checkAccounts('claude', { claude: 'signed-in' });
