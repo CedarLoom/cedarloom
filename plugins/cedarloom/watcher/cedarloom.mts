@@ -34,7 +34,7 @@ import { keepPoll, pastReadings, processCwds, readResources, type Resources } fr
 import { checkKey, checkStates, ownChecks } from './merge.mjs';
 import { BRANCH, escaped, keep, RATE_LIMIT, watcherEnv } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
-import { trusts, writers } from './precheck.mjs';
+import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { accountsMap, buildFor, configFacts, hookSettings, type Facts, type Reviewer as ConfigReviewer } from '../core/config.mts';
 import { notify } from '../providers/notify/contract.mts';
@@ -1991,10 +1991,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const needsOwner = { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) };
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
-        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll, as
-        // does an App bot login not read this poll, which would leave the App's pull request without its closing reference for good.
+        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll. So
+        // does a bot's pull request while the App bot login is not read this poll: it may be the App's, which would merge without its
+        // closing reference or lose the check for good.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
-        if (job?.issue !== undefined && !(cfg.providers.repository === 'github' && poll.appBot === undefined)) {
+        if (job?.issue !== undefined) {
+          if (cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]')) throw new NextPoll('closing reference not checked: the GitHub App bot login was not read this poll');
           const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);

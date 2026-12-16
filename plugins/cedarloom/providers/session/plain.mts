@@ -761,10 +761,15 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     const source = resolved.workers.tokens[name];
     if (!source || !('app' in source)) return token(`tokens.${name}`, source);
     const key = secret(`tokens.${name}.app.key`, source.app.key).toString('utf8');
-    // Only a GitHub origin: a repository of another host by the same owner/repo would get a token for GitHub's namesake.
-    let origin: ReturnType<typeof originMatch>;
-    try { origin = originMatch(git(repo, 'remote', 'get-url', 'origin')); } catch { origin = undefined; }
-    if (!origin || origin.links !== links('github')) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+    // Only a GitHub repository's GitHub origin: a repository of another host by the same owner/repo, or one behind an SSH alias, would
+    // get a token for GitHub's namesake. git exits 2 without an origin and 128 outside a repository; another failure names git's error.
+    let url = '';
+    try { url = git(repo, 'remote', 'get-url', 'origin'); } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status !== 2 && status !== 128) throw refuse(`workers.tokens.${name}: git could not read origin's URL: ${(e as Error).message.split('\n')[0] ?? ''}`);
+    }
+    const origin = url ? originMatch(url) : undefined;
+    if (resolved.providers.repository !== 'github' || !origin || origin.links !== links('github')) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
     const [owner = '', repository = ''] = origin.repo.split('/');
     try {
       const api = apiBase(process.env['GH_HOST'] || 'github.com');

@@ -126,10 +126,13 @@ case "$*" in
   "pr view 10 -R o/r --json closingIssuesReferences"*) echo '[]' ;;
   "pr view 10 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(10, 'app/cedar-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "pr view 11 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(11, 'app/other-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
+  "pr view 13 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(13, 'me'), state: 'OPEN', body: 'Mine.', autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "pr view 12 -R o/r --json number,"*) printf '%s\\n' '${JSON.stringify({ ...prObj(12, 'app/cedar-app'), state: 'OPEN', body: LOW_BODY, autoMergeRequest: null, closedAt: null, mergedAt: null, mergeCommit: null })}' ;;
   "api repos/o/r/commits/${HEAD} --jq .commit.committer.date") echo 2026-12-01T00:00:00Z ;;
   "api -i repos/o/r/issues/10/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/10/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/r/issues/13/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  "api -i repos/o/r/issues/13/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/12/comments"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api -i repos/o/r/issues/12/events"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
   "api repos/o/r/git/ref/heads/main"*) echo '${TIP}' ;;
@@ -224,4 +227,29 @@ esac
   const failed = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(failed.status, 0, failed.stderr);
   assert.equal(failed.gh.some((c) => c.startsWith('pr merge 10')), false);
+
+  // 4) The closing reference while GET /app fails, the App's bot trusted by name: the App's pull request waits, its check not marked
+  //    done and no merge, while the watcher's own gets its Closes line; once GET /app answers again, the App's gets its line too.
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    merge: true,
+    trustedAuthors: ['cedar-app[bot]'],
+    workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
+    watch: { repos: { 'o/r': { path: clone } } },
+  }));
+  const closing = [
+    { job: 'c10', sessionProvider: provider, repo: 'o/r', pr: 10, issue: 31, branch: 'feat/10', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true },
+    { job: 'c13', sessionProvider: provider, repo: 'o/r', pr: 13, issue: 32, branch: 'feat/13', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true },
+  ];
+  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify(closing));
+  writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(13, 'me')]));
+  const edits = (run) => run.gh.filter((c) => c.endsWith('--body-file -')).map((c) => c.split(' ')[2]);
+  const unread = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  assert.equal(unread.status, 0, unread.stderr);
+  assert.deepEqual(edits(unread), ['13'], unread.gh.join('\n') + '\n' + unread.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(join(watcherDir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.closesIssue ?? false]), [['c10', false], ['c13', true]]);
+  assert.equal(unread.gh.some((c) => c.startsWith('pr merge 10')), false, unread.gh.join('\n'));
+  apiMode = 'ok';
+  const read = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  assert.equal(read.status, 0, read.stderr);
+  assert.deepEqual(edits(read), ['10'], read.gh.join('\n') + '\n' + read.stdout);
 });
