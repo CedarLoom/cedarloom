@@ -16,7 +16,7 @@ import { initRepo } from './git-repo.mjs';
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/container-engine.test.mjs';
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const IMAGE = 'docker.io/library/buildpack-deps:bookworm-scm';
+const IMAGE = 'mirror.gcr.io/library/buildpack-deps:bookworm-scm@sha256:c1074fbc2283024832adb97a9dab3f7717bbbb49e606cd00ccbfcdcb4ca92c8d';
 
 // A job as plain.mts launch leaves it, in root: an origin whose default branch holds the config, the user's clone of it, the job's
 // worktree with its brief, and the private job folder with the settings and the staged key; the sandbox and the job it wraps.
