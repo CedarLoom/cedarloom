@@ -9,9 +9,21 @@ import { initRepo } from './git-repo.mjs';
 
 const script = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
 
-// A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex on PATH, which echoes
-// its arguments and its stdin; runs review.mts run main with a brief there and the given options.
-function review(reviewers, options = ['--risk', 'routine'], user = {}) {
+const limitFixture = (agent) => fileURLToPath(new URL(`./fixtures/limit/${agent}.jsonl`, import.meta.url));
+// A fake agent CLI: its model list fails, so the config takes model names as they are; at its usage limit it prints the agent's
+// recorded limit output and exits 1, else it answers in the agent's JSON with its arguments and its stdin.
+const fake = (name, limited, answer) => `#!${process.execPath}
+const { readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === 'app-server' || args[0] === 'models') process.exit(1);
+if (${limited}) { process.stdout.write(readFileSync(${JSON.stringify(limitFixture(name))}, 'utf8')); process.exit(1); }
+const text = '${name} ' + args.join(' ') + '\\n' + readFileSync(0, 'utf8');
+console.log(JSON.stringify(${answer}));
+`;
+
+// A repository with one commit on a branch past main, a user config with the given reviewers and a fake codex and agy on PATH, each
+// at its usage limit where limited names it; runs review.mts run main with a brief there and the given options.
+function review(reviewers, options = ['--risk', 'routine'], user = {}, limited = []) {
   const repo = mkdtempSync(join(tmpdir(), 'review-run-repo-'));
   const git = initRepo(repo);
   git('checkout', '-qb', 'feature');
@@ -21,8 +33,8 @@ function review(reviewers, options = ['--risk', 'routine'], user = {}) {
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, models: { review: reviewers } }));
   const bin = mkdtempSync(join(tmpdir(), 'review-run-bin-'));
-  // app-server fails, so the config takes the model name as it is.
-  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n[ "$1" = app-server ] && exit 1\necho "codex $*"\ncat\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'codex'), fake('codex', limited.includes('codex'), "{ type: 'item.completed', item: { type: 'agent_message', text } }"), { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), fake('antigravity', limited.includes('antigravity'), "{ status: 'SUCCESS', response: text }"), { mode: 0o755 });
   const brief = join(home, 'brief.md');
   writeFileSync(brief, 'Review the README change.\n');
   return spawnSync(process.execPath, [script, 'run', 'main', brief, ...options], { cwd: repo, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` } });
@@ -49,9 +61,25 @@ test('review run skip: --skip codex hands a reviewer to its next candidate; a re
   const codexOnly = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }]], ['--risk', 'routine', '--skip', 'codex']);
   assert.equal(codexOnly.status, 2, codexOnly.stdout);
   assert.match(codexOnly.stderr, /no candidate left past --skip codex/);
-  const unrunnable = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }]], ['--risk', 'routine', '--skip', 'codex']);
+  const unrunnable = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }, { agent: 'opencode', model: 'openai/gpt-x' }]], ['--risk', 'routine', '--skip', 'codex']);
   assert.equal(unrunnable.status, 2, unrunnable.stdout);
   assert.match(unrunnable.stderr, /no candidate left past --skip codex/);
+});
+
+test('review run usage limit: a candidate at its usage limit hands its reviewer to the next candidate', () => {
+  const { status, stdout, stderr } = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x' }]], ['--risk', 'routine'], {}, ['codex']);
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^== codex gpt-x high: skipped at its usage limit, resets \d{4}-\d\d-\d\dT/m);
+  assert.match(stdout, /^== antigravity gemini-x: exit 0\nantigravity --output-format json --mode plan --model gemini-x -p /m);
+  assert.match(stdout, /^skipped at the usage limit: codex gpt-x high \(resets \d{4}-/m);
+});
+
+test('review run usage limit: with every candidate at its usage limit the run passes and names each skipped one', () => {
+  const { status, stdout, stderr } = review([[{ agent: 'codex', model: 'gpt-x', effort: 'high' }], [{ agent: 'antigravity', model: 'gemini-x' }]], ['--risk', 'routine'], {}, ['codex', 'antigravity']);
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^== codex gpt-x high: no candidate left past the usage limits: this reviewer runs no review$/m);
+  assert.match(stdout, /^== antigravity gemini-x: no candidate left past the usage limits: this reviewer runs no review$/m);
+  assert.match(stdout, /^skipped at the usage limit: (?=.*codex gpt-x high \(resets )(?=.*antigravity gemini-x \(resets ).*$/m);
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {

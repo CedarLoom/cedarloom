@@ -1254,8 +1254,8 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
   return { agent: name, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
-// The same candidates or command, whether a grade or a list names them.
-const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
+// The same candidates or command, whether a grade or a list names them, ignoring derived run lines.
+const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates.map(({ agent: a, model, effort }) => ({ agent: a, model, effort })));
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
@@ -1285,12 +1285,13 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
-  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's Codex candidate gets its run line;
+  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's candidate gets its agent's run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
   const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
     if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
     const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
-    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
+    // A project config's Claude candidate gets no run line, so on another agent's session a cloned repository never spawns claude -p.
+    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews && layer !== 'project')), layer, ...(sized.length ? { sized } : {}) };
   };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
     isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
@@ -1655,7 +1656,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     return got.every((u) => u !== undefined) ? got : null;
   };
   const reviewer = (r: Reviewer) => ('candidates' in r
-    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
+    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
     'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',

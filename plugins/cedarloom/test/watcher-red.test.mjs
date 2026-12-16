@@ -111,7 +111,8 @@ const run = (red, given) => {
   try { cycle(mem); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
 
 test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);

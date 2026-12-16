@@ -27,8 +27,9 @@ export type AgentUsage = { agent: WorkerAgent; reader: string; state: 'read'; ac
 export type Worker = { agent: WorkerAgent; mode?: string; model?: string; effort?: string };
 
 // program: the CLI the agent runs. models: the model names it lists from its program file, where it has a list. reviewRun: the
-// command line of a reviewer on it, which reads the brief on stdin, where it runs one.
-type Common = { program: string; models?: (file: string) => Promise<string[]>; reviewRun?: (model: string, effort: string | undefined) => string[] };
+// read-only command line of a reviewer on it, where it runs one: it runs in the folder of review.txt, which is its stdin, and prints
+// JSON, from which reviewAnswer reads the review (null when it holds none) and a worker agent's limitOf its usage-limit end.
+type Common = { program: string; models?: (file: string) => Promise<string[]>; reviewRun?: (model: string, effort: string | undefined) => string[]; reviewAnswer?: (output: string) => string | null };
 export type InteractiveProvider = Common & { worker: false };
 // flags: the CLI's own options for the worker's mode, model and effort. args: the arguments after its program for a worker that
 // starts on text: print runs one turn, writes JSON with its usage to stdout and ends; session stays open for a person to watch and

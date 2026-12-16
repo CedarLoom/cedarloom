@@ -1,0 +1,449 @@
+// What the watcher's modules share (cedarloom.mts runs the watcher): the job and config types, the state files, the log, child
+// processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startTime } from '../providers/session/plain.mts';
+import { type AccountProviderName } from '../providers/accounts/contract.mts';
+import { type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
+import { type SessionLink } from '../providers/session/run.mts';
+import { type OwnedRepository } from '../providers/repository/contract.mts';
+import { hookFreeGit } from '../core/git.mts';
+import { type Flow, type Risk } from '../core/flow.mts';
+import { type Question } from '../core/question.mts';
+import { hosted, REPO_NAME, type Hosted } from '../core/registry.mts';
+import { withLock } from '../core/lock.mts';
+import { stateFolder } from '../core/state.mts';
+import { type Machine } from './capacity.mts';
+import { checkKey, ownChecks } from './merge.mjs';
+import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
+import { logger, parsed as parsedLine, type Level, type LogLevel } from './log.mts';
+import { agentPost } from './thread.mjs';
+import { type Labels, type Reviewer as ConfigReviewer } from '../core/config.mts';
+import { type Pull } from './events.mts';
+import { type Incident } from './machine.mts';
+import { type OwnerAsk, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
+import { type Caps } from './caps.mts';
+import { type Metric, type Metrics } from './metrics.mts';
+import { type Event, type WaitCause } from './tasks.mts';
+import { type Run, type Schedules } from './schedules.mts';
+import { headState, isRed, type DefaultHead, type Green, type PushOnly, type Pr } from './watch.mts';
+
+// pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
+// commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
+// ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
+// closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
+// was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
+// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
+// handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
+// ended: `stop` found it already not running, keeping its result for the next poll;
+// sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's ready label (labels.ready), which marks a
+// job as one; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
+// worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
+// schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
+// limited: it stopped at its agent's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
+// continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
+// refused: its status read it as a start its agent refused; caps: its own usage cap per metric (metrics.mts capsOf), which the owner's
+// cap of its task replaces or multiplies (caps.mts); used: its usage per metric switched on, as the last poll that found it running
+// read it; capped: the watcher stopped it as one out of time once its usage of metric passed cap, its cap in force; overridden: the
+// owner's cap of its task applied to it, which its ended event marks; prTried:
+// openAfter5xx ran its one `gh pr create` for it; continued: the next run on its pull request took over its worktree and job folder
+// (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
+// that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
+// never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
+// waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree; hours: the
+// scheduleHours that stopped a scheduled run out of time (late); stall: a worker's active minutes without progress after which it
+// stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
+// progress (ISO); maxGap: its longest active minutes without progress up to that poll. paused: the watcher paused this running
+// follow-up past a hard machine threshold (throttleFollowUps) until readings recover. regenerate: a regenerate job's base tip, the
+// generated files it regenerates and the count comment its push posts (startRegenerate); it runs no agent.
+export type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: WorkerAgent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string };
+// limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
+// failed status that ends as a refused start (docs/providers/session.md#command).
+export type Limit = { agent: WorkerAgent; resetsAt: string | null };
+// A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
+// until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
+type Wait = { cause: WaitCause; from: string; to?: string };
+export type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+export type Candidate = { agent: WorkerAgent; model: string; effort?: string };
+// grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
+// (config.mts buildFor()).
+export type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] };
+// A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
+// alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
+// judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
+export type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
+export type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean }; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+// A paused repository stays watched, but nothing new starts or merges there.
+export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
+export const HOUR = 60 * 60_000;
+// The worker brief a build worker's brief fills (ready.mts workerBrief).
+export const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
+// The config loader, run as a command for each read.
+const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
+export const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
+export const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
+export const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
+export const COMMIT = /^[0-9a-f]{40}$/;
+export const DIR = join(stateFolder(), 'watcher');
+// queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
+export const QUEUE = join(DIR, 'queue.json');
+// order.json: the last poll's starts in the start order (startAll), which the cedarloom command's queue and overview print.
+export const ORDER = join(DIR, 'order.json');
+// ready.json: each repository's ready issues as its last ready read found them (pollIssues), which the cedarloom command's overview prints.
+export const READY = join(DIR, 'ready.json');
+// ready-comments.json: per repository, each issue whose body failed the ready check and the hash of the body it got a comment on (readyComments).
+export const READY_COMMENTS = join(DIR, 'ready-comments.json');
+// limits.json: each agent at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
+export const LIMITS = join(DIR, 'limits.json');
+// leftover.json: the leftover runs' state (leftover.mts keptOf) and the run that runs (pollLeftover); leftover.log, the output and
+// exit status of the last run; leftover-suite.json, the suite of the last bench run: a suite's configurations on one agent.
+export const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.log'), LEFTOVER_SUITE = join(DIR, 'leftover-suite.json');
+// caps.json: the owner's usage cap per task (caps.mts), which `cap` writes and each poll reads.
+export const CAPS = join(DIR, 'caps.json');
+// taken.json: the tasks a person took (`take`), owner/repo#n in lower case to when, which `take` and `release` write and each poll reads.
+export const TAKEN = join(DIR, 'taken.json');
+// notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
+// request needs-human (Owned), by key(repo, n). The cedarloom command's overview reads both.
+export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.json'), RESOURCES = join(DIR, 'resources.jsonl');
+const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
+// pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its listed fields, its
+// checks in the provider's Check shape and updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
+// run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
+export const PULLS = join(DIR, 'pulls.json');
+const RUN_HEADS = join(DIR, 'run-heads.json');
+// The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
+// for its cleanup at its next poll (clean).
+export const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');
+export const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
+const DATA = process.env['XDG_DATA_HOME'];
+export const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
+// The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher/index.md#log); the commands log
+// nothing of their own.
+let logLine = logger('info', (line) => console.log(line));
+// Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does.
+export const logAt = (level: LogLevel) => { logLine = logger(level, (line) => console.log(line)); };
+// What a line says is held: a start, or the merges of a repository whose default branch is red, with its fix; owner: a step the
+// watcher leaves to the owner, as a failed push-only run (cedarloom todo).
+export type Hold = 'start' | 'merges' | 'owner';
+// The newest line of each key, the text before a line's first colon, at any level: its time, key, text after the key and what it says
+// is held, else null.
+type Note = { at: string; key: string; text: string; hold: Hold | null };
+export const notes = new Map<string, Note>();
+export const log = (line: string, level: Level = 'info', hold: Hold | null = null) => {
+  const out = logLine(level, escaped(line));
+  const p = parsedLine(out);
+  if (p?.key) notes.set(p.key.toLowerCase(), { at: p.at, key: p.key, text: p.said, hold });
+  return out;
+};
+export const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
+// The built-in providers store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
+export const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
+export const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: watcherEnv(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+// The repository and issue provider names of each repository, by its name in lower case, as its config's last read gave them (read
+// at first need, then by repoConfig and continueLimited), and of the watcher's user config (cycle), which a call of no repository
+// takes (the watcher's login, the rate limits, an owner's listing). Each call gets its providers from the registry, over the
+// watcher's one API budget.
+export const providerNames = new Map<string, Record<Hosted, string>>();
+let userProviders: Record<Hosted, string> | undefined;
+export const setUserProviders = (providers: Record<Hosted, string>) => { userProviders = providers; };
+const userNames = () => (userProviders ??= loader([]).providers);
+// The label names of each repository (core/config.mts LABELS) the same way: the user and local config set them, as they set the providers.
+const labelNames = new Map<string, Labels>();
+export const remember = (repo: string, cfg: Pick<Config, 'providers' | 'labels'>) => { providerNames.set(repo.toLowerCase(), cfg.providers); labelNames.set(repo.toLowerCase(), cfg.labels); };
+export function namesOf(repo: string) {
+  const known = providerNames.get(repo.toLowerCase());
+  if (known) return known;
+  const cfg = loader(['--repo', repo]);
+  remember(repo, cfg);
+  return cfg.providers;
+}
+// Whether a label's name is label, case aside.
+export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
+export function labelsOf(repo: string) {
+  const known = labelNames.get(repo.toLowerCase());
+  if (known) return known;
+  const cfg = loader(['--repo', repo]);
+  remember(repo, cfg);
+  return cfg.labels;
+}
+export const repositoryOf = (repo: string) => hosted(namesOf(repo)).repository;
+export const trackerOf = (repo: string) => hosted(namesOf(repo)).issues;
+export const ownRepository = () => hosted(userNames()).repository;
+// A commit's committer date, read once per commit: it never changes.
+const dates = new Map<string, string>();
+export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
+  ?? keep(dates, `${repo.toLowerCase()} ${sha}`, repositoryOf(repo).commitDate(repo, sha));
+// Runs fn, a read, change and write of a state file the cedarloom command edits too (queue.json, caps.json), holding that file's lock
+// (core/lock.mts): the other side waits up to 10 seconds, so neither loses the other's change.
+export const edited = <T,>(file: string, fn: () => T): T => withLock(`${file}.lock`, fn, 10_000);
+// A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
+export const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
+export const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
+// jobs.json's records (all), and those of them that name a session provider (jobs). A record without one names nothing to check, stop
+// or clean it with: it is left out, and the poll drops it from the file with a log line (cycle).
+export const readJobs = () => {
+  const all = readJson<Job[]>(JOBS, []);
+  return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
+};
+// The tasks a person took (taken.json): owner/repo#n in lower case to when (at, ISO).
+export type Takes = Record<string, { at: string }>;
+// One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
+// line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
+export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);
+export const task = (event: Event) => append(TASKS, event);
+export function record(event: Event, at: string) {
+  try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`, 'error'); }
+}
+export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
+// The loader's JSON.
+export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
+export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));
+// The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
+// issue, and a failed step on a pull request.
+export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
+// The notices of this poll, which sendNotices sends after it.
+export const pending: string[] = [];
+// Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
+// time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
+// read or written queues nothing, and is logged.
+export function ownerStep(step: OwnerStep, repo: string, n: number) {
+  const id = `${step} ${key(repo, n)}`;
+  let all: Record<string, string>;
+  try { all = readJson<Record<string, string>>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  if (all[id] !== undefined) return;
+  const since = new Date(Date.now() - 90 * 24 * HOUR).toISOString();
+  all = Object.fromEntries(Object.entries(all).filter(([, at]) => at >= since));
+  all[id] = new Date().toISOString();
+  try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
+  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n} ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: n })}`);
+}
+// The REST call creates the label when the repository has none of that name.
+export const label = (repo: string, n: number, step: OwnerStep = 'needs-human') => { trackerOf(repo).addLabel(repo, n, labelsOf(repo).needsHuman); ownerStep(step, repo, n); };
+// Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
+// cap's metric, else null.
+type Owned = { reason: string; cap: Metric | null };
+// owner.json, rewritten with change by the watcher process alone; one that cannot be read or written is logged and left as it is.
+// shortcut: an entry stays once its pull request merges or closes; drop those once owner.json grows large.
+const owned = (change: (all: Record<string, Owned>) => void) => {
+  let all: Record<string, Owned>;
+  try { all = readJson<Record<string, Owned>>(OWNED, {}); } catch (e) { log(`owner.json not read, not changed: ${message(e)}`, 'error'); return; }
+  change(all);
+  try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
+};
+// A pull request goes to the owner: needs-human, then its reason in owner.json.
+export const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human') => {
+  label(repo, n, step);
+  owned((all) => { all[key(repo, n)] = { reason, cap }; });
+};
+export const unlabel = (repo: string, n: number) => trackerOf(repo).removeLabel(repo, n, labelsOf(repo).needsHuman);
+// The watcher lifts needs-human: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
+// watcher, whose next label of that pull request replaces the reason.
+export const ownerLift = (repo: string, n: number) => {
+  unlabel(repo, n);
+  owned((all) => { delete all[key(repo, n)]; });
+};
+export const addLabel = (repo: string, n: number, name: string) => trackerOf(repo).addLabel(repo, n, name);
+// Removes label name from issue n; one it does not have is no error.
+export function dropLabel(repo: string, n: number, name: string) {
+  try { trackerOf(repo).removeLabel(repo, n, name); } catch (e) {
+    if (!/HTTP 404/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+  }
+}
+// The head repository (owner/name) of each run of a watched repository read so far, by run id: it never changes.
+// Shared with cedarloom todo through run-heads.json, which keeps entries for 30 days.
+const RUN_HEADS_KEPT = 30 * 24 * HOUR;
+type RunHead = { repo: string; at: string };
+const runHeads = new Map<number, string>();
+function readRunHeads(): Map<number, RunHead> {
+  let doc: unknown = {};
+  try { doc = JSON.parse(readFileSync(RUN_HEADS, 'utf8')); } catch { /* none yet, or written again below */ }
+  const since = Date.now() - RUN_HEADS_KEPT;
+  const entries = doc && typeof doc === 'object' && !Array.isArray(doc) ? Object.entries(doc as Record<string, unknown>) : [];
+  return new Map(entries.flatMap(([id, e]): [number, RunHead][] => {
+    if (!(Number(id) > 0) || !e || typeof e !== 'object' || Array.isArray(e)) return [];
+    const { repo, at } = e as Record<string, unknown>;
+    return typeof repo === 'string' && (repo === '' || REPO_NAME.test(repo)) && typeof at === 'string' && Date.parse(at) > since ? [[Number(id), { repo, at }]] : [];
+  }));
+}
+// The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
+export function runHead(repo: string, id: number): string | null {
+  const known = runHeads.get(id);
+  if (known !== undefined) return known;
+  const stored = readRunHeads();
+  const kept = stored.get(id)?.repo;
+  if (kept !== undefined) {
+    runHeads.set(id, kept);
+    return kept;
+  }
+  try {
+    const head = repositoryOf(repo).runHeadRepository(repo, id);
+    runHeads.set(id, head);
+    stored.set(id, { repo: head, at: new Date().toISOString() });
+    try { writeJson(RUN_HEADS, Object.fromEntries(stored)); } catch (e) { log(`run-heads.json not written: ${message(e)}`, 'warn'); }
+    return head;
+  } catch { return null; }
+}
+// The checks on the heads of a repository's recently updated open or merged pull requests (recentPullRequestChecks); a job a pull
+// request skips (its `if:`, as a deploy job's) is no pull request check. The checks of each repository's pull requests at their last
+// read (checkKey), by its name in lower case: a failed read takes them.
+const prCheckKeys = new Map<string, Set<string>>();
+function prChecks(repo: string): Set<string> {
+  try {
+    const keys = new Set(repositoryOf(repo).recentPullRequestChecks(repo).filter((c) => c.conclusion !== 'SKIPPED').map(checkKey));
+    prCheckKeys.set(repo.toLowerCase(), keys);
+    return keys;
+  } catch (e) {
+    const known = prCheckKeys.get(repo.toLowerCase());
+    if (known) return known;
+    throw e;
+  }
+}
+// The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs and the checks its pull requests
+// also report (headState): a red state is read again from its own checks; pushOnly: the failed push-only checks. A failed read, of the
+// checks, of a run's head repository or of the pull requests' checks never read before, keeps GitHub's state, with pushOnly null.
+export function ownState(repo: string, oid: string, state: string | null): { state: string | null; pushOnly: PushOnly[] | null } {
+  if (!isRed({ oid, state })) return { state, pushOnly: [] };
+  try {
+    const unread = () => { throw new Error('a run not read'); };
+    const checks = ownChecks(repositoryOf(repo).commitChecks(repo, oid), repo, (id) => runHead(repo, id) ?? unread());
+    return headState(checks, prChecks(repo), repo, repositoryOf(repo));
+  } catch { return { state, pushOnly: null }; }
+}
+// seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
+// labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
+// when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
+// discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
+// watcher's gh login; unanswered: each needs-human pull request that waits, by the state it was last read at (its updatedAt, merge
+// state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
+// labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
+// default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
+// to it, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
+// reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
+// enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; prFiles: the files each open pull request
+// changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
+// and the default branch's head they were read at; scoped: each watched repository at its last read, by its name in lower case:
+// the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-human, read as a
+// start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
+// agents that refused a worker's start or work since the watcher started, each with its reason, which get no start until it restarts; noResult: per agent, its
+// workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
+// pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
+// worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
+export type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: OwnedRepository[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; retried: Map<string, { updatedAt: string; retry: boolean }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; enqueued?: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Map<WorkerAgent, string>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// CODEOWNERS file precedence by repository provider: GitHub checks .github/ first; GitLab, Gitea and Forgejo check root and docs/ first.
+const CODEOWNERS_BY_PROVIDER: Record<string, readonly string[]> = {
+  gitlab: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitlab/CODEOWNERS'],
+  gitea: ['CODEOWNERS', 'docs/CODEOWNERS', '.gitea/CODEOWNERS'],
+  forgejo: ['CODEOWNERS', 'docs/CODEOWNERS', '.forgejo/CODEOWNERS', '.gitea/CODEOWNERS'],
+};
+const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as const;
+// waiting: the workers that wait for an answer, by pull request; aside: the jobs set aside past the wait limit (setAside), by their key
+// (live), which hold their pull request or branch but no slot; merging: the repositories with a running conflict follow-up, which
+// holds every other there, so two do not merge the base into overlapping files at once; redWaits: the repositories whose red default
+// branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
+// at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; unguarded: for
+// each repository whose config this poll read, by its name in lower case, why no worker starts there (unguarded), null where each provider is guarded; started: the starts of this poll per agent, which
+// routed() divides each agent's urgency by.
+// handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
+// (events.mts).
+// Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
+export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
+export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
+// caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
+export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+// An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
+export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
+// A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
+// (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
+// start without being held.
+export type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void) => void };
+// A line is logged when it changes, so a wait does not fill the log every poll.
+export const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info', hold: Hold | null = null) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level, hold); poll.seen.set(at, line); };
+// A line that says what is held.
+export const noteHeld = (poll: Pick<Memory, 'seen'>, at: string, line: string, hold: Hold = 'start', level: Level = 'info') => note(poll, at, line, level, hold);
+export const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
+// A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
+export const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
+export const live = (job: Job) => (job.pr === undefined ? branchKey(job.repo, job.branch) : key(job.repo, job.pr));
+// The default branch's name, null for a repository with no commits, which GitHub gives no default branch ref.
+export function defaultBranch(ref: { name: string } | null | undefined): string | null {
+  if (!ref) return null;
+  if (!BRANCH.test(ref.name)) throw new Error('the default branch has no plain name');
+  return ref.name;
+}
+// The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
+// plugin version (`cedarloom update` restarts it).
+const ignoredLogged = new Set<string>();
+export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+// The default branch, its newest commit (defaultHead), its newest commits (history, newest first; bot: an app's), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
+// or a clone's; null for a repository with no commits. No clone is needed. Keys that cedarloom.json holds and this version does not
+// know are ignored and logged.
+export function repoConfig(repo: string) {
+  const codeownersPaths = CODEOWNERS_BY_PROVIDER[namesOf(repo).repository] ?? CODEOWNERS;
+  const files = ['cedarloom.json', ...codeownersPaths];
+  const found = repositoryOf(repo).defaultBranch(repo, files);
+  const base = defaultBranch(found);
+  if (found === null || base === null) return null;
+  const target = found.head;
+  const head = target === null ? null : { oid: target.oid, ...ownState(repo, target.oid, target.state) };
+  const defaultHead: DefaultHead | null = head && { oid: head.oid, state: head.state };
+  if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
+  // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
+  const text = (i: number) => {
+    const file = found.files[i];
+    if (file === null || file === undefined) return undefined;
+    if (file === false) throw new Error(`${files[i]} on ${base} cannot be read as text`);
+    return file;
+  };
+  const committed = text(0);
+  // Each host reads the first CODEOWNERS file there is in its precedence order, so only that one must be readable.
+  let codeowners: { file: string; text: string } | undefined;
+  for (const [i, file] of codeownersPaths.entries()) {
+    const found = text(i + 1);
+    if (found !== undefined) { codeowners = { file, text: found }; break; }
+  }
+  const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
+  remember(repo, cfg);
+  const keys = cfg.ignored.join(', ');
+  const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
+  if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line, 'warn'); ignoredLogged.add(line); }
+  const history = target?.history ?? [];
+  return { base, defaultHead, pushOnly: head ? head.pushOnly : [], history, codeowners, cfg };
+}
+// The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
+// only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the provider and the
+// merge in code fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
+// call completes. Its origin must name repo.
+export const cloneDir = (repo: string, path: string | undefined) => path ?? join(CLONES, ...repo.toLowerCase().split('/'));
+export function cloneOf(repo: string, path: string | undefined, make?: true): string;
+export function cloneOf(repo: string, path: string | undefined, make: false): string | undefined;
+export function cloneOf(repo: string, path: string | undefined, make = true): string | undefined {
+  const dir = cloneDir(repo, path);
+  const git = () => hookFreeGit(dir);
+  if (path === undefined && make) {
+    try {
+      const fresh = !existsSync(join(dir, '.git'));
+      if (fresh) mkdirSync(dir, { recursive: true, mode: 0o700 });
+      // Each time: git init leaves a repository as it is and completes one an earlier init left half made.
+      git()('init', '--quiet');
+      if (fresh) log(`${repo}: clone made at ${dir}`);
+      if (!git()('remote').split('\n').includes('origin')) git()('remote', 'add', 'origin', repositoryOf(repo).cloneUrl(repo));
+    } catch (e) { throw new Error(`no clone made at ${dir}, tried again next poll: ${message(e)}`); }
+  } else if (path === undefined && !existsSync(join(dir, '.git'))) return undefined;
+  const origin = repositoryOf(repo).parseRepository(git()('remote', 'get-url', 'origin').trim());
+  if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
+  if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
+  return dir;
+}
+// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
+// watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or
+// the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow); machine: the
+// machine-wide memory, compressor, load and disk readings after its last poll.
+export type Proc = { pid: number; started: string; at?: string };
+export type Watcher = Partial<Proc> & { level?: LogLevel; polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[]; machine?: Machine | null };
+export const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
+// The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
+// watcher itself; null when neither runs.
+export const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);

@@ -328,7 +328,12 @@ export const codex = {
   program: 'codex',
   worker: true,
   models,
-  reviewRun: (model, effort) => ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, '-c', `model_reasoning_effort="${effort}"`, '-'],
+  reviewRun: (model, effort) => ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, ...(effort === undefined ? [] : ['-c', `model_reasoning_effort="${effort}"`]), '-'],
+  // The text of its last agent_message.
+  reviewAnswer: (output) => {
+    const m = lastJson(output, (v) => v['type'] === 'item.completed' && (v['item'] as Record<string, unknown> | undefined)?.['type'] === 'agent_message')?.['item'] as Record<string, unknown> | undefined;
+    return typeof m?.['text'] === 'string' ? m['text'] : null;
+  },
   flags,
   args: (w, how, text) => [...(how === 'print' ? ['exec', '--json'] : []), ...flags(w), prompt(text)],
   prompt,
