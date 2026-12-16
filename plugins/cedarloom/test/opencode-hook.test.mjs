@@ -51,6 +51,7 @@ test('opencode shim: each request of a session gets the start context, which los
   const on = await plugin();
   const first = await on.context();
   assert.equal(await on.context(), first);
+  assert.match(first, /^CedarLoom: active \(v\d+\.\d+\.\d+; skills: .*workflow.*; tracker: github; features: rules, guard, away, scores\)$/m);
   machineConfig({ features: { rules: false } });
   const off = await (await plugin()).context();
   assert.ok(off.length > 0 && off.length < first.length);

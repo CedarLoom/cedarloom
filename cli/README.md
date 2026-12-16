@@ -244,6 +244,13 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
 - Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), with its mode, replacing an older backup, and prints its path; a new file gets none, and a refused change writes none.
 
+### `cedarloom capabilities --json`
+
+Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and prints its resolved capabilities for the current folder as JSON, with zero network or model calls.
+
+- Prints `{"active": true, "version", "features", "providers", "skills"}`: `version` is the installed plugin version, `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
+- Exits 0 when a matching plugin is installed and readable and the config resolves; exits non-zero otherwise.
+
 ### `cedarloom doctor [--json]`
 
 Checks the plugin's install, its setup on this machine and each agent's hooks, then adds advice.
@@ -295,7 +302,7 @@ Sets up CedarLoom for this computer and the repository whose top folder is the p
 - `--plan <file>` also saves the plan, with its path and agents, in the file; `--apply <file>` makes a new plan for them and applies it without asking when it is the same as the saved one, else applies nothing and exits 1, so what changed since needs a new approval.
 - It writes the user config as `config set` does, through the loader's check, with a `.bak` backup, and creates the labels through `labels.mts`; when the user config changed since the plan, it applies nothing and exits 1 (run it again for a new plan).
 - Last, it prints the warnings of `skills/setup/scripts/warnings.mts` for the repository and its newest release's tag, and that a machine other people use needs a sandbox or a separate OS user.
-- A config the loader refuses, a folder without `.git` or an origin that names no GitHub repository, no such agent on PATH or a failed gh read plans nothing and exits 1.
+- A config the loader refuses, a folder without `.git` or an origin that names no supported repository, no such agent on PATH or a failed provider read plans nothing and exits 1.
 
 ### `cedarloom usage [--json]`
 

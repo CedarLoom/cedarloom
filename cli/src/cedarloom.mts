@@ -88,6 +88,7 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
+  capabilities --json              verify an installed CedarLoom plugin and print its version, active features, providers and active skills as JSON, with zero network or model calls
   setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
@@ -164,6 +165,7 @@ export type Command =
   | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
   | { name: 'config schema' }
+  | { name: 'capabilities' }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
@@ -359,6 +361,10 @@ export function parse(argv: string[]): Command {
         return { name: 'config schema' };
       }
       throw new Usage('config show | compare | schema --json | set [--scope user|project|local] <key> <value>');
+    case 'capabilities':
+      if (argv.length === 2 && (second === '--help' || second === '-h')) return { name: 'help' };
+      if (argv.length !== 2 || second !== '--json') throw new Usage('capabilities --json');
+      return { name: 'capabilities' };
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
@@ -3234,7 +3240,8 @@ function hooksOf(agent: AgentName, folder: string): { event: string; argv: strin
 async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules: boolean): Promise<string[]> {
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
   try {
-    const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
+    const env: NodeJS.ProcessEnv = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
+    delete env['CLAUDE_ENV_FILE'];
     const problems: string[] = [];
     let refused = false, context = '';
     const hooks = hooksOf(agent, folder);
@@ -3414,6 +3421,12 @@ async function main(c: Command) {
     }
     case 'config schema': {
       const out = run(process.execPath, [loaderPath(), '--schema'], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'capabilities': {
+      const out = run(process.execPath, [loaderPath(), process.cwd(), '--capabilities'], { stdio: 'inherit', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }

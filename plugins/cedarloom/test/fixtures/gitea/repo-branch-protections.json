@@ -1,0 +1,21 @@
+{
+  "source": "https://docs.gitea.com/api/1.22/#tag/repository/operation/repoListBranchProtection",
+  "status": 200,
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": [
+    {
+      "rule_name": "main",
+      "enable_push": false,
+      "enable_status_check": true,
+      "require_signed_commits": true,
+      "enable_force_push": false
+    },
+    {
+      "rule_name": "release/*",
+      "enable_push": true,
+      "enable_force_push": false
+    }
+  ]
+}
