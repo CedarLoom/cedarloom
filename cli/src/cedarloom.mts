@@ -4,7 +4,7 @@
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
 import { spawn, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -55,8 +55,9 @@ export const USAGE = `usage: cedarloom <command>
                                    those lines as JSON, each with its time, level, task or repository and a held start's reason
                                    class (--since: m, h, d or a date); --level keeps that level and those above it
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
-  resources [--json]               what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
-                                   (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes)
+  resources [--json [--since <t>]] what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
+                                   (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes);
+                                   --since adds the watcher's readings since then as past (m, h, d or a date; 24 hours kept)
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
@@ -148,7 +149,7 @@ export type Command =
   | { name: 'status'; json: boolean }
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
-  | { name: 'resources'; json: boolean }
+  | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
@@ -235,9 +236,7 @@ export function parse(argv: string[]): Command {
     case 'list':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
       return { name: 'list', json: second === '--json' };
-    case 'resources':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('resources [--json]');
-      return { name: 'resources', json: second === '--json' };
+    case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
       count(3);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
@@ -371,6 +370,19 @@ function setupArgs(argv: string[]): Command {
   return c;
 }
 
+// resources [--json [--since <t>]]: --since adds the watcher's readings since then to the JSON.
+function resourcesArgs(argv: string[]): Command {
+  let json = false, since: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const value = argv[i + 1] ?? '';
+    if (argv[i] === '--json' && !json) json = true;
+    else if (argv[i] === '--since' && since === undefined && value && !value.startsWith('-')) { since = value; i++; }
+    else throw new Usage('resources [--json [--since <t>]]');
+  }
+  if (since !== undefined && !json) throw new Usage('resources [--json [--since <t>]]');
+  return { name: 'resources', json, ...(since === undefined ? {} : { since }) };
+}
+
 function logsArgs(argv: string[]): Command {
   let follow = false, json = false, lines = '50';
   const args: string[] = [];
@@ -479,7 +491,7 @@ function configSet(args: string[]): Command {
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -923,34 +935,19 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
-// owner/repo#number, the first to start first. Prints it after a change, which wakes the watcher; without one, the start order.
-export function queued(list: string[], c: Extract<Command, { name: 'queue add' | 'queue move' | 'queue remove' }>): string[] {
-  const at = list.findIndex((e) => same(e, c.issue));
-  if (c.name === 'queue add' && at >= 0) throw new Error(`${c.issue} is queued already, at ${at + 1}: cedarloom queue move ${c.issue} <position>`);
-  if (c.name !== 'queue add' && at < 0) throw new Error(`${c.issue} is not queued`);
-  const rest = list.filter((_, i) => i !== at);
-  if (c.name === 'queue remove') return rest;
-  const to = Math.min((c.position ?? rest.length + 1) - 1, rest.length);
-  return [...rest.slice(0, to), c.issue, ...rest.slice(to)];
-}
+// owner/repo#number, the first to start first. An edit goes through the watcher's queue command, under the lock its own writes take,
+// and prints the queue, which wakes the watcher; without one, the start order.
 function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' | 'queue remove' }>) {
+  if (c.name !== 'queue') {
+    const { queue: entries } = watcher<{ queue: string[] }>('queue', c.name.slice('queue '.length), c.issue, ...('position' in c && c.position !== undefined ? [String(c.position)] : []));
+    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
+    return wake();
+  }
   const file = join(stateFolder(), 'queue.json');
   let list: unknown = [];
   try { list = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read, fix or remove it first: ${(e as Error).message}`); }
   if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
-  if (c.name !== 'queue') {
-    list = queued(list, c);
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // Private repository names: the cedarloom state folder is its owner's only, as the watcher's start makes it.
-    chmodSync(join(dirname(file), '..'), 0o700);
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
-    renameSync(`${file}.tmp`, file);
-  }
-  const entries = list as string[];
-  if (c.name !== 'queue') {
-    console.log(entries.length ? entries.map((e, i) => `${i + 1}. ${e}`).join('\n') : 'queue: empty');
-    return wake();
-  }
+  const entries = list;
   const starts = startOrder();
   const unreached = entries.filter((e) => !starts.some((r) => r.source === 'queue' && same(`${r.repo}#${r.number}`, e)));
   if (c.json) return console.log(JSON.stringify({ starts, unreached }, null, 2));
@@ -1045,7 +1042,8 @@ function storedLine(): boolean {
 // The watcher script's resources: the plugin's watcher/resources.mts Resources; the CLI imports no plugin code.
 type Use = { rssBytes: number; cpuPercent: number; processes: number };
 type Resources = {
-  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number };
+  machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes?: number; pressure: string | null; load: number; cores: number };
+  holds?: { compressedBytes: number; freeBytes: number } | null;
   total: Use;
   components: (Use & { id: string; vmBytes?: number | null; shared?: boolean | null; children: (Use & { id?: string; job?: string; repo?: string; number?: number | null; agent?: string | null; model?: string | null })[] })[];
 };
@@ -1056,8 +1054,8 @@ const resourceMachineLine = ({ machine: m }: Resources) => `machine: ${gib(m.use
 // The sandbox runtime's VM size and whether other tools' containers run in it.
 const sandboxNote = (c: Resources['components'][number]) => [c.vmBytes ? `VM ${gib(c.vmBytes)}` : '', c.shared ? 'shared' : ''].filter(Boolean).join(', ');
 
-function resources(json: boolean) {
-  const r = watcher<Resources>('resources');
+function resources(json: boolean, since: string | undefined) {
+  const r = watcher<Resources>('resources', ...(since === undefined ? [] : ['--since', since]));
   if (json) return console.log(JSON.stringify(r, null, 2));
   console.log(totalLine(r));
   console.log(resourceMachineLine(r));
@@ -1146,7 +1144,7 @@ function logs(follow: boolean, lines: number) {
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
 // the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; session?: { id: string; open: string } | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -1169,7 +1167,10 @@ function list(json: boolean) {
   const jobs = watcher<Job[]>('list');
   if (json) return console.log(JSON.stringify(jobs, null, 2));
   if (!jobs.length) return console.log('no workers');
-  for (const j of jobs) console.log(row(j));
+  for (const j of jobs) {
+    console.log(row(j));
+    if (j.session?.open) console.log(`  ${printable(j.session.open)}`);
+  }
 }
 
 // Sets the owner's usage caps of a task through the watcher's cap, which refuses a cap at or under what its job used of a metric, a
@@ -1185,7 +1186,7 @@ function cap(task: string, value: string) {
 // Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
-// to remove an issue that the GitHub guard keeps from every session, it never adds.
+// to remove an issue that the guard keeps from every session, it never adds.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
   const r = readyRead(repo, n);
@@ -1211,7 +1212,7 @@ async function ready(issue: string) {
 
 // Files one issue in repo from file: its first line, without a heading's #, the title, the lines after it the body. The body must pass
 // the plugin's ready check of an issue (text.mts ready), else the command prints the failures and files nothing. The issue gets no
-// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the GitHub guard keeps from every session.
+// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the guard keeps from every session.
 function issueNew(repo: string, file: string) {
   const [first = '', ...rest] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n');
   const title = first.replace(/^#+\s/, '').trim();
@@ -1863,7 +1864,7 @@ function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number };
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
@@ -1919,7 +1920,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -2015,11 +2016,19 @@ const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 
 const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>) => !labelled(pr, 'cl:session') && !pr.isDraft;
 const ownersStep = (pr: PrHead) => isOwnersStep({ ...pr, labels: pr.labels.nodes });
 const mergeStep = (pr: PrHead) => isMergeStep({ ...pr, labels: pr.labels.nodes });
-// The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields
-// with updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
+// The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
+// its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
+// A check as pulls.json holds it (the plugin's repository contract): workflow null for a commit status, conclusion null while pending.
+type PolledCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
+const isCheck = (c: unknown): c is PolledCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
+  && (c['state'] === 'pending' || c['state'] === 'completed') && (c['conclusion'] === null || typeof c['conclusion'] === 'string')
+  && (c['runId'] === null || Number.isInteger(c['runId'])) && typeof c['startedAt'] === 'string' && typeof c['completedAt'] === 'string' && typeof c['url'] === 'string';
+const checkRun = (c: PolledCheck): CheckRun => (c.workflow === null
+  ? { context: c.name, state: c.state === 'pending' ? 'PENDING' : c.conclusion ?? '', startedAt: c.startedAt }
+  : { name: c.name, workflowName: c.workflow, status: c.state === 'pending' ? 'IN_PROGRESS' : 'COMPLETED', conclusion: c.conclusion ?? '', startedAt: c.startedAt, completedAt: c.completedAt, detailsUrl: c.url, ...(c.runId === null ? {} : { run: c.runId }) });
 const PULLS_TTL = 2 * 3 * 60_000;
 function readPolledPulls(): PolledPulls | null {
   let doc: unknown;
@@ -2056,14 +2065,14 @@ function readPolledPulls(): PolledPulls | null {
     if (!bucket || invalid.has(lower)) continue;
     const n = Number(m[2]);
     const validLabels = isObject(v) && Array.isArray(v['labels']) && v['labels'].every((l) => isObject(l) && typeof l['name'] === 'string');
-    const validRollup = isObject(v) && (v['statusCheckRollup'] === undefined || v['statusCheckRollup'] === null || (Array.isArray(v['statusCheckRollup']) && v['statusCheckRollup'].every(isObject)));
+    const validChecks = isObject(v) && Array.isArray(v['checks']) && v['checks'].every(isCheck);
     const validFiles = isObject(v) && (v['files'] === undefined || (Array.isArray(v['files']) && v['files'].every((f) => isObject(f) && typeof f['path'] === 'string')));
     const validChanged = isObject(v) && (v['changedFiles'] === undefined || (typeof v['changedFiles'] === 'number' && v['changedFiles'] >= 0));
     const validReview = isObject(v) && (v['reviewDecision'] === undefined || v['reviewDecision'] === null || typeof v['reviewDecision'] === 'string');
     const validState = isObject(v) && (v['state'] === undefined || typeof v['state'] === 'string');
     if (!isObject(v) || v['number'] !== n || !Number.isInteger(n) || n <= 0 || typeof v['isDraft'] !== 'boolean' || typeof v['isCrossRepository'] !== 'boolean'
       || typeof v['headRefName'] !== 'string' || typeof v['baseRefName'] !== 'string' || typeof v['headRefOid'] !== 'string'
-      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validRollup || !validFiles || !validChanged || !validReview || !validState) {
+      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validChecks || !validFiles || !validChanged || !validReview || !validState) {
       invalid.add(lower);
       continue;
     }
@@ -2078,7 +2087,7 @@ function readPolledPulls(): PolledPulls | null {
       labels: v['labels'] as { name: string }[],
       mergeStateStatus: v['mergeStateStatus'],
       reviewDecision: (v['reviewDecision'] as string | null | undefined) ?? '',
-      statusCheckRollup: (v['statusCheckRollup'] as CheckRun[] | null | undefined) ?? [],
+      statusCheckRollup: (v['checks'] as PolledCheck[]).map(checkRun),
       headRefOid: v['headRefOid'],
       files,
       changedFiles: (v['changedFiles'] as number | undefined) ?? files.length,
@@ -2485,10 +2494,31 @@ async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): P
   }));
   return found.flat();
 }
+// steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
+// it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. One GraphQL
+// query per 50 repositories reads them; a repository not read is named to notRead and its steps count none.
+async function byUnblocked(steps: Step[], notRead: (text: string) => void): Promise<Step[]> {
+  const numbers = new Map<string, Set<number>>();
+  for (const s of steps) {
+    const m = /^(.+)#(\d+)$/.exec(s.target);
+    if (m?.[1] && REPO.test(m[1])) numbers.set(m[1], (numbers.get(m[1]) ?? new Set()).add(Number(m[2])));
+  }
+  type Item = { issueDependenciesSummary?: { blocking: number }; closingIssuesReferences?: { nodes: { issueDependenciesSummary: { blocking: number } }[] } } | null;
+  const blocks = new Map<string, number>();
+  await eachRepository<Record<string, Item>>([...numbers.keys()], (repo) => [...numbers.get(repo) ?? []].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { issueDependenciesSummary { blocking } } ... on PullRequest { closingIssuesReferences(first: 25) { nodes { issueDependenciesSummary { blocking } } } } }`).join(' '), (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: blocked issues not read: ${error}`);
+    for (const n of numbers.get(repo) ?? []) {
+      const item = answer[`n${n}`];
+      blocks.set(`${repo}#${n}`, item?.issueDependenciesSummary?.blocking ?? (item?.closingIssuesReferences?.nodes ?? []).reduce((sum, i) => sum + i.issueDependenciesSummary.blocking, 0));
+    }
+  });
+  const rank = (s: Step) => (s.target ? s.unblocks ?? 0 : Number.MAX_SAFE_INTEGER);
+  return steps.map((s) => { const n = blocks.get(s.target) ?? 0; return n ? { ...s, unblocks: n } : s; }).sort((a, b) => rank(b) - rank(a));
+}
 // A step that cedarloom merge takes, not the script.
 const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefined;
 
-const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
+const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.unblocks ? `; unblocks ${s.unblocks} issue(s)` : ''}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
@@ -2533,7 +2563,7 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await openSteps(warn, c.refresh);
+  const steps = await byUnblocked(await openSteps(warn, c.refresh), warn);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
@@ -2773,7 +2803,17 @@ function overview(since: number) {
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  let permissions: string | undefined;
+  const probeAgent = cfg.models?.build?.candidates?.find((c) => c.agent !== 'opencode')?.agent ?? 'claude';
+  const probed = run(process.execPath, [join(pluginFolder(), 'providers', 'session', 'run.mts'), cfg.session, 'capabilities', '--agent', probeAgent], { timeout: 15_000, killSignal: 'SIGKILL' });
+  if (probed.status !== 0) warn(`session provider capabilities not read: ${printable(probed.stderr.split('\n')[0] || `exit status ${probed.status}`)}`);
+  else {
+    try {
+      const caps = JSON.parse(probed.stdout) as { permissionMode?: unknown };
+      if (caps.permissionMode === false) permissions = "the provider's app";
+    } catch { warn('session provider capabilities not read: invalid JSON'); }
+  }
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, ...(permissions ? { permissions } : {}), maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
@@ -2878,6 +2918,7 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  if (h.permissions) console.log(`permissions: ${h.permissions}`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
@@ -3105,7 +3146,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
 }
 
-// The forbidden call doctor plants in the GitHub guard's input.
+// The forbidden call doctor plants in the guard's input.
 const PLANTED = 'gh pr merge 1 --squash';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
 // The hooks agent runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
@@ -3170,7 +3211,7 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
       const steps = Array.isArray(doc['injectSteps']) ? doc['injectSteps'] : [];
       context += [hook['additionalContext'], ...steps.map((s) => (isObject(s) && isObject(s['systemMessage']) ? s['systemMessage']['systemMessage'] : undefined))].filter((t) => typeof t === 'string').join('\n');
     }
-    if (guard && !refused) problems.push(`the GitHub guard let the planted \`${PLANTED}\` through`);
+    if (guard && !refused) problems.push(`the guard let the planted \`${PLANTED}\` through`);
     let wanted: string | undefined;
     try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
     if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
@@ -3214,7 +3255,7 @@ async function main(c: Command) {
     // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
     case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
     case 'list': return list(c.json);
-    case 'resources': return resources(c.json);
+    case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
     case 'issue new': return issueNew(c.repo, c.file);

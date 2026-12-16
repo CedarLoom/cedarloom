@@ -74,7 +74,7 @@ test('orca provider: status maps Orca agent states and the result file', () => {
   assert.equal(status().status, 'failed');
   // Another agent a person opened in the worktree is not the worker.
   orca({ agents: [agent('working', 'other:pane')], terminals: [] });
-  assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' });
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'failed', result: null, session: null, reason: 'the worker ended without .cedarloom/result.json' });
 
   orca({ agents: [agent('working')], terminals });
   assert.deepEqual(provider('stop', job), { code: 0, out: { job, stopped: true } });
@@ -85,7 +85,7 @@ test('orca provider: status maps Orca agent states and the result file', () => {
   orca({ agents: [agent('done')], terminals });
   mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"did it"}');
-  assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'done', result: { pr: null, summary: 'did it', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } });
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'done', result: { pr: null, summary: 'did it', followUps: [], question: null, default: null, done: null, reason: null, rerun: null }, session: { id: '14020311-c287-4b56-80af-df2ee0ad0a24', open: 'orca terminal switch --terminal term_bb156068' } });
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"no access"}');
   assert.equal(status().status, 'failed');
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":3}');
@@ -211,4 +211,21 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   writeFileSync(join(root, 'follow-up.md'), 'the follow-up\n');
   assert.equal(provider('continue', next.out.job, '--agent', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
+});
+
+test('orca provider: capabilities reports plugins, needsYou and link only', () => {
+  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  for (const a of ['claude', 'codex', 'antigravity']) {
+    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true });
+  }
+  assert.equal(cap('--agent', 'opencode').status, 2);
+});
+
+test('orca provider: status names the Orca session id and terminal switch command while the terminal exists', () => {
+  const { provider, orca, job } = setup();
+  const sid = '7c500e29-5c3f-4b86-b9ec-533afa1472aa';
+  orca({ agents: [{ ...agent('working'), orcaSessionId: sid }] });
+  assert.deepEqual(provider('status', job).out.session, { id: sid, open: 'orca terminal switch --terminal term_bb156068' });
+  orca({ terminals: [], agents: [{ ...agent('done'), orcaSessionId: sid }] });
+  assert.equal(provider('status', job).out.session, null);
 });

@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { RepositoryProvider } from '../../../providers/repository/contract.mts';
+import type { Check, RepositoryProvider } from '../../../providers/repository/contract.mts';
 import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { escaped } from '../../../watcher/policy.mjs';
 import { help } from '../../../core/help.mts';
@@ -19,25 +19,20 @@ const INTERVAL = 30_000;
 const EMPTY_READS = 20;
 const NUMBER = /^[1-9]\d*$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
-// Conclusions of an ended check that gh files under the pending bucket: neither runs again, so each counts as failed.
-const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
+// Conclusions of a check that passed.
+const PASSED = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 
-type Check = { name: string; bucket: string; state: string; link: string; workflow: string };
 class Failed extends Error {}
 
 // The checks of pr, or [] while none is reported.
 function read(repository: RepositoryProvider, pr: string, repo: string | undefined): Check[] {
-  let checks: Check[];
-  try { checks = repository.pullRequestChecks<Check>(pr, repo); } catch (e) { throw new Failed((e as Error).message); }
-  return checks.map((c) => (ENDED.has(c.state) ? { ...c, bucket: 'fail' } : c));
+  try { return repository.pullRequestChecks(pr, repo); } catch (e) { throw new Failed((e as Error).message); }
 }
 
-// One line per failed or cancelled check; an Actions check gives its run id for gh run view, as the repository provider reads it.
-function failedLines(checks: Check[], repository: RepositoryProvider): string[] {
-  return checks.filter((c) => c.bucket === 'fail' || c.bucket === 'cancel').map((c) => {
-    const run = repository.parseWebUrl(c.link);
-    return escaped(`${c.bucket}: ${c.workflow ? `${c.workflow} / ` : ''}${c.name}, ${run?.kind === 'run' ? `run ${run.number}` : c.link || 'no link'}`);
-  });
+// One line per failed or cancelled check; a CI check gives its run id for gh run view.
+function failedLines(checks: Check[]): string[] {
+  return checks.filter((c) => !PASSED.has(c.conclusion ?? '')).map((c) =>
+    escaped(`${c.conclusion === 'CANCELLED' ? 'cancel' : 'fail'}: ${c.workflow ? `${c.workflow} / ` : ''}${c.name}, ${c.runId !== null ? `run ${c.runId}` : c.url || 'no link'}`));
 }
 
 async function main(): Promise<number> {
@@ -50,8 +45,8 @@ async function main(): Promise<number> {
   for (let empty = 0; ; await sleep(INTERVAL)) {
     const checks = read(repository, pr, values.repo);
     if (!checks.length && ++empty >= EMPTY_READS) throw new Failed(`no checks reported on pull request ${pr}`);
-    if (!checks.length || checks.some((c) => c.bucket === 'pending')) continue;
-    const failed = failedLines(checks, repository);
+    if (!checks.length || checks.some((c) => c.state === 'pending')) continue;
+    const failed = failedLines(checks);
     for (const line of failed) console.log(line);
     return failed.length ? 1 : 0;
   }

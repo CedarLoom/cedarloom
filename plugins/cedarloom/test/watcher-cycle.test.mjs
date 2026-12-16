@@ -143,13 +143,14 @@ const readyPoll = (issues, listedBody = SPEC, events = []) => {
   const recording = join(root, 'recording.mjs');
   writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 const branch = args[args.indexOf('--branch') + 1];
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ branch, base: args.includes('--base') ? args[args.indexOf('--base') + 1] : null, brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/')[1].split('-')[0] } : { job: args[1], status: 'running', result: null }));
 `);
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: recording, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.created_at, updatedAt: '2026-12-09T00:00:00Z', body: listedBody }));
+  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.at, updatedAt: '2026-12-09T00:00:00Z', body: listedBody }));
   const gh = readFileSync(join(bin, 'gh'), 'utf8');
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
@@ -161,10 +162,10 @@ case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-${issues.map((i) => `  "api repos/o/r/issues/${i.number}") echo '${JSON.stringify(i)}' ;;`).join('\n')}
+${issues.map((i) => `  "api repos/o/r/issues/${i.number} --jq"*) echo '${JSON.stringify(i)}' ;;`).join('\n')}
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
@@ -175,7 +176,7 @@ esac
   try { poll([], events); } finally { writeFileSync(join(bin, 'gh'), gh); process.env.HOME = home; }
   return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
 };
-const readyIssue = (n, user = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: user }, author_association: association, body: `Body of issue ${n}`, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
+const readyIssue = (n, author = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'OPEN', labels: [{ name: 'cl:ready' }], repo: 'o/r', pullRequest: false, author, association, body: `Body of issue ${n}`, at: `2026-12-0${n}T00:00:00Z`, url: `https://github.com/o/r/issues/${n}` });
 
 test('watcher: two picked ready issues start one build worker per issue, each with its own issue in its brief', () => {
   const { jobs, starts } = readyPoll([readyIssue(1), readyIssue(2)]);

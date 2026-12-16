@@ -7,18 +7,18 @@
 //        node score.mts --task <owner/repo#n> [--dry-run]   (one task's jobs, as JSON; --dry-run: what it would grade, no judge call)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, closeSync, constants, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
-import { startTime } from '../providers/session/plain.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { REPO_NAME } from '../providers/repository/github.mts';
+import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
 
@@ -253,31 +253,6 @@ type Planned = { job: string | null; scorers: string[]; tokens: number };
 // The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
 const ESTIMATE = 4;
 
-function readLock(lock: string): string | null {
-  try { return readFileSync(lock, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
-}
-
-function withLock<T>(lock: string, staged: string, fn: () => T): T {
-  for (;;) {
-    // Publish the whole record in one exclusive create, even if the scorer is killed during acquisition.
-    try { linkSync(staged, lock); } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      const owner = readLock(lock);
-      if (owner === null) continue;
-      const [pidText, started] = owner.split('\n');
-      const pid = Number(pidText);
-      if (!Number.isSafeInteger(pid) || pid <= 0 || !started) throw new Error(`${lock}: invalid lock holder record`);
-      if (startTime(pid, { excludeExited: true }) === started) throw new Error(`${lock}: held by PID ${pid}`);
-      // Reapers serialize and recheck the record so a delayed reaper cannot unlink its replacement.
-      withLock(`${lock}.reap`, staged, () => {
-        if (readLock(lock) === owner) unlinkSync(lock);
-      });
-      continue;
-    }
-    try { return fn(); } finally { unlinkSync(lock); }
-  }
-}
-
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
 // models.judge (else models.light) from the user config and its repository's section, never from a project config, but for one
 // thing: a job of project's repository runs only the scorers its project config's scoring.scorers also names. A job is graded by the
@@ -291,21 +266,7 @@ export function score({ env = process.env, ...options }: Options = {}): Row[] {
   const file = join(folder, 'scores.jsonl');
   if (options.plan) return scoreRows(file, { env, ...options });
   mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const lock = `${file}.lock`;
-  const started = startTime(process.pid);
-  if (!started) throw new Error(`${lock}: cannot read the scoring process start time`);
-  const token = randomUUID();
-  // shortcut: a kill during acquisition can leave one small staging file; clean these up if they accumulate.
-  const staged = `${lock}.${token}.tmp`;
-  try {
-    writeFileSync(staged, `${process.pid}\n${started}\n${token}\n`, { flag: 'wx', mode: 0o600 });
-    return withLock(lock, staged, () => {
-      unlinkSync(staged);
-      return scoreRows(file, { env, ...options });
-    });
-  } finally {
-    rmSync(staged, { force: true });
-  }
+  return withLock(`${file}.lock`, () => scoreRows(file, { env, ...options }));
 }
 
 function scoreRows(file: string, { env = process.env, project = null, since, sessions = [], agent: only, judge = runChild, now = () => new Date(), log = console.error, task, plan }: Options): Row[] {

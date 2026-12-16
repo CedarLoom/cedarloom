@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { codexHome } from './codex-home.mjs';
-import { initRepo } from './git-repo.mjs';
+import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const { readResult, startTime } = await import(SCRIPT);
@@ -20,6 +20,7 @@ echo "$@"
 echo "$COMPOSE_PROJECT_NAME"
 echo notice >&2
 brief=$(cat .cedarloom/brief.md)
+if [ "$brief" = crash ]; then exit 1; fi
 if [ "$brief" = commit ]; then
   echo x > x.txt
   git add x.txt
@@ -219,7 +220,7 @@ test('plain provider: start runs the agent\'s CLI in the permission mode, model 
   rmSync(join(repo, '.codex'), { recursive: true });
 
   const beside = provider('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
-  assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
+  assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', 'slot-1'));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job, 'job.json')), true);
   assert.deepEqual(provider('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
@@ -294,7 +295,7 @@ test('plain provider: cleanup of a finished job removes the containers started f
     execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
     const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, branch: 'main' }));
+    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, gitDir: execFileSync('git', ['-C', worktree, 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trim(), branch: 'main' }));
     return worktree;
   };
   const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
@@ -347,6 +348,33 @@ test('plain provider: cleanup of a finished job removes the containers started f
   assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
 });
 
+test('plain provider: cleanup rewritten git file: a job whose worktree .git file points at another git folder, whose core.worktree names a host folder, is checked and removed through its own git folder, and the host folder is neither read nor touched', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-rewritten-')));
+  const state = join(root, 'state');
+  const clone = clonedRepo(root);
+  const { id, worktree } = plainJob(state, clone);
+  // A host folder with work of its own, and the .git file a container command wrote to reach it.
+  const host = join(root, 'host');
+  mkdirSync(host);
+  initRepo(host);
+  writeFileSync(join(host, 'secret.txt'), 'host only\n');
+  gitAt(host)('config', 'core.worktree', host);
+  writeFileSync(join(worktree, '.git'), `gitdir: ${join(host, '.git')}\n`);
+  const salvage = join(root, 'salvage');
+  const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id, '--salvage', salvage], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.equal(r.stderr, '');
+  assert.deepEqual(JSON.parse(r.stdout), { job: id, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } });
+  assert.deepEqual([existsSync(worktree), existsSync(salvage), readFileSync(join(host, 'secret.txt'), 'utf8')], [false, false, 'host only\n']);
+  assert.equal(gitAt(host)('status', '--porcelain').toString(), '?? secret.txt\n');
+  // A repository made at the worktree's top, in place of its .git file, holds history no check reads: the job stays.
+  const made = plainJob(state, clone);
+  rmSync(join(made.worktree, '.git'));
+  initRepo(made.worktree);
+  const kept = spawnSync(process.execPath, [SCRIPT, 'cleanup', made.id], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.deepEqual([kept.status, JSON.parse(kept.stdout)], [1, { job: made.id, removed: false, reason: 'its .git is a repository of its own, not the git folder its start recorded' }]);
+  assert.equal(existsSync(join(made.worktree, '.git', 'HEAD')), true);
+});
+
 // A Claude Code session id, as Claude Code names one.
 const SESSION = '596beaa6-1d50-456c-aa11-aa29e85e6bcc';
 // A Claude Code fake that ends each turn without a result file, with a result object on session SESSION, or on a session id of
@@ -392,6 +420,69 @@ esac
   const argv = (file) => readFileSync(join(root, file), 'utf8').split('\n').slice(0, -2);
   return { root, finished, argv };
 }
+
+// A clone with a fake claude and the plain provider on a state folder of its own: start takes the brief text and more options.
+const slotted = () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'session-slots-')));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin', 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }));
+  const start = (text, ...more) => {
+    writeFileSync(join(root, `${text}.md`), text);
+    return run('start', '--sandbox', 'none', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, `${text}.md`), '--permission-mode', 'auto', ...more);
+  };
+  const ended = async (job) => {
+    for (let i = 0; i < 100; i++) {
+      const out = run('status', job);
+      if (out.status !== 'running') return out;
+      await sleep(100);
+    }
+    throw new Error('the fake worker did not end');
+  };
+  return { root, run, start, ended };
+};
+
+test('plain provider: slot reused after cleanup: the next job on a clone gets the worktree path of one cleaned up, and a leftover job.json of the old job removes only its own folder', async () => {
+  const { root, run, start, ended } = slotted();
+  const first = start('clean');
+  assert.match(first.worktree, /\/state\/cedarloom\/session\/plain\/slots\/repo-[0-9a-f]{12}\/1$/);
+  assert.equal((await ended(first.job)).status, 'done');
+  const folder = join(root, 'state', 'cedarloom', 'session', 'plain', first.job);
+  cpSync(folder, join(root, 'kept'), { recursive: true });
+  assert.equal(run('cleanup', first.job).removed, true);
+  const next = start('clean');
+  assert.equal(next.worktree, first.worktree);
+  assert.equal((await ended(next.job)).status, 'done');
+  cpSync(join(root, 'kept'), folder, { recursive: true });
+  assert.deepEqual(run('cleanup', first.job), { job: first.job, removed: true, worktree: `kept: job ${next.job} holds it` });
+  assert.equal(existsSync(join(next.worktree, '.cedarloom', 'result.json')), true);
+  assert.equal(existsSync(folder), false);
+});
+
+test('plain provider: slots apart while running: two jobs started on one clone get different slots', async () => {
+  const { root, start, ended } = slotted();
+  const jobs = [start('clean', '--worktrees-beside-clone'), start('clean', '--worktrees-beside-clone')];
+  assert.deepEqual(jobs.map((j) => j.worktree), [join(root, 'repo.worktrees', 'slot-1'), join(root, 'repo.worktrees', 'slot-2')]);
+  for (const job of jobs) await ended(job.job);
+});
+
+test('plain provider: leftover slot stays taken: a crashed job keeps its slot until its cleanup removes the worktree', async () => {
+  const { root, run, start, ended } = slotted();
+  const crashed = start('crash', '--worktrees-beside-clone');
+  assert.equal((await ended(crashed.job)).status, 'failed');
+  const other = start('clean', '--worktrees-beside-clone');
+  assert.equal(other.worktree, join(root, 'repo.worktrees', 'slot-2'));
+  assert.equal(run('cleanup', crashed.job).removed, true);
+  const next = start('clean', '--worktrees-beside-clone');
+  assert.equal(next.worktree, join(root, 'repo.worktrees', 'slot-1'));
+  for (const job of [other, next]) await ended(job.job);
+});
 
 test('plain provider: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session with an account switch allowed, and a second such end fails with that reason', async () => {
   const { root, finished, argv } = resumeRig('plain-resume-');
@@ -555,14 +646,17 @@ env | sort
     assert.equal(r.status, 0, r.stderr);
     const { job } = JSON.parse(r.stdout);
     for (let i = 0; i < 100 && JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout).status === 'running'; i++) await sleep(100);
-    return readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8').replaceAll(job, 'JOB').replaceAll(job.slice(0, 8), 'JOB');
+    const output = readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8').replaceAll(job, 'JOB').replaceAll(job.slice(0, 8), 'JOB');
+    // Its slot frees, so the next run has the same working folder.
+    assert.equal(spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env }).status, 0);
+    return output;
   };
   const before = await recorded();
   // Sources that would each refuse the start if read: a missing file, a world-readable one and a failing command.
   const open = join(root, 'open');
   writeFileSync(open, 'test-gh-token-XYZ\n', { mode: 0o644 });
   mkdirSync(join(env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-  writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { githubToken: { file: open }, claudeToken: { command: ['/bin/sh', '-c', 'exit 1'] }, signingKey: { file: join(root, 'none') } } }));
+  writeFileSync(join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ workers: { tokens: { github: { file: open } }, claudeToken: { command: ['/bin/sh', '-c', 'exit 1'] }, signingKey: { file: join(root, 'none') } } }));
   const after = await recorded();
   expect(before);
   expect(after);
@@ -668,4 +762,61 @@ echo $! > '${child}'
   for (let i = 0; i < 150 && alive(); i++) await sleep(100);
   assert.equal(existsSync(child), true);
   assert.equal(alive(), false);
+});
+
+test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
+  const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false });
+  assert.equal(cap('--agent', 'opencode').status, 2);
+  assert.equal(cap().status, 2);
+});
+
+test('plain provider: status names the session for Claude Code and Codex, and null for Antigravity', async () => {
+  const sid = '11111111-2222-3333-4444-555555555555';
+  const tid = '66666666-7777-8888-9999-aaaaaaaaaaaa';
+  const { root, bin, env, repo, start } = withClaude([]);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"type":"result","session_id":"${sid}"}\\n'
+`, { mode: 0o755 });
+  const r = start();
+  assert.equal(r.status, 0, r.stderr);
+  const { job, worktree } = JSON.parse(r.stdout);
+  let out;
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.deepEqual(out.session, { id: sid, open: `cd '${worktree}' && claude --resume ${sid}` });
+
+  // Codex: thread_id from thread.started event.
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"type":"thread.started","thread_id":"${tid}"}\\n{"type":"turn.completed"}\\n'
+`, { mode: 0o755 });
+  const brief = join(root, 'codex-brief.md');
+  writeFileSync(brief, 'brief\n');
+  const cr = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'codex', '--permission-mode', 'auto', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  assert.equal(cr.status, 0, cr.stderr);
+  const { job: cjob, worktree: cwt } = JSON.parse(cr.stdout);
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', cjob], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.deepEqual(out.session, { id: tid, open: `cd '${cwt}' && codex resume ${tid}` });
+
+  // Antigravity: always null.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"ok","followUps":[]}\\n' > .cedarloom/result.json
+printf '{"status":"SUCCESS"}\\n'
+`, { mode: 0o755 });
+  const ar = spawnSync(process.execPath, [SCRIPT, 'start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'bypassPermissions', '--sandbox', 'none'], { env, encoding: 'utf8' });
+  assert.equal(ar.status, 0, ar.stderr);
+  const { job: ajob } = JSON.parse(ar.stdout);
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', ajob], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(50);
+  assert.equal(out.status, 'done');
+  assert.equal(out.session, null);
 });

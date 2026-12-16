@@ -4,6 +4,7 @@
 // hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
+import type { CiRun } from '../providers/repository/contract.mts';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -76,16 +77,16 @@ export function findings(body: string): Findings {
   return { blocking: count('Blocking'), important: count('Important'), minor: count('Minor') };
 }
 
-type Run = { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null };
+type Run = Pick<CiRun, 'headSha' | 'createdAt' | 'updatedAt' | 'status' | 'conclusion'>;
 type LabelEvent = { event: string; label: string; at: string };
 // The closed event of pull request pr from GitHub's data: its CI rounds (the Actions runs of each of its heads, from the first created
 // to the last updated, once all completed: red when one did not pass), its reviews (a submitted GitHub review with a body or a verdict,
 // or a comment with findings, each from the last push before it), the watcher's questions on it and each needs-owner label's time on it.
 export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; mergeCommit: string | null; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[] }): Event {
-  const heads = Map.groupBy(c.runs, (r) => r.head_sha);
+  const heads = Map.groupBy(c.runs, (r) => r.headSha);
   const ci = [...heads.values()].filter((rs) => rs.every((r) => r.status === 'completed')).map((rs): Ci => ({
-    start: iso(first(rs.map((r) => r.created_at)) ?? ''),
-    end: iso(rs.map((r) => r.updated_at).sort().at(-1) ?? ''),
+    start: iso(first(rs.map((r) => r.createdAt)) ?? ''),
+    end: iso(rs.map((r) => r.updatedAt).sort().at(-1) ?? ''),
     result: rs.some((r) => NOT_PASSED.includes(r.conclusion ?? '')) ? 'red' : 'green',
   })).sort((a, b) => a.start.localeCompare(b.start));
   const opened = iso(c.opened);

@@ -23,6 +23,7 @@ const clone = (name) => {
 };
 const provider = join(root, 'provider.mjs');
 writeFileSync(provider, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
@@ -48,13 +49,13 @@ case "$*" in
   "issue list -R o/lo"*) printf '%s\\n' '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
   "issue comment"*) printf '%s\\n%s\\n' "$*" "$in" >> '${join(root, 'comments')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"repos/o/hi/issues/2/comments --paginate"*) cat '${join(root, 'comments-hi-2.json')}' 2>/dev/null || true ;;
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
-  "api repos/o/"*"/issues/"*) n=\${2##*/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"open\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repository_url\\":\\"https://api.github.com/\${2%/issues/*}\\",\\"user\\":{\\"login\\":\\"me\\"},\\"author_association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"created_at\\":\\"2026-12-01T00:00:00Z\\",\\"html_url\\":\\"https://github.com/\${2#repos/}\\"}" ;;
+  "api repos/o/"*"/issues/"*) n=\${2##*/}; r=\${2#repos/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"OPEN\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repo\\":\\"\${r%/issues/*}\\",\\"pullRequest\\":false,\\"author\\":\\"me\\",\\"association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"at\\":\\"2026-12-01T00:00:00Z\\",\\"url\\":\\"https://github.com/$r\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
@@ -136,7 +137,7 @@ test('watcher limits: an alert fix skips open limit, so in a low repository at i
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
-  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, security_advisory: { severity: 'critical' }, dependency: { package: { ecosystem: 'npm', name: 'lodash' }, manifest_path: 'package.json' }, security_vulnerability: { first_patched_version: { identifier: '4.17.21' } } })}\n`);
+  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);
   const worker = { job: 'worker-9', sessionProvider: provider, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
   try {
     const { lines, started } = run([worker]);

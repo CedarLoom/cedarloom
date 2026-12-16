@@ -1,8 +1,8 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkStates, FAILED } from './merge.mjs';
-import type { Check, OpenPullRequest, OwnedRepository } from '../providers/repository/contract.mts';
+import { checkKey, checkStates, FAILED } from './merge.mjs';
+import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
 import { trusts } from './precheck.mjs';
@@ -110,10 +110,6 @@ export type Pr = OpenPullRequest & { files?: { path: string }[]; changedFiles?: 
 export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string };
 // writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[] };
-// An unresolved review thread by its opening comment (threads.mts list): id, the node the worker resolves; comment, the opening
-// comment's id the worker replies to; bot, an app opened it (author then its <slug>[bot] login, as trustedAuthors names it);
-// answeredBy, the login of its last reply where that reply is agent text (a worker's fix or reason), else null.
-export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // n: a counted follow-up's number, head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
 // overrules: the watcher's default post that a person's text among texts answers.
 export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; overrules?: Text; threads?: Thread[] } & ({ n: number; head: string } | { conflict: string });
@@ -132,7 +128,7 @@ export type Decision =
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors login (review bots go there); else null.
 function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed' | null {
   if (!t.author) return null;
-  if (trusts({ trustedAuthors: [] }, writes)({ author_association: t.association, user: { login: t.author } })) return 'person';
+  if (trusts({ trustedAuthors: [] }, writes)(t)) return 'person';
   return trustedAuthors.includes(t.author) ? 'listed' : null;
 }
 
@@ -213,8 +209,8 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
 // Whether the stop of a worker past its usage cap takes the default in place of needs-owner: above strict, on a pull request read as
 // it ends without needs-owner and without a red check; at bypass with a red check too. The usual rules (decide) then hold it: it waits
 // for pending checks, gets follow-ups within their caps, goes to the owner for what is the owner's at its level, and merges once green.
-export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'labels'>) =>
-  ownerAsk !== 'strict' && !labelled(pr) && (ownerAsk === 'bypass' || !checkStates(pr.statusCheckRollup).some((x) => x.state === 'red'));
+export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'checks' | 'labels'>) =>
+  ownerAsk !== 'strict' && !labelled(pr) && (ownerAsk === 'bypass' || !checkStates(pr.checks).some((x) => x.state === 'red'));
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.
@@ -283,7 +279,7 @@ export function sessionEnd(texts: Text[], self: string, labelled: string | null,
 }
 
 // Why the watcher leaves the pull request alone this poll, or null.
-export function skipReason(pr: Pr, running: boolean): string | null {
+export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, running: boolean): string | null {
   const labels = pr.labels.map((l) => l.name.toLowerCase());
   if (labels.includes(SESSION)) return `a session holds it (${SESSION})`;
   if (labels.includes(NEEDS_OWNER)) return `it waits for the owner (${NEEDS_OWNER})`;
@@ -349,13 +345,11 @@ export function changedOwners(text: string, files: string[]) {
   return codeOwners(files.map((f) => rules.findLast((r) => r.re.test(f))?.line ?? '').join('\n'));
 }
 
-// A required reviewer of a branch's pull_request rule (rulesets): GitHub names teams only, by id, for files matching its patterns
-// (fnmatch with FNM_PATHNAME).
-export type RequiredReviewer = { file_patterns: string[]; reviewer: { id: number; type: string } };
+// A required reviewer's pattern matches as fnmatch with FNM_PATHNAME.
 export const fnmatch = (p: string) => new RegExp(`^${glob(p.replace(/^\//, ''))}$`);
 // The ids of the teams the rules require for files.
 export const rulesetTeams = (required: RequiredReviewer[], files: string[]) =>
-  [...new Set(required.filter((r) => r.reviewer.type === 'Team' && r.file_patterns.some((p) => files.some((f) => fnmatch(p).test(f)))).map((r) => r.reviewer.id))];
+  [...new Set(required.filter((r) => r.patterns.some((p) => files.some((f) => fnmatch(p).test(f)))).map((r) => r.team))];
 
 // Whether pr waits for a review the watcher asks for: not a draft, and it has needs-owner or GitHub blocks it for a missing review.
 export const wantsReview = (pr: Pr) => !pr.isDraft && (labelled(pr) || (pr.mergeStateStatus === 'BLOCKED' && pr.reviewDecision === 'REVIEW_REQUIRED'));
@@ -398,13 +392,11 @@ export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || 
 
 // A failed check of a push-only run on the default branch: its workflow's name (the check's own for a status) and its run's page.
 export type PushOnly = { workflow: string; url: string };
-// A check's identity, as checkStates tells runs apart: a status by its context, a check run by its name and workflow.
-export const checkKey = (c: Check) => c.context ?? `${c.name ?? ''}\n${c.workflowName ?? ''}`;
 // The state of the default branch's newest commit from its own checks (own). Only a check the repository's pull requests also report
 // (prChecks, by checkKey) counts: a failed push-only run (release, deploy, pages) holds no merge, as no pull request can fix it. With
 // no pull request check given, every check counts. state: FAILURE for a counted red check, PENDING for a counted pending one, else
 // SUCCESS, null for none; pushOnly: the red checks left out, by their newest run, one per run, whose page links builds.
-export function headState(own: Check[], prChecks: Set<string>, links: RepositoryLinks): { state: string | null; pushOnly: PushOnly[] } {
+export function headState(own: Check[], prChecks: Set<string>, repo: string, links: RepositoryLinks): { state: string | null; pushOnly: PushOnly[] } {
   const groups = new Map<string, Check[]>();
   for (const c of own) groups.set(checkKey(c), [...(groups.get(checkKey(c)) ?? []), c]);
   const counted: string[] = [];
@@ -413,10 +405,9 @@ export function headState(own: Check[], prChecks: Set<string>, links: Repository
     const state = checkStates(group)[0]?.state ?? 'pending';
     if (prChecks.size === 0 || prChecks.has(key)) counted.push(state);
     else if (state === 'red') {
-      const newest = group.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
-      const run = links.parseWebUrl(newest.detailsUrl ?? '');
-      const url = run?.kind === 'run' ? links.webUrl(run.repo, run) : newest.detailsUrl ?? '';
-      if (!pushOnly.has(url)) pushOnly.set(url, { workflow: newest.workflowName || (newest.context ?? newest.name ?? ''), url });
+      const newest = group.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a));
+      const url = newest.runId === null ? newest.url : links.webUrl(repo, { kind: 'run', number: newest.runId });
+      if (!pushOnly.has(url)) pushOnly.set(url, { workflow: newest.workflow || newest.name, url });
     }
   }
   const state = counted.includes('red') ? 'FAILURE' : counted.includes('pending') ? 'PENDING' : counted.length ? 'SUCCESS' : null;
@@ -532,7 +523,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // The newest default a worker took, by the watcher's login; a person's text after it overrules it.
   const taken = lastPost(c.texts, c.self, DEFAULT);
   const overrules = taken && pressing.some((t) => trustOf(t, c.trust) === 'person' && Date.parse(t.at) > Date.parse(taken.at)) ? taken : undefined;
-  const checks = checkStates(pr.statusCheckRollup);
+  const checks = checkStates(pr.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
   const failed = checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
@@ -659,7 +650,7 @@ export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: 
 export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], sensitivePaths: string[], ownerAsk: OwnerAsk): { owner: string | null; taken: string | null } {
   if (typeof files === 'string') return { owner: files, taken: null };
   // A renamed file counts by both its paths; each link is read once.
-  const names = files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]);
+  const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const bypass = ownerAsk === 'bypass';
@@ -669,22 +660,18 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   return bypass ? { owner: null, taken: held.join('; ') || null } : { owner: held[0] ?? null, taken: null };
 }
 
-// A file of GitHub's comparison of two commits (REST compare): its path, the path a rename or copy took it from, and its patch,
-// which GitHub leaves out for a large or binary file.
-export type ComparedFile = { filename: string; previous_filename?: string; status: string; additions: number; patch?: string };
-
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with
 // .only( or .skip(, one that GitHub shows no patch for (a binary file, say), which no check could read, or one renamed or copied from
 // a file that was no test, whose patch shows only the lines the rename changed.
 export function weakenedTests(files: ComparedFile[]): string[] {
   const hits = new Set<string>();
   for (const f of files) {
-    const gone = f.status === 'removed' ? f.filename : f.status === 'renamed' ? f.previous_filename : undefined;
-    if (gone !== undefined && TEST_FILE.test(gone)) hits.add(`${gone} deleted`);
-    if (f.status === 'removed' || !TEST_FILE.test(f.filename)) continue;
-    if (f.patch === undefined) { hits.add(`${f.filename} has no patch on GitHub`); continue; }
-    if (f.previous_filename !== undefined && !TEST_FILE.test(f.previous_filename)) { hits.add(`${f.filename} ${f.status} from ${f.previous_filename}`); continue; }
-    for (const line of f.patch.split('\n')) if (line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${f.filename} adds .${how}(`);
+    const gone = f.status === 'removed' ? f.path : f.status === 'renamed' ? f.previousPath : null;
+    if (gone !== null && TEST_FILE.test(gone)) hits.add(`${gone} deleted`);
+    if (f.status === 'removed' || !TEST_FILE.test(f.path)) continue;
+    if (f.patch === null) { hits.add(`${f.path} has no patch on GitHub`); continue; }
+    if (f.previousPath !== null && !TEST_FILE.test(f.previousPath)) { hits.add(`${f.path} ${f.status} from ${f.previousPath}`); continue; }
+    for (const line of f.patch.split('\n')) if (line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${f.path} adds .${how}(`);
   }
   return [...hits];
 }
@@ -786,37 +773,36 @@ function conflictSection(conflicts: Conflict[], base: string): string[] {
     ...shown, ...(rest.length ? [`Hunks past ${CONFLICT_LINES} lines, not shown: ${rest.join(', ')}.`] : [])];
 }
 
-// A GitHub Actions run of a pull request's head that did not pass, with its jobs, in the REST API's fields.
-type RunStep = { name: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
-// The conclusions of a GitHub Actions run that did not pass.
+// The conclusions of a CI run that did not pass.
 export const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
-// log: the job's log, read for a job with a failed step where it is needed; unread: why it was not read.
-export type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[]; log?: string; unread?: string };
-export type WorkflowRun = { id: number; name: string; conclusion: string | null; run_attempt: number; jobs: RunJob[] };
+// A run of a pull request's head that did not pass, with its jobs. log: a job's log, read for a job with a failed step where it is
+// needed; unread: why it was not read.
+export type LoggedJob = RunJob & { log?: string; unread?: string };
+export type WorkflowRun = { id: number; name: string; conclusion: string | null; attempt: number; jobs: LoggedJob[] };
 // The last lines of a failed step, for the brief.
 export type StepLog = { run: string; job: string; step: string; lines: string[] };
 
-export const failedStep = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure');
+export const failedStep = (j: RunJob) => j.steps.some((s) => s.conclusion === 'failure');
 // A step that ended cancelled (a time-out, a fail-fast stop) shows the job ran its code, so it lost no runner.
-const ranCode = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure' || s.conclusion === 'cancelled');
+const ranCode = (j: RunJob) => j.steps.some((s) => s.conclusion === 'failure' || s.conclusion === 'cancelled');
 // GitHub's error for a job no runner took, which can still end with a failed step.
 const LOST_RUNNER = 'not acquired by Runner';
 // A job that lost its runner: it did not pass, and its log names a lost runner or it ended with no failed or cancelled step.
-const lostRunner = (j: RunJob) => (j.conclusion === 'cancelled' || j.conclusion === 'failure') && (!!j.log?.includes(LOST_RUNNER) || !ranCode(j));
+const lostRunner = (j: LoggedJob) => (j.conclusion === 'cancelled' || j.conclusion === 'failure') && (!!j.log?.includes(LOST_RUNNER) || !ranCode(j));
 
 // Whether a run failed outside the code: it was cancelled or failed to start, or a job of it lost its runner and each other job with
 // a failed step started after that (a gate job over the others; a fail-fast job started before).
 export function infrastructure(run: WorkflowRun): boolean {
   if (run.conclusion === 'cancelled' || run.conclusion === 'startup_failure') return true;
   const lost = run.jobs.filter(lostRunner);
-  const end = Math.max(...lost.map((j) => Date.parse(j.completed_at ?? '')));
-  return lost.length > 0 && run.jobs.filter((j) => failedStep(j) && !lost.includes(j)).every((j) => Date.parse(j.started_at ?? '') >= end);
+  const end = Math.max(...lost.map((j) => Date.parse(j.completedAt ?? '')));
+  return lost.length > 0 && run.jobs.filter((j) => failedStep(j) && !lost.includes(j)).every((j) => Date.parse(j.startedAt ?? '') >= end);
 }
 
 // The runs that did not pass, when there is one and each failed outside the code and was not rerun yet; else none. The watcher
 // reruns them once on a red default branch.
 export function infraReruns(runs: WorkflowRun[]): WorkflowRun[] {
-  return runs.length > 0 && runs.every((r) => r.run_attempt === 1 && infrastructure(r)) ? runs : [];
+  return runs.length > 0 && runs.every((r) => r.attempt === 1 && infrastructure(r)) ? runs : [];
 }
 
 // The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, it carries no text
@@ -833,8 +819,8 @@ const LOG_LINES = 60;
 // The last LOG_LINES lines of a job's log (each line led by its time) from step's start to its end, to the second, without the
 // times and terminal escapes.
 export function stepLog(log: string, step: RunStep): string[] {
-  const from = Date.parse(step.started_at ?? '');
-  const to = Date.parse(step.completed_at ?? '') + 1000;
+  const from = Date.parse(step.startedAt ?? '');
+  const to = Date.parse(step.completedAt ?? '') + 1000;
   return log.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => {
     const at = Date.parse(line.slice(0, line.indexOf(' ')));
     return at >= from && at < to;

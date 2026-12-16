@@ -39,13 +39,14 @@ export function clonedRepo(root) {
 }
 
 // A job of the plain session provider under state (its XDG_STATE_HOME) whose worker no longer runs, in a new detached worktree of
-// clone at origin/HEAD, beside the clone: its id and worktree.
+// clone at origin/HEAD, beside the clone: its id, worktree and git folder.
 export function plainJob(state, clone) {
   const id = randomUUID();
   const worktree = `${clone}-${id.slice(0, 8)}`;
   gitAt(clone)('worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
   const dir = join(state, 'cedarloom', 'session', 'plain', id);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, branch: `feat/${id.slice(0, 8)}`, agent: 'claude' }));
-  return { id, worktree };
+  const gitDir = gitAt(worktree)('rev-parse', '--absolute-git-dir').toString().trim();
+  writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir, branch: `feat/${id.slice(0, 8)}`, agent: 'claude' }));
+  return { id, worktree, gitDir };
 }

@@ -206,7 +206,7 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
   const root = mkdtempSync(join(tmpdir(), 'text-template-'));
   // A fake gh: lists an upper-case template in every folder and prints the path of a file it was asked for, or fails as gh does for a missing one.
   const gh = join(root, 'gh');
-  writeFileSync(gh, '#!/bin/sh\nif [ "$2" = -H ]; then printf -- "---\\n\\n## From %s\\n" "$4"; else echo \'[{"name":"PULL_REQUEST_TEMPLATE.md","type":"file"}]\'; fi\n', { mode: 0o755 });
+  writeFileSync(gh, '#!/bin/sh\nif [ "$2" = -H ]; then printf -- "---\\n\\n## From %s\\n" "$4"; else echo PULL_REQUEST_TEMPLATE.md; fi\n', { mode: 0o755 });
   const missing = join(root, 'gh-404');
   writeFileSync(missing, '#!/bin/sh\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n', { mode: 0o755 });
   const own = join(root, 'own');

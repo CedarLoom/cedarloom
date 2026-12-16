@@ -13,8 +13,8 @@ export const writers = (permission) => {
   };
 };
 
-// The trust decision for an issue or a comment of the REST API: its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
+// The trust decision for a post (providers/issues/contract.mts Post: an issue's body or a comment): its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
 export const trusts = (policy, writes) => {
   const trusted = new Set(policy.trustedAuthors ?? []);
-  return (i) => i.author_association === 'OWNER' || trusted.has(i.user?.login) || (ASSOCIATED.includes(i.author_association) && writes(i.user?.login));
+  return (p) => p.association === 'OWNER' || (p.author !== null && trusted.has(p.author)) || (ASSOCIATED.includes(p.association) && writes(p.author ?? undefined));
 };
