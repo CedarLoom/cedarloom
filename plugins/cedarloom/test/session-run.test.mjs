@@ -57,9 +57,17 @@ if (sub === 'capabilities') {
     process.exit(3);
   }
   console.log(JSON.stringify({ job: 'ext-job-1', worktree: '/tmp/wt-1', branch: 'feat/1-test', tag: settings.region ?? '' }));
+} else if (sub === 'continue') {
+  if (rest.includes('refuse-cont')) {
+    process.stderr.write('continue refused\\x1b[31m\\n');
+    process.exit(3);
+  }
+  console.log(JSON.stringify({ job: rest[0], worktree: '/tmp/wt-1', branch: 'feat/1-test' }));
 } else if (sub === 'status') {
   if (rest[0] === 'bad-schema') {
     console.log(JSON.stringify({ job: 123 }));
+  } else if (rest[0] === 'large') {
+    console.log(JSON.stringify({ job: 'ext-job-large', status: 'done', blob: 'x'.repeat(131072) }));
   } else if (rest[0] === 'exit-1') {
     process.stderr.write('unexpected fail\\n');
     process.exit(1);
@@ -123,6 +131,13 @@ if (sub === 'capabilities') {
   assert.equal(statusRes.status, 0, statusRes.stderr);
   assert.equal(JSON.parse(statusRes.stdout).status, 'done');
 
+  // Large JSON response (> 64 KiB pipe buffer) flushes intact over piped stdout without truncation.
+  const largeRes = run(ref, 'status', 'large');
+  assert.equal(largeRes.status, 0, largeRes.stderr);
+  const largeParsed = JSON.parse(largeRes.stdout);
+  assert.equal(largeParsed.job, 'ext-job-large');
+  assert.equal(largeParsed.blob.length, 131072);
+
   const stopRes = run(ref, 'stop', 'ext-job-1');
   assert.equal(stopRes.status, 0, stopRes.stderr);
   assert.deepEqual(JSON.parse(stopRes.stdout), { job: 'ext-job-1', stopped: true });
@@ -142,13 +157,19 @@ if (sub === 'capabilities') {
   assert.equal(cleanSpoof.stdout, '');
   assert.match(cleanSpoof.stderr, /without removed: false/);
 
-  // start exit 3 preserves refusal exit 3 with multi-line escaped stderr (no ANSI/bidi).
+  // start and continue exit 3 preserve refusal exit 3 with multi-line escaped stderr (no ANSI/bidi).
   const refuseStart = run(ref, 'start', '--branch', 'refuse-me');
   assert.equal(refuseStart.status, 3);
   assert.equal(refuseStart.stdout, '');
   assert.equal(refuseStart.stderr.includes('\x1b'), false);
   assert.equal(refuseStart.stderr.includes('\u202e'), false);
   assert.ok(refuseStart.stderr.includes('line1\nline2'), refuseStart.stderr);
+
+  const refuseCont = run(ref, 'continue', 'refuse-cont');
+  assert.equal(refuseCont.status, 3);
+  assert.equal(refuseCont.stdout, '');
+  assert.equal(refuseCont.stderr.includes('\x1b'), false);
+  assert.match(refuseCont.stderr, /continue refused/);
 
   // Non-cleanup exit 1 and non-start/continue exit 3 normalize to exit 2 with empty stdout.
   assert.equal(run(ref, 'status', 'exit-1').status, 2);
@@ -190,12 +211,26 @@ if (sub === 'capabilities') {
   assert.match(refSchemaRes.stderr, /unsupported JSON Schema keyword \$ref/);
   assert.equal(existsSync(refMarker), false);
 
-  // 7. Tampered working tree, mismatched approvedCommit, alternates, core.worktree decoy, and symlinked store all fail closed.
+  // 7. Tampered working tree, mismatched approvedCommit, alternates, core.worktree decoy, and symlinked store all fail closed without spawning.
+  rmSync(probeFile, { force: true });
   const extDir = join(store, 'cloud-ext');
   const origFile = readFileSync(join(extDir, 'bin', 'provider.mjs'), 'utf8');
   writeFileSync(join(extDir, 'bin', 'provider.mjs'), `${origFile}// tampered\n`);
   assert.equal(run(ref, 'status', 'ext-job-1').status, 2);
+  assert.equal(existsSync(probeFile), false);
   writeFileSync(join(extDir, 'bin', 'provider.mjs'), origFile);
+
+  const recordsFile = join(store, 'extensions.json');
+  const origRecords = readFileSync(recordsFile, 'utf8');
+  const mutatedRecords = JSON.parse(origRecords);
+  mutatedRecords['cloud-ext'].approvedCommit = '0'.repeat(40);
+  writeFileSync(recordsFile, `${JSON.stringify(mutatedRecords, null, 2)}\n`);
+  const commitRes = run(ref, 'status', 'ext-job-1');
+  assert.equal(commitRes.status, 2);
+  assert.equal(commitRes.stdout, '');
+  assert.match(commitRes.stderr, /does not match approved commit|is not approved at commit/);
+  assert.equal(existsSync(probeFile), false);
+  writeFileSync(recordsFile, origRecords);
 
   const altFile = join(extDir, '.git', 'objects', 'info', 'alternates');
   mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });
@@ -203,6 +238,7 @@ if (sub === 'capabilities') {
   const altRes = run(ref, 'status', 'ext-job-1');
   assert.equal(altRes.status, 2);
   assert.match(altRes.stderr, /alternates file is not allowed/);
+  assert.equal(existsSync(probeFile), false);
   rmSync(altFile);
 
   const decoy = join(root, 'decoy');
@@ -215,6 +251,7 @@ if (sub === 'capabilities') {
   const wtRes = run(ref, 'status', 'ext-job-1');
   assert.equal(wtRes.status, 2);
   assert.match(wtRes.stderr, /git directory or worktree does not match/);
+  assert.equal(existsSync(probeFile), false);
   execFileSync('git', ['-C', extDir, 'config', '--unset', 'core.worktree']);
 
   const linkState = join(root, 'link-state');
@@ -223,6 +260,7 @@ if (sub === 'capabilities') {
   const linkStoreRes = spawnSync(process.execPath, [SCRIPT, ref, 'status', 'ext-job-1'], { env: { ...env, XDG_STATE_HOME: linkState }, encoding: 'utf8' });
   assert.equal(linkStoreRes.status, 2);
   assert.match(linkStoreRes.stderr, /must be a directory, not a symbolic link/);
+  assert.equal(existsSync(probeFile), false);
 
   // 8. Timeout and output cap enforcement via runExtensionProvider.
   const limitRef = installSessionProvider(`const sub = process.argv[2];

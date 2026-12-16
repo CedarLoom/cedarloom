@@ -291,7 +291,7 @@ function spawnExtensionProcess(
   });
 }
 
-function escapeLines(text: string): string {
+export function escapeLines(text: string): string {
   return text.split('\n').map((line) => escaped(line)).join('\n');
 }
 

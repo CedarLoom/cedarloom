@@ -17,7 +17,7 @@ import { stateFolder } from '../core/state.mts';
 import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
-import { runExtensionCommand, safeJson } from './run.mts';
+import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | run <id> <command> [--json] | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
@@ -674,7 +674,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    fail(msg.split('\n').map((line) => escaped(line)).join('\n'));
+    fail(escapeLines(msg));
   }
   rt.stdout(`${safeJson(result, 2)}\n`);
 }
