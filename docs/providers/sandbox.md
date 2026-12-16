@@ -1,6 +1,6 @@
 # CedarLoom sandbox
 
-A worker in the `seatbelt` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token. This page names the backends, the credentials and the [limits](#limits).
+A worker in the `srt` sandbox ([The plain provider](session.md#the-plain-provider)) reaches none of your own credentials. Your SSH keys, `~/.config/gh` and Claude login stay out of its reach. It gets narrow credentials of its own, which your user config names. It commits as your git identity, signs with a dedicated bot key and pushes with a repository-scoped token. This page names the backends, the install, the network, the credentials and the [limits](#limits).
 
 ## Backends
 
@@ -8,11 +8,52 @@ The user config's `sandbox` picks the backend for every worker. Only one runs to
 
 | Session provider | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| plain | `seatbelt` on macOS; `bwrap` on Linux not yet ([#1440](https://github.com/CedarLoom/cedarloom/issues/1440)) | not yet: Seatbelt refuses it, as Codex starts a sandbox of its own; a container backend is planned ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) | not yet: Seatbelt refuses it, and no backend is planned, as it runs in no container ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) |
+| plain | `srt` on macOS; on Linux not yet ([#1440](https://github.com/CedarLoom/cedarloom/issues/1440)) | not yet: srt refuses it, as Codex starts a sandbox of its own; a container backend is planned ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) | not yet: srt refuses it, and no backend is planned, as it runs in no container ([#1442](https://github.com/CedarLoom/cedarloom/issues/1442)) |
 | terminal | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) | not yet ([#1441](https://github.com/CedarLoom/cedarloom/issues/1441)) |
 | orca | not yet, with no issue: Orca starts the agent in its own app | not yet, with no issue | not yet, with no issue |
 
 The loader refuses a `sandbox` other than `"none"` with another session provider than `plain` ([config](../watcher/config.md)).
+
+## Install srt
+
+The `srt` backend runs each worker under srt, Anthropic's sandbox runtime ([`@anthropic-ai/sandbox-runtime`](https://www.npmjs.com/package/@anthropic-ai/sandbox-runtime)). CedarLoom runs one version only, 0.0.83, and you install it yourself, as you do `gh`:
+
+```sh
+npm install -g @anthropic-ai/sandbox-runtime@0.0.83
+```
+
+It needs Node.js 22.12 or later. Before any worktree is made, `start` and `continue` check it, and each failed check refuses the start with exit 3:
+
+- `srt` is on `PATH`, and its real file is `dist/cli.js` of the installed package;
+- that file, its package folder and every `node_modules` folder Node.js would load it from lie outside each folder a worker writes, `/tmp/claude` included;
+- `srt --version` prints `0.0.83`.
+
+CedarLoom runs srt as `node <its real cli.js>`, never through its `#!/usr/bin/env node` line. Once the worktree is there, srt runs `/usr/bin/true` with the job's settings. A failure is retried once, then refuses with exit 3 and takes the worktree back.
+
+## Network
+
+By default a worker's network stays open through proxy tunnels, so web search, fetches and package installs keep working. srt 0.0.83 has no open mode: it needs a list of hosts, refuses a list that allows every host, and refuses each host not listed. So CedarLoom runs a small proxy of its own for each job, and srt sends the worker's web traffic there ([providers/sandbox/proxy.mts](../../plugins/cedarloom/providers/sandbox/proxy.mts)). [#1618](https://github.com/CedarLoom/cedarloom/issues/1618) drops it once srt has an open mode.
+
+- The job's `run` process hosts the proxy on the host, on `127.0.0.1` at a free port. It lives through the resume and closes when the worker ends.
+- It forwards any public host and logs nothing of the traffic.
+- It resolves each host on the host. It refuses one with a loopback, private, CGNAT, link-local or ULA address, cloud metadata at `169.254.169.254` included. It also refuses this machine's own addresses, and the networks they are on up to a /16 in IPv4 or a /48 in IPv6. It then connects to the addresses it checked, the next when one does not answer, so a host with an IPv4 address opens on a network without IPv6. The worker reaches no local service, no host on your network and no name your VPN resolves to an internal address.
+- It opens a CONNECT tunnel to a public address on any port, so HTTPS passes, and so does any other TCP protocol a tool sends through the proxy. It answers a plain HTTP request with 501, so a plain HTTP site is out of the worker's reach. With `sandboxDomains` set, srt's own proxy serves the listed hosts over HTTP too.
+- TCP traffic that bypasses the HTTP proxy meets srt's own SOCKS proxy, which refuses it. An SSH origin goes over HTTPS, as [Inside the sandbox](#inside-the-sandbox) says. A WebSocket over HTTPS passes in the tunnel.
+- While a job runs, any process of yours on this machine can use its proxy. It filters nothing, so that matters only for a tool you hold to a localhost allowlist.
+
+`sandboxDomains` in your user config turns the open network off. The worker then reaches only the hosts it lists, through srt's own proxy, and no CedarLoom proxy runs. Only a missing key means the open network: the loader refuses an empty list, and a list with a `sandbox` other than `"srt"`. Each entry is a host name in lowercase, or srt's `*.` wildcard in front of one, with no scheme, port or path. A list for a worker that builds, reviews and installs packages:
+
+```json
+{
+  "sandboxDomains": [
+    "api.anthropic.com",
+    "github.com", "api.github.com", "codeload.github.com", "uploads.github.com", "*.githubusercontent.com",
+    "registry.npmjs.org", "pypi.org", "files.pythonhosted.org",
+    "ghcr.io", "registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com", "quay.io",
+    "api.openai.com", "generativelanguage.googleapis.com", "www.googleapis.com"
+  ]
+}
+```
 
 ## The keys
 
@@ -36,7 +77,7 @@ Keep each file where no worker reaches it, as in `~/.local/share/cedarloom-secre
 
 ```json
 {
-  "sandbox": "seatbelt",
+  "sandbox": "srt",
   "workers": {
     "claudeToken": { "file": "/Users/me/.local/share/cedarloom-secrets/claude-token" },
     "tokens": { "github": { "file": "/Users/me/.local/share/cedarloom-secrets/github-token" } },
@@ -90,6 +131,9 @@ Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom
 - `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` hold your identity, from the clone's `git config user.name` and `user.email`.
 - `GH_CONFIG_DIR` points at `home/.config/gh` in the job folder, made once at the first launch. The sandbox reads `gh`'s install folder, which may not be a secret folder of your home.
 - The sandbox reads your user config as its one file, `cedarloom.json`, and of the shared clone's git folder only the objects.
+- The host writes the job's srt settings to `srt.json` in the job folder before each run, with mode `600`. Reads are denied from `/` down. They are opened for the system folders, the job's own files, the toolchain, Node.js and `gh`. So are the plugins and your user config. Your secret folders (`~/.ssh`, `~/.config/gh`, `~/.codex`, `~/.claude`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/Library/Keychains`) and the container engines' folders and sockets stay denied.
+- Temp files go to `tmp/` in the job folder. srt hands the worker `CLAUDE_CODE_TMPDIR` as its `TMPDIR`. Apple's `mktemp` ignores `TMPDIR`, so a `mktemp` in the job's `bin/` gives it that folder. srt keeps its own sockets in `srt/`, which the worker cannot reach.
+- The worker writes in `home/` and `tmp/`, but cannot remove, move or replace either folder. The settings deny writes to `.cedarloom` in each, and srt then pins every folder above a denied path.
 - The host writes the key once, before the worker runs, to `signing/key` in the job folder, with mode `400`. In `signing/` the sandbox reads that file alone and writes nothing. The key goes with the job folder at cleanup, and with a `continue` that fails. A job that cleanup keeps keeps its key until it goes.
 
 The `none` sandbox reads none of these keys and adds nothing to the worker's environment.
@@ -103,14 +147,21 @@ The `none` sandbox reads none of these keys and adds nothing to the worker's env
 
 ## Limits
 
-Seatbelt narrows what a worker reads, writes and connects to. These hold under it:
+srt narrows what a worker reads, writes and connects to, through macOS's Seatbelt. These hold under it:
 
-- **The shared kernel.** The worker runs as your user, on your kernel, and shares its CPU, memory and disk with no quota. A bug in the kernel or in Seatbelt lets it out.
+- **The shared kernel.** The worker runs as your user, on your kernel, and shares its CPU, memory and disk with no quota. A bug in the kernel, in Seatbelt or in srt lets it out.
+- **srt's beta status.** srt is young, so CedarLoom runs one version only. A new version takes a CedarLoom release.
+- **`/tmp/claude`.** srt always lets a sandbox write `/tmp/claude`. Every job shares it, and so do your own sandboxed Claude Code sessions.
+- **`trustd`.** `gh` checks TLS certificates through macOS's `trustd`, so the settings set `enableWeakerNetworkIsolation`. That opens a way out through `trustd`.
+- **What a host carries.** A worker can send data to any host it reaches. Through a CDN it can reach other hosts by domain fronting. Even a strict list with `github.com` and `api.anthropic.com` lets it send data under credentials other than yours.
+- **Files srt protects.** In the worktree srt always denies writes to `.gitmodules`, `.mcp.json`, `.vscode/` and `.claude/agents/`, so a worker cannot change them.
 - **The Keychain.** The sandbox denies `~/Library/Keychains`, so a search of your login keychain inside finds nothing. It still reaches the Security services that check TLS certificates. A tool that keeps its login in the Keychain has none inside, so the worker runs on the [configured tokens](#the-keys).
 - **Processes it detaches.** A child process stays in the sandbox, under the same rules, and can outlive the worker. `stop` signals the job's process group. A process that left the group keeps running until it ends or you kill it.
-- **Localhost and the network.** The network stays open, localhost and your local network included. The worker reaches each server listening there, such as a dev server, a database or an admin page, and any host on the internet.
+- **The open network.** Without `sandboxDomains` the worker opens a tunnel to any public host on any port, and reaches no plain HTTP site ([Network](#network)). No local service, host on your network or cloud metadata is reachable.
 - **File metadata.** Any path's metadata stays readable. The worker can test whether a path exists and read its size, mode and times, also in a folder it cannot list.
-- **`sandbox-exec` is deprecated.** Apple's manual page marks it deprecated. Should a macOS release drop it, `start` refuses the worker with exit 3 instead of running it outside the sandbox.
+- **`sandbox-exec` is deprecated.** srt runs Apple's `sandbox-exec`, which its manual page marks deprecated. Should a macOS release drop it, the probe fails and `start` refuses the worker with exit 3 instead of running it outside the sandbox.
+- **Signals.** srt passes `SIGTERM` on and then exits 0. So `status` reads a stopped worker from its result file and its record, never from srt's exit code.
+- **A CLI killed alone.** srt turns the CLI's death by a signal into exit 0 or 1, so the runner sees no signal. A CLI the system kills alone, as for lack of memory, can thus get the one resume ([The plain provider](session.md#the-plain-provider)). `stop` reaches the worker through its process group.
 - **Runs outside the sandbox.** The bench ([bench.mts](../../plugins/cedarloom/bench/bench.mts)) starts its worker CLIs itself. The judge of `cedarloom score` runs its agent CLI on your account, Claude Code with no tools and Codex in its read-only sandbox. The weekly analysis is a worker, sandboxed as any other.
 - **Its own usage records.** The worker writes the transcripts in its home. Its task's tokens, CI waits, judge score and exit time come from them, so it can change them. Trust `output.jsonl` in the job folder, which it cannot write: it holds each run's usage as the CLI reported it. Cleanup removes the job folder, so later reports no longer count those sessions.
 - **The per-job clone.** Each job's checkout is a clone of its own, not a linked worktree. `git worktree list` in your clone does not show it. Its branches, stashes and commits not pushed live only there, until cleanup salvages or removes them.

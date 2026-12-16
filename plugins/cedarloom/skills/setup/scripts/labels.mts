@@ -5,9 +5,9 @@
 // Exit 0 ok, 1 a label could not be created, 2 usage error.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ghProgram, runner } from '../../../providers/repository/github.mts';
+import { resolveConfig } from '../../../core/config.mts';
+import { hosted, hostProgram, runner } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
-import { githubIssues } from '../../../providers/issues/github.mts';
 import { help } from '../../../core/help.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
@@ -40,7 +40,8 @@ export function missing(existing: string) {
 // the gh commands that failed, as they ran.
 export function create(repo: string, names: string[], gh: Run): string[] {
   let ran: string[] = [];
-  const tracker = githubIssues((args, input) => { ran = args; return gh(args, input); });
+  const providers = resolveConfig({ project: null, repo }).providers;
+  const tracker = hosted(providers, (args, input) => { ran = args; return gh(args, input); }).issues;
   const set = labelSet();
   const unknown = names.filter((name) => !set.some((label) => label.name === name));
   if (unknown.length) throw new Error(`not a CedarLoom label: ${unknown.join(', ')}`);
@@ -62,8 +63,9 @@ function run(argv: string[]) {
     return 0;
   }
   if (command === 'create' && rest.length > 1) {
-    const program = ghProgram();
-    if (!program) throw new Error('gh is not in an absolute folder of PATH');
+    const providers = resolveConfig({ project: null, repo: rest[0]! }).providers;
+    const program = hostProgram('issues', providers.issues);
+    if (!program) throw new Error(`${providers.issues} CLI is not in an absolute folder of PATH`);
     const failed = create(rest[0]!, rest.slice(1), runner({ program, stderr: 'inherit', timeout: 60_000 }));
     for (const line of failed) console.log(`not created: ${line}`);
     return failed.length ? 1 : 0;
