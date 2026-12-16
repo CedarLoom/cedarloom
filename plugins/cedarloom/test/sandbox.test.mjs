@@ -166,15 +166,18 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
       ['no user namespace', linux('userns', 'echo \'bwrap: setting up uid map: Permission denied\' >&2; exit 1'), restricted ? 'bubblewrap cannot make a user namespace, as AppArmor restricts them: run sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, or grant bwrap userns in an AppArmor profile' : 'bubblewrap cannot make a user namespace (exit code 1): bwrap: setting up uid map: Permission denied'],
     ]),
   ];
+  // srt's temp folders on Linux, outside the job folder: a refused start or continue leaves none, the failing probe's included.
+  const temps = () => (MAC ? [] : readdirSync('/tmp').filter((name) => name.startsWith('cedarloom-srt-')).sort());
+  const before = temps();
   for (const [what, PATH, reason] of cases) {
     const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], { PATH });
     assert.equal(started.status, 3, `${what}: ${started.stderr}`);
     assert.equal(started.stderr, `refused start: srt: ${reason}\n`, what);
-    assert.deepEqual([existsSync(marker), jobs(), worktrees()], [false, [id], 1], what);
+    assert.deepEqual([existsSync(marker), jobs(), worktrees(), temps()], [false, [id], 1, before], what);
     const continued = plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', brief], { PATH });
     assert.equal(continued.status, 3, `${what}: ${continued.stderr}`);
     assert.equal(continued.stderr, `refused start: srt: ${reason}\n`, what);
-    assert.deepEqual([existsSync(marker), jobs(), existsSync(worktree)], [false, [id], true], what);
+    assert.deepEqual([existsSync(marker), jobs(), existsSync(worktree), temps()], [false, [id], true, before], what);
   }
 });
 
