@@ -40,7 +40,7 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   });
   const named = (key: string) => values.filter((f) => f.key === key).map((f) => f.value);
   // A runner registration token, which any method prints, and the token of the request (Gitea's /token).
-  if ((parts.at(-1) === 'registration-token' && parts.at(-2) === 'runners') || parts[0] === 'token') return GT_TOKEN;
+  if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+|user|admin)\/(actions\/)?runners\/registration-token$/.test(parts.join('/')) || parts[0] === 'token') return GT_TOKEN;
   // sudo runs the request as another user, which an admin token allows.
   if (named('sudo').length) return GT_ADMIN;
   if (method === 'GET' || method === 'HEAD') return null;

@@ -57,7 +57,8 @@ export function positionals(args: string[], values: boolean) {
 // One request to GitHub's API: its method in upper case ('' for the client's default), its endpoint (a path, or a URL whose host
 // is GitHub's), the key=value words of the fields it sends, whether it sends a body the guard cannot read as fields (input), whether
 // its GraphQL query is unreadable, and the text its GraphQL query is read from (own), judged beside the whole tool command.
-export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string };
+// query: an HTTP client's GraphQL query as it reads it, null for none; undefined for a CLI's request.
+export type ApiRequest = { method: string; endpoint: string; fields: string[]; input: boolean; unread: boolean; own: string; query?: string | null };
 
 // The request of a gh api call: a query field the guard cannot read is --input, a query a command substitution fills in, or a typed
 // query field from a file or with a placeholder gh fills in. Its own text is the call's words, so quotes that split a name hide nothing.

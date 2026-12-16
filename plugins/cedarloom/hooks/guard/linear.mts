@@ -11,21 +11,30 @@ const IGNORED = String.raw`(?:[\s,\uFEFF]|#[^\n\r]*)*`;
 // Mutations whose names start so change webhooks, integrations, teams, members, workflow states, API keys, OAuth clients, roles or the
 // workspace: a field with arguments or a selection, not an input field such as teamId.
 const ADMIN = new RegExp(String.raw`\b(webhook|integration|team|user|workflowState|apiKey|oauthClient|organization|role)[A-Z]\w*${IGNORED}[({]`);
-// An argument or input field (stateId: in a query, "stateId": in variables), not the word in a comment's text.
-const field = (name: string) => new RegExp(String.raw`\b${name}\\?"?${IGNORED}:`);
+// An argument or input field: stateId: in the query or a variables member.
+const field = (name: string) => new RegExp(String.raw`\b${name}${IGNORED}:`);
 
-// The category of a request to Linear's API, or null. own: the GraphQL query and the body's raw text, variables included.
-export function linearApiCategory({ method, endpoint, unread, own }: ApiRequest, _command: string, allow: boolean) {
+// GraphQL's strings as written, before any escape is decoded, block strings (which escape \""") first: their text is no name or argument.
+const STRINGS = /"""(?:\\"""|[\s\S])*?"""|"(?:[^"\\\n\r]|\\.)*"/g;
+// The member names of a JSON value, nested ones included.
+const keys = (value: unknown): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [...(Array.isArray(value) ? [] : [k]), ...keys(v)]) : []);
+
+// The category of a request to Linear's API, or null. query: the GraphQL query, read with its strings blanked; fields: the body's
+// members, of whose variables the names count as input fields; own: the query and the body's raw text, read for label names.
+export function linearApiCategory({ method, endpoint, fields, unread, own, query }: ApiRequest, _command: string, allow: boolean) {
   if (endpoint.startsWith('/oauth')) return method === 'GET' || method === 'HEAD' ? null : LN_ADMIN;
   if (unread) return UNREAD;
-  const text = unescape(own);
+  const variables = fields.filter((f) => f.startsWith('variables=')).flatMap((f) => {
+    try { return keys(JSON.parse(f.slice('variables='.length))).map((k) => `${k}:`); } catch { return [f]; }
+  });
+  const text = `${unescape((query ?? own).replace(STRINGS, '""'))} ${variables.join(' ')}`;
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, and a label renamed to an owner's label.
   if (/\b(issueAddLabel|labelIds|addedLabelIds)\b/.test(text)) return LABEL;
-  if (/\bissueLabelUpdate\b/.test(text) && ownerLabel(text.match(/cl:[\w-]+/g) ?? [], allow)) return LABEL;
+  if (/\bissueLabelUpdate\b/.test(text) && ownerLabel(unescape(own).match(/cl:[\w-]+/g) ?? [], allow)) return LABEL;
   if (ADMIN.test(text)) return LN_ADMIN;
   if (allow) return null;
-  if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(text))) return LN_REMOVAL;
+  if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return LN_REMOVAL;
   return /\bissue(Batch)?Update\b/.test(text) && /\bdescription(Data)?\b/.test(text) ? LN_BODY : null;
 }
 

@@ -51,4 +51,7 @@ test('guard jira: REST requests below rest/api/2 or 3 are judged by method and r
     'curl -X POST https://s.atlassian.net/rest/api/3/workflows/create -d \'{}\'',
   ]);
   passes(['curl -X POST https://s.atlassian.net/rest/api/3/issueLink -d \'{"type":{"name":"Blocks"},"inwardIssue":{"key":"DUPLICATE-1"},"outwardIssue":{"key":"KEY-2"}}\'', 'curl -X POST https://s.atlassian.net/rest/api/3/bulk/issues/watch -d \'{}\'']);
+  refuses(['curl -X POST https://s.atlassian.net/rest/api/3/bulk/issues/fields -d \'{"editedFieldsInput":{"richTextFields":[{"fieldId":"description","richText":{"adfValue":{}}}]}}\'']);
+  passes(['http POST https://s.atlassian.net/rest/api/3/issueLink type:=\'{"name":"Blocks"}\' inwardIssue:=\'{"key":"KEY-1"}\' outwardIssue:=\'{"key":"KEY-2"}\'']);
+  refuses(['http POST https://s.atlassian.net/rest/api/3/issueLink type:=\'{"name":"Duplicate"}\' inwardIssue:=\'{"key":"KEY-1"}\' outwardIssue:=\'{"key":"KEY-2"}\'']);
 });

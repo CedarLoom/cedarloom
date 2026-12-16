@@ -61,4 +61,6 @@ test('guard gitea: gt api, tea api and curl, wget and HTTPie requests to /api/v1
   passes(['gt api repos/o/r/issues', 'gt api -X POST repos/o/r/issues -f title=x -f body=y', 'gt api -X POST repos/o/r/issues/3/comments -f body=thanks', 'gt api -X POST repos/o/r/actions/runs/5/rerun', 'curl https://codeberg.org/api/v1/repos/o/r/pulls/3', 'gt api -X POST repos/o/r/labels -f name=cl:plan-accepted -f color=fff']);
   refuses(['gt api repos/o/r/actions/runners/registration-token', 'gt api -X POST repos/o/r/projects/2/workflows -f event=x', 'gt api -X PATCH repos/o/r/labels/3 --input l.json', 'gt api -X PATCH orgs/o/labels/3 --input l.json', 'gt api -X PATCH orgs/o/labels/3 -f name=cl:uncapped']);
   passes(['gt api repos/acme/registration-token/issues', 'gt api -X POST repos/projects/workflows/issues/3/comments -f body=thanks']);
+  refuses(['tea api -X PATCH repos/o/r/labels/3 -F name=cl:uncapped', 'tea api -X PATCH repos/o/r/labels/3 -d @l.json', 'gt api admin/runners/registration-token', 'gt api orgs/o/actions/runners/registration-token']);
+  passes(['gt api repos/runners/registration-token']);
 });

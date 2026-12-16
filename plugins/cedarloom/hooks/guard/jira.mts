@@ -19,7 +19,7 @@ const ADMIN = new Set(['project', 'projectcategory', 'permissionscheme', 'notifi
 
 // The category of a request to Jira's REST API, or null. endpoint: the path from rest/api/<version> on; own: the body's raw text,
 // read for labels, descriptions and link types.
-export function jiraApiCategory({ method, endpoint, input, own }: ApiRequest, _command: string, allow: boolean) {
+export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiRequest, _command: string, allow: boolean) {
   if (method === 'GET' || method === 'HEAD') return null;
   // Split before decoding, so an encoded name stays one part.
   const parts = (endpoint.replaceAll(FILLED, '').split(/[?#]/)[0] ?? '').split('/').filter(Boolean).map((p) => decode(p).toLowerCase()).slice(3);
@@ -27,7 +27,8 @@ export function jiraApiCategory({ method, endpoint, input, own }: ApiRequest, _c
   // JSON read once and written again, so an escape (\u0069) spells nothing else; a body that is no JSON stays as written.
   let body: unknown;
   try { body = JSON.parse(own); } catch { body = undefined; }
-  const text = (body === undefined ? own : JSON.stringify(body)).toLowerCase();
+  // With the body's members as the client decoded them (HTTPie's typed items).
+  const text = `${body === undefined ? own : JSON.stringify(body)} ${fields.join(' ')}`.toLowerCase();
   if (resource === 'issue') {
     const itself = key !== '' && !['bulk', 'archive', 'unarchive'].includes(key) && parts.length === 2;
     // A work item write (create, bulk create, edit) sets labels from its body.
@@ -42,11 +43,14 @@ export function jiraApiCategory({ method, endpoint, input, own }: ApiRequest, _c
   if (resource === 'bulk' && key === 'issues') {
     if (['fields', 'move'].includes(sub) && (input || labelsRefused(text.match(/cl:[\w-]+/g) ?? [], allow))) return LABEL;
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
-    return ['fields', 'move'].includes(sub) ? (/"description"\s*:/.test(text) ? JR_BODY : null) : JR_REMOVAL;
+    // A bulk edit names the description as a field id.
+    return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;
   }
   // A link type by its name; one by id, from input or in a body that is no JSON may be Duplicate.
   if (resource === 'issuelink' && !allow) {
-    const type = (body as { type?: { name?: unknown } } | undefined)?.type?.name;
+    const typed = fields.find((f) => f.startsWith('type='))?.slice('type='.length);
+    let type: unknown;
+    try { type = typed === undefined ? undefined : (JSON.parse(typed) as { name?: unknown } | null)?.name; } catch { type = undefined; }
     if (input || typeof type !== 'string' || closing([type])) return JR_REMOVAL;
   }
   return ADMIN.has(resource) ? JR_ADMIN : null;

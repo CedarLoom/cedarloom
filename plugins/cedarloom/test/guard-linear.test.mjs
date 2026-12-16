@@ -64,4 +64,8 @@ test('guard linear: GraphQL mutations that remove, own labels, edit descriptions
     'wget --post-data \'{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}\' https://api.linear.app/graphql',
   ]);
   passes([post({ query: 'mutation { commentCreate(input: {issueId: "A-1", body: "The stateId is missing"}) { success } }' })]);
+  passes([post({ query: 'mutation { commentCreate(input: {issueId: "A-1", body: "Missing stateId: please check"}) { success } }' }), post({ query: 'mutation { commentCreate(input: {issueId: "A-1", body: """Example: webhookCreate { id }"""}) { success } }' })]);
+  refuses([post({ query: 'mutation { webhookCreate(input: {url: "https://x", label: "stateId: x"}) { success } }' }), 'http POST https://api.linear.app/graphql query=\'mutation($i: IssueUpdateInput!) { issueUpdate(id: "A-1", input: $i) { success } }\' variables:=\'{"i":{"stateId":"s"}}\'']);
+  // A string ends where GraphQL ends it: a decoded escape or an escaped block quote does not hide what follows.
+  refuses([post({ query: 'mutation { commentCreate(input: {issueId: "A-1", body: "\\u005c"}) { success } issueDelete(id: "A-1") { success } }' }), post({ query: 'mutation { commentCreate(input: {issueId: "A-1", body: """a \\""" b"""}) { success } issueDelete(id: "A-1") { success } c: commentCreate(input: {issueId: "A-1", body: """c"""}) { success } }' })]);
 });
