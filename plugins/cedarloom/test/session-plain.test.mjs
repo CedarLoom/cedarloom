@@ -61,6 +61,10 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
     assert.equal(readResult(worktree, () => 'git@gitea.example.com:acme/app.git\n').pr, 'https://gitea.example.com/acme/app/pulls/12');
     writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://codeberg.org/acme/app/pulls/9' }));
     assert.equal(readResult(worktree, () => 'https://codeberg.org/acme/app.git\n').pr, 'https://codeberg.org/acme/app/pulls/9');
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 22 }));
+    assert.equal(readResult(worktree, () => 'https://dev.azure.com/acme/web/_git/app\n').pr, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr: 'https://dev.azure.com/acme/web/_git/app/pullrequest/22' }));
+    assert.equal(readResult(worktree, () => 'git@ssh.dev.azure.com:v3/acme/web/app\n').pr, 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
   } finally {
     if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
     if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { hosted, links, originRepository, provider, status, unguarded } from '../core/registry.mts';
+import { hosted, hostProgram, links, originRepository, provider, REPO_NAME, status, unguarded } from '../core/registry.mts';
 
 test('registry: a capability refuses a provider name it does not know, and returns the provider of one it knows', () => {
   assert.throws(() => provider('session', 'tmux'));
@@ -66,5 +66,34 @@ test('registry: gitea and forgejo are experimental and guarded, ignore bare gh r
   } finally {
     if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;
     if (prevForgejo === undefined) delete process.env.FORGEJO_HOST; else process.env.FORGEJO_HOST = prevForgejo;
+  }
+});
+
+test('registry: azure is experimental and guarded, ignores bare gh runners, resolves origins, and REPO_NAME accepts 2 or 3 safe segments', () => {
+  assert.equal(status('repository', 'azure').experimental, true);
+  assert.equal(status('repository', 'azure').guarded, true);
+  assert.equal(unguarded({ repository: 'azure', issues: 'azure' }), null);
+  assert.equal(hostProgram('repository', 'azure'), process.execPath);
+  assert.equal(links('azure').closingLine('acme/web/app', 4), 'Fixes #4');
+
+  // Bare Run functions must not reach HTTP repository providers.
+  const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
+  const both = hosted({ repository: 'azure', issues: 'azure' }, ghRun);
+  assert.equal(typeof both.repository.login, 'function');
+  assert.equal(typeof both.issues.id, 'function');
+
+  for (const ok of ['owner/repo', 'owner/.github', 'acme/web/app', 'acme/my.proj/my_repo-1']) assert.equal(REPO_NAME.test(ok), true, ok);
+  for (const bad of ['owner', 'a/b/c/d', '../repo', 'owner/..', 'acme/../app', 'acme/web/..', 'acme/./app', '-bad/repo', 'owner/repo.git', 'acme/web/app.GIT']) assert.equal(REPO_NAME.test(bad), false, bad);
+
+  const prev = process.env.AZURE_DEVOPS_ORG_URL;
+  try {
+    delete process.env.AZURE_DEVOPS_ORG_URL;
+    assert.equal(originRepository('https://dev.azure.com/acme/web/_git/app'), 'acme/web/app');
+    assert.equal(originRepository('git@ssh.dev.azure.com:v3/acme/web/app'), 'acme/web/app');
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+    process.env.AZURE_DEVOPS_ORG_URL = 'http://[::bad';
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+  } finally {
+    if (prev === undefined) delete process.env.AZURE_DEVOPS_ORG_URL; else process.env.AZURE_DEVOPS_ORG_URL = prev;
   }
 });

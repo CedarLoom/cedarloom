@@ -49,10 +49,11 @@ const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; instal
     inPlace: true,
   },
 };
-// As the loader checks them (the plugin's config.mts): a repository as owner/repo, a GitHub login.
-const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
-// An issue as owner/repo#number (ENTRY of the plugin's watcher/queue.mts).
-const ISSUE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+#[1-9]\d{0,9}$/;
+// As the loader checks them (the plugin's registry.mts REPO_NAME): owner/repo or org/project/repo (without .git), a GitHub login.
+const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,2}$/;
+const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+// An issue as owner/repo#number or org/project/repo#number (ENTRY of the plugin's watcher/queue.mts).
+const ISSUE = /^(?!.*\.[Gg][Ii][Tt]#)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}#[1-9]\d{0,9}$/;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
@@ -2090,7 +2091,7 @@ const locationId = (repo: string, path: string) => `gh.${[...repo.split('/'), ..
 // A GitHub repository as owner/repo from an owner/repo text or a github.com HTTPS or SSH URL, else undefined.
 const githubRepo = (text: unknown) => {
   const repo = typeof text === 'string' ? text.replace(/^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/i, '').replace(/\/$/, '').replace(/\.git$/, '') : '';
-  return REPO.test(repo) ? repo : undefined;
+  return GITHUB_REPO.test(repo) ? repo : undefined;
 };
 const SHA = /^[0-9a-f]{40}$/;
 // A file that lists installed items: undefined while missing; unreadable or invalid, it throws, so doctor skips the Directory with its name.
