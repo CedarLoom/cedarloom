@@ -39,8 +39,9 @@ const SECRET_PATHS = LINUX ? ['/run/docker.sock', '/var/run/docker.sock', '/run/
 const PROTECTED = ['.gitconfig', '.gitmodules', '.bashrc', '.bash_profile', '.zshrc', '.zprofile', '.profile', '.ripgreprc', '.mcp.json', '.vscode', '.idea', '.claude/commands', '.claude/agents'];
 // The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
-// A path in the private home and in the temp folder that no one makes. Denied for writing, it pins its folder: srt then denies
+// A path in the private home and in the temp folder that no one makes. Denied for writing, it pins its folder on macOS: srt then denies
 // unlinking or moving each folder above a denied path, and creating the path itself, so the worker cannot swap either folder for a link.
+// On Linux bubblewrap mounts both folders, and a mount point cannot be moved or removed.
 const PIN = '.cedarloom';
 
 // Apple's mktemp ignores TMPDIR and makes its file in the per-user temp folder, which the sandbox denies, when given no template, with
