@@ -1,0 +1,33 @@
+/* Compact rows of feature switches grouped inside an area card, separated by hairline rules. */
+.feature-row {
+  padding: var(--cl-space-sm-md) var(--cl-space-md);
+}
+
+.feature-row + .feature-row {
+  border-top: 1px solid var(--cl-line);
+}
+
+.feature-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-md);
+}
+
+.feature-row-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.feature-row-control {
+  flex: none;
+}
+
+/* Inline confirmation shown inside a row before turning off a security-affecting feature. */
+.feature-confirm {
+  margin-top: var(--cl-space-sm);
+  padding: var(--cl-space-sm-md);
+  border: 1px solid var(--cl-warn-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-warn-fill);
+}

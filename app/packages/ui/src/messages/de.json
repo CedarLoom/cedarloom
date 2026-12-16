@@ -1135,6 +1135,18 @@
     "ui.settings.all": [
       "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
     ],
+    "ui.settings.area": [
+      [
+        "area",
+        "select",
+        {
+          "sessions": ["Sitzungen und Sicherheit"],
+          "scoring": ["Bewertung"],
+          "improvement": ["Bench und Kaizen"],
+          "other": ["Weitere"]
+        }
+      ]
+    ],
     "ui.settings.ask": [
       [
         "removed",
@@ -1164,6 +1176,21 @@
     ],
     "ui.settings.ask.label": ["Die Änderung bestätigen"],
     "ui.settings.confirm": ["Änderung ausführen"],
+    "ui.settings.confirm-off": [
+      ["feature"],
+      " in ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Ihrer Benutzerkonfiguration"],
+          "local": ["Ihrer lokalen Konfiguration"],
+          "other": ["der Projektkonfiguration"]
+        }
+      ],
+      " ausschalten? Es betrifft die Sicherheit."
+    ],
+    "ui.settings.confirm-off-action": [["feature"], " ausschalten"],
     "ui.settings.decided": [
       [
         "layer",
@@ -1172,6 +1199,26 @@
       ]
     ],
     "ui.settings.default": ["Standard: ", ["value"], "."],
+    "ui.settings.description": [
+      [
+        "feature",
+        "select",
+        {
+          "rules": ["Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu."],
+          "guard": [
+            "Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges."
+          ],
+          "away": ["Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab."],
+          "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
+          "judge": ["Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern."],
+          "bench": [
+            "Führt Benchmark-Suiten aus, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
+          ],
+          "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
+          "other": ["Feature-Schalter in der CedarLoom-Konfiguration."]
+        }
+      ]
+    ],
     "ui.settings.effect": [
       ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
     ],
@@ -1187,7 +1234,7 @@
       ]
     ],
     "ui.settings.intro": [
-      "Jeder Feature-Schalter von CedarLoom, sein Standard und die Konfiguration, die ihn bestimmt. Eine Änderung führt cedarloom config set in der gewählten Konfiguration aus und weckt dann den Watcher."
+      "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
     ],
     "ui.settings.model": ["Ruft ein Modell auf"],
     "ui.settings.none": ["Nicht gesetzt"],
@@ -1203,20 +1250,31 @@
         }
       ]
     ],
+    "ui.settings.scope-note": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Schreibt in ", ["file"], "."],
+          "local": ["Schreibt in den Eintrag für ", ["repo"], " in ", ["file"], "."],
+          "other": ["Schreibt in die cedarloom.json des Repositorys (nur einschalten)."]
+        }
+      ]
+    ],
+    "ui.settings.scope-short": [
+      ["scope", "select", { "user": ["Benutzer"], "local": ["Lokal"], "other": ["Projekt"] }]
+    ],
     "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
     "ui.settings.source": [
-      "Standard: ",
-      ["default", "select", { "true": ["an"], "other": ["aus"] }],
-      ". ",
       [
         "layer",
         "select",
-        { "default": ["Keine Konfiguration setzt es."], "other": ["Ihre ", ["layer"], "-Konfiguration setzt es."] }
+        {
+          "user": ["In Benutzerkonfiguration gesetzt"],
+          "local": ["In lokaler Konfiguration gesetzt"],
+          "other": ["In Projektkonfiguration gesetzt"]
+        }
       ]
-    ],
-    "ui.settings.state": [["on", "select", { "true": ["An"], "other": ["Aus"] }]],
-    "ui.settings.switch": [
-      ["on", "select", { "true": [["feature"], " einschalten"], "other": [["feature"], " ausschalten"] }]
     ],
     "ui.settings.tab": [
       [

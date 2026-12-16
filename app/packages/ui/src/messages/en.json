@@ -1069,6 +1069,18 @@
     "ui.settings.all": [
       "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
     ],
+    "ui.settings.area": [
+      [
+        "area",
+        "select",
+        {
+          "sessions": ["Sessions and safety"],
+          "scoring": ["Scoring"],
+          "improvement": ["Bench and kaizen"],
+          "other": ["Other"]
+        }
+      ]
+    ],
     "ui.settings.ask": [
       [
         "removed",
@@ -1098,10 +1110,38 @@
     ],
     "ui.settings.ask.label": ["Confirm the change"],
     "ui.settings.confirm": ["Make the change"],
+    "ui.settings.confirm-off": [
+      "Turn ",
+      ["feature"],
+      " off in ",
+      [
+        "scope",
+        "select",
+        { "user": ["your user config"], "local": ["your local config"], "other": ["the project config"] }
+      ],
+      "? It affects security."
+    ],
+    "ui.settings.confirm-off-action": ["Turn ", ["feature"], " off"],
     "ui.settings.decided": [
       ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config decides it."] }]
     ],
     "ui.settings.default": ["Default: ", ["value"], "."],
+    "ui.settings.description": [
+      [
+        "feature",
+        "select",
+        {
+          "rules": ["Adds CedarLoom's working rules to each session at start and after compaction."],
+          "guard": ["Refuses owner-only gh commands such as releases, admin settings and unmanaged merges."],
+          "away": ["Enables /away and refuses question prompts and plan mode while away."],
+          "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
+          "judge": ["Grades a sample of finished watcher jobs with rubric scorers."],
+          "bench": ["Runs benchmark suites to compare models and settings by solve rate, tokens and time."],
+          "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
+          "other": ["Feature switch in CedarLoom config."]
+        }
+      ]
+    ],
     "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
     "ui.settings.held": [
       [
@@ -1115,7 +1155,7 @@
       ]
     ],
     "ui.settings.intro": [
-      "Each CedarLoom feature switch, its default and the config that decides it. A change runs cedarloom config set in the config you pick, then wakes the watcher."
+      "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
     ],
     "ui.settings.model": ["Calls a model"],
     "ui.settings.none": ["Not set"],
@@ -1131,15 +1171,25 @@
         }
       ]
     ],
+    "ui.settings.scope-note": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Writes to ", ["file"], "."],
+          "local": ["Writes to the entry for ", ["repo"], " in ", ["file"], "."],
+          "other": ["Writes to the repository's cedarloom.json (turn on only)."]
+        }
+      ]
+    ],
+    "ui.settings.scope-short": [["scope", "select", { "user": ["User"], "local": ["Local"], "other": ["Project"] }]],
     "ui.settings.scopes": ["The config to show and change"],
     "ui.settings.source": [
-      ["default", "select", { "true": ["On"], "other": ["Off"] }],
-      " by default. ",
-      ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config sets it."] }]
-    ],
-    "ui.settings.state": [["on", "select", { "true": ["On"], "other": ["Off"] }]],
-    "ui.settings.switch": [
-      ["on", "select", { "true": ["Turn ", ["feature"], " on"], "other": ["Turn ", ["feature"], " off"] }]
+      [
+        "layer",
+        "select",
+        { "user": ["Set in user config"], "local": ["Set in local config"], "other": ["Set in project config"] }
+      ]
     ],
     "ui.settings.tab": [
       [

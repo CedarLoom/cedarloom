@@ -241,8 +241,13 @@ main:focus {
     min-height: var(--cl-size-target-coarse);
   }
 
-  .shell .mantine-Radio-body {
+  .shell .mantine-Radio-body,
+  .shell .mantine-Switch-body {
     align-items: center;
+  }
+
+  .shell .mantine-Switch-body {
+    min-height: var(--cl-size-target-coarse);
   }
 
   .shell summary {

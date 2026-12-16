@@ -945,11 +945,23 @@ msgstr "{removed, select, true {{key} aus der {scope}-Konfiguration entfernt.} o
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "Jeder Feature-Schalter von CedarLoom, sein Standard und die Konfiguration, die ihn bestimmt. Eine Änderung führt cedarloom config set in der gewählten Konfiguration aus und weckt dann den Watcher."
+msgstr "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
 
 #. js-lingui-explicit-id
-msgid "ui.settings.state"
-msgstr "{on, select, true {An} other {Aus}}"
+msgid "ui.settings.area"
+msgstr "{area, select, sessions {Sitzungen und Sicherheit} scoring {Bewertung} improvement {Bench und Kaizen} other {Weitere}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.description"
+msgstr "{feature, select, rules {Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu.} guard {Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges.} away {Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab.} scores {Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe.} judge {Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern.} bench {Führt Benchmark-Suiten aus, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen.} kaizen {Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an.} other {Feature-Schalter in der CedarLoom-Konfiguration.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scope-short"
+msgstr "{scope, select, user {Benutzer} local {Lokal} other {Projekt}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scope-note"
+msgstr "{scope, select, user {Schreibt in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys (nur einschalten).}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
@@ -957,15 +969,19 @@ msgstr "Ruft ein Modell auf"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.source"
-msgstr "Standard: {default, select, true {an} other {aus}}. {layer, select, default {Keine Konfiguration setzt es.} other {Ihre {layer}-Konfiguration setzt es.}}"
+msgstr "{layer, select, user {In Benutzerkonfiguration gesetzt} local {In lokaler Konfiguration gesetzt} other {In Projektkonfiguration gesetzt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.effect"
 msgstr "{effect, select, security {Betrifft die Sicherheit} other {Betrifft das Mergen}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.switch"
-msgstr "{on, select, true {{feature} einschalten} other {{feature} ausschalten}}"
+msgid "ui.settings.confirm-off"
+msgstr "{feature} in {scope, select, user {Ihrer Benutzerkonfiguration} local {Ihrer lokalen Konfiguration} other {der Projektkonfiguration}} ausschalten? Es betrifft die Sicherheit."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.confirm-off-action"
+msgstr "{feature} ausschalten"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.off"

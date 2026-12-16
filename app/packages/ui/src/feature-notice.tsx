@@ -110,27 +110,28 @@ const useReread = (client: Api) => {
   };
 };
 
-// Sends the change to `on` in a scope, stepping `step` through it; the features it answers replace the read of them, which
-// then reads them again, so a slower answer of an earlier switch never stands over a later one.
-const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (step: Step) => void) => {
+/**
+ * Sends a feature switch to `cedarloom config set` via the app server, replaces the cached features with the answer, and
+ * rereads them so a slower read never stands over a newer switch.
+ */
+export const useFeatureSwitch = (client: Api) => {
   const queries = useQueryClient();
   const reread = useReread(client);
-  return async (scope: ConfigScope): Promise<void> => {
-    step('sending');
+  return async (
+    feature: string,
+    scope: ConfigScope,
+    on: boolean,
+  ): Promise<{ ok: true; data: FeatureSwitched } | { ok: false; message: string }> => {
     try {
       const { data, error, response } = await client.POST('/api/features/switch', { body: { feature, scope, on } });
-      if (data === undefined) {
-        step({ failed: refusalText(error) });
-        return;
-      }
-      step('off');
-      changed(data);
+      if (data === undefined) return { ok: false, message: refusalText(error) };
       // A read that started before the change would answer with the features before it.
       await queries.cancelQueries({ queryKey: ['features'] });
       queries.setQueryData<Received<FeatureStates>>(['features'], { answer: { data, response }, kept: null });
+      return { ok: true, data };
     } catch (error) {
-      step({ failed: refusalText(undefined) });
-      throw error;
+      reportError(error);
+      return { ok: false, message: refusalText(undefined) };
     } finally {
       // A switch that failed after its write changed the features as well.
       void reread();
@@ -138,11 +139,24 @@ const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (ste
   };
 };
 
-/**
- * A button named `label` that lets the owner pick the scope in which to turn a feature on or off (`on`), the first one the
- * change may use at first, shows the change and the commands that make it, then makes it once confirmed.
- */
-export const FeatureChange = ({
+// Sends the change to `on` in a scope, stepping `step` through it.
+const useSwitch = ({ client, feature, changed }: Change, on: boolean, step: (step: Step) => void) => {
+  const run = useFeatureSwitch(client);
+  return async (scope: ConfigScope): Promise<void> => {
+    step('sending');
+    const result = await run(feature, scope, on);
+    if (!result.ok) {
+      step({ failed: result.message });
+      return;
+    }
+    step('off');
+    changed(result.data);
+  };
+};
+
+// A button named `label` that lets the owner pick the scope in which to turn a feature on or off (`on`), the first one the
+// change may use at first, shows the change and the commands that make it, then makes it once confirmed.
+const FeatureChange = ({
   client,
   feature,
   on,

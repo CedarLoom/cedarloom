@@ -1818,55 +1818,105 @@ test('a feature is off notice shows the reason of a refused change, and disables
   await accessible(page);
 });
 
-test('the features tab of Settings offers each switch, the guard too, and turns one off in the picked scope once confirmed', async ({
-  page,
-}) => {
-  let sent: unknown;
-  const before = featuresOf(false, 'default');
-  const after = { ...before, features: { ...before.features, judge: { ...before.features.judge, on: false } } };
-  let switched = false;
+// Opens the Features tab with GET/POST /api/features mocked from `initial` and sequential `replies`, collecting POST bodies.
+const featuresTab = async (
+  page: Page,
+  initial: ReturnType<typeof featuresOf>,
+  replies: ReturnType<typeof featuresOf>[],
+  path = '/features',
+): Promise<unknown[]> => {
+  const sent: unknown[] = [];
+  let current = initial;
+  const next = [...replies];
   await changesWith(
     page,
     {
-      'GET /api/features': () => [200, switched ? after : before],
-      // Each switch answers judge off: the second one, to on, as if another process turned it off before the read.
+      'GET /api/features': () => [200, current],
       'POST /api/features/switch': () => {
-        switched = true;
-        return [200, { ...after, findings: [] }];
+        current = next.shift() ?? current;
+        return [200, { ...current, findings: [] }];
       },
     },
-    '/features',
+    path,
   );
-  await expect(page).toHaveURL(/\/settings\?tab=features/);
   page.on('request', (request) => {
-    if (request.method() === 'POST') sent = request.postDataJSON();
+    if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
-  await expect(
-    page.getByRole('group', { name: 'guard' }).getByRole('button', { name: 'Turn guard off' }),
-  ).toBeVisible();
-  await expect(page.getByRole('group', { name: 'bench' }).getByRole('button', { name: 'Turn bench on' })).toBeVisible();
+  return sent;
+};
+
+test('the features tab of Settings groups compact rows with toggles, shows config source only when set, and switches in the chosen scope', async ({
+  page,
+}) => {
+  const initial = featuresOf(false, 'default');
+  const afterJudge = {
+    ...initial,
+    features: { ...initial.features, judge: { ...initial.features.judge, on: false, layer: 'user' } },
+  };
+  const afterScores = {
+    ...afterJudge,
+    features: { ...afterJudge.features, scores: { ...afterJudge.features.scores, on: true, layer: 'local' } },
+  };
+  const sent = await featuresTab(page, initial, [afterJudge, afterScores]);
+  await expect(page).toHaveURL(/\/settings\?tab=features/);
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    'Sessions and safety',
+    'Scoring',
+    'Bench and kaizen',
+  ]);
+  const guard = page.getByRole('group', { name: 'guard' });
+  const judge = page.getByRole('group', { name: 'judge' });
+  const scores = page.getByRole('group', { name: 'scores' });
+  await expect(guard.getByText('Set in', { exact: false })).toHaveCount(0);
+  await expect(guard.getByText('No config sets it')).toHaveCount(0);
+  await expect(judge.getByText('Set in user config')).toBeVisible();
+  await expect(scores.getByText('Set in local config')).toBeVisible();
   await expect(page.getByRole('group', { name: 'rules' }).getByText('Affects security')).toBeVisible();
   await expect(page.getByRole('group', { name: 'kaizen' }).getByText('Affects security')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'judge' }).getByText('Affects security')).toHaveCount(0);
+  await expect(judge.getByText('Affects security')).toHaveCount(0);
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
-  const judge = page.getByRole('group', { name: 'judge' });
-  await judge.getByRole('button', { name: 'Turn judge off' }).click();
-  await expect(judge.getByRole('radio', { name: /^User/ })).toBeChecked();
-  await expect(judge.getByRole('radio', { name: /^Project/ })).toBeDisabled();
-  await judge.getByText('What this does').click();
-  await expect(judge.getByText('cedarloom config set --scope user features.judge false')).toBeVisible();
-  await accessible(page);
-  expect(sent).toBeUndefined();
-  await judge.getByRole('button', { name: 'Turn it off' }).click();
-  await expect(judge.getByRole('button', { name: 'Turn judge on' })).toBeVisible();
-  await expect(judge.locator(':focus')).toBeVisible();
-  expect(sent).toEqual({ feature: 'judge', scope: 'user', on: false });
-  await judge.getByRole('button', { name: 'Turn judge on' }).click();
-  await judge.getByRole('button', { name: 'Turn it on' }).click();
-  await expect(judge.getByRole('button', { name: 'Turn judge on' })).toBeVisible();
-  await expect(judge.locator(':focus')).toBeVisible();
-  expect(sent).toEqual({ feature: 'judge', scope: 'user', on: true });
+  await expect(scores.getByRole('switch', { name: 'scores' })).toBeDisabled();
+  await judge.getByRole('switch', { name: 'judge' }).click();
+  await expect(judge.getByRole('switch', { name: 'judge' })).not.toBeChecked();
+  await page.getByRole('radio', { name: 'Local' }).check();
+  await expect(scores.getByRole('switch', { name: 'scores' })).toBeEnabled();
+  await scores.getByRole('switch', { name: 'scores' }).click();
+  await expect(scores.getByRole('switch', { name: 'scores' })).toBeChecked();
+  expect(sent).toEqual([
+    { feature: 'judge', scope: 'user', on: false },
+    { feature: 'scores', scope: 'local', on: true },
+  ]);
+});
+
+test('the features tab of Settings asks for confirmation before turning off a security-affecting feature', async ({
+  page,
+}) => {
+  const before = featuresOf(false, 'default');
+  const after = {
+    ...before,
+    features: { ...before.features, guard: { ...before.features.guard, on: false, layer: 'user' } },
+  };
+  const sent = await featuresTab(page, before, [after], '/settings?tab=features');
+  const guard = page.getByRole('group', { name: 'guard' });
+  const toggle = guard.getByRole('switch', { name: 'guard' });
+  await toggle.click();
+  expect(sent).toEqual([]);
+  await expect(toggle).toBeChecked();
+  const confirm = guard.getByRole('group', { name: 'Confirm the change' });
+  await expect(confirm.getByText('cedarloom config set --scope user features.guard false')).toBeVisible();
+  await expect(confirm.locator(':focus')).toContainText('affects security');
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  expect(sent).toEqual([]);
+  await toggle.click();
+  await confirm.getByRole('button', { name: 'Turn guard off' }).click();
+  await expect(toggle).not.toBeChecked();
+  await expect(guard.locator(':focus')).toBeVisible();
+  expect(sent).toEqual([{ feature: 'guard', scope: 'user', on: false }]);
 });
 
 // The settings as GET /api/settings answers them, from cedarloom's config schema: the app runs outside the top folder.

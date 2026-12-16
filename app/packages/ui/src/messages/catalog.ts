@@ -209,11 +209,15 @@ export const MESSAGE_IDS = [
   'ui.score.open',
   'ui.score.session',
   'ui.settings.all',
+  'ui.settings.area',
   'ui.settings.ask',
   'ui.settings.ask.label',
   'ui.settings.confirm',
+  'ui.settings.confirm-off',
+  'ui.settings.confirm-off-action',
   'ui.settings.decided',
   'ui.settings.default',
+  'ui.settings.description',
   'ui.settings.effect',
   'ui.settings.held',
   'ui.settings.intro',
@@ -222,10 +226,10 @@ export const MESSAGE_IDS = [
   'ui.settings.remove',
   'ui.settings.save',
   'ui.settings.saved',
+  'ui.settings.scope-note',
+  'ui.settings.scope-short',
   'ui.settings.scopes',
   'ui.settings.source',
-  'ui.settings.state',
-  'ui.settings.switch',
   'ui.settings.tab',
   'ui.settings.unavailable',
   'ui.shortcuts.command',
@@ -510,11 +514,15 @@ export interface MessagePlaceholders {
   'ui.score.open': never;
   'ui.score.session': never;
   'ui.settings.all': never;
+  'ui.settings.area': 'area';
   'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
   'ui.settings.ask.label': never;
   'ui.settings.confirm': never;
+  'ui.settings.confirm-off': 'feature' | 'scope';
+  'ui.settings.confirm-off-action': 'feature';
   'ui.settings.decided': 'layer';
   'ui.settings.default': 'value';
+  'ui.settings.description': 'feature';
   'ui.settings.effect': 'effect';
   'ui.settings.held': 'held';
   'ui.settings.intro': never;
@@ -523,10 +531,10 @@ export interface MessagePlaceholders {
   'ui.settings.remove': never;
   'ui.settings.save': never;
   'ui.settings.saved': 'key' | 'removed' | 'scope';
+  'ui.settings.scope-note': 'file' | 'repo' | 'scope';
+  'ui.settings.scope-short': 'scope';
   'ui.settings.scopes': never;
-  'ui.settings.source': 'default' | 'layer';
-  'ui.settings.state': 'on';
-  'ui.settings.switch': 'feature' | 'on';
+  'ui.settings.source': 'layer';
   'ui.settings.tab': 'tab';
   'ui.settings.unavailable': 'reason';
   'ui.shortcuts.command': 'command';

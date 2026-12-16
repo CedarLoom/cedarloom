@@ -945,11 +945,23 @@ msgstr "{removed, select, true {Removed {key} from the {scope} config.} other {S
 
 #. js-lingui-explicit-id
 msgid "ui.settings.intro"
-msgstr "Each CedarLoom feature switch, its default and the config that decides it. A change runs cedarloom config set in the config you pick, then wakes the watcher."
+msgstr "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
 
 #. js-lingui-explicit-id
-msgid "ui.settings.state"
-msgstr "{on, select, true {On} other {Off}}"
+msgid "ui.settings.area"
+msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvement {Bench and kaizen} other {Other}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.description"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers.} bench {Runs benchmark suites to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} other {Feature switch in CedarLoom config.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scope-short"
+msgstr "{scope, select, user {User} local {Local} other {Project}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scope-note"
+msgstr "{scope, select, user {Writes to {file}.} local {Writes to the entry for {repo} in {file}.} other {Writes to the repository's cedarloom.json (turn on only).}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
@@ -957,15 +969,19 @@ msgstr "Calls a model"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.source"
-msgstr "{default, select, true {On} other {Off}} by default. {layer, select, default {No config sets it.} other {Your {layer} config sets it.}}"
+msgstr "{layer, select, user {Set in user config} local {Set in local config} other {Set in project config}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.effect"
 msgstr "{effect, select, security {Affects security} other {Affects merging}}"
 
 #. js-lingui-explicit-id
-msgid "ui.settings.switch"
-msgstr "{on, select, true {Turn {feature} on} other {Turn {feature} off}}"
+msgid "ui.settings.confirm-off"
+msgstr "Turn {feature} off in {scope, select, user {your user config} local {your local config} other {the project config}}? It affects security."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.confirm-off-action"
+msgstr "Turn {feature} off"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.off"
