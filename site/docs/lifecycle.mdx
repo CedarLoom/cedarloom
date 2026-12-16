@@ -28,7 +28,7 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 
 **Verify.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix in the same run: one round, re-reviewed when it fixed a Blocking finding, or two re-reviewed rounds for critical work. A question the worker cannot settle safely ends the worker and comes to you.
 
-**Ship.** The [watcher](../../docs/watcher/index.md) takes each pull request once its worker ends. A failed check, a merge conflict, a trusted request for changes or a review bot's thread starts a follow-up worker, again for each new one until the pull request merges. A safety stop ends a fix loop after 2 follow-ups or 3 conflict follow-up workers, or after one that changed nothing, with `needs-owner`. The watcher merges only when all of these hold:
+**Ship.** The [watcher](../../docs/watcher/index.md) takes each pull request once its worker ends. A failed check, a merge conflict, a trusted request for changes or a review bot's thread starts a follow-up worker, again for each new one until the pull request merges. A safety stop ends a fix loop after 2 follow-ups (the default of `flow.followUps`) or 3 conflict follow-up workers, or after one that changed nothing, with `needs-owner`. The watcher merges only when all of these hold:
 
 - [`merge`](/settings#merge) is on.
 - Every check on the head is green, and GitHub's merge state is clean.

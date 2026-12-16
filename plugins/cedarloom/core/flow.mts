@@ -20,11 +20,12 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
-// Why a project config's value of a gate field of risk is looser than before, the value of the layers before it, or null where it is
-// equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the owner's to set.
+// Why a project config's value of a gate field of risk is refused against before, the value of the layers before it, as the text after
+// the value, or null where it is equal or tighter. Only more critical fix rounds are a tighter gate: for another class they are the user's to set.
 export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K], before: Gate[K]): string | null {
   if (value === before) return null;
-  if (field === 'fixRounds') return risk !== 'critical' ? 'a project config may only raise the critical fix rounds' : value < before ? 'a project config may only raise it' : null;
+  const than = `is looser than ${String(before)} from the layers before it`;
+  if (field === 'fixRounds') return risk !== 'critical' ? `differs from ${String(before)} from the layers before it: the fix rounds of routine and elevated work are the user's to set` : value < before ? `${than}; a project config may only raise it` : null;
   const order: readonly unknown[] = field === 'recheck' ? RECHECKS : field === 'review' ? [0, 1] : [false, true];
-  return order.indexOf(value) < order.indexOf(before) ? 'a project config may only tighten it' : null;
+  return order.indexOf(value) < order.indexOf(before) ? `${than}; a project config may only tighten it` : null;
 }

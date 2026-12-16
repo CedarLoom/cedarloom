@@ -910,8 +910,8 @@ test('config: project flow only tightens: against the layers before it, a looser
     [{ project: { flow: { gates: { critical: { spec: false } } } } }, /flow\.gates\.critical\.spec: false is looser than true/],
     [{ project: { flow: { gates: { routine: { review: 0 } } } } }, /flow\.gates\.routine\.review: 0 is looser than 1/],
     [{ project: { flow: { gates: { critical: { fixRounds: 1 } } } } }, /flow\.gates\.critical\.fixRounds: 1 is looser than 2 from the layers before it; a project config may only raise it/],
-    [{ project: { flow: { gates: { routine: { fixRounds: 2 } } } } }, /flow\.gates\.routine\.fixRounds: 2 is looser than 1 from the layers before it; a project config may only raise the critical fix rounds/],
-    [{ project: { flow: { gates: { routine: { fixRounds: 0 } } } } }, /flow\.gates\.routine\.fixRounds: 0 is looser than 1/],
+    [{ project: { flow: { gates: { routine: { fixRounds: 2 } } } } }, /flow\.gates\.routine\.fixRounds: 2 differs from 1 from the layers before it: the fix rounds of routine and elevated work are the user's to set/],
+    [{ project: { flow: { gates: { routine: { fixRounds: 0 } } } } }, /flow\.gates\.routine\.fixRounds: 0 differs from 1/],
     // Against a user value stricter than the default.
     [{ user: { flow: { followUps: 1 } }, project: { flow: { followUps: 2 } } }, /flow\.followUps: 2 is looser than 1 from the layers before it/],
     [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],

@@ -12,6 +12,8 @@ The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/w
 | critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
 | routine with no behavior (docs text, comments, copy, a rename) | skipped | skipped | skipped |
 
+The table shows the defaults: `flow.gates` sets the review, fix rounds and recheck of each risk class ([Keys](watcher/config.md#keys)).
+
 The flows themselves: [Risk classes and flows](workflow.md).
 
 ## Reviewers

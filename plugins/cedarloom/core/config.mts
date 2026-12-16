@@ -6,7 +6,7 @@
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
 // --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
-// SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
+// SessionStart hook's JSON, its context holding the gates line of each risk class: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (providers/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
@@ -1334,11 +1334,11 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const before = lastOf(owners, ['flow', ...keys], fallback);
     const value = repoFile ? lastOf([repoFile], ['flow', ...keys], before) : before;
     const reason = why(value, before);
-    if (reason) loosened.push(`flow.${keys.join('.')}: ${value} is looser than ${before} from the layers before it; ${reason}`);
+    if (reason) loosened.push(`flow.${keys.join('.')}: ${String(value)} ${reason}`);
     return value;
   };
   const flow: Flow = {
-    followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? 'a project config may only lower it' : null)),
+    followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
@@ -1844,12 +1844,12 @@ function configSchema(): Schema {
     }, 'The review bots and the risk classes at which follow-ups fix their findings.'),
     flow: fields({
       gates: fields(Object.fromEntries(RISKS.map((r) => [r, fields({
-        review: whole(RANGE.review, `The reviews of a ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
-        fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of a ${r} change.`, d.flow.gates[r].fixRounds),
+        review: whole(RANGE.review, `The reviews of ${r === 'elevated' ? 'an' : 'a'} ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
+        fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`, d.flow.gates[r].fixRounds),
         recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always.' },
         spec: bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec),
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
-      }, `The gates of a ${r} change.`)])), 'The review gates per risk class.'),
+      }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
     }, 'The review gates per risk class and the follow-up cap; a project config may only tighten them.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
