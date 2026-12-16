@@ -71,7 +71,7 @@ export function feedback(texts: Text[], self: string): { review: string; reply: 
   return out;
 }
 
-// The texts of pull request n, as the watcher reads them (watcher/cedarloom.mts texts).
+// The texts of pull request n, as the watcher reads them (watcher/ends.mts texts).
 function texts(run: Run, repo: string, n: number): Text[] {
   const { repository, issues } = hosted(resolveConfig({ project: null, repo }).providers, run);
   return [

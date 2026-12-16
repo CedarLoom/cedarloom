@@ -100,7 +100,7 @@ function notFiled(i: number, slug: string | null, d: Record<string, unknown>, { 
 
 // The drafts of a run's result to file, in order, and why each other one is not filed. causes: the slugs of the mishap log's causes at the
 // run's end; skip: skipped() then; private: the names other than the analysis repository's a draft must not name (privateNames in
-// cedarloom.mts). Only the first MAX_DRAFTS drafts count; each must name a cause of the log that is not skipped and no other draft named,
+// runs.mts). Only the first MAX_DRAFTS drafts count; each must name a cause of the log that is not skipped and no other draft named,
 // hold a one-line title, name no local path or private name, mention no login and pass the ready check.
 export function toFile(drafts: unknown[], { causes, skip, private: hidden }: { causes: string[]; skip: Map<string, string>; private: string[] }): { file: Draft[]; dropped: { slug: string | null; why: string }[] } {
   const file: Draft[] = [], dropped: { slug: string | null; why: string }[] = [];
