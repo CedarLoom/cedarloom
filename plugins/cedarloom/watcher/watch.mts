@@ -234,14 +234,14 @@ export function heldThreads(d: Decision, head: string, texts: Text[], self: stri
 }
 
 // Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
-// nothing but the label would keep the watcher from handling it and it has no needs-human (it stays the owner's), and pr has not changed for
+// nothing but the label would keep the watcher from handling it (needs-human holds only its merge), and pr has not changed for
 // hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new). seen: when its branch has a worktree on
 // this machine, the last time a process was seen working in it; then pr goes once neither seen nor updatedAt is WORKTREE_MINUTES recent.
 export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined; labels: Labels }): boolean {
   const labels = without(pr, c.labels.session);
   const quiet = c.seen === undefined ? c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000
     : c.now - Math.max(c.seen, Date.parse(pr.updatedAt)) >= WORKTREE_MINUTES * 60_000;
-  return labels.length < pr.labels.length && !c.waiting && !hasLabel(pr, c.labels.needsHuman) && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels) === null && quiet;
+  return labels.length < pr.labels.length && !c.waiting && held({ ...pr, labels }, c.running, false, false, c.mergers, c.labels) === null && quiet;
 }
 
 // When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and
@@ -459,11 +459,12 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). ownerAsk: the repository's level, strict where not given. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). green: the commit date of the newest commit
+// of the pull request committed after since whose checks were all green, else null, read only at a cap. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; green: (since: number) => number | null; taken?: { from: string; to: string } }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -555,35 +556,48 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   ];
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
+  // A red check or a merge conflict alone that stops at a cap goes on once a head of the pull request was green after the follow-ups
+  // the cap counts: the base moved under it, so the count starts again from that head. Its own changes failing again stop.
+  const moved = reasons.every((r) => r.startsWith('CI red') || r.startsWith('a merge conflict'));
+  const fresh = (list: Text[]) => {
+    const green = moved && list.length ? c.green(Date.parse(list[0]?.at ?? '')) : null;
+    return green === null ? list : list.filter((t) => !(Date.parse(t.at) <= green));
+  };
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
     // a conflict follow-up made since.
-    const last = counts.at(-1);
-    const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
-    const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
-    // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
-    // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
-    const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
-    const ci = `CI red: ${failed.join(', ')}`;
-    const same = (t: Text | undefined) => {
-      const since = t?.body.match(STARTED)?.[2];
-      return since === ci || since?.startsWith(`${ci}; `);
+    const halt = (counts: Text[]) => {
+      const last = counts.at(-1);
+      const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
+      const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
+      // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
+      // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
+      const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
+      const ci = `CI red: ${failed.join(', ')}`;
+      const same = (t: Text | undefined) => {
+        const since = t?.body.match(STARTED)?.[2];
+        return since === ci || since?.startsWith(`${ci}; `);
+      };
+      const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
+        : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
+      return stuck ?? (counts.length < c.followUps ? null : `${counts.length} follow-ups ran and still ${reasons.join('; ')}`);
     };
-    const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
-      : head && failed.length && !merged && !cancelled && same(last) && same(counts.at(-2)) ? 'the same checks failed after two follow-ups in a row' : null;
-    if (counted.length < c.followUps && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
+    const streak = halt(counts) === null ? counts : fresh(counts);
+    const why = halt(streak);
+    const n = streak.length + 1;
+    if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
-      const why = stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}`;
       // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (bypass && !streak.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
   if (conflict.length) {
     const here = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
     // The conflict follow-ups a worker took: a merge in code or a regenerate job in place of one counts none.
-    const workers = conflicts.filter((t) => t.body.includes(WORKER)).length;
+    const all = conflicts.filter((t) => t.body.includes(WORKER));
+    const workers = (all.length >= FLOW.conflictFollowUps ? fresh(all) : all).length;
     const capped = workers >= FLOW.conflictFollowUps;
     const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
     if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
