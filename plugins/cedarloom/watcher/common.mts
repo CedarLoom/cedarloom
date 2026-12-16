@@ -212,24 +212,39 @@ export function syncCancelled(job: Job): boolean {
     return true;
   });
 }
-// Atomically replaces oldJob with nextJob in jobs.json under its lock unless oldJob was cancelled on disk; returns false when cancelled.
+// Atomically replaces oldJob with nextJob in jobs.json under its lock unless oldJob was cancelled on disk; returns false when
+// cancelled without overwriting disk state (preserving every concurrent sibling cancellation).
 export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job): boolean {
   return edited(JOBS, () => {
     const disk = readJson<Job[]>(JOBS, []);
     const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
-    const c = cancelled.get(oldJob.job);
-    if (c) {
-      applyCancellation(oldJob, c);
-      writeJson(JOBS, jobs);
-      return false;
-    }
-    const idx = jobs.indexOf(oldJob);
-    if (idx !== -1) jobs[idx] = nextJob;
+    const c = cancelled.get(oldJob.job) ?? (oldJob.first === undefined ? undefined : cancelled.get(oldJob.first));
     for (const job of jobs) {
       const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
       if (!m || job.handled || job.cancelled) continue;
       applyCancellation(job, m);
     }
+    if (c) return false;
+    const idx = jobs.indexOf(oldJob);
+    if (idx !== -1) jobs[idx] = nextJob;
+    writeJson(JOBS, jobs);
+    return true;
+  });
+}
+// Atomically appends a follow-up worker continuing a set-aside job unless that set-aside job was cancelled on disk; returns false when cancelled.
+export function commitWaitedOutContinuation(jobs: Job[], waitedOutJob: Job, nextJob: Job, onCommit: () => void): boolean {
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(waitedOutJob.job) ?? (waitedOutJob.first === undefined ? undefined : cancelled.get(waitedOutJob.first));
+    for (const job of jobs) {
+      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+      if (!m || job.handled || job.cancelled) continue;
+      applyCancellation(job, m);
+    }
+    if (c) return false;
+    onCommit();
+    jobs.push(nextJob);
     writeJson(JOBS, jobs);
     return true;
   });

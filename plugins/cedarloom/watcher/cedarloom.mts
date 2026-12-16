@@ -488,8 +488,10 @@ export function cycle(memory: Memory) {
       // A worker that waits for its answer past the wait limit is set aside; the follow-up a reply starts continues it (cappedRun).
       if (s.status === 'needs-you' && job.asked && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
         setAside(job, jobs, cfg.caps.waits);
-        aside.set(live(job), job);
-        continue;
+        if (job.waitedOut) {
+          aside.set(live(job), job);
+          continue;
+        }
       }
       // Someone answered a waiting worker where it runs: the needs-human its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {

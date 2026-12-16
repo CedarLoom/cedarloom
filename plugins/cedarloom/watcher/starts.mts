@@ -25,7 +25,7 @@ import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metri
 import { read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
-import { type Build, type Candidate, CAPS, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, task, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, task, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;
@@ -344,7 +344,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
         }
       }
       // A set-aside run continues once: in the new run, else its worktree stays for the owner, as a capped run's does.
-      if (capped.waitedOut) { capped.handled = true; endWaits(capped, Date.now()); }
+      if (capped.waitedOut && !started) { capped.handled = true; endWaits(capped, Date.now()); }
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
@@ -355,11 +355,19 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
         ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
     }
     const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
-    poll.jobs.push(record);
+    if (capped?.waitedOut && capped.continued) {
+      if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
+        delete capped.continued;
+        try { provider(sessionProvider, 'stop', started.job); } catch (e) { log(`${job.repo}#${job.pr}: cancelled set-aside continuation ${started.job} not stopped: ${message(e)}`, 'warn'); }
+        throw new Error(`set-aside worker ${capped.job} was cancelled before continuation committed`);
+      }
+    } else {
+      poll.jobs.push(record);
+      writeJobs(poll.jobs);
+    }
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
     const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
     if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
-    writeJobs(poll.jobs);
     reserved(DIR, begun, record.job);
     return record;
   } catch (e) {

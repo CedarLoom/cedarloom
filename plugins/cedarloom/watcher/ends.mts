@@ -228,8 +228,10 @@ export function wait(job: Job, cause: WaitCause, at: number) {
 // and its worktree and branch stay for its continue (continueLimited, or cappedRun for the follow-up a reply starts). Its wait goes on,
 // and its ended event, unless its usage limit wrote one, marks it, with no worker outcome.
 export function setAside(job: Job, jobs: Job[], hours: number) {
+  if (syncCancelled(job)) return;
   const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
   if (!job.limited) { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${at}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+  if (syncCancelled(job)) return;
   job.waitedOut = true;
   ended(job, null, null);
   writeJobs(jobs);

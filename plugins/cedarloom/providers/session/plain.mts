@@ -97,6 +97,7 @@ export function mergeInto(worktree: string, commit: string) {
 }
 
 // The start time of pid, or null when it is absent. excludeExited also treats a zombie as absent, even before its parent reaps it.
+const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
 export const startTime = (pid: number, { excludeExited = false } = {}) => {
   if (process.platform === 'linux') {
@@ -110,8 +111,7 @@ export const startTime = (pid: number, { excludeExited = false } = {}) => {
     }
   }
   try {
-    const ps = (() => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } })();
-    const line = execFileSync(ps, ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+    const line = execFileSync(psBin(), ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
     const [, state, started] = /^(\S+)\s+(.+)$/.exec(line) ?? [];
     return excludeExited && state?.startsWith('Z') ? null : started ?? null;
   } catch (e) {
@@ -143,7 +143,7 @@ const othersInGroup = (pgid: number) => {
     });
   }
   // ps runs in this group too: its own line is left out.
-  const ps = spawnSync(program('ps'), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  const ps = spawnSync(psBin(), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
   if (ps.error) throw ps.error;
   if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
   return ps.stdout.split('\n').some((line) => {
