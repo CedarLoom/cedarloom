@@ -24,7 +24,9 @@ function fakeGitHub(issues, permission = 'TRIAGE', blockers = {}) {
     const path = args.find((a) => a.startsWith('repos/'));
     const [, repo, number, rest] = /^repos\/(\w+\/\w+)\/issues\/(\d+)(.*)$/.exec(path);
     if (rest === '') return `${ids[`${repo}#${number}`]}\n`;
-    if (!args.includes('-X')) return (blockers[number] ?? []).map((ref) => JSON.stringify(ref)).join('\n');
+    // A comment and a blocker as the issue provider's jq filters shape them.
+    if (rest === '/comments') return issues[number].comments.map((c) => JSON.stringify({ author: c.author?.login ?? null, association: 'NONE', body: c.body, at: c.createdAt ?? '', url: '' })).join('\n');
+    if (!args.includes('-X')) return (blockers[number] ?? []).map((ref) => JSON.stringify({ repo: ref.split('#')[0], number: Number(ref.split('#')[1]), state: 'OPEN' })).join('\n');
     writes.push(args.join(' '));
     const id = rest.split('/')[3] ?? args.at(-1).replace('issue_id=', '');
     const ref = Object.keys(ids).find((r) => ids[r] === id);

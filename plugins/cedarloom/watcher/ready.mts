@@ -1,5 +1,6 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
+import type { Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
@@ -96,8 +97,6 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, ar
   return { picked, skipped };
 }
 
-// An issue or a comment as the REST API gives it; user null for a deleted account.
-export type Item = { user: { login: string } | null; author_association: string; body: string | null; created_at: string; html_url: string };
 export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
 
 // The branch of an issue: fix for a bug label, else feat, and a slug of the title in lower-case letters, digits and hyphens.
@@ -108,9 +107,9 @@ function branchOf(number: number, title: string, labels: string[]): string {
 
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
 // The caller checks the body's author first.
-function thread(issue: Item, comments: Item[], trusted: (item: Item) => boolean): { thread: Entry[]; left: number } {
-  const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  const entry = (kind: Entry['kind'], i: Item): Entry => ({ kind, author: i.user?.login ?? null, at: i.created_at, url: i.html_url, agent: byAgent(i.body), text: i.body ?? '' });
+function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean): { thread: Entry[]; left: number } {
+  const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const entry = (kind: Entry['kind'], i: Post): Entry => ({ kind, author: i.author, at: i.at, url: i.url, agent: byAgent(i.body), text: i.body });
   return { thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length };
 }
 
@@ -118,7 +117,7 @@ function thread(issue: Item, comments: Item[], trusted: (item: Item) => boolean)
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
 // the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts).
-export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
+export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
   const branch = kept ?? branchOf(number, title, labels);
   const { thread: entries, left } = thread(issue, comments, trusted);
