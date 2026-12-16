@@ -714,7 +714,7 @@ export async function mergeSteps() {
   });
   if (!done) process.exitCode = 1;
 }
-// A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/cedarloom.mts): the newest
+// A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/common.mts): the newest
 // line it logged of a key since it started, at any level, with its time, the text after the key and what it says is held (start: a
 // start; merges: the merges of a repository whose default branch is red, with its fix; owner: a step it leaves to the owner, as a
 // failed push-only run), else null. By key in lower case.
