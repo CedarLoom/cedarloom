@@ -179,6 +179,12 @@ export type RepositoryProvider = RepositoryLinks & {
   editPullRequestBody(repo: string, n: number, body: string): void;
   mergePullRequest(repo: string, n: number, head: string): void;
   disableAutoMerge(repo: string, n: number): void;
+  // Whether pull request n's base requires a merge queue, whether n is in it and how many entries that queue holds; enqueues it, pinned to head, and returns the pull
+  // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
+  // the queue.
+  mergeQueue(repo: string, n: number): { required: boolean; queued: boolean; entries: number };
+  enqueuePullRequest(repo: string, n: number, head: string): string | null;
+  dequeuePullRequest(repo: string, n: number): void;
   // The checks of pull request n's head in repo, else in the current folder's repository; [] while none is reported. Its workflow
   // is '' for a commit status too, which this read does not tell apart.
   pullRequestChecks(n: string, repo?: string): Check[];
