@@ -11,6 +11,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | Provider | Status | Repository | Issues | Self-hosted |
 |---|---|---|---|---|
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
+| Linear | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -37,3 +38,13 @@ The user config's `providers` key picks the repository provider and the issue pr
 ```
 
 `cedarloom config set --scope local providers.issues github`, run in the clone, writes the repository's entry. Without the key both are `github`.
+
+## Linear
+
+The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, or configure `workers.tokens.linear` for sandboxed workers.
+
+Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed` and `canceled` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Linear has no native pull requests, so `commentPullRequest` throws.
+
+```sh
+cedarloom config set --scope local providers.issues linear
+```

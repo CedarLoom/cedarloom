@@ -4,6 +4,7 @@ import { isAbsolute } from 'node:path';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
 import { githubIssues } from '../providers/issues/github.mts';
+import { linearIssues } from '../providers/issues/linear.mts';
 import { REPOSITORY_PROVIDERS, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
 import { budget, github } from '../providers/repository/github.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
@@ -54,16 +55,19 @@ const LOOKUP = { session: command };
 export const provider = (capability: keyof typeof LOOKUP, name: string) => LOOKUP[capability](name);
 
 // The repository and issue providers by name, each made over a runner of its tool.
-const HOSTS: { repository: Record<string, (run: Run) => RepositoryProvider>; issues: Record<string, (run: Run) => IssueProvider> } = { repository: { github }, issues: { github: githubIssues } };
-const made = <P,>(capability: Hosted, makers: Record<string, (run: Run) => P>, name: string, run: Run) => {
+const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; issues: Record<string, (run?: Run) => IssueProvider> } = {
+  repository: { github: (run = budget) => github(run) },
+  issues: { github: (run = budget) => githubIssues(run), linear: (run) => linearIssues(run) },
+};
+const made = <P,>(capability: Hosted, makers: Record<string, (run?: Run) => P>, name: string, run?: Run) => {
   status(capability, name);
   const make = Object.hasOwn(makers, name) ? makers[name] : undefined;
   if (!make) throw new Error(`${capability}: ${name} has no provider`);
   return make(run);
 };
-// The repository and issue providers names picks, as a repository's config gives them, over run: by default the watcher's one API
-// budget, a script's own runner or a test's otherwise. Throws on a name the capability does not know.
-export const hosted = (names: Record<Hosted, string>, run: Run = budget) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
+// The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
+// runner (the watcher's API budget for GitHub), a script's own runner or a test's otherwise. Throws on a name the capability does not know.
+export const hosted = (names: Record<Hosted, string>, run?: Run) => ({ repository: made('repository', HOSTS.repository, names.repository, run), issues: made('issues', HOSTS.issues, names.issues, run) });
 // The hosted providers' runners and names: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; REPO_NAME, the repository name they take (owner/repo); standalone, the runner of a script run on its own.
