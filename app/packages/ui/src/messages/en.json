@@ -671,6 +671,70 @@
       ]
     ],
     "ui.empty": ["None."],
+    "ui.factory.filter": [
+      ["filter", "select", { "working": ["Working"], "needs": ["Needs you"], "stuck": ["Stuck"], "other": ["All"] }]
+    ],
+    "ui.factory.for": ["for ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Factory tasks"],
+    "ui.factory.legend": ["Task states"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Queued"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Waiting on you"],
+          "shipped": ["Shipped 24h"],
+          "stuck": ["Stuck over 12h"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Live"],
+    "ui.factory.open-details": ["Open details"],
+    "ui.factory.queued-for": ["queued ", ["age"]],
+    "ui.factory.repos": ["Repositories"],
+    "ui.factory.scope-all": ["All repositories. Pick one to focus it."],
+    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
+    "ui.factory.show": ["Show"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Active"],
+          "needs": ["Need you"],
+          "stuck": ["Stuck"],
+          "shipped": ["Shipped 24h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Queued"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Waiting on you"],
+          "shipped": ["Shipped"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.factory.stuck": ["stuck"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " across ",
+      ["repos", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }],
+      ", one square per task"
+    ],
+    "ui.factory.title": ["Factory"],
     "ui.feature.cancel": ["Cancel"],
     "ui.feature.change": [
       "This sets ",

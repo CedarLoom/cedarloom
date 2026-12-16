@@ -31,6 +31,7 @@ import {
   statusOf,
   sorted,
   type Task,
+  taskKey,
   tasksTiles,
   tokensOf,
   weekly,
@@ -38,9 +39,6 @@ import {
 import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
 import type { TasksSearch } from './view-search.ts';
-
-// A task's key: a task names its repository and its issue or pull request, else it is a job's of its own with its start.
-const keyOf = (task: Task): string => `${task.repo} ${String(task.issue)} ${String(task.pr)} ${task.start}`;
 
 // The rows a long list shows before Show all.
 const FIRST = 50;
@@ -120,7 +118,7 @@ const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
 
 // A task's row: its button opens it, and takes the focus when the task was the one left for the list.
 const taskRow = (task: Task, open: (key: string) => void, left: string | null): [string, ...ReactNode[]] => {
-  const key = keyOf(task);
+  const key = taskKey(task);
   const hours = hoursToMerge(task);
   return [
     key,
@@ -159,7 +157,7 @@ const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
   const listed = filtered(tasks, shown, now);
   const ordered = sorted(listed, shown.order);
   // The task left for the list shows, so its button takes the focus back.
-  const leftAt = ordered.findIndex((task) => keyOf(task) === left);
+  const leftAt = ordered.findIndex((task) => taskKey(task) === left);
   return (
     <Stack>
       <TaskTiles tasks={listed} />
@@ -212,7 +210,7 @@ const Opened = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode =>
   const navigate = useNavigate();
   const failed = useRecentRubricFailures(client);
   const back = (): void => void navigate({ to: '/tasks', search: true, state: { task: taskId } });
-  const task = tasks.find((one) => keyOf(one) === taskId);
+  const task = tasks.find((one) => taskKey(one) === taskId);
   if (task !== undefined) {
     return (
       <TaskDetail

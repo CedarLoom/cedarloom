@@ -8,6 +8,7 @@ import { CapBar } from './cap-bar.tsx';
 import { chartColor } from './chart-color.ts';
 import { useChoices } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
+import { FactoryMap } from './factory-map.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
 import { LatestLogLines } from './home-logs.tsx';
@@ -321,6 +322,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
                 overview={scopedOverview(answer, keep)}
                 keep={keep}
                 tasks={ended?.filter(({ repo }) => keep(repo)) ?? null}
+                allTasks={tasks?.tasks.filter(({ repo }) => keep(repo)) ?? null}
                 checks={dataOf(answers.setup.answered)}
                 started={dataOf(answers.runs.answered)?.started ?? null}
               />
@@ -386,18 +388,21 @@ const Held = ({ starts }: { starts: Watched['held'] }): ReactNode => (
 
 // The next starts in scope keep their positions in the whole start order.
 const Watcher = ({
-  overview: { since, health, inProgress, pullRequests, merged, held, next, findings },
+  overview,
   keep,
   tasks,
+  allTasks,
   checks,
   started,
 }: {
   overview: Watched;
   keep: (ref: string) => boolean;
   tasks: Task[] | null;
+  allTasks: Task[] | null;
   checks: SetupChecks | null;
   started: string | null;
 }): ReactNode => {
+  const { since, health, inProgress, pullRequests, merged, held, next, findings } = overview;
   const now = useNow();
   const trends = tasks === null ? null : trendsOf(tasks, now);
   return (
@@ -409,6 +414,7 @@ const Watcher = ({
         waits={pullRequests.filter(({ needsOwner }) => needsOwner !== null).length}
         trends={trends}
       />
+      <FactoryMap overview={overview} tasks={allTasks} />
       <Health health={health} checks={checks} started={started} />
       <InProgress jobs={inProgress} />
       <PullRequests pulls={pullRequests} />

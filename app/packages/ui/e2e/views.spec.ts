@@ -635,6 +635,28 @@ test('the home view keeps problems expanded above collapsed warning groups and s
   await accessibleInBoth(page);
 });
 
+test('the home factory map filters tasks, fades other repositories and opens task details from a square', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: homeTasks }] }, '/');
+  const factory = page.locator('section[aria-labelledby="factory-heading"]');
+  await expect(factory).toContainText('6 tasks across 2 repositories');
+  const square = factory.getByRole('button', { name: /acme\/app#20, In review/ });
+  await square.focus();
+  await expect(factory.locator('.factory-card')).toContainText('acme/app#20');
+  await expect(factory.locator('.factory-card')).toContainText('Add the export');
+  await expect(factory.locator('.factory-card')).toContainText('In review');
+  // Focusing an acme/app square fades squares of other repositories (acme/site).
+  await expect(factory.getByRole('button', { name: /acme\/site#7/ })).toHaveAttribute('data-dim', 'true');
+  await factory.getByRole('button', { name: 'Working', exact: true }).click();
+  await expect(factory.getByRole('button', { name: /acme\/app#14/ })).toHaveAttribute('data-dim', 'true');
+  await factory.getByRole('button', { name: 'All', exact: true }).click();
+  await factory.locator('.factory-chip', { hasText: 'site' }).click();
+  await expect(factory.locator('.factory-card')).toContainText('Showing acme/site.');
+  await accessibleInBoth(page);
+});
+
 test('the work board shows ready, running, review and done cards, the worker slots and the owner steps', async ({
   page,
 }) => {

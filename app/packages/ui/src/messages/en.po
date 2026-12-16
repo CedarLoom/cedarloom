@@ -1336,6 +1336,78 @@ msgid "ui.resources.idle"
 msgstr "The watcher runs no workers now."
 
 #. js-lingui-explicit-id
+msgid "ui.factory.title"
+msgstr "Factory"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.live"
+msgstr "Live"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.summary"
+msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# repository} other {# repositories}}, one square per task"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.show"
+msgstr "Show"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.grid"
+msgstr "Factory tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend"
+msgstr "Task states"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.repos"
+msgstr "Repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.filter"
+msgstr "{filter, select, working {Working} needs {Needs you} stuck {Stuck} other {All}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.state"
+msgstr "{state, select, queued {Queued} working {Working} review {In review} needs {Waiting on you} shipped {Shipped} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend-item"
+msgstr "{item, select, queued {Queued} working {Working} review {In review} needs {Waiting on you} shipped {Shipped 24h} stuck {Stuck over 12h} other {{item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stuck"
+msgstr "stuck"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.for"
+msgstr "for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.queued-for"
+msgstr "queued {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.open-details"
+msgstr "Open details"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.github"
+msgstr "GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stat"
+msgstr "{stat, select, active {Active} needs {Need you} stuck {Stuck} shipped {Shipped 24h} other {{stat}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-all"
+msgstr "All repositories. Pick one to focus it."
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-repo"
+msgstr "Showing {repo}. Click it again to show all."
+
+#. js-lingui-explicit-id
 msgid "ui.details.github"
 msgstr "View on GitHub"
 

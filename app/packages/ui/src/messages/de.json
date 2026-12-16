@@ -691,6 +691,74 @@
       ]
     ],
     "ui.empty": ["Keine."],
+    "ui.factory.filter": [
+      [
+        "filter",
+        "select",
+        { "working": ["In Arbeit"], "needs": ["Wartet auf Sie"], "stuck": ["Steckt fest"], "other": ["Alle"] }
+      ]
+    ],
+    "ui.factory.for": ["seit ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Fabrik-Aufgaben"],
+    "ui.factory.legend": ["Aufgabenstatus"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["In Warteschlange"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Ausgeliefert 24h"],
+          "stuck": ["Festgefahren über 12h"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Aktiv"],
+    "ui.factory.open-details": ["Details öffnen"],
+    "ui.factory.queued-for": ["wartet ", ["age"]],
+    "ui.factory.repos": ["Repositories"],
+    "ui.factory.scope-all": ["Alle Repositories. Wählen Sie eines zum Fokussieren."],
+    "ui.factory.scope-repo": ["Zeigt ", ["repo"], ". Erneut klicken für alle."],
+    "ui.factory.show": ["Anzeigen"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Aktiv"],
+          "needs": ["Warten auf Sie"],
+          "stuck": ["Stecken fest"],
+          "shipped": ["Ausgeliefert 24h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["In Warteschlange"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Ausgeliefert"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.factory.stuck": ["steckt fest"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " in ",
+      ["repos", "plural", { "one": ["#", " Repository"], "other": ["#", " Repositories"] }],
+      ", ein Quadrat pro Aufgabe"
+    ],
+    "ui.factory.title": ["Fabrik"],
     "ui.feature.cancel": ["Abbrechen"],
     "ui.feature.change": [
       "Dies setzt ",

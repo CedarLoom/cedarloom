@@ -1,19 +1,9 @@
-import { MantineProvider } from '@mantine/core';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  RouterProvider,
-} from '@tanstack/react-router';
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import { Board } from './board.tsx';
 import type { components } from './openapi.d.ts';
-import { Clock } from './when.tsx';
+import { renderView } from './render-view.ts';
 import { recentDone, repoHue, scopedBoard, workBoard } from './work-board.ts';
 
 type Schemas = components['schemas'];
@@ -188,40 +178,24 @@ it('job cap bar: each running job shows its tokens against its cap and the task 
 });
 
 // Renders Board against pre-loaded cache entries, without firing network reads.
-const renderBoard = async (
+const renderBoard = (
   data: { overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue']; todo: Schemas['OwnerSteps'] },
   keptAt: { overview?: number; todo?: number } = {},
 ): Promise<string> => {
-  const queries = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY } } });
   const ok = new Response(null, { status: 200 });
   const entry = <T>(value: T, at?: number) => ({
     answer: { response: ok, data: value },
     kept: at === undefined ? null : { at, arrived: NOW, failure: null },
   });
-  queries.setQueryData(['overview'], entry(data.overview, keptAt.overview));
-  queries.setQueryData(['queue'], entry(data.queue));
-  queries.setQueryData(['todo'], entry(data.todo, keptAt.todo));
-  const root = createRootRoute();
-  const boardRoute = createRoute({
-    getParentRoute: () => root,
-    path: '/board',
-    component: () => createElement(Board, { client: api() }),
-  });
-  const router = createRouter({
-    routeTree: root.addChildren([boardRoute]),
-    history: createMemoryHistory({ initialEntries: ['/board'] }),
-  });
-  await router.load();
-  return renderToStaticMarkup(
-    createElement(
-      MantineProvider,
-      null,
-      createElement(
-        QueryClientProvider,
-        { client: queries },
-        createElement(Clock, { now: () => NOW, children: createElement(RouterProvider, { router }) }),
-      ),
-    ),
+  return renderView(
+    '/board',
+    () => createElement(Board, { client: api() }),
+    [
+      [['overview'], entry(data.overview, keptAt.overview)],
+      [['queue'], entry(data.queue)],
+      [['todo'], entry(data.todo, keptAt.todo)],
+    ],
+    NOW,
   );
 };
 

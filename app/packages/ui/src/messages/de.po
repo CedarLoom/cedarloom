@@ -1336,6 +1336,78 @@ msgid "ui.resources.idle"
 msgstr "Der Watcher führt gerade keine Worker aus."
 
 #. js-lingui-explicit-id
+msgid "ui.factory.title"
+msgstr "Fabrik"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.live"
+msgstr "Aktiv"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.summary"
+msgstr "{count, plural, one {# Aufgabe} other {# Aufgaben}} in {repos, plural, one {# Repository} other {# Repositories}}, ein Quadrat pro Aufgabe"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.show"
+msgstr "Anzeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.grid"
+msgstr "Fabrik-Aufgaben"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend"
+msgstr "Aufgabenstatus"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.repos"
+msgstr "Repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.filter"
+msgstr "{filter, select, working {In Arbeit} needs {Wartet auf Sie} stuck {Steckt fest} other {Alle}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.state"
+msgstr "{state, select, queued {In Warteschlange} working {In Arbeit} review {Im Review} needs {Wartet auf Sie} shipped {Ausgeliefert} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend-item"
+msgstr "{item, select, queued {In Warteschlange} working {In Arbeit} review {Im Review} needs {Wartet auf Sie} shipped {Ausgeliefert 24h} stuck {Festgefahren über 12h} other {{item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stuck"
+msgstr "steckt fest"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.for"
+msgstr "seit {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.queued-for"
+msgstr "wartet {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.open-details"
+msgstr "Details öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.github"
+msgstr "GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stat"
+msgstr "{stat, select, active {Aktiv} needs {Warten auf Sie} stuck {Stecken fest} shipped {Ausgeliefert 24h} other {{stat}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-all"
+msgstr "Alle Repositories. Wählen Sie eines zum Fokussieren."
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-repo"
+msgstr "Zeigt {repo}. Erneut klicken für alle."
+
+#. js-lingui-explicit-id
 msgid "ui.details.github"
 msgstr "Auf GitHub öffnen"
 
