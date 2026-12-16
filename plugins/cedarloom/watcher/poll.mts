@@ -71,17 +71,6 @@ function unverified(repo: string, n: number) {
   const verified = repositoryOf(repo).commitVerifications(repo, n);
   return verified.length >= 250 || verified.includes('false');
 }
-// The commit date of the newest commit of pull request n committed after since whose own checks were all green, else null (decide's
-// green). A commit GitHub ran no check on is no green head.
-function greenAfter(repo: string, n: number, since: number): number | null {
-  for (const sha of [...repositoryOf(repo).pullRequestCommits(repo, n)].reverse()) {
-    const at = Date.parse(commitDate(repo, sha));
-    if (!(at > since)) continue;
-    const checks = checkStates(own(repo, repositoryOf(repo).commitChecks(repo, sha)));
-    if (checks.length && checks.every((x) => x.state === 'green')) return at;
-  }
-  return null;
-}
 // GitHub lists at most 300 files of a comparison.
 const COMPARED_FILES = 300;
 // The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
@@ -637,7 +626,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);
       if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names })) {
-        comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session));
+        comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session, names.needsHuman));
         dropLabel(repo, pr.number, names.session);
         pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.session));
         poll.sessionSeen.delete(key(repo, pr.number));
@@ -681,7 +670,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
         // The build job of the pull request, whose issue names its risk class.
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, green: (since) => greenAfter(repo, pr.number, since), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;

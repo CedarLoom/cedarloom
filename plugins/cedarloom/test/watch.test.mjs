@@ -20,7 +20,7 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, green: () => null, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
@@ -222,7 +222,7 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   const at = { defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
   const conflict = (more = '') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main${more}. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
   const again = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict()], ...at, ...bypass }));
-  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, ['a merge conflict with main', `CedarLoom bypass: took one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
+  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom bypass: took one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
   assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom bypass: took one more follow-up instead of asking (x)')], ...at, ...bypass })).action, 'wait');
   // Review threads by a person stay open, unread by any worker, with no cl:needs-human.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
@@ -386,39 +386,45 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
 });
 
-test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; a green head after the follow-ups starts their count again', () => {
+test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
   const owned = { labels: [{ name: 'cl:needs-human' }] };
   const main = { defaultHead: { oid: 'd'.repeat(40), state: 'SUCCESS' } };
-  const step = (d) => [d.action, d.n ?? d.conflict ?? d.reason];
+  const step = (d) => [d.action, d.n ?? d.reasons?.join('; ') ?? d.reason];
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx())), ['follow-up', 1]);
-  assert.deepEqual(step(decide(pr({ ...owned, mergeable: 'CONFLICTING' }), ctx(main))), ['follow-up', `main ${'d'.repeat(40)}`]);
   assert.deepEqual(step(decide(pr(owned), ctx())), ['skip', 'it waits for the owner (cl:needs-human)']);
-  // Two follow-ups reached the cap; a head was green at 12:00, after both.
+  // A conflict follow-up names the head, and whether it was green; one that rides along in a counted follow-up does not.
+  assert.deepEqual(step(decide(pr({ ...owned, mergeable: 'CONFLICTING' }), ctx(main))), ['follow-up', `a merge conflict with main on the green head ${HEAD}`]);
+  assert.deepEqual(decide(pr({ ...red, mergeable: 'CONFLICTING' }), ctx(main)).reasons, ['CI red: checks', 'a merge conflict with main']);
+  // Two follow-ups reached the cap. Then the base moved under the green head e…e, merged in at 12:00, and the merge is red.
   const count = (n, at) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, at);
   const two = [count(1, '2026-12-01T10:00:00Z'), count(2, '2026-12-01T11:00:00Z')];
-  const after = { green: (since) => (since < Date.parse('2026-12-01T12:00:00Z') ? Date.parse('2026-12-01T12:00:00Z') : null) };
+  const moved = (head, at, tail = `The watcher merged the base in and pushed ${HEAD}: the merge applied cleanly.`) => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'c'.repeat(40)}: a merge conflict with main on the green head ${head}. ${tail}${AGENT}`, at);
+  const green = moved('e'.repeat(40), '2026-12-01T12:00:00Z');
   assert.deepEqual(step(decide(pr(red), ctx({ texts: two }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: two }))), ['skip', 'it waits for the owner (cl:needs-human)']);
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: two, ...after }))), ['follow-up', 1]);
-  assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: two, ...after }))), ['follow-up', 1]);
-  // Only the follow-ups after the green head count: its own changes failing twice more stop it again.
-  const three = [...two, count(1, '2026-12-01T13:00:00Z')];
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: three, ...after }))), ['follow-up', 2]);
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...three, count(2, '2026-12-01T14:00:00Z')], ...after }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green] }))), ['follow-up', 1]);
+  assert.deepEqual(step(decide(pr({ ...owned, ...red }), ctx({ texts: [...two, green] }))), ['follow-up', 1]);
+  // Only the follow-ups since count: its own changes failing twice more stop it again.
+  const three = [...two, green, count(1, '2026-12-01T13:00:00Z')];
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: three }))), ['follow-up', 2]);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...three, count(2, '2026-12-01T14:00:00Z')] }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
   // A change request keeps the whole count.
   const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T12:30:00Z');
-  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, asks], ...after }))), ['needs-human', '2 follow-ups ran and still CI red: checks; 1 trusted review text(s) asking for changes']);
-  // Three conflict workers reached their cap; a green head after them starts that count again too.
-  const conflict = (c, at) => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${c.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, at);
-  const workers = [conflict('a', '2026-12-01T09:00:00Z'), conflict('b', '2026-12-01T10:00:00Z'), conflict('c', '2026-12-01T11:00:00Z')];
-  const conflicting = pr({ mergeable: 'CONFLICTING' });
-  assert.deepEqual(step(decide(conflicting, ctx({ texts: workers, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
-  assert.deepEqual(step(decide(conflicting, ctx({ texts: workers, ...main, ...after }))), ['follow-up', `main ${'d'.repeat(40)}`]);
+  assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green, asks] }))), ['needs-human', '2 follow-ups ran and still CI red: checks; 1 trusted review text(s) asking for changes']);
+  // Three conflict workers on the head f…f reached their cap. A conflict on a green head no conflict follow-up named yet starts that
+  // count again; three workers on that head, the first while its checks were pending, stop it.
+  const worker = (c, at, head = 'f'.repeat(40), state = 'green ') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${c.repeat(40)}: a merge conflict with main on the ${state}head ${head}. A worker is on it.${AGENT}`, at);
+  const workers = [worker('a', '2026-12-01T09:00:00Z'), worker('b', '2026-12-01T10:00:00Z'), worker('c', '2026-12-01T11:00:00Z')];
+  const conflicting = (over = {}) => pr({ ...red, mergeable: 'CONFLICTING', ...over });
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', null)] }), ctx({ texts: workers, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: workers, ...main }))), ['follow-up', `a merge conflict with main on the green head ${HEAD}`]);
+  const again = [...workers, worker('e', '2026-12-01T12:00:00Z', HEAD, ''), ...['f', '1'].map((c, i) => worker(c, `2026-12-01T1${3 + i}:00:00Z`, HEAD))];
+  assert.deepEqual(step(decide(conflicting({ checks: [run('checks', 'SUCCESS')] }), ctx({ texts: again, ...main }))), ['needs-human', '3 conflict follow-up workers ran and still a merge conflict with main']);
 });
 
 test('watch: conflict cap of 3: a fourth conflict worker is not started, and a merge in code or a regenerate job counts none', () => {
   const head = (c) => c.repeat(40);
-  const conflict = (c, tail = 'A worker is on it.') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${head(c)}: a merge conflict with main. ${tail}${AGENT}`, '2026-12-01T10:00:00Z');
+  const conflict = (c, tail = 'A worker is on it.') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${head(c)}: a merge conflict with main on the green head ${HEAD}. ${tail}${AGENT}`, '2026-12-01T10:00:00Z');
   const at = (c) => ({ defaultHead: { oid: head(c), state: 'SUCCESS' } });
   const conflicting = pr({ mergeable: 'CONFLICTING' });
   const three = ['a', 'b', 'c'].map((c) => conflict(c));
@@ -736,7 +742,7 @@ test('watch: a cl:session pull request with no worker and 3 quiet hours is relea
   assert.equal(staleSession(pr({ ...held, labels: [{ name: 'cl:session' }, { name: 'cl:needs-human' }] }), c), true);
   // The released session ended at the removal, but the review it left unanswered still starts a follow-up.
   const review = say('collab', 'COLLABORATOR', 'rename this', '2026-12-01T09:30:00Z', 'review comment');
-  const release = say('me', 'OWNER', `${releaseComment(2, false, LABELS.session)}${AGENT}`, '2026-12-01T12:00:00Z');
+  const release = say('me', 'OWNER', `${releaseComment(2, false, LABELS.session, LABELS.needsHuman)}${AGENT}`, '2026-12-01T12:00:00Z');
   const end = sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T12:00:01Z', '2026-12-01T07:00:00Z');
   assert.equal(end, '2026-12-01T07:00:00Z');
   assert.equal(decide(pr(), ctx({ texts: [review, release], sessionEnd: end })).action, 'follow-up');

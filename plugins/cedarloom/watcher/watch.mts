@@ -37,6 +37,10 @@ const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
 // and FLOW.conflictFollowUps workers in all.
 const CONFLICT = 'CedarLoom conflict follow-up at';
+// A conflict follow-up names the pull request's head in its reason, and whether its checks all passed then: the base moved under a
+// green head.
+const ON_HEAD = (green: boolean, head: string) => `on the ${green ? 'green ' : ''}head ${head}`;
+const NAMED_HEAD = /: a merge conflict with \S+ on the (green )?head ([0-9a-f]{40})\b/;
 // A follow-up whose worker ended within this many minutes without a result costs no try: the watcher posts NO_TRY for it.
 export const QUICK_MINUTES = 5;
 export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worker ended within ${QUICK_MINUTES} minutes without a result.`;
@@ -59,7 +63,7 @@ export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWit
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
 const UNSIGNED = 'unsigned commits';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
-const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
+const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 // The heading of the comment that posts the default a worker took in place of a question (its result's default, ownerAsk above strict).
 export const DEFAULT = 'CedarLoom default taken:';
@@ -217,10 +221,10 @@ export function workerEnd(s: { status: string; result: { question: Question | nu
 export const RELEASED = 'CedarLoom released this pull request:';
 // A pull request whose branch has a worktree on this machine (staleSession's seen) is released after WORKTREE_MINUTES.
 export const WORKTREE_MINUTES = 30;
-export const releaseComment = (hours: number, worktree: boolean, session: string) => {
+export const releaseComment = (hours: number, worktree: boolean, session: string, needsHuman: string) => {
   const quiet = worktree ? `no process in its branch's worktree on the watcher's machine and no push, comment or review for ${WORKTREE_MINUTES} minutes` : `no push, comment or review for ${hours} hours`;
   const hold = worktree ? 'keep a process working in that worktree' : `push, comment or review at least every ${hours} hours`;
-  return `${RELEASED} it had \`${session}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${session}\` again and ${hold}.`;
+  return `${RELEASED} it had \`${session}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on, so never while it has \`${needsHuman}\`. To hold it while you work on it, add \`${session}\` again and ${hold}.`;
 };
 
 // The comment for a follow-up on review threads that waits for room, or null: one for other reasons gets none, and a head with this
@@ -459,12 +463,11 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). green: the commit date of the newest commit
-// of the pull request committed after since whose checks were all green, else null, read only at a cap. ownerAsk: the repository's level, strict where not given. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). ownerAsk: the repository's level, strict where not given. The watcher never resolves a
 // review thread itself. At bypass a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; green: (since: number) => number | null; taken?: { from: string; to: string } }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string } }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -556,13 +559,15 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   ];
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
-  // A red check or a merge conflict alone that stops at a cap goes on once a head of the pull request was green after the follow-ups
-  // the cap counts: the base moved under it, so the count starts again from that head. Its own changes failing again stop.
+  // A conflict on a green head came from the base moving under it. From the first conflict follow-up on the newest green head (the
+  // head itself while it is green, from now where none named it yet), a red check or a merge conflict alone counts only the
+  // follow-ups since: the pull request gets them again, while its own changes failing again stop.
+  const green = checks.length > 0 && checks.every((x) => x.state === 'green');
+  const named = conflicts.flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
+  const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
+  const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
   const moved = reasons.every((r) => r.startsWith('CI red') || r.startsWith('a merge conflict'));
-  const fresh = (list: Text[]) => {
-    const green = moved && list.length ? c.green(Date.parse(list[0]?.at ?? '')) : null;
-    return green === null ? list : list.filter((t) => !(Date.parse(t.at) <= green));
-  };
+  const fresh = (list: Text[]) => (moved && newest !== undefined ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
@@ -589,7 +594,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
-      if (bypass && !streak.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
@@ -600,9 +605,10 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const workers = (all.length >= FLOW.conflictFollowUps ? fresh(all) : all).length;
     const capped = workers >= FLOW.conflictFollowUps;
     const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
-    if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
+    const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
+    if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: on, failed: [], texts: [] };
     // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all.
-    if (!owner && bypass && (capped ? workers === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...conflict, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner && bypass && (capped ? workers === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
