@@ -20,7 +20,8 @@ import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.m
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
 import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, JOBS, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, repoConfig, repositoryOf, sameLabel, type Status, TASKS, trackerOf, unlabel, VERSION, writeJson } from './common.mts';
-import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, SERVER_ERROR, workerArgs } from './starts.mts';
+import { runStarted } from './run-journal.mts';
+import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, SERVER_ERROR, workerArgs } from './starts.mts';
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
@@ -388,6 +389,7 @@ export function continueLimited(poll: Poll) {
       if (next.conflict) poll.merging.add(next.repo.toLowerCase());
       poll.started[c.agent] = (poll.started[c.agent] ?? 0) + 1;
       writeJson(JOBS, poll.jobs);
+      runStarted(next, kindOf(next), poll.jobs);
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.agent} ${c.model}${leftOf(out)}`);
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
       try {

@@ -15,11 +15,12 @@ export const TEMPLATE = 'builtin/default';
 export type Ended = Extract<Event, { event: 'ended' }>;
 // The run that holds a person's take of job (`cedarloom take`).
 export const claimRun = (job: string) => `${job}.take`;
+export const isTakeRun = (runId: string) => runId.endsWith('.take');
 const RESULT = join('.cedarloom', 'result.json');
 
-// Before the worker classifies its change the watcher knows only a critical start (Role.critical); any other runs as routine until a
-// later wave records the worker's class.
-const riskOf = (job: Pick<Job, 'role'>): Risk => (job.role?.critical ? 'critical' : 'routine');
+// The risk level the job started at (Role.risk); a role without one is critical where it says so, else routine, until a later wave
+// records the worker's own class.
+const riskOf = (job: Pick<Job, 'role'>): Risk => job.role?.risk ?? (job.role?.critical ? 'critical' : 'routine');
 const who = (job: Pick<Job, 'agent' | 'model' | 'effort'>) => ({ ...(job.agent === undefined ? {} : { agent: job.agent }), ...(job.model === undefined ? {} : { model: job.model }), ...(job.effort === undefined ? {} : { effort: job.effort }) });
 
 function start(job: Job, step: string, jobs: Job[]) {
@@ -37,12 +38,20 @@ export function runStarted(job: Job, step: string, jobs: Job[]) {
 const stepOutcome = (outcome: Ended['outcome']): StepOutcome => (outcome === null || outcome === 'closed' || outcome === 'question' ? 'ok' : outcome === 'stopped' ? 'stopped' : 'failed');
 
 // Ends job's run with event, its ended event, and folds that into tasks.jsonl; a job started before this version gets its run here, and
-// a run a failed fold left ended is folded again. Any failure writes event to tasks.jsonl itself instead, which a later fold of the
-// same line skips, so the row is never lost: strict throws when that write fails too. True once the row is written.
+// a run a failed fold left ended is folded again. A later end of an ended run with another outcome replaces its end in tasks.jsonl (a
+// failed continue after a usage limit, a stop of a job set aside): the run takes no event after its end, so that row goes to tasks.jsonl
+// itself. Any failure writes event to tasks.jsonl itself instead, which a later fold of the same line skips, so the row is never lost:
+// strict throws when that write fails too. True once the row is written.
 export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
   try {
     const { events } = readJournal(job.job);
     const state = reduceRun(job.job, events);
+    const before = events.findLast((e) => e.event === 'run.ended');
+    if (before && (before.taskEvent as { outcome?: unknown } | undefined)?.outcome !== event.outcome) {
+      foldRunToIndexes(job.job);
+      log(`${job.repo}: job ${job.job}: its end ${event.outcome ?? 'done'} replaces its run's end, written to tasks.jsonl itself`, 'debug');
+      return write(job, event, strict);
+    }
     if (state.status !== 'ended') {
       const step = event.kind;
       if (!events.length) start(job, step, []);
@@ -57,6 +66,11 @@ export function runEnded(job: Job, event: Ended, strict: boolean): boolean {
   } catch (e) {
     log(`${job.repo}: job ${job.job}: run journal not ended, its ended event written to tasks.jsonl itself: ${message(e)}`, 'warn');
   }
+  return write(job, event, strict);
+}
+
+// event written to tasks.jsonl itself; strict throws when that fails.
+function write(job: Job, event: Ended, strict: boolean): boolean {
   if (strict) { task(event); return true; }
   try { task(event); return true; } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return false; }
 }

@@ -39,7 +39,7 @@ import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
-import { claimRun } from './run-journal.mts';
+import { claimRun, isTakeRun } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJson } from './common.mts';
 import { ciWaited, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -77,7 +77,7 @@ function pruneCaps(jobs: Job[]) {
 // (runs with no task keys) are left alone; closed task claims are released through their run journal.
 function pruneClosedClaims(jobs: Job[]) {
   const liveKeys = new Set(jobs.filter((j) => !j.closed).flatMap((j) => keysOf(j, jobs)));
-  const { runs } = listRuns();
+  const { runs } = listRuns({ only: isTakeRun });
   for (const run of runs) {
     if (run.status !== 'open' || !run.claim.active) continue;
     const keys = effectiveClaimKeys(run);
@@ -86,11 +86,8 @@ function pruneClosedClaims(jobs: Job[]) {
     releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
   }
 }
-// activeClaims with only the takes' runs among the unreadable ones.
-function takeClaims() {
-  const all = activeClaims();
-  return { ...all, unreadable: all.unreadable.filter((u) => u.runId.endsWith('.take')) };
-}
+// The claims of the takes' runs: a job's own run holds none, and the runs of ended jobs stay until the daily cleanup.
+const takeClaims = () => activeClaims({ only: isTakeRun });
 // Active claims from open run journals. Always preserves readable active claims; when runs/ or any take's run journal (claimRun)
 // cannot be read, marks partial: true so previously taken jobs and affected runs fail closed. A job's own run holds no take.
 function readActiveTakes(say: (line: string, level: Level) => void = log): TakesSnapshot {

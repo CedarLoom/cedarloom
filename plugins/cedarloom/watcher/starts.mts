@@ -81,7 +81,7 @@ function exitOf(job: Job): string | null {
 // The ended event of a job, once it is written: through its run journal (runEnded), else straight to tasks.jsonl. outcome null: it ended
 // done; a worker's pull request's close decides its task. closed: the watcher closed its issue (closeDone). s: its last status, for its
 // reason. strict: a failed write throws.
-const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
+export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false) {
   // A regenerate job runs no agent, so it is no task run.
   if (job.outcome || job.regenerate) return;

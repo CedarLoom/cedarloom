@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ const root = mkdtempSync(join(tmpdir(), 'run-journal-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
-const { acquireClaim, foldRunToIndexes, readJournal, releaseClaim } = await import('../core/journal.mts');
+const { acquireClaim, activeClaims, foldRunToIndexes, listRuns, readJournal, releaseClaim } = await import('../core/journal.mts');
 const { runEnded, runStarted } = await import('../watcher/run-journal.mts');
 const { expiredRuns, sweepRuns } = await import('../watcher/cleanup.mts');
 
@@ -33,7 +33,7 @@ test("run journal: a job's start and end are its run on builtin/default, whose e
   const { events } = readJournal('a');
   assert.deepEqual([events[2].step, events[2].outcome, events[3].name, events.at(-1).taskEvent], ['build', 'ok', 'result.json', ended('a')]);
   assert.deepEqual(tasks().filter((e) => e.job === 'a'), [ended('a')]);
-  // A second end, as a retry after a write that failed, and a second fold, add no row.
+  // A second end with the same outcome, as a retry after a write that failed, and a second fold, add no row.
   assert.ok(quiet(() => runEnded(a, ended('a', { at: '2026-12-16T11:05:00.000Z' }), false)));
   foldRunToIndexes('a');
   assert.deepEqual(tasks().filter((e) => e.job === 'a'), [ended('a')]);
@@ -73,4 +73,26 @@ test('run journal: the cleanup removes ended runs and released takes after daysK
   const rows = tasks().length;
   assert.deepEqual(sweepRuns(['a', 'b', 'e.take']), { removed: ['a', 'b', 'e.take'], kept: [] });
   assert.deepEqual([existsSync(join(dir, 'runs', 'a')), existsSync(join(dir, 'runs', 'd')), existsSync(join(dir, 'runs', 'c')), tasks().length], [false, true, true, rows]);
+});
+
+test("run journal: a later end with another outcome replaces the run's end in tasks.jsonl", () => {
+  const r = job('r');
+  runStarted(r, 'build', [r]);
+  assert.ok(quiet(() => runEnded(r, ended('r', { outcome: 'limit' }), false)));
+  assert.ok(quiet(() => runEnded(r, ended('r', { at: '2026-12-16T12:00:00.000Z', outcome: 'failed' }), false)));
+  // The run keeps its first end; the job's last row in tasks.jsonl is the one that counts (tasks.mts).
+  assert.equal(readJournal('r').events.at(-1).taskEvent.outcome, 'limit');
+  assert.deepEqual(tasks().filter((e) => e.job === 'r').map((e) => e.outcome), ['limit', 'failed']);
+});
+
+test('run journal: listRuns and activeClaims read only the runs only names', () => {
+  mkdirSync(join(dir, 'runs', 'bad.take'), { recursive: true, mode: 0o700 });
+  writeFileSync(join(dir, 'runs', 'bad.take', 'journal.jsonl'), 'not json\n');
+  const take = (id) => id.endsWith('.take');
+  const read = listRuns({ only: take });
+  assert.deepEqual(read.unreadable.map((u) => u.runId), ['bad.take']);
+  assert.ok(read.runs.every((r) => take(r.runId)));
+  assert.ok(listRuns().runs.some((r) => r.runId === 'r'));
+  assert.deepEqual(activeClaims({ only: (id) => id === 'nothing' }), { claims: {}, runs: [], unreadable: [] });
+  rmSync(join(dir, 'runs', 'bad.take'), { recursive: true });
 });
