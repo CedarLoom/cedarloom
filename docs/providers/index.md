@@ -12,6 +12,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 |---|---|---|---|---|
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
 | Linear | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
+| Jira | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -47,4 +48,14 @@ Use the Linear team key (for example `ENG`) as the repository identifier; issues
 
 ```sh
 cedarloom config set --scope local providers.issues linear
+```
+
+## Jira
+
+The `jira` issue provider (`experimental`, guarded) talks to Jira Cloud (`/rest/api/3`, Atlassian Document Format converted both ways) when `JIRA_URL` names an `*.atlassian.net` host, and Jira Data Center (`/rest/api/2`, Markdown/text bodies) for any other base URL. Set `JIRA_URL` to your site URL and `JIRA_API_TOKEN` (or `workers.tokens.jira` in the sandbox); on Cloud also set `JIRA_EMAIL` for Basic authentication (Data Center sends a Bearer token).
+
+Use the Jira project key (for example `PROJ`) as the repository identifier; issues resolve as `<PROJ>-<n>`. Lists use JQL search, closing picks a Done-category transition with a resolution, `Blocks` and `Duplicate` issue links handle blockers and duplicates, events come from the issue changelog, and closing pull requests come from remote links whose title or branch names the issue key. Jira creates labels on the fly and has no native pull requests, so `createLabel` is a no-op and `commentPullRequest` throws.
+
+```sh
+cedarloom config set --scope local providers.issues jira
 ```
