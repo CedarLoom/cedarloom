@@ -2,14 +2,15 @@
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
 import { FILLED } from './categories.mts';
-import { apiCategory, githubEndpoint } from './github.mts';
+import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
+import { apiCategory, githubEndpoint, positionals } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
 import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
 
 // The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
 // category of a request there. alone: a URL the provider claims is judged by its rules alone (GitHub names its API hosts); the
 // others claim paths on any host, so each that claims a URL judges it.
-const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }];
+const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }, { endpoint: azureEndpoint, category: azureApiCategory, alone: false }];
 
 // A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
 // part stays unread, its GraphQL query where the body names one, and the body's raw texts.
@@ -257,6 +258,18 @@ function httpie(args: string[]): Request[] {
   return [{ method, url: withQuery(url, added ? [added] : []), ...sent }];
 }
 
+// The request of an az rest call (its words after rest): --method (GET by default, POST with a body), --url or --uri, --body (@file
+// unread) and --uri-parameters added to the query string, each by any prefix of its name as az reads it.
+function azRest(args: string[]): Request[] {
+  const last = (long: string, short = '') => azOption(args, long, short).flat().at(-1);
+  const url = last('url', 'u') ?? last('uri');
+  if (url === undefined) return [];
+  const text = last('body', 'b');
+  const method = (last('method', 'm') ?? (text === undefined ? 'GET' : 'POST')).toUpperCase();
+  const params = [...azOption(args, 'uri-parameters'), ...azOption(args, 'url-parameters')].flat();
+  return [{ method, url: withQuery(url, params), ...body(text === undefined ? [] : [{ text, unread: text.startsWith('@') }]) }];
+}
+
 // The clients by program name.
 export const CLIENTS: Record<string, (args: string[]) => Request[]> = { curl, wget, http: httpie, https: httpie };
 
@@ -274,8 +287,17 @@ function target(url: string): { host: string; path: string; query: string } | nu
 
 // The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
 // API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: allowRemovals.
-export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
-  for (const request of CLIENTS[program]?.(args) ?? []) {
+export const httpCategory = (program: string, args: string[], command: string, allow: boolean) => judged(CLIENTS[program]?.(args) ?? [], command, allow);
+
+// The category of an az call's rest command (az rest), or null for any other az command.
+export function azRestCategory(args: string[], command: string, allow: boolean) {
+  const { words, rest } = positionals(args, false);
+  return words[0] === 'rest' ? judged(azRest(rest), command, allow) : null;
+}
+
+// The category of a client's requests, or null: the first refused request's.
+function judged(requests: Request[], command: string, allow: boolean) {
+  for (const request of requests) {
     const at = target(request.url);
     if (!at) continue;
     for (const api of APIS) {

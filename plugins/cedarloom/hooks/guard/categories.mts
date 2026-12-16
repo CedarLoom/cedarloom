@@ -25,6 +25,13 @@ export const GT_ADMIN = 'a Gitea or Forgejo admin operation';
 export const GT_TOKEN = 'a command that prints or changes a Gitea or Forgejo token or a runner registration token';
 export const GT_REMOVAL = "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)";
 export const GT_BODY = 'a Gitea or Forgejo issue body edit that may drop Done when items';
+// Azure DevOps' (azure.mts): no consent path either, so a work item removal or description edit needs allowRemovals. AZ_UNREAD: a value
+// or request body that may complete a pull request, remove a work item or set its tags, which the guard cannot read.
+export const AZ_ADMIN = 'an Azure DevOps admin operation';
+export const AZ_TOKEN = 'a command that prints or changes an Azure or Azure DevOps token or sign-in';
+export const AZ_REMOVAL = "a removal of an Azure DevOps work item without the owner's consent (a delete or the state Removed)";
+export const AZ_BODY = 'an Azure DevOps work item description edit that may drop Done when items';
+export const AZ_UNREAD = 'an Azure DevOps value or request body the guard cannot read (a file, stdin or a word the shell fills in)';
 export const CONSENT = 'cl:removal-ok';
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 export const UNCAPPED = 'cl:uncapped';
@@ -40,6 +47,9 @@ export const NEXT: Record<string, string> = {
   [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
   [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or set allowRemovals in the user config.',
   [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or set allowRemovals in the user config.',
+  [AZ_REMOVAL]: 'Ask the owner: they do it on Azure DevOps, or set allowRemovals in the user config.',
+  [AZ_BODY]: 'Ask the owner: they edit it on Azure DevOps, or set allowRemovals in the user config.',
+  [AZ_UNREAD]: 'Give the values literally, without @file, $ or a backtick.',
 };
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
