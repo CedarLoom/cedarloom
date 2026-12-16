@@ -2,6 +2,7 @@
 // (collection URL in AZURE_DEVOPS_ORG_URL). Keeps its contract against Azure DevOps REST API 7.1 (test/fixtures/azure/repo-*.json).
 import { createHash } from 'node:crypto';
 import { gitProgram, hookFreeGit } from '../../core/git.mts';
+import { checkStates } from '../../watcher/merge.mjs';
 import { byAgent } from '../../watcher/thread.mjs';
 import type { Post } from '../issues/contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../issues/http.mts';
@@ -509,16 +510,15 @@ function mapPolicyEvalToCheck(e: AzurePolicyEval, prUrl: string): Check | null {
   };
 }
 
-const PASSING_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
-
 function checksBlocking(checks: Check[]): boolean {
-  return checks.some((c) => c.state === 'pending' || !PASSING_CONCLUSIONS.has(c.conclusion ?? ''));
+  return checkStates(checks).some((c) => c.state !== 'green');
 }
 
 function summarizeChecks(checks: Check[]): CheckState {
-  if (!checks.length) return null;
-  if (checks.some((c) => c.conclusion === 'FAILURE' || c.conclusion === 'ERROR' || c.conclusion === 'TIMED_OUT' || c.conclusion === 'STARTUP_FAILURE' || c.conclusion === 'CANCELLED')) return 'FAILURE';
-  if (checks.some((c) => c.state === 'pending')) return 'PENDING';
+  const states = checkStates(checks);
+  if (!states.length) return null;
+  if (states.some((c) => c.state === 'red')) return 'FAILURE';
+  if (states.some((c) => c.state === 'pending')) return 'PENDING';
   return 'SUCCESS';
 }
 
@@ -719,7 +719,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
   };
 
   const labelsOfPr = (repo: string, pr: AzurePr): { name: string }[] => {
-    if (pr.labels !== undefined) return pr.labels.filter((l) => l.active !== false).map((l) => ({ name: l.name }));
+    if (Array.isArray(pr.labels)) return pr.labels.filter((l) => l.active !== false).map((l) => ({ name: l.name }));
     const t = targetOf(repo);
     const res = reqJson<{ value?: { name: string; active?: boolean }[] }>(
       'GET',
@@ -785,13 +785,14 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
 
   const buildHeadRepo = (repo: string, b: AzureBuild): string | null => {
     const t = targetOf(repo);
-    if (!b.repository?.name) return null;
+    if (!b.repository) return null;
     if (b.repository.type && b.repository.type.toLowerCase() !== 'tfsgit') return '';
     if (b.repository.id) {
       const meta = getRepoMeta(repo);
       if (b.repository.id.toLowerCase() === meta.id.toLowerCase()) return repo;
       return '';
     }
+    if (!b.repository.name) return null;
     return b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(/[^/]+$/, b.repository.name);
   };
 
@@ -1546,15 +1547,10 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         }
         return out;
       }
-      const byOrg = cfg.kind !== 'server' && parts[0]!.toLowerCase() === cfg.org.toLowerCase();
-      const projects = byOrg
-        ? (parts[1] ? [{ name: parts[1] }] : (reqJson<{ value?: { name: string }[] }>('GET', `${cfg.baseUrl}/_apis/projects?api-version=${API_VERSION}`).value ?? []))
-        : [{ name: parts[0]! }];
-      for (const p of projects) {
-        const repos = reqJson<{ value?: AzureRepo[] }>('GET', `${cfg.baseUrl}/${enc(p.name)}/_apis/git/repositories?api-version=${API_VERSION}`).value ?? [];
-        for (const r of repos) {
-          out.push({ nameWithOwner: byOrg ? `${cfg.org}/${p.name}/${r.name}` : `${p.name}/${r.name}`, isArchived: Boolean(r.isDisabled), isFork: Boolean(r.isFork), viewerPermission: 'WRITE' });
-        }
+      const project = parts[0]!;
+      const repos = reqJson<{ value?: AzureRepo[] }>('GET', `${cfg.baseUrl}/${enc(project)}/_apis/git/repositories?api-version=${API_VERSION}`).value ?? [];
+      for (const r of repos) {
+        out.push({ nameWithOwner: `${project}/${r.name}`, isArchived: Boolean(r.isDisabled), isFork: Boolean(r.isFork), viewerPermission: 'WRITE' });
       }
       return out;
     },
@@ -1567,7 +1563,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       if (!headOid) return null;
       const commitsRes = reqJson<{ value?: AzureCommit[] }>(
         'GET',
-        `${t.gitApi}/commits?searchCriteria.itemVersion.version=${enc(name)}&searchCriteria.itemVersion.versionType=branch&$top=100&api-version=${API_VERSION}`,
+        `${t.gitApi}/commits?searchCriteria.itemVersion.version=${enc(headOid)}&searchCriteria.itemVersion.versionType=commit&$top=100&api-version=${API_VERSION}`,
       );
       const history = (commitsRes.value ?? []).map((c) => ({
         oid: c.commitId,

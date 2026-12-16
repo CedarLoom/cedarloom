@@ -515,6 +515,25 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
       return respond(fixture('repo-pr.json'));
     }).run;
     assert.equal(azureRepository(redCheckRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'BLOCKED');
+
+    // Append-only PR statuses: an earlier pending record superseded by a newer succeeded record for the same context is CLEAN.
+    const supersededRun = makeFakeRun((req) => {
+      if (req.url.includes('/statuses')) {
+        return JSON.stringify({
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            value: [
+              { id: 1, iterationId: 2, state: 'pending', context: { genre: 'ci', name: 'unit' }, creationDate: '2026-12-16T08:00:00Z' },
+              { id: 2, iterationId: 2, state: 'succeeded', context: { genre: 'ci', name: 'unit' }, creationDate: '2026-12-16T08:02:00Z', updatedDate: '2026-12-16T08:02:00Z' },
+            ],
+          }),
+        });
+      }
+      if (req.url.includes('/policy/evaluations')) return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [] }) });
+      return respond(fixture('repo-pr.json'));
+    }).run;
+    assert.equal(azureRepository(supersededRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'CLEAN');
   });
 
   // 4. Numeric commentType 3 (system) filtered out; PR validation build matches triggerInfo['pr.sourceSha']; fork repo.id rejected
@@ -532,6 +551,9 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
       if (req.url.includes('/_apis/git/repositories/app?')) return respond(fixture('repo-repo.json'));
       if (req.url.includes('/build/builds/502')) {
         return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ id: 502, repository: { id: 'other-fork-guid', name: 'app', type: 'TfsGit' } }) });
+      }
+      if (req.url.includes('/build/builds/503')) {
+        return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ id: 503, repository: { id: fixture('repo-repo.json').body.id, type: 'TfsGit' } }) });
       }
       if (req.url.includes('/build/builds?')) {
         return JSON.stringify({
@@ -551,15 +573,15 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
     assert.equal(runs.length, 1);
     assert.equal(runs[0].headSha, HEAD_SHA);
     assert.equal(on.runHeadRepository('acme/web/app', 502), '');
+    assert.equal(on.runHeadRepository('acme/web/app', 503), 'acme/web/app');
   });
 
-  // 5. openPullRequestList fetches /labels when list endpoint omits labels; defaultBranch pins file reads to headOid
+  // 5. openPullRequestList fetches /labels when list endpoint omits or nulls labels; defaultBranch pins commits & file reads to headOid
   withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
     const { run, calls } = makeFakeRun((req) => {
       if (req.url.includes('/pullrequests?')) {
-        const prNoLabels = { ...fixture('repo-pulls.json').body.value[0] };
-        delete prNoLabels.labels;
-        return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [prNoLabels] }) });
+        const prNullLabels = { ...fixture('repo-pulls.json').body.value[0], labels: null };
+        return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [prNullLabels] }) });
       }
       if (req.url.includes('/pullrequests/22/labels')) return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ name: 'cl:needs-owner', active: true }] }) });
       if (req.url.includes('/statuses')) return respond(fixture('repo-statuses.json'));
@@ -576,17 +598,18 @@ test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInf
     const listed = on.openPullRequestList('acme/web/app', 5);
     assert.deepEqual(listed[0].labels, [{ name: 'cl:needs-owner' }]);
     on.defaultBranch('acme/web/app', ['cedarloom.json']);
+    const commitsCall = calls.find((c) => c.url.includes('/commits?'));
+    assert.match(commitsCall.url, new RegExp(`searchCriteria\\.itemVersion\\.version=${BASE_SHA}&searchCriteria\\.itemVersion\\.versionType=commit`));
     const itemCall = calls.find((c) => c.url.includes('/items?'));
     assert.match(itemCall.url, new RegExp(`versionDescriptor\\.version=${BASE_SHA}&versionDescriptor\\.versionType=commit`));
   });
 
-  // 6. ownerRepositories with org in AZURE_DEVOPS_ORG_URL keeps org prefix; percent-encoded Server collection does not double-encode
+  // 6. ownerRepositories keeps canonical format matching parseRepository(cloneUrl(r)) in every mode; percent-encoded Server collection does not double-encode
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://dev.azure.com/acme' }, () => {
-    const { run } = makeFakeRun((req) => {
-      if (req.url.includes('/_apis/projects')) return respond(fixture('repo-projects.json'));
-      return respond(fixture('repo-repos.json'));
-    });
-    assert.equal(azureRepository(run).ownerRepositories('acme')[0].nameWithOwner, 'acme/web/app');
+    const { run } = makeFakeRun(() => respond(fixture('repo-repos.json')));
+    const owned = azureRepository(run).ownerRepositories('web');
+    assert.equal(owned[0].nameWithOwner, 'web/app');
+    assert.equal(azureLinks.parseRepository(azureLinks.cloneUrl(owned[0].nameWithOwner)), owned[0].nameWithOwner);
   });
 
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://tfs.example.com/My%20Collection' }, () => {
