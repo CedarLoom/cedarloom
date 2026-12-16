@@ -7,7 +7,8 @@ import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edit, parse } from '../src/command.mts';
-import { inProgress, mergeRun } from '../src/cedarloom.mts';
+import { inProgress } from '../src/cedarloom.mts';
+import { mergeRun } from '../src/todo.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
