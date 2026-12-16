@@ -12,13 +12,13 @@
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
 // no template yet). Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read or write, 2 bad input.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { projectFolder, resolveConfig } from './config.mts';
 import { type Flow, type FlowLayer, type FlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, planHashOf, previewFlowTemplate, saveFlowTemplate, validateFlowTemplate } from './flow.mts';
-import { hookFreeGit } from './git.mts';
+import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from './state.mts';
@@ -33,19 +33,26 @@ class BadInput extends Error {}
 type Where = { project: string | null; env: NodeJS.ProcessEnv };
 type Found = { id: string; layer: FlowLayer; file: string; folder: string };
 
-// The top of the current folder's git repository, or null outside one.
+// The top of the current folder's git repository, or null outside one (git's 128) or without git. Any other failure, such as a
+// repository config hookFreeGit refuses, is thrown: the project's templates must not silently drop out.
 function projectTop(): string | null {
-  try { return hookFreeGit(process.cwd())('rev-parse', '--show-toplevel').trim() || null; } catch { return null; }
+  if (!gitProgram()) return null;
+  try { return hookFreeGit(process.cwd())('rev-parse', '--show-toplevel').trim() || null; } catch (e) { if ((e as { status?: unknown }).status === 128) return null; throw e; }
 }
 
-// Each layer's folder, the project's only in a repository.
+// Each layer's folder, the project's only in a repository. The project's .cedarloom and flows may not be links (projectFolder): a
+// cloned repository would send reads and writes out of it. The user folder is the user's own, so a link there (a dotfiles manager) is
+// followed.
 function flowFolders(w: Where): { layer: FlowLayer; folder: string }[] {
   return [
     { layer: 'builtin' as const, folder: BUILTIN_FLOWS },
     { layer: 'user' as const, folder: join(userFolder(w.env), 'flows') },
-    ...(w.project === null ? [] : [{ layer: 'project' as const, folder: join(w.project, '.cedarloom', 'flows') }]),
+    ...(w.project === null ? [] : [{ layer: 'project' as const, folder: projectFolder(w.project, 'flows') }]),
   ];
 }
+
+// The folder core/flow.mts checks each segment from: the repository top for a project template, so .cedarloom is checked too.
+const rootOf = (f: Found, w: Where) => (f.layer === 'project' ? (w.project as string) : f.folder);
 
 // The template id a file name in a layer's folder stands for.
 const idOf = (layer: FlowLayer, name: string) => (layer === 'builtin' ? `builtin/${name.slice(0, -SUFFIX.length)}` : name.slice(0, -SUFFIX.length));
@@ -67,8 +74,8 @@ const checks = (layer: FlowLayer, w: Where) => ({ layer, ...(layer === 'project'
 // A template file loaded and checked for its layer; its id must be the one its file name gives. A builtin one is the plugin's install,
 // trusted as the plugin is: its folder may belong to another account (a system-wide install), which the folder checks would refuse.
 function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } {
-  const loaded = f.layer === 'builtin' ? validateFlowTemplate(readTemplateFile(f.file), { layer: 'builtin' }) : null;
-  const { template, planHash } = loaded === null ? loadFlowTemplate(f.file, { ...checks(f.layer, w), rootDir: f.folder }) : { template: loaded, planHash: planHashOf(loaded) };
+  const loaded = f.layer === 'builtin' ? validateFlowTemplate(readTemplateFile(f.file, true), { layer: 'builtin' }) : null;
+  const { template, planHash } = loaded === null ? loadFlowTemplate(f.file, { ...checks(f.layer, w), rootDir: rootOf(f, w) }) : { template: loaded, planHash: planHashOf(loaded) };
   if (template.id !== f.id) throw new Error(`${f.file}: its id ${template.id} is not ${f.id}, the id its file name gives`);
   return { template, planHash };
 }
@@ -80,17 +87,24 @@ function findFlow(id: string, w: Where): Found {
   return found;
 }
 
-// The file of id in scope's folder, where save writes it. The project's .cedarloom and flows may not be links (projectFolder): a cloned
-// repository would send the write out of it. The user folder is the user's own, so a link there (a dotfiles manager) is followed.
+// The file of id in scope's folder, where save writes it.
 function target(id: string, scope: 'user' | 'project', w: Where): Found {
-  if (scope === 'project' && w.project === null) throw new BadInput('--scope project: the current folder is in no git repository');
-  const folder = scope === 'project' ? projectFolder(w.project as string, 'flows') : join(userFolder(w.env), 'flows');
+  const folder = flowFolders(w).find((f) => f.layer === scope)?.folder;
+  if (folder === undefined) throw new BadInput('--scope project: the current folder is in no git repository');
   if (id.startsWith('builtin/')) throw new Error(`flow template ${id}: builtin templates are read-only`);
   return { id, layer: scope, file: join(folder, `${id}${SUFFIX}`), folder };
 }
 
-function readTemplateFile(file: string): unknown {
-  const text = readFileSync(file, 'utf8');
+// A template file's JSON: a plain file of at most MAX_FLOW_BYTES, opened without waiting for a writer (a FIFO). A builtin one follows no link.
+function readTemplateFile(file: string, noFollow = false): unknown {
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (noFollow ? (constants.O_NOFOLLOW ?? 0) : 0));
+  let text: string;
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) throw new Error(`${file}: not a plain file`);
+    if (st.size > MAX_FLOW_BYTES) throw new Error(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+    text = readFileSync(fd, 'utf8');
+  } finally { closeSync(fd); }
   if (Buffer.byteLength(text) > MAX_FLOW_BYTES) throw new Error(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
   try { return JSON.parse(text); } catch (e) { throw new Error(`${file}: invalid JSON (${(e as Error).message})`); }
 }
@@ -149,19 +163,17 @@ function main(argv: string[], out: (text: string) => void): number {
       }
       const to = target(idIn(raw, file), scope, w);
       if (sub === 'preview') {
-        const p = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: to.folder });
+        const p = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: rootOf(to, w) });
         const { template: _, ...rest } = p;
         print({ id: to.id, file: to.file, ...rest }, [`${to.id} -> ${to.file}`, `planHash ${p.previousPlanHash ?? 'none'} -> ${p.nextPlanHash}${p.changed ? '' : ' (unchanged)'}`, ...(['stepsAdded', 'stepsRemoved', 'stepsChanged'] as const).filter((k) => p[k].length).map((k) => `${k}: ${p[k].join(', ')}`)]);
         return 0;
       }
-      // Checked before the folder is made, so a refused save leaves nothing behind; a missing folder holds no template yet.
-      validateFlowTemplate(raw, checks(scope, w));
-      if (!existsSync(to.folder)) {
-        if (expected !== null) throw new Error(`${to.file}: planHash mismatch: no template yet, expected ${expected}`);
-        mkdirSync(to.folder, { recursive: true, mode: 0o700 });
-        if (scope === 'project') projectFolder(w.project as string, 'flows');
-      }
-      const saved = saveFlowTemplate(to.file, raw, { ...checks(scope, w), expectedPlanHash: expected, rootDir: to.folder });
+      // Checked before a folder is made, so a refused save leaves nothing behind; the save checks the planHash again under its lock.
+      const before = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: rootOf(to, w) }).previousPlanHash;
+      if (before !== expected) throw new Error(`${to.file}: planHash mismatch: ${before ?? 'no template'}, expected ${expected ?? 'none'}`);
+      // A project save makes .cedarloom and flows itself, a segment at a time, from the repository top.
+      if (scope === 'user') mkdirSync(to.folder, { recursive: true, mode: 0o700 });
+      const saved = saveFlowTemplate(to.file, raw, { ...checks(scope, w), expectedPlanHash: expected, rootDir: rootOf(to, w) });
       print({ id: to.id, file: saved.file, previousPlanHash: saved.previousPlanHash, planHash: saved.planHash }, [`${to.id} saved to ${saved.file}`, `planHash ${saved.previousPlanHash ?? 'none'} -> ${saved.planHash}`]);
       return 0;
     }

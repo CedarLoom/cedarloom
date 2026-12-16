@@ -37,7 +37,7 @@ test('cli flow: parses each subcommand, a file as an absolute path, and refuses 
   assert.deepEqual(parse(['flow', 'validate', 't.flow.json', '--scope', 'user']), { name: 'flow', args: ['validate', resolve('t.flow.json'), '--scope', 'user'] });
   assert.deepEqual(parse(['flow', 'save', 't.flow.json', '--expect', 'none', '--json']), { name: 'flow', args: ['save', resolve('t.flow.json'), '--expect', 'none', '--json'] });
   assert.deepEqual(parse(['flow', '--help']), { name: 'help' });
-  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'show'], ['flow', 'save', 't.json'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run']]) {
+  for (const argv of [['flow'], ['flow', 'list', 'x'], ['flow', 'show'], ['flow', 'save', 't.json'], ['flow', 'preview', 't.json', '--expect', 'none'], ['flow', 'show', 'a', '--scope', 'user'], ['flow', 'list', '--yaml'], ['flow', 'run'], ['flow', 'validate', '']]) {
     assert.throws(() => parse(argv), /flow list \[--json\]/, argv.join(' '));
   }
 });
@@ -99,7 +99,7 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   assert.equal(cli('save', file, '--expect', 'none').status, 1);
   assert.equal(cli('save', file, '--expect', 'abc').status, 2);
 
-  // A cloned repository's .cedarloom linked out of it: save refuses and makes nothing there.
+  // A cloned repository's .cedarloom linked out of it: reads and saves refuse, and save makes nothing there.
   const other = join(home, 'other');
   mkdirSync(other);
   execFileSync(GIT, ['-C', other, 'init', '-q']);
@@ -109,4 +109,7 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   writeFileSync(file, JSON.stringify(template()));
   assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'save', file, '--expect', 'none'], { cwd: other, env, encoding: 'utf8' }).status, 1);
   assert.deepEqual(readdirSync(outside), []);
+  mkdirSync(join(outside, 'flows'), { mode: 0o700 });
+  writeFileSync(join(outside, 'flows', 'triage-proposals.flow.json'), JSON.stringify(template()), { mode: 0o600 });
+  for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
 });

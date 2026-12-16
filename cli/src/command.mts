@@ -695,7 +695,7 @@ function flowArgs(args: string[]): Command {
     const arg = rest[i] ?? '', value = rest[i + 1];
     if (arg === '--json' && !json) json = true;
     else if ((arg === '--scope' || arg === '--expect') && !options.includes(arg) && value && !value.startsWith('-')) { options.push(arg, value); i++; }
-    else if (!arg.startsWith('-')) positional.push(arg);
+    else if (arg && !arg.startsWith('-')) positional.push(arg);
     else throw new Usage(FLOW_USAGE);
   }
   const named = (o: string) => options.includes(o);
