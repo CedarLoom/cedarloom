@@ -1694,15 +1694,26 @@ function leftOut(project: string, env: Env = process.env, listAgents = false): {
   }
 }
 
-// The features, the monitor's switches, mode, dispatchWorkflows and allowRemovals a hook in project reads before anything else. A refused file is
-// left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow, no
-// removal and the error.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; labels: Labels; error?: string } {
+// The owner's labels by role, in lower case: each name the defaults, the user config or any of its repos sections give the role, so a
+// session cannot add one in any repository whatever folder it runs in.
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped', string[]>;
+function ownersOf(env: Env): OwnerLabels {
+  const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; repos?: Record<string, { labels?: Partial<Labels> } | undefined> };
+  const sections = [doc.labels, ...Object.values(doc.repos ?? {}).map((entry) => entry?.labels)];
+  const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped') };
+}
+
+// The features, the monitor's switches, mode, dispatchWorkflows, allowRemovals and the owner's labels a hook in project reads before
+// anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all
+// gives the defaults, no workflow, no removal and the error. owners is null where the user config is left out or not read, as its
+// names are then unknown: the guard counts every label as the owner's.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; owners: OwnerLabels | null; error?: string } {
   try {
-    const { features, monitor, mode, dispatchWorkflows, allowRemovals, labels } = leftOut(project, env).result;
-    return { features, monitor, mode, dispatchWorkflows, allowRemovals, labels };
+    const { result: { features, monitor, mode, dispatchWorkflows, allowRemovals }, warnings } = leftOut(project, env);
+    return { features, monitor, mode, dispatchWorkflows, allowRemovals, owners: warnings.some((w) => w.layer === 'user') ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, labels: { ...LABELS }, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, owners: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 

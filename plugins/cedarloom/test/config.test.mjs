@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, hookSettings, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -479,16 +479,8 @@ test('config: readyIssues and schedules switch on only in the user or local conf
 
 test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
   const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' }).labels;
-  assert.deepEqual(resolved(undefined), {
-    ready: 'cl:ready-for-agent', session: 'cl:session', needsHuman: 'cl:needs-human', decision: 'cl:needs-decision', triage: 'cl:needs-triage',
-    plan: 'cl:plan', planAccepted: 'cl:plan-accepted', deferred: 'cl:deferred', followUp: 'cl:follow-up', removalOk: 'cl:removal-ok',
-    fromBacklog: 'cl:from-backlog', fromMaintain: 'cl:from-maintain', fromImprove: 'cl:from-improve', uncapped: 'cl:uncapped',
-  });
   const renamed = resolved({ labels: { needsHuman: 'needs-owner', ready: 'go' }, repos: { 'owner/repo': { labels: { ready: 'agent: go' } } } });
   assert.deepEqual([renamed.needsHuman, renamed.ready, renamed.session], ['needs-owner', 'agent: go', 'cl:session']);
-  // The watcher and the guard read the names from the hook settings too.
-  const at = setup({ user: { labels: { needsHuman: 'needs-owner' } } });
-  assert.equal(hookSettings(at.project, at.env).labels.needsHuman, 'needs-owner');
   // Two roles may not share a name, ignoring case: in one layer, or once the layers are merged.
   assert.throws(() => resolved({ labels: { ready: 'Go', deferred: 'go' } }), /labels: ready and deferred share a name/);
   assert.throws(() => resolved({ labels: { ready: 'CL:Session' } }), /labels: ready and session share a name over the layers/);

@@ -9,6 +9,8 @@ The count is 5 (this run's `Question queue:` hook line).
 
 `<repo>` below is the current repository in `owner/name` form. Ask its question issues (from the repository provider for the current repository), then the local queue; where the repository cannot be resolved, ask only the local queue. Where the issue listing of step 1 fails (issues disabled, say), report its error and ask only the local queue.
 
+**Label names.** The steps name the default labels. Before step 1, read `<repo>`'s own with `node <plugin folder>/core/config.mts . --get labels.decision`, and `labels.deferred` and `labels.removalOk` the same way, and use those names wherever a step names `cl:needs-decision`, `cl:deferred` or `cl:removal-ok`.
+
 **Local queue.** The `.md` files of `.cedarloom/questions/` here, names starting with `.` too (the glob `*.md` skips them), by project name, then by number as a number (`foo-2` before `foo-10`), first line `Status: open`, asked like issues (header: file name). Answer: append `Owner answer (<YYYY-MM-DD>): <option label>. <free text>`, then set `Status: answered` last, in one edit where possible. Defer: append `Deferred by the owner on <YYYY-MM-DD>.` and any free text, then set `Status: deferred` last, in the same way. An interruption then leaves the question open, and it is asked again. Change nothing else.
 
 **Count.** Ask at most that many questions in all. A question counts once when asked, in chat too, whatever the outcome. A counter-question, the text after "Something else" and an issue settled by retrying its label edit do not count. Leave the questions past the count as they are, never deferred.

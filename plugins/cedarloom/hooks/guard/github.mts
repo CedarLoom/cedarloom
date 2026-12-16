@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import type { OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
 import { ADMIN, BODY, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD } from './categories.mts';
 
@@ -162,17 +163,19 @@ export function optionValues(args: string[], short: string, long: string, bools 
   }
   return out;
 }
-// The owner's labels by name (core/config.mts labels): removalOk, planAccepted and uncapped, as ownerLabels set them from the config the
-// guard loaded; null while it loaded none, so every label a call names counts as one.
-type Owners = { removalOk: string; planAccepted: string; uncapped: string };
-let owners: Owners | null = null;
-export const ownerLabels = (labels: Owners | null) => { owners = labels && { removalOk: labels.removalOk.toLowerCase(), planAccepted: labels.planAccepted.toLowerCase(), uncapped: labels.uncapped.toLowerCase() }; };
-// Whether label values (each a comma-separated list) name an owner's label: planAccepted, uncapped, or removalOk unless allow
-// (allowRemovals) holds.
+// The owner's labels (core/config.mts hookSettings), as ownerLabels set them from the config the guard loaded; null while it loaded
+// none, so every label a call names counts as one.
+let owners: OwnerLabels | null = null;
+export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
+// The owner's label names a session may not set: planAccepted, uncapped, and removalOk unless allow (allowRemovals) holds.
+const refused = (o: OwnerLabels, allow: boolean) => [...o.planAccepted, ...o.uncapped, ...(allow ? [] : o.removalOk)];
+// Whether label values (each a comma-separated list) name an owner's label.
 export const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
   const n = name.trim();
-  return owners === null ? n !== '' : n === owners.planAccepted || n === owners.uncapped || (!allow && n === owners.removalOk);
+  return owners === null ? n !== '' : refused(owners, allow).includes(n);
 }));
+// Whether a text holds an owner's label name anywhere, ignoring case; any text does while no config was loaded.
+export const holdsOwnerLabel = (text: string, allow: boolean) => owners === null || refused(owners, allow).some((name) => text.toLowerCase().includes(name));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
 
@@ -294,7 +297,7 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   if (numbers.length !== 1 || !n || !REPO.test(given['repo'] ?? '')) return false;
   const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
   const issue = view(n);
-  if (owners !== null && issue.labels.some((l) => l.name.toLowerCase() === owners?.removalOk)) return true;
+  if (issue.labels.some((l) => owners?.removalOk.includes(l.name.toLowerCase()))) return true;
   const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   if (form === 'close') {

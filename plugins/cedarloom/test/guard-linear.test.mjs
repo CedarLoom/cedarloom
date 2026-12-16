@@ -38,6 +38,7 @@ test('guard linear: GraphQL mutations that remove, own labels, edit descriptions
     post({ query: 'mutation { issueCreate(input: {teamId: "t", title: "x", labelIds: ["l"]}) { success } }' }),
     post({ query: 'mutation($i: IssueUpdateInput!) { issueUpdate(id: "A-1", input: $i) { success } }', variables: { i: { addedLabelIds: ['l'] } } }),
     post({ query: 'mutation { issueLabelUpdate(id: "l", input: {name: "cl:plan-accepted"}) { success } }' }),
+    post({ query: 'mutation { # 5" wide\n issueLabelUpdate(id: "l", input: {name: "cl:plan-accepted"}) { success } }' }),
   ]);
   refuses([
     post({ query: 'mutation { webhookCreate(input: {url: "https://x", teamId: "t"}) { success } }' }),
