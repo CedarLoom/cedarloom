@@ -5,6 +5,7 @@
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
 type Letter = (typeof LETTERS)[number];
 type QuestionOption = { label: string };
+export type Choice = { letter: Letter; label: string };
 export type Question = {
   text: string;
   options: { A: QuestionOption; B: QuestionOption; C?: QuestionOption; D?: QuestionOption };
@@ -105,4 +106,25 @@ export function formatQuestion(q: Question): string {
   });
   const why = /[\r\n]/.test(q.why) ? `**Recommended (${q.recommended}):**\n\n${quote(q.why)}` : `**Recommended (${q.recommended}):** ${q.why}`;
   return `${quote(q.text)}\n\n${items.join('\n')}\n\n${why}`;
+}
+
+// An option letter as a word, not the end of one ("I'd"): a lower-case "a" before another word than "or" is the article.
+const NAMED = /(?<!\w['’]?)(?:[A-Db-d]\b|a\b(?![ \t]+(?!or\b)\w))/g;
+
+// The option of a posted question (formatQuestion) that reply chooses: its first word is the option's letter, alone on its line or
+// before punctuation and a space, as "B", "b." or "B, go". Any other reply is free text (null): a letter before more words ("A better
+// way"), one whose other text, quoted lines aside, starts with a no or names another option ("A, B or C?"), and one that chooses an
+// option the question lacks or whose label holds a "<", as GitHub may hide what follows from the reader. Only the recommended
+// option's label loses the " (Recommended)" formatQuestion adds.
+export function choiceIn(question: string, reply: string): Choice | null {
+  const [, first, after] = /^([A-D])(?:[ \t]*(?:$|[\r\n])|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
+  if (first === undefined || after === undefined) return null;
+  const rest = after.split(/\r\n?|\n/).filter((line) => !line.startsWith('>')).join('\n');
+  if (/^[\s*_"'`]*(?:no|none|not|nope|neither|never|don['’]?t)\b/i.test(rest)) return null;
+  const letter = first.toUpperCase() as Letter;
+  if (rest.match(NAMED)?.some((other) => other.toUpperCase() !== letter)) return null;
+  const item = `- **${letter}:** `;
+  const line = question.split(/\r\n?|\n/).find((l) => l.startsWith(item))?.slice(item.length);
+  const label = letter === /^\*\*Recommended \(([A-D])\):\*\*/m.exec(question)?.[1] ? line?.replace(/ \(Recommended\)$/, '') : line;
+  return label === undefined || label.includes('<') ? null : { letter, label };
 }
