@@ -10,7 +10,7 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { readResult, startTime } = await import(SCRIPT);
+const { pluginDirs, readResult, startTime } = await import(SCRIPT);
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -658,6 +658,11 @@ test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom in 
   const linked = at.start('--plugins', JSON.stringify([linkDir]));
   assert.equal(linked.status, 2);
   assert.match(linked.stderr, /is not an existing directory/);
+  for (const bypass of [`${linkDir}/`, `${linkDir}/.`]) {
+    const r = at.start('--plugins', JSON.stringify([bypass]));
+    assert.equal(r.status, 2, bypass);
+    assert.throws(() => pluginDirs([bypass]), /is not an existing directory/, bypass);
+  }
 });
 
 test('plain provider: under sandbox none the worker credentials of the user config are not read, and the CLI\'s argv and env are the same as without them', async () => {

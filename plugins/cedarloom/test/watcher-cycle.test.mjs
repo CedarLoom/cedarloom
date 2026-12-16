@@ -323,6 +323,54 @@ esac
     writeFileSync(join(approved.extDir, 'plugin', 'injected.txt'), 'tampered\n');
     const tamperedStarts = runWithCap(true, 'tampered');
     assert.deepEqual(tamperedStarts, []);
+
+    // 4. Tampered approved extension on a set-aside (capped) PR continuation fails closed without mutating capped.handled.
+    const bareOrigin = join(root, 'capped-origin.git');
+    mkdirSync(bareOrigin, { recursive: true });
+    const seed = join(root, 'capped-seed');
+    mkdirSync(seed, { recursive: true });
+    const sg = initRepo(seed);
+    sg('branch', '-M', 'main');
+    sg('checkout', '-b', 'feat/9-capped');
+    writeFileSync(join(seed, 'f.txt'), 'x\n');
+    sg('add', 'f.txt');
+    sg('commit', '-m', 'work');
+    const headOid = sg('rev-parse', 'HEAD').toString('utf8').trim();
+    const mainOid = sg('rev-parse', 'main').toString('utf8').trim();
+    sg('clone', '--bare', seed, bareOrigin);
+    const cappedClone = join(root, 'capped-clone');
+    sg('clone', bareOrigin, cappedClone);
+    const cappedCallsFile = join(root, 'capped-calls.jsonl');
+    writeFileSync(cappedCallsFile, '');
+    const cappedProvider = join(root, 'capped-provider.mjs');
+    writeFileSync(cappedProvider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
+if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(cappedCallsFile)}, JSON.stringify(args) + '\\n');
+console.log(JSON.stringify({ job: args[1] ?? 'j', status: 'done', result: null }));
+`);
+    writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: cappedProvider, maxWorkers: 2, watch: { repos: { 'o/r': { path: cappedClone } } } }));
+    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'UNSTABLE', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'FAILURE' }], updatedAt: '2026-12-09T00:00:00Z' };
+    const headJson = `{"target":{"oid":"${mainOid}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+    const ghPrev2 = readFileSync(join(bin, 'gh'), 'utf8');
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${headJson}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${headJson.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "pr list -R o/r"*) printf '%s\\n' '${JSON.stringify([prObj])}' ;;
+  *"reviewThreads"*) echo '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"commits":{"nodes":[{"commit":{"oid":"${headOid}","committedDate":"2026-12-09T00:00:00Z"}}]}}}}}' ;;
+  *) echo '[]' ;;
+esac
+`, { mode: 0o755 });
+    const prevHome2 = process.env.HOME;
+    process.env.HOME = join(root, 'no-home');
+    const cappedJob = { job: 'aside-9', sessionProvider: cappedProvider, repo: 'o/r', pr: 9, branch: 'feat/9-capped', head: headOid, followUp: true, waitedOut: true, started };
+    try { poll([cappedJob], []); } finally { writeFileSync(join(bin, 'gh'), ghPrev2); process.env.HOME = prevHome2; }
+    assert.deepEqual(readFileSync(cappedCallsFile, 'utf8').trim().split('\n').filter(Boolean), []);
+    const afterJobs = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+    assert.equal(afterJobs[0].handled, undefined);
   } finally {
     rmSync(extStore, { recursive: true, force: true });
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));

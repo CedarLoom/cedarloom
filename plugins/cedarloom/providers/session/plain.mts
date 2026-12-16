@@ -233,7 +233,14 @@ export function pluginsOf(given: string | undefined): string[] {
   try { list = JSON.parse(given); } catch { list = null; }
   if (
     !Array.isArray(list)
-    || list.some((p) => typeof p !== 'string' || !isAbsolute(p) || resolve(p) === sep || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(p) || p.split(/[\\/]/).includes('..'))
+    || list.some((p) =>
+      typeof p !== 'string'
+      || !isAbsolute(p)
+      || p.endsWith('/')
+      || p.endsWith('\\')
+      || resolve(p) === sep
+      || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(p)
+      || p.split(/[\\/]/).some((part) => part === '.' || part === '..'))
   ) {
     throw new Error('usage: --plugins must be a JSON list of absolute plugin folder paths');
   }
@@ -247,10 +254,13 @@ export function pluginDirs(plugins: string[], boxName?: string): string[] {
   for (const p of plugins) {
     let realPath: string | null = null;
     try {
-      const st = lstatSync(p);
-      if (st.isDirectory()) {
-        const resolved = realpathSync(p);
-        if (resolved !== sep) realPath = resolved;
+      const normalized = resolve(p);
+      if (normalized !== sep) {
+        const st = lstatSync(normalized);
+        if (st.isDirectory()) {
+          const resolved = realpathSync(normalized);
+          if (resolved !== sep) realPath = resolved;
+        }
       }
     } catch { /* missing or unreadable: refused below */ }
     if (!realPath) {

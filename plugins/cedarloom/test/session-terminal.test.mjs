@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -82,6 +82,14 @@ test('terminal provider: start launches the script through the prefix, claude ge
   writeFileSync(join(root, 'brief.md'), 'the brief');
   const extPlugin = join(root, 'ext-plugin');
   mkdirSync(extPlugin, { recursive: true });
+  const linkPlugin = join(root, 'link-plugin');
+  symlinkSync(extPlugin, linkPlugin);
+  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+  for (const badDir of [join(root, 'missing-plugin'), linkPlugin, `${linkPlugin}/`]) {
+    const refused = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([badDir])], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+    assert.equal(refused.status, 2, badDir);
+    assert.equal(worktrees(), 1, `no worktree created for ${badDir}`);
+  }
 
   const { job, worktree } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]', '--plugins', JSON.stringify([extPlugin])).out;
   const dir = join(state, 'cedarloom', 'session', 'terminal', job);
