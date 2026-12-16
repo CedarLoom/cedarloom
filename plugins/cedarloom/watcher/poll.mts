@@ -480,13 +480,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // opened, by its number or, before it is linked, its branch, and one on the branch of a worker that runs.
   const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
     && (poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
-  // A full list may leave out some of the workers' own: the watcher's (and its configured GitHub App bot's) are read on their own, up to
-  // 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll
-  // changes on it counts.
+  // A full list may leave out some of the workers' own: besides it, the watcher's (and its configured GitHub App bot's) are read on
+  // their own, up to 1000, the highest maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a
+  // label this poll changes on it counts.
   const earlyAppBot = namesOf(repo).repository === 'github' ? poll.appBot ?? null : null;
   const appSlug = earlyAppBot?.endsWith('[bot]') ? earlyAppBot.slice(0, -5) : null;
   const ownOpen = () => {
     const by = [
+      ...prs,
       ...repositoryOf(repo).pullRequests(repo, { state: 'open', author: '@me', limit: 1000 }),
       ...(appSlug ? repositoryOf(repo).pullRequests(repo, { state: 'open', author: `app/${appSlug}`, limit: 1000 }) : []),
     ];
@@ -494,9 +495,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return by.filter((o) => !seen.has(o.number) && (seen.add(o.number), true)).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
   };
   const listedMine = (prs.length < 200 ? prs : ownOpen()).filter(worker);
-  // A full list while the App bot login is unread leaves out the App's own: those the last count held stay counted until it is read.
+  // A full list while the App bot login is unread leaves out the App's own: those the last count held stay counted until it is read,
+  // while a job of jobs.json is still linked to them (retireClosed drops the job of a closed one).
+  const linked = (pr: Pick<Pr, 'number'>) => poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && j.pr === pr.number);
   const kept = prs.length === 200 && namesOf(repo).repository === 'github' && poll.appBot === undefined
-    ? (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => !listedMine.some((c) => c.number === pr.number))
+    ? (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => linked(pr) && !listedMine.some((c) => c.number === pr.number))
     : [];
   const mine = [...listedMine, ...kept];
   // Its limits stay those of its last config read until the next one.
@@ -551,6 +554,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Follow-ups and merges only for the watcher's login, its configured GitHub App's bot (on GitHub repositories), a trustedAuthors login or a code owner (watch.mts outsider).
   const owners = prs.length ? ownersOf(repo, codeowners, poll) : [];
   const repoBot = cfg.providers.repository === 'github' ? poll.appBot ?? null : null;
+  // A bot's pull request while the App bot login is not read this poll: it may be the App's.
+  const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
   // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed), first in the start
@@ -683,7 +688,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // closing reference or lose the check for good.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
         if (job?.issue !== undefined) {
-          if (cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]')) throw new NextPoll('closing reference not checked: the GitHub App bot login was not read this poll');
+          if (appUnread(pr)) throw new NextPoll('closing reference not checked: the GitHub App bot login was not read this poll');
           const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
@@ -805,6 +810,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict');
           // The fix of a red default branch keeps its own rule (a critical one goes to the owner below bypass): no grade holds the branch red.
           const red = d.fix === true || redJobs.some((j) => j.pr === pr.number);
+          // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's.
+          if (appUnread(pr) && hold.owner === null && d.fix !== true) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
           const graded = hold.owner === null && d.fix !== true ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           if (hold.owner !== null) {

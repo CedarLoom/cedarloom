@@ -19,7 +19,7 @@ const MINUTE = 60_000;
 // The time each API call may take.
 const CALL_MS = 15_000;
 
-export type AppPermissions = { contents: 'read' | 'write'; pull_requests?: 'write' };
+type AppPermissions = { contents: 'read' | 'write'; pull_requests?: 'write' };
 
 // Normalizes host as gh does and returns it lower-cased: www.github.com and ssh.github.com are github.com.
 export function normalizeHost(host = 'github.com'): string {
@@ -119,7 +119,8 @@ export function appSync(kind: 'mint' | 'login', input: object, ms: number): unkn
     const { code, stderr } = e as { code?: string; stderr?: string };
     throw new Error(code === 'ETIMEDOUT' ? `the GitHub App call ran past ${Math.ceil(ms / 1000)} seconds` : String(stderr ?? '').trim().split('\n')[0] || 'the GitHub App call failed');
   }
-  return JSON.parse(out) as unknown;
+  // A parse error quotes its input, which may hold the token.
+  try { return JSON.parse(out) as unknown; } catch { throw new Error('the GitHub App call answered no JSON'); }
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };

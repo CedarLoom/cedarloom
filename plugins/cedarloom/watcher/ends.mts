@@ -120,7 +120,7 @@ export const withBot = (trusted: string[], bot: string | null | undefined) => (b
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
 // Undefined, nothing decided, where a bot wrote the body while the App bot login is unread: the next poll decides.
-export function closeDone(job: Job, sha: string, appBot?: string | null): string | null | undefined {
+export function closeDone(job: Job, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.ready === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;

@@ -346,10 +346,10 @@ async function appFixture(t) {
   gitAt(s.clone)('remote', 'set-url', 'origin', 'gh-test:acme/widgets.git');
   // ssh -G as the owner's ssh config resolves the aliases: gh-test to the fake API's host, but for user forge (a Match user block) and
   // gh-other to another forge.
-  writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh\n[ "$1 $2" = '-G --' ] || exit 2\ncase "$3" in forge@gh-test) echo 'hostname gitlab.com' ;; gh-test|*@gh-test) echo 'hostname 127.0.0.1' ;; gh-other|*@gh-other) echo 'hostname gitlab.com' ;; *) echo "hostname $3" ;; esac\n`, { mode: 0o755 });
+  writeFileSync(join(s.bin, 'ssh'), `#!/bin/sh\n[ "$1 $2" = '-G --' ] || exit 2\ncase "$3" in forge@gh-test|forge@github.example) echo 'hostname gitlab.com' ;; gh-test|*@gh-test) echo 'hostname 127.0.0.1' ;; gh-other|*@gh-other) echo 'hostname gitlab.com' ;; *) echo "hostname $3" ;; esac\n`, { mode: 0o755 });
   const env = { ...s.env, GH_HOST: host, NODE_EXTRA_CA_CERTS: join(tls, 'cert.pem') };
-  const plain = (args) => new Promise((resolve) => {
-    const child = spawn(process.execPath, [PLAIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const plain = (args, more = {}) => new Promise((resolve) => {
+    const child = spawn(process.execPath, [PLAIN, ...args], { env: { ...env, ...more }, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', (b) => { stdout += b; });
     child.stderr.on('data', (b) => { stderr += b; });
@@ -407,9 +407,13 @@ test('sandbox: app token per job: the start mints a GitHub App token for origin\
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(readFileSync(join(f.root, 'gh.txt'), 'utf8'), `${MINTED}\n`);
   assert.equal(readFileSync(join(f.root, 'token.txt'), 'utf8'), MINTED);
-  for (const text of [readFileSync(join(f.root, 'argv.txt'), 'utf8'), ran.argv, ran.stderr, readFileSync(join(f.root, 'env.txt'), 'utf8')]) {
-    for (const secret of text === ran.argv || text === ran.stderr ? [MINTED, key] : [key]) assert.equal(text.includes(secret), false);
+  const env = readFileSync(join(f.root, 'env.txt'), 'utf8');
+  for (const text of [readFileSync(join(f.root, 'argv.txt'), 'utf8'), ran.argv, ran.stderr, env]) {
+    for (const secret of text === env ? [key] : [MINTED, key]) assert.equal(text.includes(secret), false);
   }
+  // srt lets the worker read the job's app folder, write none of it, and never read the App's key.
+  const { allowRead, allowWrite } = JSON.parse(readFileSync(join(f.dir, 'srt.json'), 'utf8')).filesystem;
+  assert.deepEqual([allowRead.includes(join(f.dir, 'app')), allowWrite.some((p) => join(f.dir, 'app').startsWith(p)), allowRead.some((p) => join(f.secrets, 'app.pem').startsWith(p))], [true, false, false]);
   // The token file goes with the run.
   assert.equal(existsSync(join(f.dir, 'app')), false);
 });
@@ -452,6 +456,11 @@ test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origi
   const matched = await f.plain(startArgs(f));
   assert.equal(matched.status, 3, matched.stderr);
   assert.match(matched.stderr, /^refused start: srt: workers\.tokens\.github: origin's ssh destination forge@gh-test goes to gitlab\.com, not to 127\.0\.0\.1, the host gh asks/);
+  // An ssh:// origin on the gh host goes through ssh -G too.
+  gitAt(f.clone)('remote', 'set-url', 'origin', 'ssh://forge@github.example/acme/widgets.git');
+  const url = await f.plain(startArgs(f), { GH_HOST: 'github.example' });
+  assert.equal(url.status, 3, url.stderr);
+  assert.match(url.stderr, /^refused start: srt: workers\.tokens\.github: origin's ssh destination forge@github\.example goes to gitlab\.com, not to github\.example, the host gh asks/);
   assert.deepEqual(f.api.requests, []);
 });
 
@@ -519,7 +528,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   const wrapped = srt.wrap({ file: cli, args: ['-p', 'brief'], env: host }, job, WRAP_TOKENS);
   assert.deepEqual([wrapped.file, wrapped.args], [process.execPath, [fake.cli, '--settings', join(dir, 'srt.json'), '--', cli, '--plugin-dir', PLUGIN, '--plugin-dir', other, '-p', 'brief']]);
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
-  const gitSettings = [['credential.helper', ''], ['credential.https://github.com.helper', `!${gh} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
+  const gitSettings = [['credential.helper', ''], ['credential.https://github.com.helper', `!'${gh}' auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   assert.deepEqual(wrapped.env, {
     LANG: 'C.UTF-8', TERM: 'xterm', COMPOSE_PROJECT_NAME: 'p', PATH: `${join(dir, 'bin')}:${join(root, 'tools')}`, HOME: home, TMPDIR: srtTemp, CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'),
     CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, NODE_USE_ENV_PROXY: '1',
@@ -1102,7 +1111,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   // The configured tokens, not the host's, with gh's credential helper after an empty one, the SSH rewrites, the signing settings, gh's
   // config folder and the owner's identity.
   const vars = Object.fromEntries(readFileSync(join(home, 'env.txt'), 'utf8').split('\n').filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-  const settings = [['credential.helper', ''], ['credential.https://github.com.helper', `!${realpathSync(GH)} auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
+  const settings = [['credential.helper', ''], ['credential.https://github.com.helper', `!'${realpathSync(GH)}' auth git-credential`], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/'], ['gpg.format', 'ssh'], ['gpg.ssh.program', '/usr/bin/ssh-keygen'], ['user.signingkey', join(dir, 'signing', 'key')], ['commit.gpgsign', 'true'], ['tag.gpgsign', 'true']];
   const expected = {
     CLAUDE_CODE_OAUTH_TOKEN: TOKENS.claude, GH_TOKEN: TOKENS.github, GH_CONFIG_DIR: join(home, '.config', 'gh'), GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Owner Name', GIT_AUTHOR_EMAIL: 'owner@example.com', GIT_COMMITTER_NAME: 'Owner Name', GIT_COMMITTER_EMAIL: 'owner@example.com',

@@ -220,7 +220,7 @@ export function gitEnv(gh: string, host: string, key: string, git: NonNullable<S
     GIT_AUTHOR_NAME: git.name, GIT_AUTHOR_EMAIL: git.email, GIT_COMMITTER_NAME: git.name, GIT_COMMITTER_EMAIL: git.email,
     ...gitConfig([
       ['credential.helper', ''],
-      [`credential.https://${host}.helper`, `!${gh} auth git-credential`],
+      [`credential.https://${host}.helper`, `!${quoted(gh)} auth git-credential`],
       [`url.https://${host}/.insteadOf`, `git@${host}:`],
       [`url.https://${host}/.insteadOf`, `ssh://git@${host}/`],
       ['gpg.format', 'ssh'],
@@ -388,11 +388,9 @@ export const srt: SandboxProvider = {
     try { file = lstatSync(key).isFile(); } catch { /* none: refused below */ }
     if (!file) throw new Error(`srt: the signing key ${key} is no file`);
     prepare(dir);
-    // A GitHub App's token reaches gh and git through the job's own gh, which reads it at each call (appGh). git runs its gh through a
-    // shell: a character the shell reads would split or change the command.
+    // A GitHub App's token reaches gh and git through the job's own gh, which reads it at each call (appGh).
     const app = appGh(dir, tokens);
     const helper = app ? join(app, 'gh') : gh;
-    if (!/^\/[\w./+@-]+$/.test(helper)) throw new Error(`srt: ${helper} holds a character the shell reads`);
     const secrets = tokenEnv(command.env, tokens);
     if (app) writeAppGh(dir, gh, PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined));
     const hostHome = must(homedir());

@@ -248,15 +248,18 @@ esac
   const closing = [
     { job: 'c10', sessionProvider: provider, repo: 'o/r', pr: 10, issue: 31, branch: 'feat/10', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true },
     { job: 'c13', sessionProvider: provider, repo: 'o/r', pr: 13, issue: 32, branch: 'feat/13', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true },
+    { job: 'c14', sessionProvider: provider, repo: 'o/r', pr: 14, issue: 33, branch: 'feat/14', started: '2026-12-01T00:00:00Z', agent: 'claude', handled: true, closesIssue: true },
   ];
   writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify(closing));
-  writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(13, 'me')]));
+  writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app'), prObj(13, 'me'), prObj(14, 'app/cedar-app')]));
   const edits = (run) => run.gh.filter((c) => c.endsWith('--body-file -')).map((c) => c.split(' ')[2]);
-  const unread = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  const unread = await runCycle(`mem.green.set('o/r#14', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(unread.status, 0, unread.stderr);
   assert.deepEqual(edits(unread), ['13'], unread.gh.join('\n') + '\n' + unread.stdout);
-  assert.deepEqual(JSON.parse(readFileSync(join(watcherDir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.closesIssue ?? false]), [['c10', false], ['c13', true]]);
+  assert.deepEqual(JSON.parse(readFileSync(join(watcherDir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.closesIssue ?? false]), [['c10', false], ['c13', true], ['c14', true]]);
   assert.equal(unread.gh.some((c) => c.startsWith('pr merge 10')), false, unread.gh.join('\n'));
+  // Its closing reference checked, the App's pull request is not graded either: it would read as another author's and go to the owner.
+  assert.deepEqual(unread.gh.filter((c) => / 14( |$)/.test(c) && /^pr (merge|edit)|^issue edit/.test(c)), [], unread.gh.join('\n') + '\n' + unread.stdout);
   apiMode = 'ok';
   const read = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(read.status, 0, read.stderr);

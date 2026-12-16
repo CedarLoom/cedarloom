@@ -26,7 +26,7 @@ import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
-import { apiBase, appSync, mintAppToken } from '../repository/github-app.mts';
+import { apiBase, appSync, mintAppToken, normalizeHost } from '../repository/github-app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
@@ -755,16 +755,20 @@ function appRepository(repo: string, provider: string, deadline: number, refuse:
   }
   const origin = url ? originMatch(url) : undefined;
   if (provider !== 'github' || !origin || origin.links !== links('github')) throw refuse(`the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
-  // An scp-form origin counts only where ssh sends it, by ssh -G with git's user and host, which connects nowhere: an alias, or a
-  // Match block, may name another forge.
-  const scp = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^((?:[^@/:\s]+@)?[^@/:\s]+):/.exec(url)?.[1];
-  if (scp !== undefined) {
-    const want = (process.env['GH_HOST'] || 'github.com').toLowerCase().replace(/:\d+$/, '');
+  // An ssh origin, scp-form or ssh://, counts only where ssh sends it, by ssh -G with git's user, host and port, which connects nowhere:
+  // an alias, or a Match block, may name another forge.
+  const sshUrl = /^(?:ssh|git\+ssh):\/\/((?:[^@/?#\\\s]*@)?[^@/:?#\\\s]+)(?::(\d+))?\//i.exec(url);
+  const dest = sshUrl ? sshUrl[1] : /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? undefined : /^((?:[^@/:\s]+@)?[^@/:\s]+):/.exec(url)?.[1];
+  if (dest !== undefined) {
+    let want = '';
+    try { want = normalizeHost(process.env['GH_HOST'] || 'github.com').replace(/:\d+$/, ''); } catch (e) { throw refuse((e as Error).message); }
     const ssh = executable('ssh');
-    if (!ssh) throw refuse(`ssh is in no absolute folder of PATH, and origin's ssh destination ${scp} is ssh's to resolve`);
+    if (!ssh) throw refuse(`ssh is in no absolute folder of PATH, and origin's ssh destination ${dest} is ssh's to resolve`);
+    const left = deadline - Date.now();
+    if (left <= 0) throw refuse(`no time was left to resolve origin's ssh destination ${dest}`);
     let goes = '';
-    try { goes = /^hostname (\S+)$/m.exec(execFileSync(ssh, ['-G', '--', scp], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.max(1, deadline - Date.now()) }))?.[1]?.toLowerCase() ?? ''; } catch (e) { throw refuse(`ssh -G could not resolve origin's ssh destination ${scp}: ${(e as Error).message.split('\n')[0] ?? ''}`); }
-    if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`origin's ssh destination ${scp} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
+    try { goes = /^hostname (\S+)$/m.exec(execFileSync(ssh, ['-G', ...(sshUrl?.[2] ? ['-p', sshUrl[2]] : []), '--', dest], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: left, killSignal: 'SIGKILL', windowsHide: true }))?.[1]?.toLowerCase() ?? ''; } catch (e) { throw refuse(`ssh -G could not resolve origin's ssh destination ${dest}: ${(e as Error).message.split('\n')[0] ?? ''}`); }
+    if (goes !== want && !(want === 'github.com' && goes === 'ssh.github.com')) throw refuse(`origin's ssh destination ${dest} goes to ${goes || 'no host'}, not to ${want}, the host gh asks`);
   }
   return origin.repo;
 }
