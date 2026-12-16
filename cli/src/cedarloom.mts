@@ -151,6 +151,17 @@ export const USAGE = `usage: cedarloom <command>
                                    and record it as not approved; nothing from the extension runs
   ext list [--json]                each installed extension's id, version, commit, approval, source and contributions
   ext remove <id>                  delete an extension's folder and record from the user-scope store
+  backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]
+                                   fetch every issue of the repository through its configured issue provider into .cedarloom/backlog/
+  backlog apply --plan <file> [--apply]
+                                   preview the approved actions of a backlog plan, or apply them with --apply when the ledger sets plan-and-apply
+  backlog propose <file> [--dry-run]
+                                   record backlog proposals locally in proposals.jsonl, skipping suppressed fingerprints and creating zero tracker issues
+  proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]
+                                   list local proposals in the watcher's state folder (open by default)
+  proposals file <id> [--json]     file an open local proposal as an issue through its repository's configured issue provider
+  proposals dismiss <id> [--reason <text>] [--json]
+                                   dismiss a local proposal so its fingerprint stays suppressed across future runs
   --help | --version`;
 
 export type Command =
@@ -190,6 +201,8 @@ export type Command =
   | { name: 'setup'; path: string; yes: boolean; agents?: string[]; plan?: string; apply?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'ext'; args: string[] }
+  | { name: 'backlog'; args: string[] }
+  | { name: 'proposals'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -225,6 +238,8 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'ext') return ext(argv.slice(1));
+  if (first === 'backlog') return backlogArgs(argv.slice(1));
+  if (first === 'proposals') return proposalsArgs(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
@@ -520,6 +535,89 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   throw new Usage('ext add <git url> [--commit <sha>], ext list [--json] or ext remove <id>');
+}
+
+// backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
+function backlogArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub, ...rest] = args;
+  if (sub === 'fetch') {
+    let repo: string | undefined, state: string | undefined, trustedOnly = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--trusted-only' && !trustedOnly) trustedOnly = true;
+      else if (arg === '--state' && state === undefined && ['open', 'closed', 'all'].includes(value)) { state = value; i++; }
+      else if (repo === undefined && arg && !arg.startsWith('-')) repo = repoArg(arg);
+      else throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]');
+    }
+    if (repo === undefined) throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]');
+    return { name: 'backlog', args: ['fetch', repo, ...(state === undefined ? [] : ['--state', state]), ...(trustedOnly ? ['--trusted-only'] : [])] };
+  }
+  if (sub === 'apply') {
+    let plan: string | undefined, apply = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--apply' && !apply) apply = true;
+      else if (arg === '--plan' && plan === undefined && value && !value.startsWith('-')) { plan = resolve(value); i++; }
+      else throw new Usage('backlog apply --plan <file> [--apply]');
+    }
+    if (plan === undefined) throw new Usage('backlog apply --plan <file> [--apply]');
+    return { name: 'backlog', args: ['apply', '--plan', plan, ...(apply ? ['--apply'] : [])] };
+  }
+  if (sub === 'propose') {
+    let file: string | undefined, dryRun = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '';
+      if (arg === '--dry-run' && !dryRun) dryRun = true;
+      else if (file === undefined && arg && !arg.startsWith('-')) file = resolve(arg);
+      else throw new Usage('backlog propose <file> [--dry-run]');
+    }
+    if (file === undefined) throw new Usage('backlog propose <file> [--dry-run]');
+    return { name: 'backlog', args: ['propose', file, ...(dryRun ? ['--dry-run'] : [])] };
+  }
+  throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only], backlog apply --plan <file> [--apply] or backlog propose <file> [--dry-run]');
+}
+
+// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--reason <text>] [--json].
+function proposalsArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub, ...rest] = args;
+  if (sub === 'list') {
+    let status: string | undefined, repo: string | undefined, origin: string | undefined, json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
+      if (arg === '--json' && !json) json = true;
+      else if (arg === '--status' && status === undefined && ['open', 'filed', 'dismissed', 'all'].includes(value)) { status = value; i++; }
+      else if (arg === '--repo' && repo === undefined && value && !value.startsWith('-')) { repo = repoArg(value); i++; }
+      else if (arg === '--origin' && origin === undefined && ['backlog', 'kaizen', 'maintain'].includes(value)) { origin = value; i++; }
+      else throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]');
+    }
+    return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repo]), ...(origin === undefined ? [] : ['--origin', origin]), ...(json ? ['--json'] : [])] };
+  }
+  if (sub === 'file') {
+    let id: string | undefined, json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '';
+      if (arg === '--json' && !json) json = true;
+      else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
+      else throw new Usage('proposals file <id> [--json]');
+    }
+    if (id === undefined) throw new Usage('proposals file <id> [--json]');
+    return { name: 'proposals', args: ['file', id, ...(json ? ['--json'] : [])] };
+  }
+  if (sub === 'dismiss') {
+    let id: string | undefined, reason: string | undefined, json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const arg = rest[i] ?? '', value = rest[i + 1];
+      if (arg === '--json' && !json) json = true;
+      else if (arg === '--reason' && reason === undefined && value !== undefined && value !== '') { reason = value; i++; }
+      else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
+      else throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
+    }
+    if (id === undefined) throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
+    return { name: 'proposals', args: ['dismiss', id, ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
+  }
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
 }
 
 // config set's arguments: [--scope <scope>] <key> <value>.
@@ -3363,6 +3461,18 @@ async function main(c: Command) {
     }
     case 'ext': {
       const out = run(process.execPath, [join(pluginFolder(), 'extensions', 'ext.mts'), ...c.args], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'backlog': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'backlog.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    case 'proposals': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'proposals.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;
     }
