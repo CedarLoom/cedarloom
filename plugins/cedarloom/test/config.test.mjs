@@ -143,6 +143,12 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   // A project list that names the default grade's candidates is the same reviewer.
   assert.deepEqual(resolveConfig(setup({ project: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
 
+  // Two grades with the same Claude row stay distinct when opencode is enabled and their open-model lists differ, and collapse when those match or opencode is absent.
+  const sameClaude = { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'opus', effort: 'high' } };
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier', 'standard']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude', 'opencode'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one', '//note': 'same model' }], standard: [{ model: 'a/one' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
+  assert.deepEqual(resolveConfig(setup({ user: { agents: ['claude'], grades: { claude: sameClaude, opencode: { frontier: [{ model: 'a/one' }], standard: [{ model: 'a/two' }] } }, models: { review: ['frontier', 'standard'] } } })).models.review.map((r) => r.grade), ['frontier']);
+
   const at = setup({
     user: {
       models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'high'), candidate('claude', 'sonnet', 'medium')]] },
@@ -189,7 +195,6 @@ function picked(review, room) {
   const { models, grades } = resolveConfig(setup({
     user: {
       agents: ['claude', 'codex', 'antigravity', 'opencode'],
-      grades: { opencode: { frontier: { model: 'openai/gpt-x', effort: 'high' }, standard: { model: 'openai/gpt-x', effort: 'medium' }, fast: { model: 'openai/gpt-x', effort: 'medium' } } },
       models: { review },
     },
   }));
@@ -281,7 +286,6 @@ test('config: a file is refused for a key outside the model roles, a value off t
     [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
     [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
     [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
-    [{ user: { agents: ['claude', 'opencode'] } }, /agents: opencode has no row for fast, set grades\.opencode\.fast/],
     [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
