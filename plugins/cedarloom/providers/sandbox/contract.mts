@@ -11,8 +11,9 @@ export type Command = { file: string; args: string[]; env: NodeJS.ProcessEnv };
 // and the host's config home (core/config.mts configHome). git: what a sandboxed worker commits and pushes with, none of it a secret:
 // gh, git's credential helper, and the owner's git identity; none under none. It holds no token: its JSON is in the argv of plain.mts run.
 export type SandboxJob = { dir: string; worktree: string; commonDir: string; plugin: string; plugins: string[]; read: string[]; configHome: string; git?: { gh: string; name: string; email: string } };
-// A sandboxed worker's tokens, from the user config's workers.claudeToken and workers.githubToken, which reach wrap only.
-export type Tokens = { claude: string; github: string };
+// A sandboxed worker's tokens, which reach wrap only: claude from the user config's workers.claudeToken; providers, the token of each
+// repository and issue provider of its repository from workers.tokens, by provider name.
+export type Tokens = { claude: string; providers: Record<string, string> };
 // check: why the sandbox cannot run here, null when it can. wrap: the command to run in place of command, for job, with tokens; it
 // throws rather than return a command that would run outside the sandbox. A sandbox other than none signs with <job>/signing/key,
 // which plain.mts writes before the worker runs. reach: the host folders and files its worker reads beside its job, for env (its PATH),

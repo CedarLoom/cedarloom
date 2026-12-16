@@ -25,7 +25,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'b'.repeat(40)}","statusCheckRollup":null,"history":{"nodes":[]}}}}}}' ;;
   *graphql*) echo '{"data":{"repository":{"p12":{"headRefOid":"${'a'.repeat(40)}","files":{"nodes":[{"path":"docs/watcher.md"},{"path":"src/a.ts"}]}}}}}' ;;
   *--head*) cat '${branchPrs}' ;;
-  *'api repos/o/r/issues/'1[1-4]) echo '{"author_association":"OWNER","user":{"login":"o"}}' ;;
+  *'api repos/o/r/issues/'1[1-4]' --jq'*) echo '{"author":"o","association":"OWNER","body":"","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/r/issues/11"}' ;;
   *compare/${'c'.repeat(40)}...main*) echo ahead ;;
   *compare/*) echo diverged ;;
   *) echo "[]" ;;
@@ -67,7 +67,7 @@ test("watcher: a build worker's issue keeps cl:session while it runs, and its pu
   assert.doesNotMatch(running, /needs-owner|issue comment/);
 
   // The worker opens a pull request on its branch.
-  writeFileSync(branchPrs, JSON.stringify([{ number: 9, headRefName: 'feat/5-x', isCrossRepository: false, createdAt: new Date().toISOString(), closedAt: null }]));
+  writeFileSync(branchPrs, JSON.stringify([{ number: 9, headRefName: 'feat/5-x', headRefOid: 'c'.repeat(40), isCrossRepository: false, labels: [], createdAt: new Date().toISOString(), closedAt: null }]));
   status('worker5', { status: 'done', branch: 'feat/5-x', result: { pr: 'https://github.com/o/r/pull/9', question: null, reason: null } });
   const ended = run();
   assert.match(ended, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Asession/);

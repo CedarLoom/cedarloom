@@ -73,7 +73,7 @@ The orchestration part of the plugin starts a Claude Code, Codex or Antigravity 
 
 `cedarloom list` shows where the workers stand.
 
-Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
+What isolates a worker today is the optional `sandbox` key ([Sandbox](docs/providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended work only on a machine or VM you can wipe and restore, and give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
 
 How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarloom/lifecycle). Every `cedarloom.json` setting and the watcher's `host.json`: [Settings reference](https://cedarloom.github.io/cedarloom/settings).
 

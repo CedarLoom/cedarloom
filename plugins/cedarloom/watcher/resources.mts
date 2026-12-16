@@ -2,7 +2,7 @@
 // specific component that claims it, with the machine's memory and load around it.
 import { readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { isAbsolute, sep } from 'node:path';
-import { machineOf, PRESSURE, psRows, readings, system, type Readings } from './capacity.mts';
+import { DEFAULTS, machineOf, PRESSURE, psRows, readHost, readings, system, type Readings } from './capacity.mts';
 import { executable } from '../core/git.mts';
 import { engine, jobContainers } from '../providers/session/plain.mts';
 
@@ -18,7 +18,8 @@ type Component =
   | Use & { id: 'sandbox'; vmBytes: number | null; shared: boolean | null; children: [] };
 // The jobs' running containers and whether another container runs beside them, from the container engine.
 type Containers = { ids: string[]; shared: boolean };
-export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; pressure: string | null; load: number; cores: number }; total: Use; components: Component[] };
+export type Holds = { compressedBytes: number; freeBytes: number };
+export type Resources = { at: string; machine: { totalBytes: number; usedBytes: number; compressedBytes: number | null; freeBytes: number; pressure: string | null; load: number; cores: number }; holds: Holds | null; total: Use; components: Component[] };
 
 export const parseProcesses = (text: string): Row[] => psRows(text).map(({ rest, ...row }) => {
   const found = /^(\d+(?:\.\d+)?)\s+(\S.*)$/.exec(rest);
@@ -129,36 +130,31 @@ function podmanContainers(worktrees: string[]): Containers | null {
   } catch { return null; }
 }
 
-const compressedOf = (vmStat: string) => {
-  const page = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1]), pages = Number(/^Pages occupied by compressor:\s+(\d+)\.$/m.exec(vmStat)?.[1]);
-  if (!Number.isSafeInteger(page) || !Number.isSafeInteger(pages)) throw new Error('vm_stat compressor pages unreadable');
-  return page * pages;
-};
-
-// The resources now: one ps read, the working folders, the machine's readings and, while a Podman VM or a container monitor runs, the
-// jobs' containers. self defaults to the reading process and the one that started it; the watcher's own reading passes none.
-export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
+// The resources now: one ps read, the working folders, the machine's readings, the gate's memory hold thresholds (null when host.json
+// is invalid or unreadable) and, while a Podman VM or a container monitor runs, the jobs' containers. self defaults to the reading
+// process and the one that started it; the watcher's own reading passes none.
+export function readResources(c: Pick<Parameters<typeof attribute>[1], 'jobs' | 'supervisor' | 'run' | 'plugin'> & { self?: number[] | undefined; folder?: string | undefined }, read: () => Readings = readings, ps = () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,%cpu=,command=']), cwd = processCwds, containers = podmanContainers): Resources {
   const rows = parseProcesses(ps());
   const worktrees = c.jobs.flatMap((j) => (j.worktree === null ? [] : [j.worktree]));
   const runtime = rows.some((r) => isVm(r.command) || name(r.command) === 'conmon');
   const real = (path: string) => { try { return realpathSync.native(path); } catch { return null; } };
   const jobs = c.jobs.map((j) => ({ ...j, real: j.worktree === null ? null : real(j.worktree) }));
   const components = attribute(rows, { ...c, jobs, self: c.self ?? [process.pid, process.ppid], cwd: worktrees.length ? cwd() : new Map(), containers: runtime ? containers(worktrees) : null });
-  const r = read();
-  const vmStat = r.platform === 'darwin' ? r.vmStat() : '';
-  const m = machineOf({ ...r, vmStat: () => vmStat });
+  const m = machineOf(read());
+  const host = c.folder ? readHost(c.folder) : DEFAULTS;
   return {
     at: new Date().toISOString(),
-    machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: vmStat ? compressedOf(vmStat) : null, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores },
+    machine: { totalBytes: m.total, usedBytes: Math.max(0, m.total - m.available), compressedBytes: m.compressor, freeBytes: m.free, pressure: m.pressure === null ? null : PRESSURE[m.pressure] ?? null, load: m.load, cores: m.cores },
+    holds: host ? { compressedBytes: Math.round((host.compressorPct / 100) * m.total), freeBytes: host.minFreeMiB * 2 ** 20 } : null,
     total: total(components),
     components,
   };
 }
 
-// One line of the 24-hour history in resources.jsonl: when, the machine's used memory and pressure, and each component's memory and CPU.
-export type Reading = { at: string; machine: { usedBytes: number; pressure: string | null }; components: Record<string, { rssBytes: number; cpuPercent: number }> };
+// One line of the 24-hour history in resources.jsonl: when, the machine's memory and pressure, and each component's memory and CPU.
+export type Reading = { at: string; machine: { usedBytes: number; compressedBytes?: number | null; freeBytes?: number; pressure: string | null }; components: Record<string, { rssBytes: number; cpuPercent: number }> };
 const HISTORY_MS = 24 * 3_600_000, HISTORY_BYTES = 2 ** 20;
-const readingOf = (r: Resources): Reading => ({ at: r.at, machine: { usedBytes: r.machine.usedBytes, pressure: r.machine.pressure }, components: Object.fromEntries(r.components.map((c) => [c.id, { rssBytes: c.rssBytes, cpuPercent: c.cpuPercent }])) });
+const readingOf = (r: Resources): Reading => ({ at: r.at, machine: { usedBytes: r.machine.usedBytes, compressedBytes: r.machine.compressedBytes, freeBytes: r.machine.freeBytes, pressure: r.machine.pressure }, components: Object.fromEntries(r.components.map((c) => [c.id, { rssBytes: c.rssBytes, cpuPercent: c.cpuPercent }])) });
 
 const historyLines = (file: string) => {
   try { return readFileSync(file, 'utf8').split('\n').filter(Boolean); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }

@@ -12,6 +12,14 @@ import { command, PROVIDERS } from '../providers/session/run.mts';
 // A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.
 export type ProviderStatus = { experimental: boolean; guarded: boolean };
+// The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, the one a sandboxed
+// worker's token for it goes into, for the host its host variable names (undefined: its default host); host, that variable, which
+// the watcher's service carries and a sandboxed worker keeps; config, the ones that point the CLI at its login, which the service
+// carries and a sandboxed worker never gets; repo, the ones that point it at another repository than the one named, which the
+// watcher's children never get. None holds a secret.
+export type ProviderEnv = { token: (host: string | undefined) => string; host: string; config: string[]; repo: string[] };
+// A repository or issue provider as its capability's folder lists it.
+export type HostedProvider = ProviderStatus & { env: ProviderEnv };
 const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
 export type Hosted = keyof typeof STATUSES;
 export const HOSTED = Object.keys(STATUSES) as Hosted[];

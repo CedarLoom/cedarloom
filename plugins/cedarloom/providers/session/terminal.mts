@@ -1,7 +1,7 @@
 // The terminal session provider (docs/providers/session.md#the-terminal-provider): runs one interactive worker (`claude`, `codex` or `agy`) per
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
-// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
+// Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
@@ -10,7 +10,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
-import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, capabilitiesAgent, composeProject, git, pluginsOf, program, PROMPT, quoted, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
@@ -24,9 +25,6 @@ const jobsDir = () => stateDir('session/terminal');
 
 // The variables that choose the plugins Claude Code loads.
 const CLAUDE_VARS = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CLAUDE_CODE_PLUGIN_DIRS'];
-
-// A word for sh, whatever it holds.
-const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The launch prefix: --terminal-command, else the platform's own terminal. The script path goes last.
 function prefix(given: string | undefined): string[] {
@@ -134,7 +132,7 @@ function status(id: string) {
   let writing = false;
   try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
   const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), result, error, writing });
-  return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
+  return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, session: null, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 
 // SIGTERM to the worker, SIGKILL after 10 seconds if the same process still runs. Processes it started may outlive it.
@@ -180,17 +178,23 @@ function cleanup(id: string, mode: Mode) {
   return removeJob(jobsDir(), id, job, mode);
 }
 
+function capabilities(argv: string[]): Capabilities {
+  const a = capabilitiesAgent(argv);
+  return { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false };
+}
+
 function main() {
   const [command, ...rest] = process.argv.slice(2);
   try {
-    const out = command === 'start' ? start(rest)
+    const out = command === 'capabilities' ? capabilities(rest)
+      : command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
       : command === 'pause' ? pause(rest[0] ?? '')
       : command === 'resume' ? resume(rest[0] ?? '')
       : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'record' ? record(rest[0] ?? '', rest[1] ?? '')
-      : (() => { throw new Error('usage: terminal.mts start|status|stop|pause|resume|cleanup'); })();
+      : (() => { throw new Error('usage: terminal.mts capabilities|start|status|stop|pause|resume|cleanup'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {
