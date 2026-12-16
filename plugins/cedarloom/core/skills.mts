@@ -137,14 +137,15 @@ function hostPluginSkillPaths(skillName: string, pin: SkillsPin, env: NodeJS.Pro
   return out;
 }
 
-// Resolves <skill>/SKILL.md. Explicit skillsDir/CEDARLOOM_SKILLS_DIR wins; otherwise host plugin installs outside node_modules are preferred over node_modules so Node can run .mts scripts directly.
+// Resolves <skill>/SKILL.md. An explicit skillsDir or CEDARLOOM_SKILLS_DIR is authoritative; otherwise host plugin installs outside node_modules are preferred over node_modules so Node can run .mts scripts directly.
 export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): string | null {
   if (!SKILL_NAME.test(skillName)) return null;
   const env = opts.env ?? process.env;
   const explicit = explicitSkillsRoot(opts);
-  if (explicit) {
+  if (explicit !== undefined) {
+    if (!explicit) return null;
     const direct = join(explicit, 'skills', skillName, 'SKILL.md');
-    if (readText(direct) !== null) return direct;
+    return readText(direct) !== null ? direct : null;
   }
   const pin = skillsVersion();
   const home = absEnv(env, 'HOME') ?? homedir();
@@ -156,12 +157,10 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
   for (const candidate of candidates) {
     if (readText(candidate) !== null) return candidate;
   }
-  if (explicit === undefined) {
-    const pkgRoot = resolveSkillsPackageRoot(opts);
-    if (pkgRoot) {
-      const direct = join(pkgRoot, 'skills', skillName, 'SKILL.md');
-      if (readText(direct) !== null) return direct;
-    }
+  const pkgRoot = resolveSkillsPackageRoot(opts);
+  if (pkgRoot) {
+    const direct = join(pkgRoot, 'skills', skillName, 'SKILL.md');
+    if (readText(direct) !== null) return direct;
   }
   return null;
 }
@@ -211,10 +210,11 @@ export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | 
 // Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cedarloom-spec plugin, or node_modules).
 export function loadRiskClasses(opts: ResolveOptions = {}): { path: string; text: string } | null {
   const explicit = explicitSkillsRoot(opts);
-  if (explicit) {
+  if (explicit !== undefined) {
+    if (!explicit) return null;
     const direct = join(explicit, 'skills', 'spec', 'references', 'risk-classes.md');
     const text = readText(direct);
-    if (text !== null) return { path: direct, text };
+    return text !== null ? { path: direct, text } : null;
   }
   const specSkill = resolveSkillFile('spec', opts);
   if (!specSkill) return null;

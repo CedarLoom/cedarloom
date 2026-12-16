@@ -9,6 +9,7 @@ delete process.env.GH_HOST;
 
 // Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder, removed on exit.
 const dir = mkdtempSync(join(tmpdir(), 'cl-plugin-test-'));
+delete process.env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
 // The user config of the developer would switch the hooks' features, XDG_DATA_HOME could point at host cswap profiles, and host plugin dirs or node_modules/@cedarloom/skills would diverge from CI's no-install plugin-tests job: each test process starts isolated.
 Object.assign(process.env, {
   TMPDIR: dir,
@@ -16,6 +17,7 @@ Object.assign(process.env, {
   TMP: dir,
   XDG_CONFIG_HOME: join(dir, 'config'),
   XDG_DATA_HOME: join(dir, 'data'),
+  CLAUDE_CONFIG_DIR: join(dir, 'claude'),
   CEDARLOOM_SKILLS_DIR: join(dir, 'absent-skills'),
   CODEX_HOME: join(dir, 'codex'),
   COPILOT_HOME: join(dir, 'copilot'),

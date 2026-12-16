@@ -276,10 +276,10 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
         const clean = decode(path!.split('?')[0]!);
         const plugin = clean.startsWith(PLUGIN_ROOT) && pluginFolder(root, dir);
         const to = !clean ? abs : plugin ? join(plugin, clean.slice(PLUGIN_ROOT.length)) : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
-        if (fragment && to.endsWith('.md')) {
+        if (fragment && to.endsWith('.md') && inRepo(root, relative(root, to))) {
           const found = anchorsIn(to);
           if (found === null) dead('link', target);
-          else if (inRepo(root, relative(root, to)) && !found.has(decode(fragment).toLowerCase())) dead('anchor', target);
+          else if (!found.has(decode(fragment).toLowerCase())) dead('anchor', target);
         } else if (!statSync(to, { throwIfNoEntry: false })) {
           dead('link', target);
         }

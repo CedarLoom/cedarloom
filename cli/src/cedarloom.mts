@@ -32,14 +32,10 @@ const AGY_INSTALL = agyInstall('stable');
 // command and tag-pinned update commands, and whether an update replaces the installed folder in place. Antigravity has no update
 // command: installing again replaces its copy.
 type PluginAgent = 'claude' | 'codex' | 'antigravity';
-const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
+const PLUGIN_AGENTS: Record<PluginAgent, { name: string; program: string; install: string; update?: (tag: string) => { cmd: string[]; optional?: true }[]; inPlace?: true }> = {
   claude: {
     name: 'Claude Code', program: 'claude',
     install: `claude plugin marketplace add ${SKILLS_REPO}#v${SKILLS_VERSION_DEFAULT} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
-    update: (tag) => [
-      { cmd: ['claude', 'plugin', 'marketplace', 'add', `${REPO_SOURCE}#${tag}`] },
-      { cmd: ['claude', 'plugin', 'update', `${PLUGIN}@${MARKETPLACE}`, '--scope', 'user'] },
-    ],
   },
   codex: {
     name: 'Codex', program: 'codex',
@@ -89,7 +85,8 @@ function readSkillsPin(folder?: string): SkillsPin {
     throw new Error(`${file}: could not read skills pin: ${(error as Error).message}`);
   }
   if (
-    typeof raw.package !== 'string' || !/^@[a-z0-9-]+\/[a-z0-9-]+$/.test(raw.package)
+    !isObject(raw)
+    || typeof raw.package !== 'string' || !/^@[a-z0-9-]+\/[a-z0-9-]+$/.test(raw.package)
     || typeof raw.version !== 'string' || !SKILLS_SEMVER.test(raw.version)
     || typeof raw.constraint !== 'string' || !raw.constraint
     || typeof raw.repo !== 'string' || !GITHUB_REPO.test(raw.repo)
@@ -904,7 +901,7 @@ async function update() {
       }
       continue;
     }
-    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
+    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update?.(tag) ?? []) {
       const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
       if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
     }
