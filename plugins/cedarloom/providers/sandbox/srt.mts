@@ -242,7 +242,6 @@ function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
 // temp folder; and bin, with the mktemp shim. srt lets the worker remove or move the home and temp folder: one it replaced with a link
 // or a file refuses the run, so the settings never name a folder the worker chose. Then srt's own temp folder (srtTemp). On Linux it
 // lies in /tmp, where others write: one already there must be this user's own folder, which no one else enters, and no link.
-// shortcut: the empty folder stays after srt ends, until the system clears /tmp; remove it at cleanup if they pile up.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
@@ -352,6 +351,13 @@ export const srt: SandboxProvider = {
     return { file: process.execPath, args: [job.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...args], env: srtEnv(command.env, dir, reach.entries, job.configHome, git) };
   },
   proxied: (job) => domainsOf(job).length === 0,
+  // srt's temp folder of the job, which on Linux lies outside the job folder: only a real folder of this user's, never through a link.
+  remove(dir) {
+    const temp = srtTemp(dir);
+    let st;
+    try { st = lstatSync(temp); } catch { return; }
+    if (st.isDirectory() && st.uid === process.getuid?.()) rmSync(temp, { recursive: true, force: true });
+  },
   reach(env, programs, configHome) {
     const hostHome = must(homedir());
     return [...SYSTEM, ...reachOf(env, programs, hostHome).read, ...configReads(configHome)];

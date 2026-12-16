@@ -342,6 +342,15 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   // A GitHub Enterprise Server host takes the GitHub token as GH_ENTERPRISE_TOKEN, which gh reads there.
   const enterprise = srt.wrap({ file: cli, args: [], env: { ...host, GH_HOST: 'git.example.com' } }, job, TOKENS).env;
   assert.deepEqual([enterprise.GH_ENTERPRISE_TOKEN, enterprise.GH_TOKEN, enterprise.GH_HOST, enterprise.GIT_CONFIG_KEY_1], [TOKENS.github, undefined, 'git.example.com', 'credential.https://git.example.com.helper']);
+  // The job's removal takes srt's temp folder, and a link in its place goes nowhere: the folder it points at stays.
+  srt.remove(dir);
+  assert.equal(existsSync(srtTemp), false);
+  const elsewhere = join(root, 'elsewhere');
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, 'kept'), '');
+  symlinkSync(elsewhere, srtTemp);
+  srt.remove(dir);
+  assert.deepEqual(readdirSync(elsewhere), ['kept']);
 });
 
 test('sandbox: the srt settings refuse an allow that holds the home or job folder or lies in the signing folder, overlapping clones, a domain that is no host name and an open network without a proxy port', () => {

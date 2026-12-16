@@ -987,6 +987,7 @@ function continueJob(id: string, argv: string[]) {
   const kept: string[] = [], left: string[] = [];
   for (const file of aside) { try { rmSync(join(worktree, `${file}${ASIDE}`), { force: true }); } catch (e) { kept.push((e as Error).message); } }
   for (const path of [join(jobsDir(), id, 'signing'), join(jobsDir(), id)]) { try { rmSync(path, { recursive: true, force: true }); } catch (e) { left.push((e as Error).message); } }
+  try { boxed.box.remove?.(join(jobsDir(), id)); } catch (e) { left.push((e as Error).message); }
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };
 }
 
@@ -1227,8 +1228,9 @@ export function stopContainers(found: Containers) {
   return { stopped, kept };
 }
 
-// Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
-// worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
+// Removes the worktree, the folder, what its sandbox keeps outside it, the containers and the images built for them of a job whose
+// worker no longer runs, or refuses a worktree with an unfinished git operation, uncommitted changes, untracked files or commits no
+// origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
 // A sandboxed job's clone of its own goes as a folder after the same checks. Its git folder is the worker's: one that is no real folder
 // <worktree>/.git, or whose work tree or common git folder is elsewhere (core.worktree, commondir), keeps the job, as the checks and the salvage would read that place.
@@ -1239,6 +1241,7 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
   if ('out' in go) return go.out;
   const containers = jobContainers([job.worktree]);
   dropWorktree(job.repo, job.worktree, cloned(job), go.force);
+  if (job.sandbox) sandbox(job.sandbox).remove?.(join(root, id));
   rmSync(join(root, id), { recursive: true, force: true });
   return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
