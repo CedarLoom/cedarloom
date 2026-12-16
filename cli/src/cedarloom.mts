@@ -508,6 +508,13 @@ function take(verb: 'take' | 'release', task: string) {
   wake();
 }
 
+// Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
+function cancel(task: string) {
+  const out = watcher<{ task: string; job: string; stopped: boolean; alreadyEnded?: true }>('cancel', task);
+  console.log(out.alreadyEnded ? `${task}: job ${out.job} had already ended, recorded as cancelled` : `${task}: job ${out.job} cancelled`);
+  wake();
+}
+
 // Adds the ready label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without the session or needs-human label, readyIssues on, the repository watched and the host login able to push there, since the
 // watcher starts only on a label set with write access. Else it prints each failed check and adds nothing.
@@ -1079,6 +1086,7 @@ async function main(c: Command) {
     case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
     case 'take': case 'release': return take(c.name, c.task);
+    case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);
     case 'answer': return answer(c);
     case 'ready-check': {

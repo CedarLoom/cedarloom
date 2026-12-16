@@ -19,7 +19,7 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, JOBS, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, repoConfig, repositoryOf, sameLabel, type Status, TASKS, trackerOf, unlabel, VERSION, writeJson } from './common.mts';
+import { addLabel, ALERTS, append, type Candidate, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, repoConfig, repositoryOf, sameLabel, type Status, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, SERVER_ERROR, workerArgs } from './starts.mts';
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
@@ -232,7 +232,7 @@ export function setAside(job: Job, jobs: Job[], hours: number) {
   if (!job.limited) { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${at}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
   job.waitedOut = true;
   ended(job, null, null);
-  writeJson(JOBS, jobs);
+  writeJobs(jobs);
   log(`${at}: worker ${job.job} set aside after ${hours} hours of waits (caps.waits); its worktree and branch stay, its slots are free`);
 }
 // Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A worker and a job that ended have no hours.
@@ -333,7 +333,7 @@ export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config[
   ended(job, 'limit', null);
   job.limited = true;
   wait(job, 'limit', now);
-  writeJson(JOBS, jobs);
+  writeJobs(jobs);
   log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent} until ${until}`);
 }
 // Each job that waits after its usage limit continues as a new run on the next candidate with room, by the role it started on
@@ -387,7 +387,7 @@ export function continueLimited(poll: Poll) {
       poll.running.add(live(next));
       if (next.conflict) poll.merging.add(next.repo.toLowerCase());
       poll.started[c.agent] = (poll.started[c.agent] ?? 0) + 1;
-      writeJson(JOBS, poll.jobs);
+      writeJobs(poll.jobs);
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.agent} ${c.model}${leftOf(out)}`);
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
       try {
@@ -408,7 +408,7 @@ export function continueLimited(poll: Poll) {
       // Its failed end replaces the limit end.
       job.stuck = true;
       delete job.outcome;
-      writeJson(JOBS, poll.jobs);
+      writeJobs(poll.jobs);
       note(poll, at, `worker ${job.job} not continued, it ends as failed: ${message(e)}`, 'error');
     }
   }

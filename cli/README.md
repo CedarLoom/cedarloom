@@ -94,6 +94,13 @@ Hands a task you took back to the watcher, prints one line and wakes the watcher
 - The next poll goes on from the job's status. Text written on its pull request while you held it counts.
 - It refuses a task not taken.
 
+### `cedarloom cancel <owner/repo#n>`
+
+Ends one task's running or waiting watcher job without stopping the other workers, records its `stopped` outcome in `tasks.jsonl`, clears any `taken.json` entry for it, prints one line and wakes the watcher.
+
+- Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs.
+- If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
+
 ### `cedarloom overview [--json] [--since <time>]`
 
 What the watcher does, as plain tables for an 80-column terminal: long titles cut, the URL last, and the titles or the watcher's reason on an indented line under each row.
