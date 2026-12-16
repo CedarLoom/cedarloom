@@ -953,7 +953,7 @@ test('config: known models and efforts per agent print in config show --json and
 test('config: --hook emits the active capability line across all agents and writes CEDARLOOM_ACTIVE=1 to CLAUDE_ENV_FILE on claude only', () => {
   const version = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).version;
   const at = setup({ user: { features: { away: false, kaizen: true }, providers: { issues: 'linear' } } });
-  const expectedLine = `CedarLoom: active (v${version}; skills: assistant, audit, backlog, kaizen, maintain, research, scout, setup, spec, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
+  const expectedLine = `CedarLoom: active (v${version}; skills: assistant, setup, workflow; tracker: linear; features: rules, guard, scores, kaizen)`;
   for (const agent of ['claude', 'codex', 'antigravity', 'opencode']) {
     const envFile = join(at.project, `${agent}.env`);
     const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], {
@@ -991,6 +991,6 @@ test('config: --capabilities prints resolved capabilities as JSON without extern
     version,
     features: { rules: true, guard: true, away: true, scores: true, judge: false, bench: true, kaizen: false },
     providers: { repository: 'github', issues: 'gitlab' },
-    skills: ['assistant', 'audit', 'away', 'backlog', 'kaizen', 'maintain', 'research', 'scout', 'setup', 'spec', 'workflow'],
+    skills: ['assistant', 'away', 'setup', 'workflow'],
   });
 });

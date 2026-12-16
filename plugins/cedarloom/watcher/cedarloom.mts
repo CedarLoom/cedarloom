@@ -28,6 +28,7 @@ import { type Flow, type Risk } from '../core/flow.mts';
 import { formatQuestion, parseQuestion, QUESTION, quote, type Question } from '../core/question.mts';
 import { budget, calls, hosted, onRateLimit, provider as registered, REPO_NAME, unguarded, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
+import { resolveSkillFile, skillsVersion } from '../core/skills.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, readings as hostReadings, reserved, type HostConfig, type Machine } from './capacity.mts';
@@ -147,7 +148,7 @@ const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.ur
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
-const KAIZEN = fileURLToPath(new URL('../skills/kaizen/scripts/kaizen.mts', import.meta.url));
+const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
 const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
 const COMMIT = /^[0-9a-f]{40}$/;
 const DIR = join(stateFolder(), 'watcher');
@@ -2586,7 +2587,12 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     }
     // A run held by a pause starts once on the first poll after the resume.
     if (isPaused(cfg, repo)) { noteHeld(poll, at, `due, held: ${PAUSED}`); continue; }
-    const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
+    const skill = resolveSkillFile(run);
+    if (!skill) {
+      const pin = skillsVersion();
+      noteHeld(poll, at, `due, held: ${run} skill not found (install ${pin.package}@${pin.version} or ${pin.bundle}@${pin.marketplace})`);
+      continue;
+    }
     queueRun(poll, { repo, run, at, clone, base, build: r.models ? { candidates: r.models } : cfg.models.build, schedules: cfg.schedules, by: `its ${fired.by} trigger` }, () => {
       save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
       return runBrief({ repo, run, skill });

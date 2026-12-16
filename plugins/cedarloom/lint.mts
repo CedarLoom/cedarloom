@@ -2,13 +2,13 @@
 // Lints a repository's agent instruction files offline: skill, agent and command front matter keys, values and names, scorer files, dead
 // links, anchors, @imports and backticked paths, a CLAUDE.md beside an AGENTS.md it does not import, long files, package scripts
 // and package managers their commands name, and dangerous commands. It reads the files of `include` in .github/token-budget.json,
-// else the default instruction files (skills/audit/scripts/token-budget.mts), and the hooks of the project settings and of each plugin.
+// else the default instruction files (core/instruction-files.mts), and the hooks of the project settings and of each plugin.
 // Usage: node lint.mts [<repository folder>] [--json]   (USAGE below; exit 0 clean or only warnings, 1 errors, 2 usage error
 // or a failure such as git's)
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, prose, repoFiles, RULE, scope, SKILL, type Config } from './skills/audit/scripts/token-budget.mts';
+import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, prose, repoFiles, RULE, scope, SKILL, type Config } from './core/instruction-files.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
   checks the agent instruction files of the folder (the current one by default); --json prints

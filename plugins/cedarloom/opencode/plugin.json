@@ -60,49 +60,14 @@
       "autoinvoke": false
     },
     {
-      "name": "audit",
-      "description": "Audits instructions, docs, code or doc drift with file and line evidence; fix applies findings on approval. Use when asked, or before a cleanup or release.",
-      "autoinvoke": true
-    },
-    {
       "name": "away",
       "description": "Makes every session of the user's account on this machine work alone, refusing the question tool and plan mode until off or for a span; off asks up to 5 queued owner questions. Use when the user leaves the terminal, and with off on return, which runs in each project's clone.",
       "autoinvoke": false
     },
     {
-      "name": "backlog",
-      "description": "Cleans up a GitHub issue backlog on evidence: verifies issues against code and releases, maps duplicates and dependencies, refines issues and applies only approved changes. Use when asked in the repository's clone: before a release plan, after a stretch of development, or as recurring upkeep.",
-      "autoinvoke": false
-    },
-    {
-      "name": "kaizen",
-      "description": "Prints the watcher's task measures, headed by tokens per merged change, ranks the mishap log's causes and proposes changes for the user to decide. Use when asked, about once a week, and before and after a change to the workflow, its rules or the watcher.",
-      "autoinvoke": false
-    },
-    {
-      "name": "maintain",
-      "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository, from dead code and dependencies to tests, security, CI and docs drift, resuming from a coverage ledger. Use when asked, on a clean working tree; a run nobody can answer audits only.",
-      "autoinvoke": false
-    },
-    {
-      "name": "research",
-      "description": "Researches a question or items, citing a source and a confidence per claim. Use when asked to research, compare options or survey sources.",
-      "autoinvoke": true
-    },
-    {
-      "name": "scout",
-      "description": "Reports upstream changes in a repository's tools and dependencies. Use when asked to scout releases, weekly, or before planning.",
-      "autoinvoke": true
-    },
-    {
       "name": "setup",
       "description": "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode: runs `cedarloom setup` for the user config and labels, then offers AGENTS.md, an issue template, a dev container and release config. Use when asked to set up, onboard, update or audit a project's agent setup.",
       "autoinvoke": false
-    },
-    {
-      "name": "spec",
-      "description": "Settles a task with the user and writes its spec: goal, scope, risk, steps, acceptance. Use when a task's goal, scope or risk is open.",
-      "autoinvoke": true
     },
     {
       "name": "workflow",
