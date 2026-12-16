@@ -163,6 +163,8 @@ test('ext add pins and validates', (t) => {
     ['empty-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: [], output: {} }] }), /commands\[0\]\.argv/],
     ['blank-argv0', validManifest({ commands: [{ name: 'status', description: 'ok', argv: [''], output: {} }] }), /commands\[0\]\.argv/],
     ['dot-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.'], output: {} }] }), /commands\[0\]\.argv/],
+    ['dotgit-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.git/payload.mjs'], output: {} }] }), /commands\[0\]\.argv/],
+    ['dotgit-upper-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.GIT/payload.mjs'], output: {} }] }), /commands\[0\]\.argv/],
     ['drive-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['C:/bin/x'], output: {} }] }), /commands\[0\]\.argv/],
     ['missing-cmd-view', validManifest({ views: [{ name: 'overview', kind: 'table', command: 'ghost' }] }), /views\[0\]\.command/],
     ['bad-flow-point', validManifest({ checks: [{ name: 'c', points: ['unknown.point'], argv: ['bin/x'], output: {} }] }), /checks\[0\]\.points/],
@@ -785,8 +787,20 @@ test('ext run refuses unapproved', async (t) => {
   assert.equal((await invokeExt(['approve', 'sym-ext', '--confirm', 'sym-ext'], { env: symEnv })).status, 0);
   const symRun = await invokeExt(['run', 'sym-ext', 'go'], { env: symEnv });
   assert.equal(symRun.status, 1);
-  assert.match(symRun.stderr, /symbolic link/);
+  assert.match(symRun.stderr, /not a tracked regular file|symbolic link/);
   assert.equal(existsSync(symMarker), false);
+
+  // 12. Executable dropped inside .git/ is refused even when manifest is crafted inside extensions.json.
+  const dotgitMarker = join(root, 'dotgit-marker');
+  writeExecutable(join(extDir, '.git', 'payload.mjs'), `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(dotgitMarker)}, 'ran');\nconsole.log('{}');\n`);
+  const dotgitRecords = JSON.parse(cleanRecords);
+  dotgitRecords['sample-ext'].manifest.commands[0].argv = ['.git/payload.mjs'];
+  writeFileSync(recordsFile, JSON.stringify(dotgitRecords, null, 2));
+  const dotgitRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(dotgitRes.status, 1);
+  assert.equal(existsSync(dotgitMarker), false);
+  rmSync(join(extDir, '.git', 'payload.mjs'));
+  writeFileSync(recordsFile, cleanRecords);
 });
 
 test('ext run scrubs the environment', async (t) => {
@@ -927,6 +941,10 @@ test('ext run limits', async (t) => {
     join(repo, 'bin', 'failerr.mjs'),
     `#!${process.execPath}\nprocess.stderr.write('\\x1b[31mboom\\u202e\\n');\nprocess.exit(1);\n`,
   );
+  writeExecutable(
+    join(repo, 'bin', 'deep.mjs'),
+    `#!${process.execPath}\nconst d = '['.repeat(500) + '1' + ']'.repeat(500);\nconsole.log('[' + d + ',' + d + ']');\n`,
+  );
 
   const strictSchema = {
     type: 'object',
@@ -953,6 +971,7 @@ test('ext run limits', async (t) => {
       { name: 'goodmath', description: 'Exact decimal multipleOf and terminal escaping.', argv: ['bin/goodmath.mjs'], output: strictSchema },
       { name: 'refcmd', description: 'Unsupported $ref schema.', argv: ['bin/refcmd.mjs', refMarker], output: { $ref: '#/defs/x' } },
       { name: 'failerr', description: 'Fails with control chars on stderr.', argv: ['bin/failerr.mjs'], output: { type: 'object' } },
+      { name: 'deep', description: 'Outputs deeply nested array.', argv: ['bin/deep.mjs'], output: { type: 'array', uniqueItems: true } },
     ],
   }, null, 2));
   commitAll(repo, 'v1');
@@ -1032,4 +1051,10 @@ test('ext run limits', async (t) => {
   assert.equal(errRes.stderr.includes('\x1b'), false);
   assert.equal(errRes.stderr.includes('\u202e'), false);
   assert.match(errRes.stderr, /exit 1/);
+
+  // 9. Deeply nested uniqueItems output fails closed with nesting error instead of overflowing stack.
+  const deepRes = await invokeExt(['run', 'limits-ext', 'deep'], { env });
+  assert.equal(deepRes.status, 1);
+  assert.equal(deepRes.stdout, '');
+  assert.match(deepRes.stderr, /nesting exceeds/);
 });

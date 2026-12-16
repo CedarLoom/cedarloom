@@ -65,7 +65,7 @@ export const inFolder = (v: unknown) =>
   && !v.startsWith('/')
   && !/^[A-Za-z]:/.test(v)
   && !v.endsWith('/')
-  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..');
+  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..' && part.toLowerCase() !== '.git');
 
 const argvRule = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && !s.includes('\0')) && inFolder(v[0]);
 const pointsRule = (v: unknown) =>

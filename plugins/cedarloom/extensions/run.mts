@@ -30,9 +30,11 @@ type ApprovedExtension = {
   realFolder: string;
   commit: string;
   manifest: Record<string, unknown>;
+  localGit: (...args: string[]) => string;
 };
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((a) => typeof a === 'string');
 
 // Reads a regular JSON file without following symlinks or blocking on FIFOs, capped in size. Returns undefined on ENOENT.
 function readRegularJsonFile(filePath: string, label: string): unknown {
@@ -127,7 +129,9 @@ function verifyApprovedExtension(store: string, id: string, git: string): Approv
     ['core.untrackedCache', 'false'],
     ['core.ignoreStat', 'false'],
     ['core.sparseCheckout', 'false'],
-    ...(process.platform !== 'win32' ? [['core.filemode', 'true'] as [string, string]] : []),
+    ...(process.platform !== 'win32'
+      ? [['core.filemode', 'true'] as [string, string], ['core.symlinks', 'true'] as [string, string]]
+      : []),
   ];
   const gitEnv: Record<string, string | undefined> = {
     GIT_DIR: gitDir,
@@ -226,15 +230,37 @@ function verifyApprovedExtension(store: string, id: string, git: string): Approv
     throw new Error(`${id} stored manifest does not match approved commit ${approvedCommit}`);
   }
 
-  return { realFolder, commit: approvedCommit, manifest };
+  return { realFolder, commit: approvedCommit, manifest, localGit };
 }
 
-// Walks each relative path segment of programRel inside realFolder, rejecting any symbolic link and ensuring a regular file.
-function verifyExecutableInFolder(realFolder: string, programRel: string): string {
+// Walks each relative path segment of programRel inside realFolder, rejecting .git segments and symbolic links,
+// and verifies the exact path is a tracked regular blob in approvedCommit.
+function verifyExecutableInFolder(
+  realFolder: string,
+  approvedCommit: string,
+  localGit: (...args: string[]) => string,
+  programRel: string,
+): string {
   if (!inFolder(programRel)) throw new Error(`executable path is not strictly inside the extension folder: ${escaped(programRel)}`);
+  let treeEntry: string;
+  try {
+    treeEntry = localGit('ls-tree', '-z', approvedCommit, '--', programRel);
+  } catch (e) {
+    throw new Error(`cannot verify executable ${escaped(programRel)} in approved commit: ${gitStderr(e)}`);
+  }
+  const treeParts = treeEntry.split('\0').filter(Boolean);
+  const blobMatch = treeParts.length === 1
+    ? /^(100644|100755) blob ([0-9a-f]{40}|[0-9a-f]{64})\t([\s\S]+)$/.exec(treeParts[0]!)
+    : null;
+  if (!blobMatch || blobMatch[3] !== programRel) {
+    throw new Error(`executable ${escaped(programRel)} is not a tracked regular file in approved commit ${approvedCommit}`);
+  }
   const parts = programRel.split('/');
   let cur = realFolder;
   for (let i = 0; i < parts.length; i++) {
+    if (parts[i]!.toLowerCase() === '.git') {
+      throw new Error(`executable path ${escaped(programRel)} must not enter .git`);
+    }
     cur = join(cur, parts[i]!);
     let st;
     try {
@@ -320,18 +346,18 @@ function runExtensionEntry(
     });
 
     let settled = false;
+    let exited = false;
     const stdoutChunks: Buffer[] = [];
     let stdoutBytes = 0;
     const stderrChunks: Buffer[] = [];
     let stderrBytes = 0;
 
     const killGroup = () => {
-      if (child.pid) {
-        try {
-          process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          // process group already ended
-        }
+      if (exited || !child.pid) return;
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        // process group already ended
       }
     };
     const destroyStreams = () => {
@@ -379,9 +405,10 @@ function runExtensionEntry(
       failRun(`extension ${id} command ${commandName} could not start: ${escaped(err.message)}`);
     });
 
-    // Kill any lingering child processes in the group as soon as the main child exits.
+    // Kill any lingering child processes in the group once at exit, then mark exited so a recycled PID/PGID is never signaled later.
     child.on('exit', () => {
       killGroup();
+      exited = true;
     });
 
     child.on('close', (code, signal) => {
@@ -390,28 +417,32 @@ function runExtensionEntry(
       clearTimeout(timer);
       killGroup();
 
-      if (signal !== null || code !== 0) {
-        const rawErr = Buffer.concat(stderrChunks).toString('utf8').trim();
-        const detail = rawErr ? `: ${escaped(rawErr)}` : '';
-        rejectRun(new Error(`extension ${id} command ${commandName} failed (${signal ? `signal ${signal}` : `exit ${code}`})${detail}`));
-        return;
-      }
-
-      const rawOut = Buffer.concat(stdoutChunks).toString('utf8');
-      let parsed: unknown;
       try {
-        parsed = JSON.parse(rawOut);
-      } catch (e) {
-        rejectRun(new Error(`extension ${id} command ${commandName} output is not valid JSON: ${escaped((e as Error).message)}`));
-        return;
-      }
+        if (signal !== null || code !== 0) {
+          const rawErr = Buffer.concat(stderrChunks).toString('utf8').trim();
+          const detail = rawErr ? `: ${escaped(rawErr)}` : '';
+          rejectRun(new Error(`extension ${id} command ${commandName} failed (${signal ? `signal ${signal}` : `exit ${code}`})${detail}`));
+          return;
+        }
 
-      const errs = validateSchema(outputSchema, parsed);
-      if (errs.length) {
-        rejectRun(new Error(`extension ${id} command ${commandName} output failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`));
-        return;
+        const rawOut = Buffer.concat(stdoutChunks).toString('utf8');
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawOut);
+        } catch (e) {
+          rejectRun(new Error(`extension ${id} command ${commandName} output is not valid JSON: ${escaped((e as Error).message)}`));
+          return;
+        }
+
+        const errs = validateSchema(outputSchema, parsed);
+        if (errs.length) {
+          rejectRun(new Error(`extension ${id} command ${commandName} output failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`));
+          return;
+        }
+        resolveRun(parsed);
+      } catch (err) {
+        rejectRun(err instanceof Error ? err : new Error(escaped(String(err))));
       }
-      resolveRun(parsed);
     });
   });
 }
@@ -442,7 +473,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
 
   const argv = own(entry, 'argv');
   const outputSchema = own(entry, 'output');
-  if (!Array.isArray(argv) || argv.length === 0 || !argv.every((a) => typeof a === 'string') || !isObject(outputSchema)) {
+  if (!isStringArray(argv) || argv.length === 0 || !isObject(outputSchema)) {
     throw new Error(`${id} command ${commandName} has an invalid manifest entry`);
   }
 
@@ -452,7 +483,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
     throw new Error(`extension ${id} command ${commandName} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
   }
 
-  const realProgram = verifyExecutableInFolder(verified.realFolder, argv[0]!);
+  const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(store, id, verified.manifest);
 
   return runExtensionEntry(
@@ -460,7 +491,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
     commandName,
     verified.realFolder,
     realProgram,
-    argv.slice(1) as string[],
+    argv.slice(1),
     outputSchema,
     settings,
     { timeoutMs, maxOutputBytes, env: opts.env ?? process.env },

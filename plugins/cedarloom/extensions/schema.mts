@@ -31,21 +31,60 @@ function compileRegex(pattern: string): RegExp | null {
   }
 }
 
-// JSON Schema value equality: -0 equals 0, arrays compare element-wise, plain objects compare own keys.
-function jsonEqual(a: unknown, b: unknown): boolean {
+// JSON Schema value equality with a depth cap: -0 equals 0, arrays compare element-wise, plain objects compare own keys.
+// Returns 'too-deep' when nesting exceeds MAX_DEPTH so callers fail closed without throwing RangeError.
+function jsonEqual(a: unknown, b: unknown, depth = 0): boolean | 'too-deep' {
+  if (depth > MAX_DEPTH) return 'too-deep';
   if (a === b) return true;
   if (typeof a !== typeof b || a === null || b === null) return false;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((v, i) => jsonEqual(v, b[i]));
+    for (let i = 0; i < a.length; i++) {
+      const eq = jsonEqual(a[i], b[i], depth + 1);
+      if (eq !== true) return eq;
+    }
+    return true;
   }
   if (isObject(a) && isObject(b)) {
     const keysA = Object.keys(a);
     const keysB = Object.keys(b);
     if (keysA.length !== keysB.length) return false;
-    return keysA.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k], b[k]));
+    for (const k of keysA) {
+      if (!Object.hasOwn(b, k)) return false;
+      const eq = jsonEqual(a[k], b[k], depth + 1);
+      if (eq !== true) return eq;
+    }
+    return true;
   }
   return false;
+}
+
+// Canonical depth-capped serialization for O(n) uniqueItems checks (sorted own keys, -0 normalized to 0).
+function canonicalKey(v: unknown, depth = 0): string | null {
+  if (depth > MAX_DEPTH) return null;
+  if (v === null) return 'null';
+  if (typeof v === 'number') return Object.is(v, -0) ? '0' : JSON.stringify(v);
+  if (typeof v === 'boolean' || typeof v === 'string') return JSON.stringify(v);
+  if (Array.isArray(v)) {
+    const parts: string[] = [];
+    for (const item of v) {
+      const key = canonicalKey(item, depth + 1);
+      if (key === null) return null;
+      parts.push(key);
+    }
+    return `[${parts.join(',')}]`;
+  }
+  if (isObject(v)) {
+    const keys = Object.keys(v).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const parts: string[] = [];
+    for (const k of keys) {
+      const key = canonicalKey(v[k], depth + 1);
+      if (key === null) return null;
+      parts.push(`${JSON.stringify(k)}:${key}`);
+    }
+    return `{${parts.join(',')}}`;
+  }
+  return null;
 }
 
 // Exact decimal representation { mantissa, exp } where value === mantissa * 10^exp, for overflow-free exact multipleOf checks.
@@ -223,13 +262,23 @@ function validateNode(schema: Record<string, unknown>, value: unknown, path: str
     if (!types.some((t) => matchesType(value, t))) errors.push(`${path}: expected one of ${types.join(', ')}`);
   }
 
-  if (Object.hasOwn(schema, 'const') && !jsonEqual(value, schema['const'])) {
-    errors.push(`${path}: must equal const value`);
+  if (Object.hasOwn(schema, 'const')) {
+    const eq = jsonEqual(value, schema['const'], depth);
+    if (eq === 'too-deep') errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
+    else if (!eq) errors.push(`${path}: must equal const value`);
   }
 
   const en = own(schema, 'enum');
-  if (Array.isArray(en) && !en.some((item) => jsonEqual(value, item))) {
-    errors.push(`${path}: must be one of the allowed enum values`);
+  if (Array.isArray(en)) {
+    let matched = false;
+    let tooDeep = false;
+    for (const item of en) {
+      const eq = jsonEqual(value, item, depth);
+      if (eq === 'too-deep') { tooDeep = true; break; }
+      if (eq) { matched = true; break; }
+    }
+    if (tooDeep) errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
+    else if (!matched) errors.push(`${path}: must be one of the allowed enum values`);
   }
 
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -246,7 +295,7 @@ function validateNode(schema: Record<string, unknown>, value: unknown, path: str
   }
 
   if (typeof value === 'string') {
-    const len = [...value].length;
+    const len = Array.from(value).length;
     const minLen = own(schema, 'minLength');
     if (isNonNegInt(minLen) && len < minLen) errors.push(`${path}: length must be >= ${minLen}`);
     const maxLen = own(schema, 'maxLength');
@@ -264,13 +313,19 @@ function validateNode(schema: Record<string, unknown>, value: unknown, path: str
     const maxItems = own(schema, 'maxItems');
     if (isNonNegInt(maxItems) && value.length > maxItems) errors.push(`${path}: must have at most ${maxItems} items`);
     if (own(schema, 'uniqueItems') === true) {
-      let dup = false;
-      for (let i = 0; i < value.length && !dup; i++) {
-        for (let j = i + 1; j < value.length; j++) {
-          if (jsonEqual(value[i], value[j])) { dup = true; break; }
+      const seen = new Set<string>();
+      for (const item of value) {
+        const key = canonicalKey(item, depth + 1);
+        if (key === null) {
+          errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
+          break;
         }
+        if (seen.has(key)) {
+          errors.push(`${path}: items must be unique`);
+          break;
+        }
+        seen.add(key);
       }
-      if (dup) errors.push(`${path}: items must be unique`);
     }
     const prefixItems = own(schema, 'prefixItems');
     const prefixCount = Array.isArray(prefixItems) ? prefixItems.length : 0;
@@ -317,9 +372,10 @@ function validateNode(schema: Record<string, unknown>, value: unknown, path: str
 
     for (const k of keys) {
       let matched = false;
-      if (propsObj && Object.hasOwn(propsObj, k) && isObject(propsObj[k])) {
+      const propSchema = propsObj && Object.hasOwn(propsObj, k) ? propsObj[k] : undefined;
+      if (isObject(propSchema)) {
         matched = true;
-        validateNode(propsObj[k] as Record<string, unknown>, value[k], `${path}.${escaped(k)}`, depth + 1, errors);
+        validateNode(propSchema, value[k], `${path}.${escaped(k)}`, depth + 1, errors);
       }
       for (const [re, sub] of compiledPatterns) {
         if (re.test(k)) {
