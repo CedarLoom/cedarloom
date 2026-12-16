@@ -414,18 +414,27 @@ test('watcher: planned stops (stop, update, restart, handover, shutdown) record 
       env: { ...env, CEDARLOOM_SERVICE: 'launchd' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const exited = new Promise((resolve) => handoverSup.once('exit', resolve));
+    let handoverEnded = false;
+    const exited = new Promise((resolve) => handoverSup.once('exit', () => { handoverEnded = true; resolve(); }));
     supPid = handoverSup.pid;
     const chunks = [];
     handoverSup.stdout.on('data', (c) => { chunks.push(c); });
     handoverSup.stderr.on('data', (c) => { chunks.push(c); });
-    // Wait until the orphan watcher ended and the new supervisor started a replacement watcher.
-    await until(() => record().supervisor?.pid === handoverSup.pid && record().pid !== undefined && record().pid !== orphanPid);
-    assert.match(log(), /error ended: planned \(handover\) after \d+ s, 0 workers alive/);
-    // Wait until replacement watcher has logged started in handoverSup's output, then send SIGTERM to the service-managed supervisor -> planned (shutdown)
-    await until(() => Buffer.concat(chunks).toString('utf8').includes(' started\n'));
-    handoverSup.kill('SIGTERM');
-    await exited;
+    try {
+      // Wait until the orphan watcher ended and the new supervisor started a replacement watcher.
+      await until(() => record().supervisor?.pid === handoverSup.pid && record().pid !== undefined && record().pid !== orphanPid);
+      assert.match(log(), /error ended: planned \(handover\) after \d+ s, 0 workers alive/);
+      // Wait until replacement watcher has logged started in handoverSup's output, then send SIGTERM to the service-managed supervisor -> planned (shutdown)
+      await until(() => Buffer.concat(chunks).toString('utf8').includes(' started\n'));
+      handoverSup.kill('SIGTERM');
+      await until(() => handoverEnded);
+      assert.equal(handoverEnded, true, 'handover supervisor exited on SIGTERM');
+      await exited;
+    } finally {
+      if (!handoverEnded) {
+        try { handoverSup.kill('SIGKILL'); } catch { /* ended */ }
+      }
+    }
     const finalText = Buffer.concat(chunks).toString('utf8');
     assert.match(finalText, /error ended: planned \(shutdown\) after \d+ s, 0 workers alive/);
     const handoverRuns = runsOf(`${log()}${finalText}`, Date.now(), false);

@@ -4448,8 +4448,8 @@ async function superviseWatcher(level: LogLevel) {
   // one counts the time since as unwatched.
   const record = () => {
     const w = readJson<Watcher | null>(WATCHER, null);
-    const kept = left && isUp(left) ? { pid: left.pid, started: left.started } : {};
-    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), ...kept, supervisor: { ...selfProc, at }, level });
+    const kept = left && isUp(left) ? { pid: left.pid, started: left.started, ...(left.level === undefined ? {} : { level: left.level }) } : {};
+    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, ...kept, supervisor: { ...selfProc, at } });
   };
   record();
   try {
