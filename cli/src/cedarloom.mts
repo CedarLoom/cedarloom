@@ -1315,13 +1315,21 @@ function update() {
   }
   const tag = `v${version}`;
   const active = pluginAgent();
-  const hosts = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => h === active || (installOf(h) !== undefined && onPath(PLUGIN_AGENTS[h].program) !== undefined));
+  const installed = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => installOf(h) !== undefined);
+  const hosts = installed.length ? installed : [active];
   const latest = latestReleaseVersion();
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
   if (newerWaiting && allAtNpm) {
     console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); nothing installed`);
     return;
+  }
+  // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
+  const bins = new Map<PluginAgent, string>();
+  for (const host of hosts) {
+    const bin = onPath(PLUGIN_AGENTS[host].program);
+    if (!bin) throw new Error(`${PLUGIN_AGENTS[host].program} not found on PATH: cannot update ${PLUGIN_AGENTS[host].name}`);
+    bins.set(host, bin);
   }
   const watched = installOf(active) !== undefined;
   const running = watched && watcher('status')['running'] === true;
@@ -1332,9 +1340,10 @@ function update() {
   const endFirst = running && PLUGIN_AGENTS[active].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   for (const host of hosts) {
-    for (const { cmd: [file = '', ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
-      const out = run(file, args, { stdio: 'inherit' });
-      if (out.status !== 0 && !optional) throw new Error(`${file} ${args.join(' ')} failed`);
+    const bin = bins.get(host)!;
+    for (const { cmd: [, ...args], optional } of PLUGIN_AGENTS[host].update(tag)) {
+      const out = run(bin, args, { stdio: 'inherit', ...NPM_LIMITS });
+      if (out.status !== 0 && !optional) throw new Error(`${PLUGIN_AGENTS[host].program} ${args.join(' ')} failed`);
     }
   }
   updateCommand(npm, version);
@@ -1364,8 +1373,6 @@ const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 // Neither failure stops the update: the watcher still restarts.
 function updateCommand(npm: string, version: string) {
   if (version === VERSION) return;
-  // The version goes into npm's argv: a spec such as a git URL would install other code.
-  if (!/^\d+\.\d+\.\d+$/.test(version)) return warn(`the cedarloom command stays at ${VERSION}: ${printable(version)} is no release version`);
   const install = ['install', '--global', `${PACKAGE}@${version}`];
   const root = run(npm, ['root', '--global'], LIMITS);
   const folder = root.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';

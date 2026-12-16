@@ -404,4 +404,12 @@ test('backlog apply: blocked-by accepts non-numeric provider ids and rejects emp
   const r3 = applyPlan(plan([{ id: 'b3', issue: 5, kind: 'blocked-by', blocker: 2 }]), [], { gh: () => '', now, record: (e) => recorded.push(e), hosts: hosts('   ') });
   assert.deepEqual(r3.failed.map((f) => f.id), ['b3']);
   assert.match(r3.failed[0].why, /no issue id for acme\/app#2/);
+
+  // Preview still renders placeholders for GitHub add and remove blocked-by actions despite GitHub's numeric guard.
+  const shown = preview(plan([
+    { id: 'p1', issue: 5, kind: 'blocked-by', blocker: 2 },
+    { id: 'p2', issue: 5, kind: 'blocked-by', blocker: 2, unblock: true },
+  ]), []);
+  assert.match(shown[0].command, /issue_id=<id of acme\/app#2>/);
+  assert.match(shown[1].command, /dependencies\/blocked_by\/<id of acme\/app#2>/);
 });

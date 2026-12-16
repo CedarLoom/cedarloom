@@ -333,7 +333,7 @@ function rawScoreParts(t: Task, kinds: Map<Kind, number>, scores: boolean): RawP
   const timeRatio = hours === null ? 0 : clamp((25 - hours) / 24);
   const tokensRatio = tokens === null || !(usual + tokens) ? null : usual / (usual + tokens);
   const callsRatio = calls === null ? null : clamp(1 - calls / 10);
-  const median = Number.isFinite(usual) && usual > 0 ? Math.round(usual) : null;
+  const median = Number.isFinite(usual) ? Math.round(usual) : null;
   return [
     { name: 'merged', weight: 40, ratio: t.outcome === 'merged' ? 1 : 0, values: { outcome: t.outcome }, reason: t.outcome === 'merged' ? null : `outcome was ${t.outcome}` },
     { name: 'firstCi', weight: 10, ratio: firstCiRatio, values: { result: firstCi, rounds: t.phases.ci.length }, reason: firstCiRatio === null ? 'no CI rounds' : firstCiRatio === 1 ? null : `first CI round was ${firstCi}` },

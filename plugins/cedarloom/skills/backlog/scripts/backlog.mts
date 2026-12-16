@@ -220,13 +220,16 @@ function recorded(repo: string, fn: (issues: IssueProvider) => unknown, answer =
 // read only when the action runs, shows as a placeholder.
 export function preview(plan: Plan, log: LogEntry[]) {
   checkLog(plan, log);
+  const SENTINEL = '999999999999';
   return runOrder(plan.actions).map((a) => {
-    const id = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
-    const { args, input } = recorded(plan.repo, (issues) => act(issues, plan, a, id))[0]!;
+    const placeholder = a.kind === 'blocked-by' ? `<id of ${refOf(plan, a)}>` : '';
+    const recordedAct = recorded(plan.repo, (issues) => act(issues, plan, a, a.kind === 'blocked-by' ? SENTINEL : ''))[0]!;
+    const args = a.kind === 'blocked-by' ? recordedAct.args.map((arg) => arg.replaceAll(SENTINEL, placeholder)) : recordedAct.args;
+    const { input } = recordedAct;
     const status = a.approved !== true ? 'not approved' : log.some((e) => e.plan === plan.id && e.action === a.id && e.result === 'done') ? 'done before' : 'would run';
     const text = a.note;
     const note = text !== undefined ? recorded(plan.repo, (issues) => issues.comment(plan.repo, a.issue, markedText(plan, a, text)))[0] : undefined;
-    const lookup = a.kind === 'blocked-by' ? recorded(plan.repo, (issues) => blockerId(issues, plan, a), id)[0] : undefined;
+    const lookup = a.kind === 'blocked-by' ? recorded(plan.repo, (issues) => blockerId(issues, plan, a), placeholder)[0] : undefined;
     return { id: a.id, issue: a.issue, status, ...(note ? { note: { command: shell(note.args), stdin: note.input } } : {}), ...(lookup ? { lookup: shell(lookup.args) } : {}), command: shell(args), ...(input !== undefined ? { stdin: input } : {}) };
   });
 }

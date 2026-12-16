@@ -1593,6 +1593,9 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
   }
 }
 
+// VENDOR_MODEL excluding LOW suffixes (minimal, low, ignoring case), as modelOnAgent checks Antigravity models and OpenCode efforts.
+const VENDOR_MODEL_NOT_LOW = `^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][Oo][Ww])$)${VENDOR_MODEL.source.slice(1)}`;
+
 // Known models, valid effort levels and accepted name patterns per supported agent, as modelOnAgent checks them.
 // For codex and antigravity, models takes the agent's live list when already read and non-empty (excluding low-effort antigravity
 // slugs), else the default grades' models from models.json.
@@ -1606,8 +1609,8 @@ function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined
   return {
     claude: { models: [...MODELS], efforts: [...EFFORTS] },
     codex: { models: listed('codex'), efforts: [...CODEX_EFFORTS], modelPattern: VENDOR_MODEL.source },
-    antigravity: { models: listed('antigravity', (m) => !LOW.test(m)), efforts: [], modelPattern: VENDOR_MODEL.source },
-    opencode: { models: [], efforts: null, modelPattern: OPENCODE_MODEL.source, effortPattern: VENDOR_MODEL.source },
+    antigravity: { models: listed('antigravity', (m) => !LOW.test(m)), efforts: [], modelPattern: VENDOR_MODEL_NOT_LOW },
+    opencode: { models: [], efforts: null, modelPattern: OPENCODE_MODEL.source, effortPattern: VENDOR_MODEL_NOT_LOW },
   };
 }
 

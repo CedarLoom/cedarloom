@@ -935,10 +935,16 @@ test('config: known models and efforts per agent print in config show --json and
     assert.equal(typeof table.codex.modelPattern, 'string');
     assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-high']);
     assert.deepEqual(table.antigravity.efforts, []);
-    assert.equal(typeof table.antigravity.modelPattern, 'string');
+    const agyModel = new RegExp(table.antigravity.modelPattern);
+    assert.equal(agyModel.test('gemini-4-neon-high'), true);
+    assert.equal(agyModel.test('gemini-4-low'), false);
+    assert.equal(agyModel.test('gemini-4-MINIMAL'), false);
     assert.deepEqual(table.opencode.models, []);
     assert.equal(table.opencode.efforts, null);
     assert.equal(typeof table.opencode.modelPattern, 'string');
-    assert.equal(typeof table.opencode.effortPattern, 'string');
+    const ocEffort = new RegExp(table.opencode.effortPattern);
+    assert.equal(ocEffort.test('high'), true);
+    assert.equal(ocEffort.test('low'), false);
+    assert.equal(ocEffort.test('Minimal'), false);
   }
 });
