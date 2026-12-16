@@ -12,7 +12,7 @@ import type { Kind } from './choices.mts';
 import type { OwnerAsk } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
-import { choiceIn, formatQuestion, parseQuestion, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
+import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/repository/contract.mts';
@@ -66,8 +66,6 @@ export const startedLine = (f: FollowUp, files: string[]) => `${'n' in f ? `foll
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
 const UNSIGNED = 'unsigned commits';
-// The heading of the comment that posts a worker's question; it marks why the watcher set needs-owner, so a reply can lift it (replies).
-export const QUESTION = 'CedarLoom follow-up question:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
 const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string, followUps: number) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${NEEDS_OWNER}\`, and it merges by its usual rules once green; or merge or close it yourself.`;

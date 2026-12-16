@@ -131,12 +131,53 @@ Adds the ready label (`readyIssues.label` of the repository's config, as the wat
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
+### `cedarloom answer <owner/repo#n> <letter> [<text>] [--question <id>]`
+
+Reads the newest CedarLoom question on an open pull request or issue again from GitHub, validates the option letter through the installed plugin's question script, posts the choice as your gh login without the agent line, and wakes the watcher.
+
+- Without `<text>`, it posts the uppercase letter (`B`); with single-line text, `<letter>. <text>`; with multi-line text, `<letter>` followed by a blank line and `<text>`.
+- `--question <id>` checks that the newest CedarLoom question matches that comment or issue id, database id, URL or timestamp, and refuses when a newer question exists.
+- It refuses with exit 1 and posts nothing when the pull request or issue is not open, `needs-owner` is no longer on, your gh login lacks write access, no CedarLoom question by your login exists, `needs-owner` was removed after that question and added again for another reason, your login or the repository owner already replied after it, `<letter>` is not an option of that question (or its label holds `<`), or `<text>` holds the agent line.
+- Unknown flags are refused as usage errors (exit 2) so a mistyped flag is never posted as text; pass `--` before text that starts with `-`.
+
+### `cedarloom ready-check <file> [--red-first]`
+
+Runs the plugin's `text.mts ready` on the issue body file and forwards its output and exit code: 0 when ready, 1 on spec failures, 2 on usage or file errors.
+
+- With `--red-first`, once the text rules pass, runs each `Check:` command in a detached worktree of `origin/HEAD` and exits 1 when every check already passes or one exceeds 60 seconds.
+
 ### `cedarloom issue new <owner/repo> <file>`
 
 Files one issue in the repository from the file: its first line, without a heading's `#`, is the title, and the lines after it are the body.
 
 - The body must pass the plugin's ready check of a spec (`text.mts ready`: a Size of S or M, 1 to 4 Done when items each with its `Check:` command, within the word cap, no open question or HTML comment); else the command prints the failures, exits 1 and files nothing.
 - It prints the new issue as `<owner/repo>#<n>` and adds no label: `cedarloom ready` adds the ready label.
+
+### `cedarloom issue view <ref> [--json]`
+
+Reads an issue, its comments and its blockers through the configured `IssueProvider` (`github`, `linear`, `jira`, `gitlab`, `gitea`, `forgejo` or `azure`) via the plugin's `issue.mts`.
+
+- `<ref>` is `<repo>#<n>` (`owner/repo#42`, `group/sub/project#42`, `org/project/repo#42`) or `<KEY>-<n>` (`ENG-42`, `PROJ-42`).
+- `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`.
+
+### `cedarloom issue edit <ref> [options]`
+
+Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`: `--title <text>`, `--body <text>` or `--body-file <file>`, repeatable `--add-label <name>` and `--remove-label <name>`, and `--milestone <name>` or `--clear-milestone`, with optional `--json`.
+
+- Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`) with exit 2 and enforces the guard's body-edit and GitLab quick-action rules while `features.guard` is on.
+
+### `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]`
+
+Creates one issue per draft file (first line the title, rest the body) in the repository of `<ref>` through the configured `IssueProvider` via the plugin's `issue.mts`.
+
+- `--chain` marks each created issue as blocked by the previous one; `--block-parent` marks `<ref>` as blocked by each created issue.
+- Refuses owner-only labels in `--label` with exit 2 and validates all draft files before creating any issue.
+
+### `cedarloom issue block <ref> <blocker> [--remove] [--json]`
+
+Adds (or with `--remove`, removes) a blocked-by dependency on `<ref>` pointing to `<blocker>` (another `<ref>`, or a bare issue number in the same repository) through the configured `IssueProvider` via the plugin's `issue.mts`.
+
+- Refuses self-blocking with exit 2.
 
 ### `cedarloom watch add <owner>`
 
@@ -204,17 +245,18 @@ Takes an issue out of the queue and wakes the watcher.
 
 ### `cedarloom update`
 
-Updates the plugin in the plugin agent (`pluginAgent`): `claude plugin marketplace update cedarloom` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace upgrade cedarloom` and `codex plugin add cedarloom@cedarloom`, or, as Antigravity has no update command, `agy plugin install` again. Then it restarts a running watcher with the new version.
+Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if everything installed is already at the npm version, `cedarloom update` installs nothing and says the release waits for npm.
 
+- It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
 - It names each worker or scheduled run that `list` shows as `running`, `paused` or `needs-you`: they keep running, and the restarted watcher picks them up from its state.
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
-- Antigravity's install replaces the folder the watcher runs from, so with `antigravity` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
-- Before the restart it installs the command itself at the plugin's new version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command. npm serves a release a few minutes after it is published: until then the install fails, the update says so and exits 1, and running `cedarloom update` again installs it.
+- Antigravity's install replaces the folder the watcher runs from, so with `antigravity` as `pluginAgent` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
+- Before the restart it installs the command itself at the npm version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command.
 
 ### `cedarloom config schema --json`
 
-Prints the JSON Schema of every config key from the plugin's loader: its form, default and description, `x-scopes` (the scopes `config set --scope` writes it in), `x-on-only` (a feature a project config only turns on), `x-project` (the project config's form, for each key the project config also holds) and `x-effect` (a list of `security` and `merging`), described in [Keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys).
+Prints the JSON Schema of every config key from the plugin's loader: its form, default and description, `x-scopes` (the scopes `config set --scope` writes it in), `x-on-only` (a feature a project config only turns on), `x-project` (the project config's form, for each key the project config also holds), `x-effect` (a list of `security` and `merging`) and top-level `x-agents` (known models and valid effort levels per agent), described in [Keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys).
 
 ### `cedarloom config show [--json]`
 
@@ -222,6 +264,7 @@ The config for the current folder, as the loader resolves it: the files it read,
 
 - `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `readyIssues.enabled`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
 - `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
+- `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It also names the repository of the local layer in `repo`.
 
 ### `cedarloom config compare`
@@ -259,12 +302,12 @@ Checks the plugin's install, its setup on this machine and each agent's hooks, t
   - the plugin's install in the plugin agent (`pluginAgent`), which its line names, and its version;
   - the gh login;
   - the Claude Code version against the plugin's minimum (`engines.claude-code`);
-  - the cswap accounts (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while cswap is not on the PATH or `host.json` sets `usage.enabled` to `false`);
+  - the cswap accounts through the plugin's accounts provider (one with `usageStatus` `relogin_required` or `no_credentials` fails; skipped while `accounts.claude` is `signed-in`, cswap is not on the PATH, or `host.json` sets `usage.enabled` to `false`);
   - free disk in the home folder against the watcher's 20 GiB floor;
   - the user config;
   - the heartbeat: a `note` line while the user config sets no `notify.heartbeat`; else the time of the watcher's last ping and whether it was sent, from `heartbeat.json` in its state folder, which fails when it was not sent, with `watcher.log` saying why and is skipped before the first ([Heartbeat](../docs/watcher/scheduled.md#heartbeat));
   - the repository and issue providers of the user config, and of each repository whose `repos` entry names its own, each marked `(experimental)` where it is ([Config](../docs/watcher/config.md#keys)); a repository's line fails when the loader refuses its config, and the first line when the installed plugin's loader prints no providers;
-  - each agent's usage lines with their source (Claude's per cswap account from the plugin's usage reader while cswap is on the PATH, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
+  - each agent's usage lines with their source (Claude's per cswap account from the plugin's accounts provider while `accounts.claude` resolves to `cswap`, which fails when they cannot be read, as the watcher then holds Claude starts; else the user config's `usage.lines` or the default; skipped while `host.json` sets `usage.enabled` to `false`);
   - a `note` line naming each worker agent (`claude`, `codex`, `antigravity`) that the plugin's usage reader finds signed in (an active account read ok) but the user config's `agents` lacks, where no graded role runs, with the `config set agents` command that adds it (none while `usage.enabled` is `false`);
   - a ruleset in each repository the user config names, counted for all of them in one GitHub query per 50 repositories (a `note` line where a private repository without one answers a second read, of its rulesets alone, with GitHub's 403 upgrade message: GitHub Free shows no rulesets of a private repository);
   - the watcher;
@@ -388,11 +431,17 @@ Runs the plugin's `skills/kaizen/scripts/improve.mts report` and prints the caus
 - It reads `improvements.jsonl` and, with one `gh issue list`, the `cl:from-improve` plan that holds each cause's title in CedarLoom/cedarloom.
 - A refusal of the script is printed and exits 1.
 
+### `cedarloom kaizen improve <read|group|rank|file|report> [args...]`
+
+Runs the plugin's `skills/kaizen/scripts/improve.mts` backend (`read`, `group`, `rank`, `file`, `report` or `--help`) and forwards all arguments, output and exit code directly.
+
+- `read`, `group`, `rank` and `file` require `features.kaizen` on in the user config; `report` reads `improvements.jsonl` regardless of the switch.
+
 ### `cedarloom lint [<path>] [--json]`
 
 Runs the plugin's `lint.mts` over the agent instruction files of the repository folder (the current folder by default), offline: the files of `include` in its `.github/token-budget.json`, else CLAUDE.md, AGENTS.md, `.claude/` rules, skills, agents and commands, plugin skills and agents and `docs/agents/`.
 
-- It also checks each `scorers/<slug>/scorer.md` file, as in `.cedarloom/scorers/`, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) scorer form, and two scorers of one name in one folder.
+- It also checks each `scorers/<slug>/scorer.md` file, as in `.cedarloom/scorers/`, by the [scorer file](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/scorers.md) rules, and two scorers of one name in one folder.
 - Errors: an unknown or unreadable front matter key or value of a skill, agent, command or scorer, a plugin agent key Claude Code ignores or link outside `${CLAUDE_PLUGIN_ROOT}`, a dead link, anchor or `@import`, a CLAUDE.md beside an AGENTS.md it does not import, and a command in code that runs a script no `package.json` of the repository has (workspaces included; `run` of npm and pnpm, and `test`) or a package manager no lockfile or `packageManager` names, outside plugin folders, whose instructions run in other repositories, and outside lines that forbid it (never, do not, must not).
 - It also reads the hooks of `.claude/settings.json` and `.claude/settings.local.json`, git-ignored too, and each plugin's `hooks/hooks.json` and manifest `hooks`: errors are a file that is no JSON, a hook event or tool matcher in another case, a matcher that is no regular expression and a `${CLAUDE_PROJECT_DIR}` or `${CLAUDE_PLUGIN_ROOT}` hook script or hooks file that does not exist; an unknown event or a matcher no built-in tool matches is a warning.
 - Warnings: a skill name other than its folder or outside lowercase letters, digits and hyphens (the Agent Skills format, which Codex reads), a backticked path that does not exist, a CLAUDE.md or AGENTS.md over 200 lines, a SKILL.md over 500, and code that uses `--no-verify`, force-pushes (`--force-with-lease` passes) or pipes a download into a shell, unless its line forbids it (never, do not, must not).
@@ -472,6 +521,46 @@ Prints each installed extension from `extensions.json` (`id`, `version`, `commit
 Deletes an extension's record from `extensions.json` and its folder from `$XDG_STATE_HOME/cedarloom/extensions/`.
 
 - Exits 1 when the id has neither a record nor a folder in the store; removes an orphan folder left without a record.
+
+### `cedarloom backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]`
+
+Fetches every issue of the repository in scope through its configured issue provider (`watcher/backlog.mts`) into `.cedarloom/backlog/inventory.json` (or `inventory.partial.json` when a fetch stops early).
+
+- `--state` filters by `open` (default), `closed` or `all`.
+- `--trusted-only` keeps titles, bodies and comments only from authors with write access.
+- Stops without a retry on a rate limit and exits 1 when the fetch is incomplete.
+
+### `cedarloom backlog apply --plan <file> [--apply]`
+
+Previews the approved actions of a backlog plan without writing, or applies them through the repository's configured issue provider when `--apply` is given and `.cedarloom/backlog/ledger.json` sets `settings.execution` to `plan-and-apply`.
+
+- Records each applied action in `.cedarloom/backlog/applied.json`, skips actions whose issue changed since the plan, and exits 1 on a refused ledger or any skipped, failed or remaining action.
+
+### `cedarloom backlog propose <file> [--dry-run]`
+
+Validates a backlog proposals file and records `proposal.created` events (`origin: "backlog"`, deterministic fingerprint) directly in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl`, creating zero tracker issues.
+
+- Skips proposals whose fingerprint is already open, filed or dismissed.
+- `--dry-run` prints what would be added or skipped without writing `proposals.jsonl`.
+
+### `cedarloom proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]`
+
+Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
+
+- Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- `--json` prints `{"proposals": [...]}`.
+
+### `cedarloom proposals file <id> [--json]`
+
+Files an open local proposal as an issue through its repository's configured issue provider and appends a `proposal.filed` event to `proposals.jsonl`.
+
+- Refuses unknown, dismissed or already filed proposals and exits 1.
+
+### `cedarloom proposals dismiss <id> [--reason <text>] [--json]`
+
+Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
+
+- Refuses unknown, filed or already dismissed proposals and exits 1.
 
 ## Files the commands write and read
 

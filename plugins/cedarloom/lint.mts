@@ -227,8 +227,7 @@ function commandFindings(file: string, text: string): Finding[] {
   return [...frontMatterFindings(file, fm, SKILL_KEYS, 'command-key', 'command'), ...flagFindings(file, fm, 'command-value')];
 }
 
-// An Open Factory Spec scorer file (https://github.com/warpdotdev/open-factory-spec, SPEC.md 5.7 and schemas/scorer.schema.json):
-// its front matter keys besides x- ones, and a label's.
+// A scorer file (docs/plugins/scorers.md): its front matter keys besides x- ones, and a label's.
 const SCORER = /(^|\/)scorers\/[^/]+\/scorer\.md$/;
 const SCORER_KEYS = ['name', 'description', 'workers', 'stages', 'scopeMode', 'output', 'labels', 'passingScore', 'samplingRate', 'model', 'runner', 'secrets', 'mcpServers'];
 const LABEL_KEYS = ['value', 'score', 'description'];
@@ -248,6 +247,7 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   const out = frontMatterFindings(file, fm, [...SCORER_KEYS, ...Object.keys(fm.fields).filter((k) => k.startsWith('x-'))], 'scorer-key', 'scorer');
   const name = read(fm.fields, 'name')?.trim();
   if (!name) out.push(bad('name', 'name missing'));
+  if ('description' in fm.fields && read(fm.fields, 'description') === undefined) out.push(bad('description', 'description must be a plain or quoted value'));
   const targets = ['workers', 'stages', 'scopeMode'].filter((k) => k in fm.fields);
   if (targets.length !== 1) out.push(bad(targets[1] ?? 'name', 'name exactly one of workers, stages and scopeMode'));
   if ('scopeMode' in fm.fields && read(fm.fields, 'scopeMode') !== 'task') out.push(bad('scopeMode', 'scopeMode must be task'));
@@ -261,7 +261,7 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   for (const l of labels) {
     const unknown = l.keys.filter((k) => !LABEL_KEYS.includes(k) && !k.startsWith('x-'));
     if (unknown.length) out.push(bad('labels', `${unknown.join(', ')} is no label key`));
-    if (l.raw.some(([k, v]) => LABEL_KEYS.includes(k) && scalar(v) === undefined)) out.push(bad('labels', `label ${l.value}: a value is not a plain or complete quoted one`));
+    if (l.raw.some(([k, v]) => (LABEL_KEYS.includes(k) || k.startsWith('x-')) && scalar(v) === undefined)) out.push(bad('labels', `label ${l.value}: a value is not a plain or complete quoted one`));
     if (!l.value) out.push(bad('labels', 'a label has no value'));
     if (l.score === undefined || l.score > 1) out.push(bad('labels', `label ${l.value}: score must be a number from 0 to 1`));
   }

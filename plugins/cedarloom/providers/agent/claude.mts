@@ -1,10 +1,8 @@
 // The agent provider of Claude Code (contract.mts): its models, efforts and permission modes, its worker's command line, its
-// usage-limit end and its usage reader. The reader takes `cswap list --json` with the lines of `cswap config list --json`, both of
-// which only read, else the signed-in account through Claude Code's get_usage control request.
+// usage-limit end and its signed-in usage reader through Claude Code's get_usage control request.
 import { program } from '../../core/git.mts';
-import { counted } from '../../watcher/account-usage.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
-import { call, converse, failed, iso, isObject, json, lastJson, line, nextClock, percent, reading, text, unknown } from './usage.mts';
+import { converse, iso, isObject, lastJson, nextClock, percent, reading, text, unknown } from './usage.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every agent.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -14,62 +12,6 @@ export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 
 const flags = ({ mode, model, effort }: Worker) => [...(mode === undefined ? [] : ['--permission-mode', mode]), ...(model === undefined ? [] : ['--model', model]), ...(effort === undefined ? [] : ['--effort', effort])];
-
-// cswap's switch lines from `cswap config list --json` (schemaVersion 1): autoswitch.threshold, and autoswitch.weeklyThreshold, null
-// while unset or not printed.
-export type CswapLines = { threshold: number; weeklyThreshold: number | null };
-export function parseCswapConfig(text: string): CswapLines {
-  const doc = json(text, 'cswap config');
-  const settings = isObject(doc) && doc['schemaVersion'] === 1 && Array.isArray(doc['settings']) ? doc['settings'] : null;
-  if (!settings) throw new Error('cswap config printed no settings of schemaVersion 1');
-  const value = (key: string) => settings.find((s: unknown) => isObject(s) && s['key'] === key)?.['value'];
-  const threshold = value('autoswitch.threshold'), weekly = value('autoswitch.weeklyThreshold') ?? null;
-  if (!line(threshold) || !(weekly === null || line(weekly))) throw new Error('cswap config printed no autoswitch.threshold or weeklyThreshold from 1 to 100');
-  return { threshold, weeklyThreshold: weekly };
-}
-
-// `cswap list --json` (schemaVersion 1): every account it stores. Only number, active, disabled, status, reading age, the usage
-// windows and the threshold that `cswap threshold` sets for one account are read; a scoped window is the 7-day window of its model.
-// An account's 5-hour line is its own threshold, else autoswitch.threshold; its weekly line is autoswitch.weeklyThreshold, else its
-// 5-hour line, as cswap switches. An unreadable threshold throws an error marked lines, as unreadable lines hold the starts.
-export function parseCswap(text: string, cswapLines: CswapLines): Account[] {
-  const doc = json(text, 'cswap');
-  if (!isObject(doc) || doc['schemaVersion'] !== 1) throw new Error('cswap printed another schemaVersion than 1');
-  const accounts = doc['accounts'];
-  if (!Array.isArray(accounts)) throw new Error('cswap printed no accounts');
-  const window = (w: unknown): Window | null => {
-    if (w === undefined || w === null) return null;
-    if (!isObject(w) || !percent(w['pct'])) throw new Error('cswap printed a window without a percentage');
-    return { pct: w['pct'], resetsAt: iso(w['resetsAt'], 'cswap') };
-  };
-  return accounts.map((a: unknown) => {
-    if (!isObject(a) || !Number.isSafeInteger(a['number']) || typeof a['active'] !== 'boolean' || typeof a['usageStatus'] !== 'string') throw new Error('cswap printed an account without number, active or usageStatus');
-    const age = a['usageAgeSeconds'];
-    const usage = isObject(a['usage']) ? a['usage'] : {};
-    const models: Record<string, Windows> = {};
-    for (const s of Array.isArray(usage['scoped']) ? usage['scoped'] : []) {
-      if (!isObject(s) || typeof s['name'] !== 'string') throw new Error('cswap printed a model window without a name');
-      models[s['name'].toLowerCase()] = { five: null, seven: window(s) };
-    }
-    const own = a['threshold'];
-    if (own !== undefined && !line(own)) throw Object.assign(new Error(`cswap printed account ${String(a['number'])} with a threshold outside 1 to 100`), { lines: true });
-    const fiveHour = own ?? cswapLines.threshold;
-    const account: Account = { agent: 'claude', id: String(a['number']), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
-    if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.id} as ok without its 5-hour and 7-day windows`);
-    return account;
-  });
-}
-
-// cswap's room now among all its accounts (`cswap list --json`): the ones with a fresh reading, on, under both of their lines (`cswap
-// config list --json` and their own threshold), and per model group the ones under their weekly line.
-export function cswapRoom(listText: string, configText: string): { accounts: number; room: string[] } {
-  const accounts = parseCswap(listText, parseCswapConfig(configText));
-  const on = counted(accounts).filter((a) => !a.disabled);
-  const weekly = (a: Account) => a.lines?.weekly ?? 0;
-  const room = [`${on.filter((a) => (a.five?.pct ?? 100) < (a.lines?.fiveHour ?? 0) && (a.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the lines`];
-  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the line`);
-  return { accounts: accounts.length, room };
-}
 
 // The answer of Claude Code's get_usage control request: the signed-in account's plan rate limits, the windows the status line
 // shows as rate_limits. A weekly_scoped limit is the 7-day window of its model.
@@ -104,23 +46,8 @@ const claudeUsage = (file: string) => converse(file, USAGE_ARGS, process.env, 'c
 });
 
 async function readUsage(): Promise<AgentUsage> {
-  const cswap = program('cswap');
-  if (cswap) {
-    // cswap's lines are the owner's: while they are unreadable, Claude's starts wait rather than run on other lines.
-    const held = (e: unknown): AgentUsage => ({ agent: 'claude', reader: 'cswap', state: 'unknown', why: `its lines unreadable: ${failed(e, 'cswap')}`, hold: true });
-    const [config, list] = await Promise.allSettled([call(cswap, ['config', 'list', '--json']), call(cswap, ['list', '--json'])]);
-    let cswapLines: CswapLines;
-    try {
-      if (config.status === 'rejected') throw config.reason;
-      cswapLines = parseCswapConfig(config.value);
-    } catch (e) { return held(e); }
-    try {
-      if (list.status === 'rejected') throw list.reason;
-      return { agent: 'claude', reader: 'cswap', state: 'read', accounts: parseCswap(list.value, cswapLines) };
-    } catch (e) { return (e as { lines?: boolean }).lines ? held(e) : unknown('claude', 'cswap', failed(e, 'cswap')); }
-  }
   const file = program('claude');
-  return file ? reading('claude', 'claude get_usage', async () => [parseClaudeUsage(await claudeUsage(file))]) : unknown('claude', 'claude get_usage', 'neither cswap nor claude on PATH');
+  return file ? reading('claude', 'claude get_usage', async () => [parseClaudeUsage(await claudeUsage(file))]) : unknown('claude', 'claude get_usage', 'claude is not on PATH');
 }
 
 export const claude = {

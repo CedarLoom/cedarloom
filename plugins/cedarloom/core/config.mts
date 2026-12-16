@@ -26,8 +26,9 @@ import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
+import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
+import { readAccounts } from '../providers/accounts/run.mts';
 import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
-import { readUsage } from '../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
@@ -67,7 +68,7 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -246,6 +247,7 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   pluginAgent: string;
+  accounts: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
   usage: { lines: Record<WorkerAgent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
   // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
@@ -744,6 +746,15 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     else for (const key of Object.keys(MONITOR)) if (monitor[key] !== undefined && typeof monitor[key] !== 'boolean') found.push(`monitor.${key}: must be true or false`);
   }
   if (doc['pluginAgent'] !== undefined && !PLUGIN_AGENTS.includes(doc['pluginAgent'] as string)) found.push(`pluginAgent: must be one of ${PLUGIN_AGENTS.join(', ')}`);
+  const accounts = doc['accounts'];
+  if (accounts !== undefined) {
+    const badAgents = unknownKeys(accounts, 'accounts', [...WORKERS]);
+    found.push(...badAgents);
+    for (const [agent, provider] of badAgents.length ? [] : entries(accounts as Record<string, unknown>)) {
+      const allowed = AGENT_ACCOUNTS_PROVIDERS[agent as WorkerAgent];
+      if (typeof provider !== 'string' || !allowed.includes(provider as AccountProviderName)) found.push(`accounts.${agent}: must be one of ${allowed.join(', ')}`);
+    }
+  }
   const usage = doc['usage'];
   if (usage !== undefined) {
     const bad = unknownKeys(usage, 'usage', ['lines']);
@@ -1182,7 +1193,7 @@ export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, as Codex and Ant
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
 // two or more and a usage reader on agent, roomOf()) is more than the row's, or on equal room, as another vendor than the session's
 // builder. Inside a sandbox (env) the pick leaves out Codex and Antigravity: null when that leaves none.
-export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readUsage, env: Env = process.env): Candidate | null | undefined {
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readAccounts, env: Env = process.env): Candidate | null | undefined {
   const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
@@ -1457,6 +1468,11 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     alerts,
     daysKept,
     pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
+    accounts: Object.fromEntries(WORKERS.map((agent) => {
+      const set = (user['accounts'] as AccountsConfig | undefined)?.[agent];
+      const configured = set === undefined ? undefined : ({ [agent]: set } as AccountsConfig);
+      return [agent, { provider: pickAccountsProvider(agent, configured, env['PATH'] ?? ''), layer: set === undefined ? 'default' : 'user' }];
+    })) as Resolved['accounts'],
     usage: { lines: Object.fromEntries(WORKERS.map((agent) => {
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[agent];
       return [agent, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
@@ -1494,12 +1510,16 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
 const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'ownerAsk' | 'flow'>;
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'ownerAsk' | 'flow'> & { accounts?: Resolved['accounts'] };
+
+// Extracts the per-agent accounts provider map from a resolved config's accounts section.
+export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | undefined =>
+  accounts ? Object.fromEntries(WORKERS.map((a) => [a, accounts[a].provider])) as AccountsConfig : undefined;
 
 // The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = readUsage): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts))): string {
   const fallback = defaultModel(agent);
   // A role's model on agent, without reading usage: a grade's row there, else its first candidate there.
   const onAgent = (r: Role) => {
@@ -1652,16 +1672,38 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
   }
 }
 
+// VENDOR_MODEL excluding LOW suffixes (minimal, low, ignoring case), as modelOnAgent checks Antigravity models and OpenCode efforts.
+const VENDOR_MODEL_NOT_LOW = `^(?!(?:.*-)?(?:[Mm][Ii][Nn][Ii][Mm][Aa][Ll]|[Ll][Oo][Ww])$)${VENDOR_MODEL.source.slice(1)}`;
+
+// Known models, valid effort levels and accepted name patterns per supported agent, as modelOnAgent checks them.
+// For codex and antigravity, models takes the agent's live list when already read and non-empty (excluding low-effort antigravity
+// slugs), else the default grades' models from models.json.
+type AgentModels = { models: string[]; efforts: string[] | null; modelPattern?: string; effortPattern?: string };
+function agentModelsOf(defaults: Grades, lists?: Map<Agent, string[] | undefined>): Record<Agent, AgentModels> {
+  const gradeModels = (a: Agent) => [...new Set(GRADES.map((g) => defaults[a]?.[g]?.model).filter((m): m is string => Boolean(m)))];
+  const listed = (a: Agent, keep: (m: string) => boolean = () => true) => {
+    const found = lists?.get(a)?.filter(keep);
+    return found?.length ? [...new Set(found)] : gradeModels(a);
+  };
+  return {
+    claude: { models: [...MODELS], efforts: [...EFFORTS] },
+    codex: { models: listed('codex'), efforts: [...CODEX_EFFORTS], modelPattern: VENDOR_MODEL.source },
+    antigravity: { models: listed('antigravity', (m) => !LOW.test(m)), efforts: [], modelPattern: VENDOR_MODEL_NOT_LOW },
+    opencode: { models: [], efforts: null, modelPattern: OPENCODE_MODEL.source, effortPattern: VENDOR_MODEL_NOT_LOW },
+  };
+}
+
 // The --json object of a resolved config.
-function printedOf(result: Resolved, repo: string | undefined) {
+function printedOf(result: Resolved, repo: string | undefined, lists?: Map<Agent, string[] | undefined>) {
   const instructions = instructionLayers(result.features, process.env);
   // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
   const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
   // A credential's command shows its program alone: its arguments stay out, as in the text.
   const shownSource = (source: Secret | AppSource | null): unknown => (source && 'app' in source ? { app: { client: source.app.client, key: shownSource(source.app.key) } } : source && 'command' in source ? { command: source.command[0] ?? '' } : source);
   const workers = { ...result.workers, tokens: Object.fromEntries(Object.entries(result.workers.tokens).map(([name, source]) => [name, shownSource(source)])), ...Object.fromEntries(SECRETS.map((key) => [key, shownSource(result.workers[key])])) };
+  const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  return { ...result, workers, featureDetails, instructions, repo: repo ?? null };
+  return { ...result, workers, featureDetails, agentModels: agentModelsOf(defaults, lists), instructions, repo: repo ?? null };
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
@@ -1677,7 +1719,7 @@ function printRepos(usage: string, alone: boolean) {
     try {
       const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listAgents: true, lists });
       for (const e of result.errors) console.error(`error: ${repo}: ${e}`);
-      return [repo, printedOf(result, repo)];
+      return [repo, printedOf(result, repo, lists)];
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       return [repo, { error: error.message }];
@@ -1708,7 +1750,8 @@ function main() {
   }
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
-  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true }), warnings: [] };
+  const lists = new Map<Agent, string[] | undefined>();
+  const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true, lists }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const envWarning = name === 'claude' ? writeClaudeEnv(process.env) : undefined;
@@ -1720,7 +1763,7 @@ function main() {
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
-  const printed = printedOf(result, lookup.repo);
+  const printed = printedOf(result, lookup.repo, lists);
   const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
@@ -1762,6 +1805,7 @@ function main() {
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginAgent: ${result.pluginAgent}`);
+  console.log(`accounts: ${Object.entries(result.accounts).map(([agent, a]) => `${agent} ${a.provider} (${a.layer})`).join(', ')}`);
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([agent, l]) => `${agent} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
@@ -1947,6 +1991,7 @@ function configSchema(): Schema {
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults.'),
     pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
+    accounts: fields(Object.fromEntries(WORKERS.map((agent) => [agent, { enum: [...AGENT_ACCOUNTS_PROVIDERS[agent]], description: `The accounts provider that reads ${agent} account usage.` }])), 'The accounts provider per worker agent.'),
     usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
@@ -2007,7 +2052,8 @@ function configSchema(): Schema {
   }));
   for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);
   const defs = Object.fromEntries(Object.entries(project).filter(([k]) => !['$schema', '$id', 'title'].includes(k)));
-  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, a repository\'s section in it (local) and the project config.', type: 'object', $defs: { project: defs }, properties };
+  const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
+  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, a repository\'s section in it (local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults), $defs: { project: defs }, properties };
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

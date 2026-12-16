@@ -204,7 +204,13 @@ export const githubIssues = (run: Run): IssueProvider => {
     timeline: (repo, n) => read(repo, n, 'timeline', `.[] | ${EVENT}`, false),
 
     blockers: (repo, n, cached) => read(repo, n, 'dependencies/blocked_by', `.[] | ${BLOCKER}`, cached),
-    addBlocker: (repo, n, id) => { gh('api', '-X', 'POST', LIST(repo, n, 'dependencies/blocked_by'), '-F', `issue_id=${id}`); },
-    removeBlocker: (repo, n, id) => { gh('api', '-X', 'DELETE', `${LIST(repo, n, 'dependencies/blocked_by')}/${id}`); },
+    addBlocker: (repo, n, id) => {
+      if (!/^\d+$/.test(id)) throw new Error(`no issue id for blocker ${id}`);
+      gh('api', '-X', 'POST', LIST(repo, n, 'dependencies/blocked_by'), '-F', `issue_id=${id}`);
+    },
+    removeBlocker: (repo, n, id) => {
+      if (!/^\d+$/.test(id)) throw new Error(`no issue id for blocker ${id}`);
+      gh('api', '-X', 'DELETE', `${LIST(repo, n, 'dependencies/blocked_by')}/${id}`);
+    },
   };
 };

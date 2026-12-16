@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { containerConfig, imageKey, imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
+import { composeBuildConfig, containerConfig, imageKey, imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('devcontainer: two worktrees with the same config and lockfile share a key; a lockfile or config change makes a new one, a worktree .env does not', () => {
@@ -118,25 +118,54 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
   assert.notEqual(key(b), arg);
 });
 
+test('devcontainer: composeBuildConfig preserves features, forwards Compose user, and strips Compose keys', () => {
+  const out = composeBuildConfig({
+    dockerComposeFile: 'compose.yml',
+    service: 'app',
+    runServices: ['app'],
+    initializeCommand: 'echo hi',
+    configFilePath: { fsPath: '/w/.devcontainer/devcontainer.json' },
+    features: { './probe': { a: 1 }, 'ghcr.io/devcontainers/features/git:1': {} },
+    overrideFeatureInstallOrder: ['./probe', 'ghcr.io/devcontainers/features/git:1'],
+    postCreateCommand: 'npm ci',
+  }, 'cedarloom-r/app/base:k', '1000');
+  assert.deepEqual(out, {
+    image: 'cedarloom-r/app/base:k',
+    containerUser: '1000',
+    features: { './probe': { a: 1 }, 'ghcr.io/devcontainers/features/git:1': {} },
+    overrideFeatureInstallOrder: ['./probe', 'ghcr.io/devcontainers/features/git:1'],
+    postCreateCommand: 'npm ci',
+  });
+  // An explicit containerUser wins over Compose user, and an empty Compose user is ignored.
+  assert.equal(composeBuildConfig({ containerUser: 'node' }, 'img', 'dev').containerUser, 'node');
+  assert.equal(composeBuildConfig({}, 'img', '').containerUser, undefined);
+});
+
 test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once, a service that inherits its build through extends among them; a changed build input builds a new set', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-compose-')));
   const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log'), race = join(root, 'race');
   mkdirSync(bin);
   writeFileSync(state, '[]');
-  // The dev container CLI: read-configuration reads the workspace's config, build adds its --image-name to the engine, up logs its override
-  // and the builder its Compose builds run on.
+  // The dev container CLI: read-configuration reads the workspace's config, build checks its single-container --config and adds its
+  // --image-name to the engine, up logs its override and the builder its Compose builds run on.
   writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
-const at = (o) => rest[rest.indexOf(o) + 1];
-const file = at('--workspace-folder') + '/.devcontainer/devcontainer.json';
+const at = (o) => { const i = rest.indexOf(o); return i < 0 ? undefined : rest[i + 1]; };
+const file = at('--config') || (at('--workspace-folder') + '/.devcontainer/devcontainer.json');
 if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
-if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
-if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.stringify(cmd === 'up' ? ['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')), process.env.BUILDX_BUILDER] : [cmd, at('--image-name')]) + '\\n');
+if (cmd === 'build') {
+  const cfg = JSON.parse(readFileSync(at('--config'), 'utf8'));
+  const configs = rest.filter((a) => a === '--config').length;
+  if (configs !== 1 || cfg.dockerComposeFile !== undefined) { console.error('expected single-container --config'); process.exit(1); }
+  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify(['build', at('--image-name'), cfg.image]) + '\\n');
+}
+if (cmd === 'up') appendFileSync(${JSON.stringify(log)}, JSON.stringify(['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')), process.env.BUILDX_BUILDER]) + '\\n');
 `, { mode: 0o755 });
-  // The engine: context show answers as Docker does, compose config prints the services as podman-compose does (a named build context
-  // as written, which podman build takes from its working folder), compose build adds the images its last -f names (with the race file,
-  // a cleanup removes the app's image meanwhile), and run fails without its image.
+  // The engine: context show answers as Docker does, compose config prints the services as podman-compose does (failing on !reset so
+  // compose.json is used, a named build context as written), compose build adds the images its last -f names (with the race file,
+  // a cleanup removes the named image meanwhile), rmi untags an image, and run fails without its image.
   writeFileSync(join(bin, 'engine'), `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
@@ -144,9 +173,11 @@ const args = process.argv.slice(2);
 const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const files = args.filter((a, i) => args[i - 1] === '-f');
 if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
+else if (args[0] === 'rmi') writeFileSync(${JSON.stringify(state)}, JSON.stringify(images.filter((i) => i !== args[1])));
 else if (args[0] === 'run') process.exitCode = images.includes(args.at(-3)) ? 0 : 125;
 else if (args[0] === 'context') console.log('desktop-linux');
 else if (args.includes('config')) {
+  if (files.some((f) => readFileSync(f, 'utf8').includes('!reset'))) { console.error('unsupported tag !reset'); process.exit(1); }
   const ws = dirname(dirname(files[0]));
   // A required variable of the .env the config's initializeCommand writes.
   if (!existsSync(ws + '/.devcontainer/.env')) { console.error('required variable VERSION is missing a value'); process.exit(1); }
@@ -159,8 +190,9 @@ else if (args.includes('config')) {
     '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      labels:', '        v: ' + label, '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", '  heir:', '    extends:', '      file: .devcontainer/base.yml', '      service: base', ''].join('\\n'));
 } else if (args.includes('build')) {
   const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
-  const kept = existsSync(${JSON.stringify(race)}) ? images.filter((i) => !i.includes('/app:')) : images;
-  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...kept, ...named]));
+  const drop = existsSync(${JSON.stringify(race)}) ? readFileSync(${JSON.stringify(race)}, 'utf8').trim() : '';
+  const next = [...images, ...named].filter((i) => !drop || !i.includes(drop));
+  writeFileSync(${JSON.stringify(state)}, JSON.stringify(next));
   appendFileSync(${JSON.stringify(log)}, JSON.stringify(['compose build', ...named]) + '\\n');
 }
 `, { mode: 0o755 });
@@ -199,11 +231,16 @@ else if (args.includes('config')) {
 
   const a = up('a');
   assert.equal(a.length, 3);
-  const [[, app], [, tool, worker, heir]] = a;
+  const [[, appBase, tool, worker, heir], [, app, builtFrom]] = a;
   // In the clone's repository, as the cleanup names it from the clone: its folder name and the hash of its real path.
   assert.match(app, new RegExp(`^cedarloom-clone-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}/app:[0-9a-f]{16}$`));
-  assert.deepEqual(a.slice(0, 2), [['build', app], ['compose build', tool, worker, heir]]);
+  const [appRepo, appKey] = app.split(':');
+  assert.match(appBase, new RegExp(`^${appRepo}/base-[0-9a-f]{8}:${appKey}$`));
+  assert.equal(builtFrom, appBase);
+  assert.deepEqual(a.slice(0, 2), [['compose build', appBase, tool, worker, heir], ['build', app, appBase]]);
   assert.deepEqual([tool, worker, heir], [app.replace('/app:', '/tool:'), app.replace('/app:', '/worker:'), app.replace('/app:', '/heir:')]);
+  // Temporary /base image is untagged after features finish.
+  assert.ok(!JSON.parse(readFileSync(state, 'utf8')).includes(appBase));
   const [, configA, builder] = a[2];
   assert.equal(builder, 'desktop-linux');
   assert.deepEqual(from(configA), { app: `FROM ${app} AS cedarloom\n`, tool: `inline FROM ${tool} AS cedarloom\n`, worker: `FROM ${worker} AS cedarloom\n`, heir: `FROM ${heir} AS cedarloom\n` });
@@ -217,12 +254,25 @@ else if (args.includes('config')) {
   assert.equal(b.length, 1);
   assert.deepEqual(from(b[0][1]), from(configA));
 
-  // A cleanup removes the app's image while the other services build: it is built again before its container starts.
+  // A cleanup removes the app's image while the other services build: its base and features are built again before startup.
   writeFileSync(state, JSON.stringify([app]));
-  writeFileSync(race, '');
+  writeFileSync(race, '/app:');
   const raced = up('b');
   rmSync(race);
-  assert.deepEqual(raced.map(([step, image]) => (step === 'up' ? step : [step, image])), [['compose build', tool], ['build', app], 'up']);
+  assert.equal(raced.length, 4);
+  assert.deepEqual([raced[0][0], raced[0][1], raced[1][0], raced[2][0], raced[2][1], raced[3][0]], ['compose build', tool, 'compose build', 'build', app, 'up']);
+  assert.match(raced[1][1], new RegExp(`^${appRepo}/base-[0-9a-f]{8}:${appKey}$`));
+  assert.equal(raced[2][2], raced[1][1]);
+
+  // A cleanup removes app/base while slow siblings finish in the same compose build: app/base is rebuilt before features run.
+  writeFileSync(state, JSON.stringify([]));
+  writeFileSync(race, '/app/base-');
+  const racedBase = up('b');
+  rmSync(race);
+  assert.equal(racedBase.length, 4);
+  assert.deepEqual([racedBase[0][0], racedBase[1][0], racedBase[2][0], racedBase[2][1], racedBase[3][0]], ['compose build', 'compose build', 'build', app, 'up']);
+  assert.equal(racedBase[1][1], racedBase[0][1]);
+  assert.equal(racedBase[2][2], racedBase[1][1]);
 
   // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
   // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context; the tool's
@@ -232,9 +282,91 @@ else if (args.includes('config')) {
     writeFileSync(join(root, 'b', file), text);
     const changed = up('b');
     assert.equal(changed.length, 3, file);
-    assert.ok(!sets.has(changed[0][1]), file);
-    sets.add(changed[0][1]);
+    assert.ok(!sets.has(changed[1][1]), file);
+    sets.add(changed[1][1]);
   }
+});
+
+test('devcontainer: Docker Compose with !reset drops service builds via compose.yml, rejects leftover build: null, builds in config folder with platform, and passes --config once', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-reset-')));
+  const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log'), mode = join(root, 'mode');
+  mkdirSync(bin);
+  writeFileSync(state, '[]');
+  writeFileSync(mode, 'reset');
+  writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { dirname, join } = require('node:path');
+const [cmd, ...rest] = process.argv.slice(2);
+const at = (o) => { const i = rest.indexOf(o); return i < 0 ? undefined : rest[i + 1]; };
+const file = at('--config') || (at('--workspace-folder') + '/.devcontainer/devcontainer.json');
+if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
+if (cmd === 'build') {
+  const cfgPath = at('--config');
+  const configs = rest.filter((a) => a === '--config').length;
+  const lock = join(dirname(cfgPath), 'devcontainer-lock.json');
+  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify(['build', configs, dirname(cfgPath), existsSync(lock) ? readFileSync(lock, 'utf8') : null, at('--platform') ?? null, JSON.parse(readFileSync(cfgPath, 'utf8')), cfgPath]) + '\\n');
+}
+if (cmd === 'up') appendFileSync(${JSON.stringify(log)}, JSON.stringify(['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')).dockerComposeFile.at(-1)]) + '\\n');
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'engine'), `#!${process.execPath}
+const { readFileSync, writeFileSync } = require('node:fs');
+const { dirname } = require('node:path');
+const args = process.argv.slice(2);
+const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const files = args.filter((a, i) => args[i - 1] === '-f');
+if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
+else if (args[0] === 'rmi') writeFileSync(${JSON.stringify(state)}, JSON.stringify(images.filter((i) => i !== args[1])));
+else if (args[0] === 'run') process.exitCode = images.includes(args.at(-3)) ? 0 : 125;
+else if (args[0] === 'context') console.log('default');
+else if (args.includes('version')) process.exitCode = 0;
+else if (args.includes('config')) {
+  const ws = dirname(dirname(files[0]));
+  const hasReset = files.some((f) => readFileSync(f, 'utf8').includes('!reset'));
+  const m = readFileSync(${JSON.stringify(mode)}, 'utf8').trim();
+  if (hasReset && m === 'reset') console.log('services:\\n  app:\\n    image: shared-app\\n    pull_policy: never\\n');
+  else if (hasReset && m === 'build-null') console.log('services:\\n  app:\\n    build: null\\n    image: shared-app\\n');
+  else console.log('services:\\n  app:\\n    user: "1000"\\n    platform: linux/amd64\\n    build:\\n      context: ' + ws + '/.devcontainer\\n      dockerfile: Dockerfile\\n');
+} else if (args.includes('build')) {
+  const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
+  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...images, ...named]));
+}
+`, { mode: 0o755 });
+  const ws = join(root, 'clone');
+  mkdirSync(join(ws, '.devcontainer'), { recursive: true });
+  initRepo(ws);
+  const cfgFile = join(ws, '.devcontainer', 'devcontainer.json');
+  writeFileSync(cfgFile, JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { './probe': {} }, workspaceFolder: '/w' }));
+  writeFileSync(join(ws, '.devcontainer', 'devcontainer-lock.json'), '{"features":{}}');
+  writeFileSync(join(ws, '.devcontainer', 'compose.yml'), 'services: {}\n');
+  writeFileSync(join(ws, '.devcontainer', 'Dockerfile'), 'FROM alpine\n');
+  const runUp = () => {
+    writeFileSync(log, '');
+    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', ws, '--config', cfgFile, '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  };
+
+  const out = runUp();
+  assert.equal(out.length, 2);
+  const [[, configCount, buildDir, lockText, platform, buildCfg, cfgPath], [, overrideFile]] = out;
+  assert.equal(configCount, 1);
+  // Generated build config runs inside the original config folder so local feature dependencies and lockfiles resolve in place, and is removed afterward.
+  assert.equal(buildDir, join(ws, '.devcontainer'));
+  assert.equal(lockText, '{"features":{}}');
+  assert.equal(platform, 'linux/amd64');
+  assert.equal(buildCfg.containerUser, '1000');
+  assert.throws(() => readFileSync(cfgPath));
+  assert.equal(overrideFile.endsWith('compose.yml'), true);
+  const yaml = readFileSync(overrideFile, 'utf8');
+  assert.match(yaml, /build: !reset null/);
+  assert.match(yaml, /pull_policy: never/);
+
+  // Leftover `build: null` falls back to compose.json.
+  writeFileSync(state, '[]');
+  writeFileSync(mode, 'build-null');
+  const fallback = runUp();
+  assert.equal(fallback[1][1].endsWith('compose.json'), true);
 });
 
 test('devcontainer: an empty dockerComposeFile reads the workspace .env in every Compose call, as the dev container CLI does, also for a COMPOSE_FILE in a subfolder', () => {
@@ -247,7 +379,7 @@ test('devcontainer: an empty dockerComposeFile reads the workspace .env in every
   writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
-const at = (o) => rest[rest.indexOf(o) + 1];
+const at = (o) => { const i = rest.indexOf(o); return i < 0 ? undefined : rest[i + 1]; };
 const file = at('--workspace-folder') + '/.devcontainer/devcontainer.json';
 if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
 if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));

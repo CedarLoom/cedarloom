@@ -197,7 +197,8 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
 }
 
 // The host variables a worker keeps, none a secret and no token, as GH_TOKEN or GITHUB_TOKEN would outrank gh's hosts.yml: the locale,
-// the terminal type, the Compose project, and the host variable of each repository and issue provider's CLI, as GH_HOST, when set.
+// the terminal type, the Compose project, and each repository and issue provider's host and extra variables (such as GH_HOST,
+// GITLAB_SUBFOLDER and JIRA_EMAIL), when set.
 const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 

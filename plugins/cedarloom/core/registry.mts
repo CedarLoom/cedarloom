@@ -2,6 +2,7 @@
 // name. Each capability's folder in providers/ owns its list of names.
 import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
+import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
 import { githubIssues } from '../providers/issues/github.mts';
@@ -18,8 +19,8 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // The variables of a repository or issue provider's CLI (docs/providers/sandbox.md#inside-the-sandbox): token, where present, the
 // variable that carries a sandboxed worker's token for the CLI (omitted for github, whose token reaches gh through <job>/gh/hosts.yml);
 // host, the one that names its host, which the watcher's service carries and a sandboxed worker keeps; extra, additional non-secret
-// host variables (such as GITLAB_SUBFOLDER) carried and kept alongside host; config, the ones that point the CLI at its login, which
-// the service carries and a sandboxed worker gets only as the sandbox sets them; repo, the ones that point it at another repository
+// variables (such as GITLAB_SUBFOLDER and JIRA_EMAIL) carried and kept alongside host; config, the ones that point the CLI at its login,
+// which the service carries and a sandboxed worker gets only as the sandbox sets them; repo, the ones that point it at another repository
 // than the one named, which the watcher's children never get. None holds a secret.
 export type ProviderEnv = { token?: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
 // A repository or issue provider as its capability's folder lists it.
@@ -28,7 +29,7 @@ const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
 export type Hosted = keyof typeof STATUSES;
 export const HOSTED = Object.keys(STATUSES) as Hosted[];
 
-const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], sandbox: SANDBOXES, repository: Object.keys(REPOSITORY_PROVIDERS), issues: Object.keys(ISSUE_PROVIDERS) };
+const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], accounts: ACCOUNTS_PROVIDERS as readonly string[], sandbox: SANDBOXES, repository: Object.keys(REPOSITORY_PROVIDERS), issues: Object.keys(ISSUE_PROVIDERS) };
 type Capability = keyof typeof NAMES;
 // The names a capability takes.
 export const names = (capability: Capability) => NAMES[capability];

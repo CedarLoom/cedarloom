@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookSettings, LOGIN } from '../core/config.mts';
+import { QUESTION } from '../core/question.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
-import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
+import { NEEDS_OWNER, NOT_PASSED, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
@@ -302,27 +303,72 @@ export function medians(tasks: Task[]): Map<Kind, number> {
   return new Map([...byKind].map(([kind, jobs]) => [kind, median(jobs.map((j) => total(j.tokens)!))]));
 }
 
+// One weighted part of a finished task's score (docs/monitor.md#task-scores): raw weight, scaled points and maxPoints out of 100
+// (points null and maxPoints 0 when left out for missing data), structured raw values and the reason for any deduction or omission.
+export type ScorePart = {
+  name: 'merged' | 'firstCi' | 'rounds' | 'ownerTouches' | 'time' | 'tokens' | 'efficiency';
+  weight: number;
+  points: number | null;
+  maxPoints: number;
+  values: Record<string, number | string | null>;
+  reason: string | null;
+};
+
+type RawPart = { name: ScorePart['name']; weight: number; ratio: number | null; values: ScorePart['values']; reason: string | null };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function rawScoreParts(t: Task, kinds: Map<Kind, number>, scores: boolean): RawPart[] {
+  const hours = workHours(t);
+  const tokens = spentBy(t);
+  // The tokens its jobs' kinds take at their median.
+  const usual = t.jobs.filter(whole).reduce((s, j) => s + (kinds.get(j.kind) ?? NaN), 0);
+  const hasCalls = scores && t.jobs.length > 0 && t.jobs.every((j) => j.calls);
+  const failed = hasCalls ? t.jobs.reduce((s, j) => s + j.calls!.failed, 0) : null;
+  const repeated = hasCalls ? t.jobs.reduce((s, j) => s + j.calls!.repeated, 0) : null;
+  const calls = failed !== null && repeated !== null ? failed + repeated : null;
+  const firstCi = t.phases.ci[0]?.result ?? null;
+  const firstCiRatio = t.phases.ci.length ? Number(firstCi === 'green') : null;
+  const nRounds = rounds(t);
+  const touches = t.phases.owner.length + t.counts.questions;
+  const timeRatio = hours === null ? 0 : clamp((25 - hours) / 24);
+  const tokensRatio = tokens === null || !(usual + tokens) ? null : usual / (usual + tokens);
+  const callsRatio = calls === null ? null : clamp(1 - calls / 10);
+  const median = Number.isFinite(usual) ? Math.round(usual) : null;
+  return [
+    { name: 'merged', weight: 40, ratio: t.outcome === 'merged' ? 1 : 0, values: { outcome: t.outcome }, reason: t.outcome === 'merged' ? null : `outcome was ${t.outcome}` },
+    { name: 'firstCi', weight: 10, ratio: firstCiRatio, values: { result: firstCi, rounds: t.phases.ci.length }, reason: firstCiRatio === null ? 'no CI rounds' : firstCiRatio === 1 ? null : `first CI round was ${firstCi}` },
+    { name: 'rounds', weight: 10, ratio: clamp(1 - nRounds / 3), values: { rounds: nRounds, followUps: t.counts.followUps, conflicts: t.counts.conflicts }, reason: nRounds === 0 ? null : `${nRounds} follow-up or conflict ${nRounds === 1 ? 'round' : 'rounds'}` },
+    { name: 'ownerTouches', weight: 10, ratio: clamp(1 - touches / 2), values: { touches, ownerPhases: t.phases.owner.length, questions: t.counts.questions }, reason: touches === 0 ? null : `${touches} owner ${touches === 1 ? 'touch' : 'touches'}` },
+    { name: 'time', weight: 10, ratio: timeRatio, values: { hours: hours === null ? null : round2(hours) }, reason: hours === null ? 'task did not merge' : timeRatio >= 1 ? null : `${Math.round(hours * 10) / 10} active hours to merge` },
+    { name: 'tokens', weight: 10, ratio: tokensRatio, values: { tokens, median }, reason: tokensRatio === null ? 'worker tokens unread or no kind median' : tokensRatio >= 1 ? null : `${tokens} tokens vs ${median} kind median` },
+    { name: 'efficiency', weight: 10, ratio: callsRatio, values: { failed, repeated }, reason: callsRatio === null ? (scores ? 'worker tool calls unread' : 'features.scores is off') : calls === 0 ? null : `${failed} failed and ${repeated} repeated tool calls` },
+  ];
+}
+
+// The score breakdown of a finished task, null for a running one: each part of docs/monitor.md#task-scores with its scaled points
+// and maxPoints out of 100 (omitted parts get points null and maxPoints 0), structured values and deduction or omission reason.
+export function scoreParts(t: Task, kinds: Map<Kind, number>, scores: boolean): ScorePart[] | null {
+  if (t.outcome === null) return null;
+  const parts = rawScoreParts(t, kinds, scores);
+  const activeWeight = parts.reduce((s, p) => s + (p.ratio === null ? 0 : p.weight), 0);
+  return parts.map(({ name, weight, ratio, values, reason }) => ({
+    name,
+    weight,
+    points: ratio === null || !activeWeight ? null : round2((100 * weight * ratio) / activeWeight),
+    maxPoints: ratio === null || !activeWeight ? 0 : round2((100 * weight) / activeWeight),
+    values,
+    reason,
+  }));
+}
+
 // The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component
 // earns its weight times a part from 0 to 1, and one the record holds no data for is left out, the rest scaled to 100. kinds: the
 // median tokens per job kind (medians()); scores: features.scores, without which the efficiency part is left out.
 export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): number | null {
   if (t.outcome === null) return null;
-  const hours = workHours(t);
-  const tokens = spentBy(t);
-  // The tokens its jobs' kinds take at their median.
-  const usual = t.jobs.filter(whole).reduce((s, j) => s + (kinds.get(j.kind) ?? NaN), 0);
-  const calls = scores && t.jobs.length && t.jobs.every((j) => j.calls) ? t.jobs.reduce((s, j) => s + j.calls!.failed + j.calls!.repeated, 0) : null;
-  const parts: [number, number | null][] = [
-    [40, t.outcome === 'merged' ? 1 : 0],
-    [10, t.phases.ci.length ? Number(t.phases.ci[0]!.result === 'green') : null],
-    [10, clamp(1 - rounds(t) / 3)],
-    [10, clamp(1 - (t.phases.owner.length + t.counts.questions) / 2)],
-    [10, hours === null ? 0 : clamp((25 - hours) / 24)],
-    [10, tokens === null || !(usual + tokens) ? null : usual / (usual + tokens)],
-    [10, calls === null ? null : clamp(1 - calls / 10)],
-  ];
-  const known = parts.filter((p): p is [number, number] => p[1] !== null);
-  return Math.round((100 * known.reduce((s, [w, p]) => s + w * p, 0)) / known.reduce((s, [w]) => s + w, 0));
+  const known = rawScoreParts(t, kinds, scores).filter((p): p is RawPart & { ratio: number } => p.ratio !== null);
+  return Math.round((100 * known.reduce((s, p) => s + p.weight * p.ratio, 0)) / known.reduce((s, p) => s + p.weight, 0));
 }
 
 // The phases in the order that takes an instant two of them share: the owner's wait first, then CI, so a slow CI shows as CI while a
@@ -359,7 +405,7 @@ function main(args: string[]) {
   const all = fold(read(tasksFile()));
   const kinds = medians(all);
   const { scores } = hookSettings().features;
-  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t), waits: waits(t, now) }));
+  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), scoreParts: scoreParts(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t), waits: waits(t, now) }));
   if (values.json) return console.log(JSON.stringify(tasks, null, 2));
   if (!tasks.length) return console.log('no tasks');
   const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
