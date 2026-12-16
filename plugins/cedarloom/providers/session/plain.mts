@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
+import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { githubLinks } from '../repository/github.mts';
 import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
@@ -542,9 +543,9 @@ function unlockedKey(key: Buffer) {
   } finally { closeSync(fd); }
 }
 
-// The credentials of a worker in box, read again at each start and continue: the tokens and signing key the user config's workers
-// names, and only the user config, which no worker writes; gh, which git asks for the token; and the identity of the clone repo, which
-// only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
+// The credentials of a worker in box, read again at each start and continue: the Claude token, the token of each repository and issue
+// provider of repo and the signing key, which the user config's workers names, and only the user config with its repos section, which
+// no worker writes; gh, which git asks for the token; and the identity of the clone repo, which only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
 // error on the way. programs: the worker's CLI and the folders it reads besides (plugins).
 function credentialsOf(box: SandboxProvider, repo: string, programs: string[], folders: string[]): Credentials {
   const refuse = (why: string) => refusal(`refused start: ${box.name}: ${why}`);
@@ -564,13 +565,14 @@ function workerFolders(box: SandboxProvider, repo: string, programs: string[], f
 
 function readCredentials(box: SandboxProvider, repo: string, programs: string[], folders: string[], refuse: (why: string) => Error): Credentials {
   let resolved: ReturnType<typeof resolveConfig>;
-  try { resolved = resolveConfig({ project: null, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
+  // The repository's providers come from its entry in the user config's repos section, by origin's owner/repo; never from its project config.
+  try { resolved = resolveConfig({ project: repo, skipProject: true, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
   const gh = executable('gh');
   if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker pushes with it');
   const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
   const deadline = Date.now() + COMMANDS_MS;
-  const secret = (key: typeof SECRETS[number]) => {
-    const source = resolved.workers[key];
+  // A credential by its key under workers, as workers.claudeToken or workers.tokens.github.
+  const secret = (key: string, source: typeof resolved.workers[typeof SECRETS[number]] | undefined) => {
     if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
     const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
     const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
@@ -589,13 +591,15 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     }
     try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }
   };
-  const token = (key: 'claudeToken' | 'githubToken') => {
-    const value = secret(key).toString('utf8').trim();
+  const token = (key: string, source: typeof resolved.workers[typeof SECRETS[number]] | undefined) => {
+    const value = secret(key, source).toString('utf8').trim();
     if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
     return value;
   };
-  const tokens = { claude: token('claudeToken'), github: token('githubToken') };
-  const key = secret('signingKey');
+  const claude = token('claudeToken', resolved.workers.claudeToken);
+  const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, token(`tokens.${name}`, resolved.workers.tokens[name])]));
+  const tokens: Tokens = { claude, providers };
+  const key = secret('signingKey', resolved.workers.signingKey);
   if (!unlockedKey(key)) throw refuse('workers.signingKey gives no SSH private key without a passphrase: make one with ssh-keygen -N \'\'');
   // Through the owner's git config alone: no GIT_CONFIG_* variable this process inherited adds to it or replaces a file of it.
   const ownConfig = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith('GIT_CONFIG')).map((k) => [k, undefined]));
@@ -604,7 +608,7 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
   };
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
-  known = Object.values(tokens);
+  known = [tokens.claude, ...Object.values(tokens.providers)];
   return { tokens, key, git: { gh, name, email } };
 }
 
@@ -645,9 +649,11 @@ const STDERR_GRACE_MS = 2_000;
 const LINGER_MS = Number(process.env['CEDARLOOM_LINGER_MS']) > 0 ? Number(process.env['CEDARLOOM_LINGER_MS']) : 60_000;
 // The file in the job folder that run writes once the CLI's last run ended with the result file, before it waits out LINGER_MS.
 const GRACE = 'grace';
-// The variables a sandboxed job's run gets, which its sandbox picks from (seatbelt.mts sandboxEnv), and none that changes how Node.js
-// starts, as NODE_OPTIONS does.
-const RUN_ENV = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|GH_HOST|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
+// The variables a sandboxed job's run gets, which its sandbox picks from (seatbelt.mts sandboxEnv): these, and each repository and
+// issue provider's host variable, and none that changes how Node.js starts, as NODE_OPTIONS does.
+const RUN_VARS = /^(PATH|HOME|USER|LOGNAME|LANG|LC_[A-Z_]+|TERM|TMPDIR|COMPOSE_PROJECT_NAME|XDG_STATE_HOME|XDG_CONFIG_HOME)$/;
+const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
+const runEnv = (k: string) => RUN_VARS.test(k) || PROVIDER_HOSTS.has(k);
 
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
 // account, as the one resume of run may be after an account switch. An unreadable version refuses too.
@@ -686,11 +692,16 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
   const box = sandbox(name), job = JSON.parse(boxJob) as SandboxJob;
   let tokens: Tokens | undefined;
   if (box.name !== 'none') {
-    const given = JSON.parse(readFileSync(0, 'utf8') || 'null') as Partial<Tokens> | null;
+    // Input JSON.parse refuses leaves no tokens, which wrap refuses, and no error that quotes it.
+    const given = ((): { claude?: unknown; providers?: unknown } | null => {
+      try { return JSON.parse(readFileSync(0, 'utf8') || 'null') as { claude?: unknown; providers?: unknown } | null; } catch { return null; }
+    })();
     closeSync(0);
-    tokens = typeof given?.claude === 'string' && typeof given.github === 'string' ? { claude: given.claude, github: given.github } : undefined;
+    const providers = given?.providers;
+    const strings = typeof providers === 'object' && providers !== null && !Array.isArray(providers) && Object.values(providers).every((v) => typeof v === 'string');
+    tokens = typeof given?.claude === 'string' && strings ? { claude: given.claude, providers: providers as Record<string, string> } : undefined;
   }
-  const hidden = tokens ? [tokens.claude, tokens.github] : [];
+  const hidden = tokens ? [tokens.claude, ...Object.values(tokens.providers)] : [];
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   let signalled = false;
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
@@ -771,7 +782,7 @@ async function endLingering(dir: string, hidden: string[]) {
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
-// staged first. A sandboxed run starts in the job folder with the variables of RUN_ENV and no Node.js options, and gets the tokens on
+// staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens on
 // its stdin, never in its argv or env. A sandbox that cannot wrap the CLI for this job refuses the start.
 function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, plugins: string[], { box, dirs, credentials }: ReturnType<typeof sandboxOf>) {
   const cli = program(agent(worker.agent).program);
@@ -788,7 +799,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const args = [fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker), box.name, JSON.stringify(boxJob)];
   const child = credentials
-    ? spawn(process.execPath, args, { cwd: dir, env: Object.fromEntries(Object.entries(env).filter(([k]) => RUN_ENV.test(k))), detached: true, stdio: ['pipe', output, log], windowsHide: true })
+    ? spawn(process.execPath, args, { cwd: dir, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))), detached: true, stdio: ['pipe', output, log], windowsHide: true })
     : spawn(process.execPath, [...process.execArgv, ...args], { cwd: worktree, env, detached: true, stdio: ['ignore', output, log], windowsHide: true });
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});

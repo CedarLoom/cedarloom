@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
+import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
@@ -348,14 +349,10 @@ function rulesIn(config: string) {
 const gitConfig = (pairs: [string, string][]) => ({ GIT_CONFIG_COUNT: String(pairs.length), ...Object.fromEntries(pairs.flatMap(([k, v], i) => [[`GIT_CONFIG_KEY_${i}`, k], [`GIT_CONFIG_VALUE_${i}`, v]])) });
 
 // How git and gh in the sandbox push to host and sign: an empty helper first, which drops every helper before it (macOS's osxkeychain),
-// then gh's, which answers with GH_TOKEN. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
+// then gh's, which answers with the GitHub token. An SSH origin goes over https, as no SSH key or agent is inside. Commits and tags are signed
 // with key by the system's ssh-keygen. The owner's identity comes as the author and committer variables. gh keeps its config in the private home.
-function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string, tokens: Tokens) {
-  // gh reads GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host, GH_TOKEN for github.com and *.ghe.com.
-  const enterprise = !/^(github\.com|[^:]+\.ghe\.com)(:\d+)?$/i.test(host);
+function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJob['git']>, home: string) {
   return {
-    CLAUDE_CODE_OAUTH_TOKEN: tokens.claude,
-    [enterprise ? 'GH_ENTERPRISE_TOKEN' : 'GH_TOKEN']: tokens.github,
     // No global or XDG git config: the host's sits in a folder the sandbox denies, and git stops at a config it may not read.
     GIT_CONFIG_GLOBAL: '/dev/null',
     GH_CONFIG_DIR: join(home, '.config', 'gh'),
@@ -374,13 +371,27 @@ function gitEnv(gh: string, host: string, key: string, git: NonNullable<SandboxJ
   };
 }
 
-// Claude Code's own temp folder setting, which it reads in place of TMPDIR, and xcrun's cache, which it keeps in the host's per-user temp
-// folder otherwise and fails on each call. With the locale and terminal, the Compose project the worker env sets, GH_HOST when set, and
-// the git and gh settings (gitEnv) with the configured tokens. No other host variable passes: no host token, SSH agent or cloud key.
-function sandboxEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>): NodeJS.ProcessEnv {
+// The host variable of each repository and issue provider's CLI, as GH_HOST, which a sandboxed worker keeps when set.
+const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).map((env) => env.host));
+// The Claude token in CLAUDE_CODE_OAUTH_TOKEN, and each provider's token in the variable its CLI reads it from for the host its host
+// variable names in host (GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host); a provider the registry does not list is refused.
+function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
+  const env: Record<string, string> = {};
+  for (const [name, token] of Object.entries(tokens.providers)) {
+    const spec = Object.hasOwn(PROVIDER_ENV, name) ? PROVIDER_ENV[name] : undefined;
+    if (!spec) throw new Error(`seatbelt: ${name} is no repository or issue provider`);
+    env[spec.token(host[spec.host] || undefined)] = token;
+  }
+  return { ...env, CLAUDE_CODE_OAUTH_TOKEN: tokens.claude };
+}
+
+// The configured tokens first (tokenEnv), so no other setting here takes a token's name. Then Claude Code's own temp folder setting, which it reads in place of TMPDIR, and xcrun's cache, which it keeps in the host's per-user temp
+// folder otherwise and fails on each call. With the locale and terminal, the Compose project the worker env sets, each provider's host
+// variable when set, and the git and gh settings (gitEnv). No other host variable passes: no host token, SSH agent or cloud key.
+function sandboxEnv(host: NodeJS.ProcessEnv, dir: string, entries: string[], configHome: string, git: Record<string, string>, tokens: Record<string, string>): NodeJS.ProcessEnv {
   const home = join(dir, 'home'), tmp = join(dir, 'tmp');
-  const kept = Object.entries(host).filter(([k]) => k === 'LANG' || k.startsWith('LC_') || k === 'TERM' || k === 'COMPOSE_PROJECT_NAME' || (k === 'GH_HOST' && host[k]));
-  return { CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...Object.fromEntries(kept), PATH: [join(dir, 'bin'), ...(entries.length ? entries : ['/usr/bin:/bin:/usr/sbin:/sbin'])].join(':'), HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, ...git, CEDARLOOM_SANDBOX: 'seatbelt' };
+  const kept = Object.entries(host).filter(([k]) => k === 'LANG' || k.startsWith('LC_') || k === 'TERM' || k === 'COMPOSE_PROJECT_NAME' || (PROVIDER_HOSTS.has(k) && host[k]));
+  return { ...tokens, CLAUDE_CODE_TMPDIR: tmp, xcrun_db: join(tmp, 'xcrun_db'), ...Object.fromEntries(kept), PATH: [join(dir, 'bin'), ...(entries.length ? entries : ['/usr/bin:/bin:/usr/sbin:/sbin'])].join(':'), HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: configHome, ...git, CEDARLOOM_SANDBOX: 'seatbelt' };
 }
 
 // A layout with no real job: check's probe runs the profile on /usr/bin/true.
@@ -399,7 +410,7 @@ export const seatbelt: SandboxProvider & { check: (execPath?: string) => string 
   // A Claude Code worker: its CLI loads the CedarLoom plugin and each other plugin from its install folder (--plugin-dir), as its private
   // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them.
   wrap(command, job, tokens) {
-    if (!job.git || !tokens?.claude || !tokens.github) throw new Error('seatbelt: a worker needs its Claude token, GitHub token, gh and git identity');
+    if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('seatbelt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
     const gh = must(job.git.gh);
     if (!/^\/[\w./+@-]+$/.test(gh)) throw new Error(`seatbelt: ${gh} holds a character the shell reads`);
@@ -407,8 +418,8 @@ export const seatbelt: SandboxProvider & { check: (execPath?: string) => string 
     if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error('seatbelt: GH_HOST is no host name');
     const { layout, entries } = layoutOf(command, job, gh);
     const args = [...[job.plugin, ...job.plugins].flatMap((dir) => ['--plugin-dir', must(dir)]), ...command.args];
-    const git = gitEnv(gh, host, layout.key, job.git, join(layout.dir, 'home'), tokens);
-    return { file: SANDBOX_EXEC, args: execArgs(seatbeltProfile(layout), command.file, args), env: sandboxEnv(command.env, layout.dir, entries, job.configHome, git) };
+    const git = gitEnv(gh, host, layout.key, job.git, join(layout.dir, 'home'));
+    return { file: SANDBOX_EXEC, args: execArgs(seatbeltProfile(layout), command.file, args), env: sandboxEnv(command.env, layout.dir, entries, job.configHome, git, tokenEnv(command.env, tokens)) };
   },
   reach(env, programs, configHome) {
     return [...SYSTEM_READ_ROOTS, ...reachOf(env, programs, must(homedir())).read, ...configReads(configHome)];
