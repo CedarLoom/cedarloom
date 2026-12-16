@@ -221,14 +221,14 @@ test('sandbox credentials: the guide\'s setup resolves; a missing source, one a 
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain')), false);
 });
 
-// An ended srt job of the plain provider under state (its XDG_STATE_HOME), its worktree a clone of its own of clone at origin/HEAD
-// that borrows clone's objects, in a slot of its own outside the job folder, as prepareJob makes it: its id, folder and worktree.
+// An ended srt job of the plain provider under state (its XDG_STATE_HOME), its worktree a full clone of its own of clone at origin/HEAD,
+// in a slot of its own outside the job folder, as prepareJob makes it: its id, folder and worktree.
 function cloneJob(state, clone) {
   const id = randomUUID();
   const dir = join(state, 'cedarloom', 'session', 'plain', id);
   const worktree = join(state, 'cedarloom', 'session', 'plain', 'slots', 'clone-0123456789ab', id);
   for (const folder of [dir, dirname(worktree)]) mkdirSync(folder, { recursive: true });
-  gitAt(clone)('clone', '-q', '--shared', '--no-checkout', clone, worktree);
+  gitAt(clone)('clone', '-q', '--no-local', '--no-checkout', clone, worktree);
   gitAt(worktree)('checkout', '-q', '--detach', 'origin/HEAD');
   writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: join(worktree, '.git'), branch: `feat/${id.slice(0, 8)}`, agent: 'claude', sandbox: 'srt' }));
   writeFileSync(join(dir, 'settings.json'), '{}\n');
@@ -260,7 +260,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   writeFileSync(rules, '# Rules\n');
   writeFileSync(config, JSON.stringify({ rules: { extra: rules } }));
-  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [other], read: [], configHome, domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [other], read: [], configHome, domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
   assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job), /needs its Claude token/);
   // srt by its link, which a change of the link would send elsewhere, and no srt at all.
   for (const program of [join(fake.bin, 'srt'), undefined]) assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, { ...job, program }, WRAP_TOKENS), /is not the real srt file the start checked/);
@@ -277,8 +277,8 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
     CEDARLOOM_SANDBOX: 'srt',
   });
   // The settings file: private, and exactly these rules. Reads open the system, the literal /var, /tmp and /etc links, five devices,
-  // the job's own files, the shared objects, the plugins, the user config, the toolchain and Node.js; no allow holds the home or job
-  // folder or the signing folder; the secret and container engine folders stay denied.
+  // the job's own files, the plugins, the user config, the toolchain and Node.js, and no path of the clone's git folder; no allow holds
+  // the home or job folder or the signing folder; the secret and container engine folders stay denied.
   const hostHome = realpathSync(homedir());
   const [mode, settings] = settingsFile(join(dir, 'srt.json'));
   assert.equal(mode, 0o600);
@@ -286,7 +286,7 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
     network: { allowedDomains: ['models.example.com'], deniedDomains: [], strictAllowlist: true },
     filesystem: {
       denyRead: ['/', ...['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws', '.kube', 'Library/Keychains', '.docker', '.colima', '.orbstack', '.lima'].map((name) => join(hostHome, name)), '/private/tmp/podman', '/private/var/run/docker.sock'],
-      allowRead: [...SYSTEM_ROOTS, '/var', '/tmp', '/etc', '/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd', join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), join(clone, '.git', 'objects'), PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))],
+      allowRead: [...SYSTEM_ROOTS, '/var', '/tmp', '/etc', '/dev/null', '/dev/zero', '/dev/random', '/dev/urandom', '/dev/fd', join(dir, 'signing', 'key'), worktree, home, tmp, join(dir, 'bin'), join(dir, 'job.json'), join(dir, 'settings.json'), PLUGIN, other, config, rules, join(root, 'tools'), dirname(realpathSync(process.execPath))],
       allowWrite: [worktree, home, tmp],
       denyWrite: [join(worktree, '.cedarloom', 'brief.md'), join(dir, 'signing')],
     },
@@ -310,12 +310,10 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.throws(() => srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { LD_PRELOAD: '/tmp/x.dylib' } }), /LD_PRELOAD is no repository or issue provider/);
 });
 
-test('sandbox: the srt settings refuse an allow that holds the home or job folder or lies in the signing folder, overlapping clones, a domain that is no host name and an open network without a proxy port', () => {
-  const layout = { dir: '/s/job', worktree: '/s/job/worktree', commonDir: '/r/clone/.git', hostHome: '/Users/u', read: ['/opt/tool'], domains: ['example.com'] };
+test('sandbox: the srt settings refuse an allow that holds the home or job folder or lies in the signing folder, a domain that is no host name and an open network without a proxy port', () => {
+  const layout = { dir: '/s/job', worktree: '/s/job/worktree', hostHome: '/Users/u', read: ['/opt/tool'], domains: ['example.com'] };
   assert.deepEqual(srtSettings(layout).filesystem.allowWrite, ['/s/job/worktree', '/s/job/home', '/s/job/tmp']);
   for (const read of ['/', '/Users', '/Users/u', '/s', '/s/job', '/s/job/signing', '/s/job/signing/other']) assert.throws(() => srtSettings({ ...layout, read: [read] }), /holds the home folder or the job folder, or lies in the signing folder/, read);
-  assert.throws(() => srtSettings({ ...layout, worktree: '/r/clone' }), /overlap/);
-  assert.throws(() => srtSettings({ ...layout, worktree: '/r/clone/.git/worktree' }), /overlap/);
   for (const domain of ['https://example.com', 'example.com/x', 'example.com:443', '127.0.0.1', '*', 'localhost', 'Example.com', '*.*.example.com']) assert.throws(() => srtSettings({ ...layout, domains: [domain] }), /is no host name/, domain);
   assert.deepEqual(srtSettings({ ...layout, domains: ['*.example.com'] }).network.allowedDomains, ['*.example.com']);
   for (const port of [undefined, 0, 65536, 1.5]) assert.throws(() => srtSettings({ ...layout, domains: [], port }), /needs the port/, String(port));
@@ -385,6 +383,8 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
     ['an objects link', (worktree) => { renameSync(join(worktree, '.git', 'objects'), join(elsewhere, `objects-${basename(worktree)}`)); symlinkSync(join(elsewhere, `objects-${basename(worktree)}`), join(worktree, '.git', 'objects')); }, linkedOut],
     ['a loose object folder link', (worktree) => symlinkSync(elsewhere, join(worktree, '.git', 'objects', 'ab')), linkedOut],
     ['a commondir file', (worktree) => writeFileSync(join(worktree, '.git', 'commondir'), `${join(clone, '.git')}\n`), /commondir/],
+    ['an alternates file', (worktree) => { mkdirSync(join(worktree, '.git', 'objects', 'info'), { recursive: true }); writeFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), `${join(clone, '.git', 'objects')}\n`); }, /alternates borrows objects from another repository/],
+    ['a broken alternates link', (worktree) => { mkdirSync(join(worktree, '.git', 'objects', 'info'), { recursive: true }); symlinkSync(join(root, 'gone'), join(worktree, '.git', 'objects', 'info', 'alternates')); }, /alternates borrows objects from another repository/],
   ]) {
     const { id, worktree } = cloneJob(state, clone);
     writeFileSync(join(worktree, 'work.txt'), 'work\n');
@@ -393,9 +393,47 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
     assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(root, `saved-${id}`))], [1, false, true, false], `${what}: ${out.stdout}${out.stderr}`);
     assert.match(JSON.parse(out.stdout).reason, reason, what);
   }
+  // continue refuses a clone with an alternates file before anything moves.
+  const { id, dir, worktree } = cloneJob(state, clone);
+  writeFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), `${join(clone, '.git', 'objects')}\n`);
+  const continued = spawnSync(process.execPath, [PLAIN, 'continue', id, '--agent', 'claude', '--permission-mode', 'default', '--sandbox', 'srt'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.deepEqual([continued.status, /the job's clone is kept: its \.git\/objects\/info\/alternates borrows objects/.test(continued.stderr), readdirSync(dir).sort(), existsSync(worktree)], [2, true, ['job.json', 'settings.json'], true], continued.stderr);
 });
 
-test('sandbox: the pinned srt contains a worker on macOS in a clone of its own: no keys, Keychain, shared git folder, job files, terminals, sockets or nested sandbox, temp files in its own folder, a commit, fetch and push work, and the network reaches the listed hosts alone', { skip: LIVE_SKIP }, async (t) => {
+test('sandbox: job clone survives shared gc: with its base gone from the clone and pruned there, the job keeps its commits, passes fsck, has no alternates and is salvaged', async () => {
+  const { startJob } = await import('../providers/session/plain.mts');
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
+  const clone = clonedRepo(root);
+  // A base branch on origin, never checked out in the clone.
+  const seed = gitAt(join(root, 'seed'));
+  seed('checkout', '-q', '-b', 'base');
+  writeFileSync(join(root, 'seed', 'base.txt'), 'base\n');
+  seed('add', 'base.txt');
+  seed('commit', '-qm', 'base');
+  seed('push', '-q', join(root, 'origin.git'), 'base');
+  const tip = seed('rev-parse', 'HEAD').toString().trim();
+  writeFileSync(join(root, 'brief.md'), 'do it');
+  const state = join(root, 'state');
+  // prepareJob makes the job's clone; the launch writes job.json as plain's does.
+  const writeJob = (s) => writeFileSync(join(s.dir, 'job.json'), JSON.stringify({ job: s.job, pid: 2 ** 22 + 1, started: 'never', repo: s.repo, worktree: s.worktree, gitDir: s.gitDir, branch: s.branch, agent: 'claude', sandbox: 'srt' }));
+  const { job: id, worktree } = startJob(['--repo', clone, '--branch', 'feat', '--base', 'base', '--brief-file', join(root, 'brief.md'), '--agent', 'claude', '--permission-mode', 'auto'], join(state, 'cedarloom', 'session', 'plain'), [], writeJob, [], () => true);
+  writeFileSync(join(worktree, 'work.txt'), 'work\n');
+  gitAt(worktree)('add', 'work.txt');
+  gitAt(worktree)('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'work');
+  // The base leaves the clone: its remote-tracking ref and reflogs go, and gc prunes its commit there.
+  gitAt(clone)('update-ref', '-d', 'refs/remotes/origin/base');
+  gitAt(clone)('reflog', 'expire', '--expire=now', '--all');
+  gitAt(clone)('gc', '-q', '--prune=now');
+  assert.throws(() => gitAt(clone)('cat-file', '-e', tip));
+  assert.equal(gitAt(worktree)('log', '--format=%s', 'origin/main..HEAD').toString(), 'work\nbase\n');
+  gitAt(worktree)('fsck', '--connectivity-only');
+  assert.equal(existsSync(join(worktree, '.git', 'objects', 'info', 'alternates')), false);
+  const saved = join(root, 'saved');
+  const out = spawnSync(process.execPath, [PLAIN, 'cleanup', id, '--salvage', saved], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.deepEqual([out.status, JSON.parse(out.stdout).removed, existsSync(worktree), existsSync(join(saved, 'commits.bundle'))], [0, true, false, true], out.stdout + out.stderr);
+});
+
+test('sandbox: the pinned srt contains a worker on macOS in a clone of its own: no keys, Keychain, git folder of the clone, job files, terminals, sockets or nested sandbox, temp files in its own folder, a commit, fetch and push work, and the network reaches the listed hosts alone', { skip: LIVE_SKIP }, async (t) => {
   const program = pinnedSrt();
   // Short: a unix socket path has room for 104 bytes on macOS.
   const root = realpathSync(mkdtempSync('/private/tmp/cl-sb-'));
@@ -448,11 +486,10 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran inside","followUps":[]}
   for (let i = 0; i < 100 && listening(pid).length; i++) await new Promise((done) => setTimeout(done, 100));
   assert.deepEqual(listening(pid), []);
   assert.ok(statSync(join(worktree, '.git')).isDirectory());
-  assert.equal(readFileSync(join(worktree, '.git', 'objects', 'info', 'alternates'), 'utf8').trim(), join(git, 'objects'));
   // The job's clone has the clone's remote-tracking refs and origin/HEAD, not its local branches.
   assert.deepEqual([gitAt(worktree)('for-each-ref', '--format=%(refname)', 'refs/remotes/').toString().trim().split('\n'), gitAt(worktree)('symbolic-ref', 'refs/remotes/origin/HEAD').toString().trim()], [['refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], 'refs/remotes/origin/main']);
   assert.equal(gitAt(clone)('worktree', 'list', '--porcelain').toString().split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
-  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, commonDir: git, plugin: PLUGIN, plugins: [], read: [], configHome: config, domains: [], program, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com' } };
+  const job = { dir: join(root, 'state', 'cedarloom', 'session', 'plain', id), worktree, plugin: PLUGIN, plugins: [], read: [], configHome: config, domains: [], program, git: { gh: join(bin, 'gh'), name: 't', email: 't@example.com' } };
 
   // Each probe is an argv: run drops the --plugin-dir options wrap gives the CLI and runs the rest; put writes x to the file $1, after
   // making its folder; open opens the file $1 for reading; forge plants a forged object under origin's next tip in the job's own git.
@@ -491,7 +528,8 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   const tty = readdirSync('/dev').find((name) => /^ttys\d+$/.test(name));
   if (tty) await denied(open, join('/dev', tty));
 
-  // The shared git folder is read-only: its objects, refs, config and hooks.
+  // The clone's git folder is out of reach: its objects are not read, and its objects, refs, config and hooks are not written.
+  await denied('/bin/ls', join(git, 'objects'));
   const before = readFileSync(join(git, 'config'), 'utf8');
   await denied(put, join(git, 'config'));
   await denied('/bin/mv', join(git, 'config'), join(git, 'config2'));
@@ -572,7 +610,7 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   }
   assert.match(gitAt(worktree)('log', '-1', '--format=%s').toString(), /^x\n$/);
 
-  // A forged object under the id of origin's next tip stays in the job's own git folder: the shared clone fetches and checks out the real one.
+  // A forged object under the id of origin's next tip stays in the job's own git folder: the clone fetches and checks out the real one.
   writeFileSync(join(root, 'seed', 'f119'), 'next\n');
   gitAt(join(root, 'seed'))('commit', '-qam', 'next');
   gitAt(join(root, 'seed'))('push', '-q', join(root, 'origin.git'), 'main');
@@ -713,7 +751,7 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   const run = script('run', 'while [ "$1" = --plugin-dir ]; do shift 2; done\nexec "$@"');
   const put = script('put', 'printf x >> "$1"');
   const fill = script('fill', "printf 'protocol=https\\nhost=github.com\\n\\n' | GIT_TERMINAL_PROMPT=0 /usr/bin/git credential fill");
-  const job = { dir, worktree, commonDir: join(clone, '.git'), plugin: PLUGIN, plugins: [], read: [sh], configHome: config, domains: ['example.org'], program, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com' } };
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [sh], configHome: config, domains: ['example.org'], program, git: { gh: GH, name: 'Owner Name', email: 'owner@example.com' } };
   const inBox = (argv) => new Promise((resolve) => {
     const c = srt.wrap({ file: run, args: argv, env: { PATH: SYSTEM } }, job, WRAP_TOKENS);
     const child = spawn(c.file, c.args, { cwd: worktree, env: c.env, stdio: ['ignore', 'pipe', 'pipe'] });
