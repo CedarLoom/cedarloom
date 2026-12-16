@@ -3,12 +3,14 @@ import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
+// The five merge risk lines a pull request needs (grade.mts).
+const MERGE = ['Alignment: low - it builds what the issue asks.', 'Impact: low - one theme file.', 'Verification: low - the theme test covers it.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the theme test fails on a wrong color.'];
 
 test('fill writes a comment with only the parts given, and the agent line when asked', () => {
   assert.deepEqual(fill('comment', { summary: 'The fix landed.', points: ['The retry now covers empty bodies.'], next: 'The owner reruns the refresh.' }), {
@@ -27,7 +29,7 @@ test('fill numbers the review items', () => {
 test('fill lists the screenshots of seven changed views as proof of a pull request', () => {
   const views = ['Login', 'Settings page', 'Dashboard', 'Profile', 'Billing history', 'Team members', 'Audit log'];
   const proof = views.map((view) => { const file = view.toLowerCase().replace(' ', '-'); return `${view}: ![${view} before](./${file}-before.png) ![${view} after](./${file}-after.png)`; });
-  const pr = fill('pr', { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], closes: ['none'], proof, checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' });
+  const pr = fill('pr', { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], closes: ['none'], proof, checks: ['The tests passed.'], tests: 'None.', risk: 'Low.', merge: MERGE });
   assert.deepEqual(pr.problems, []);
   assert.ok(pr.text.includes('**Proof:**\n- Login: ![Login before](./login-before.png) ![Login after](./login-after.png)\n- Settings page: ![Settings page before](./settings-page-before.png)'));
   assert.ok(pr.text.includes('- Audit log: ![Audit log before](./audit-log-before.png) ![Audit log after](./audit-log-after.png)\n\n'));
@@ -119,14 +121,14 @@ test('the question kind keeps the question short, named and free of IDs', () => 
 });
 
 test('a pull request names the issue it closes, or none', () => {
-  const pr = { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], proof: ['N/A: no view.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' };
+  const pr = { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], proof: ['N/A: no view.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.', merge: MERGE };
   assert.deepEqual(problems('pr', pr), ['closes: missing']);
   assert.ok(fill('pr', { ...pr, closes: ['acme/app#7'] }).text.includes('## Linked issue\n\nCloses acme/app#7\n'));
   assert.ok(fill('pr', { ...pr, closes: ['none'] }).text.includes('## Linked issue\n\nNone\n'));
   assert.deepEqual(problems('pr', { ...pr, closes: ['none', 'acme/app#7'] }), ['closes: none is no owner/repo#number']);
 });
 
-const closingPr = { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], closes: ['acme/app#7'], proof: ['N/A: no view.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' };
+const closingPr = { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], closes: ['acme/app#7'], proof: ['N/A: no view.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.', merge: MERGE };
 
 test('a pull request lists its done rows as met or not met', () => {
   const done = [{ status: 'met', item: 'The theme is dark.', evidence: 'The theme test passed.' }, { status: 'not met', item: 'The logo is dark.', evidence: 'The logo waits on the design.' }];
@@ -137,7 +139,7 @@ test('a pull request lists its done rows as met or not met', () => {
 // The exit status and error output of text.mts with args, the issue body written to issue.md and the other files to their names.
 const run = (args, files) => {
   const root = mkdtempSync(join(tmpdir(), 'text-done-'));
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body);
+  for (const [name, body] of Object.entries(files)) { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), body); }
   const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url)), ...args], { cwd: root, encoding: 'utf8' });
   rmSync(root, { recursive: true });
   return { status, stderr };
@@ -167,6 +169,19 @@ test('a done item or row over several lines stays one item, in the issue and in 
   assert.deepEqual(lint(pr, '', issue).problems, []);
 });
 
+test('pr text needs merge risk: the kind and a template refuse a pull request without the five merge risk lines in order', () => {
+  assert.deepEqual(problems('pr', { ...closingPr, merge: undefined }), ['merge: missing']);
+  // A rating outside a line's own (one named as an object's own property too), and lines out of order, are refused: one problem, of the
+  // merge field.
+  for (const merge of [[...MERGE.slice(0, 3), 'Door: maybe - a revert may undo it.', MERGE[4]], [MERGE[0], 'Impact: constructor - one file.', ...MERGE.slice(2)], [MERGE[1], MERGE[0], ...MERGE.slice(2)]]) assert.deepEqual(problems('pr', { ...closingPr, merge }).map((p) => p.split(':')[0]), ['merge']);
+  // A template without a Merge risk section: the fields add it; without them the body is refused.
+  const files = (fields) => ({ '.github/pull_request_template.md': '## Summary\n\n## Linked issue\n\nCloses #\n', 'fields.json': JSON.stringify({ Summary: 'The theme turns dark.', 'Linked issue': 'Closes acme/app#7', ...fields }) });
+  const refused = run(['pr', 'fields.json', 'out.md'], files({}));
+  assert.equal(refused.status, 1);
+  assert.notEqual(refused.stderr, '');
+  assert.deepEqual(run(['pr', 'fields.json', 'out.md'], files({ 'Merge risk': MERGE.join('\n') })), { status: 0, stderr: '' });
+});
+
 test('check refuses a template closing line left empty', () => {
   const template = '## Linked issue\n\n<!-- The issue this closes. -->\n\nCloses #\n';
   assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
@@ -188,14 +203,14 @@ test('text pr one call fills the repository template by its headings, adds a sec
   writeFileSync(join(root, 'issue.md'), '**Goal:** Dark theme.\n\n**Done when:**\n- Dark. Check: `a`\n- Contrast. Check: `b`\n- Logo. Check: `c`\n\n**Size:** S\n');
   const text = fileURLToPath(new URL('../skills/workflow/scripts/text.mts', import.meta.url));
   const pr = (rows) => {
-    writeFileSync(join(root, 'fields.json'), JSON.stringify({ summary: 'The theme turns dark.', 'Done when': rows, 'Linked issue': 'Closes acme/app#7' }));
+    writeFileSync(join(root, 'fields.json'), JSON.stringify({ summary: 'The theme turns dark.', 'Done when': rows, 'Linked issue': 'Closes acme/app#7', 'Merge risk': MERGE.map((l) => `- ${l}`).join('\n') }));
     return spawnSync(process.execPath, [text, 'pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { cwd: root, encoding: 'utf8' });
   };
   const { status, stdout, stderr } = pr('- **Met:** Dark.\n- **Met:** Contrast.');
   assert.deepEqual({ status, stdout, stderr }, { status: 1, stdout: '', stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
   assert.equal(existsSync(join(root, 'out.md')), false);
   assert.equal(pr('- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.').status, 0);
-  assert.equal(readFileSync(join(root, 'out.md'), 'utf8'), '## Summary\n\nThe theme turns dark.\n\n## Linked issue\n\nCloses acme/app#7\n\n## Done when\n\n- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n');
+  assert.equal(readFileSync(join(root, 'out.md'), 'utf8'), `## Summary\n\nThe theme turns dark.\n\n## Linked issue\n\nCloses acme/app#7\n\n## Done when\n\n- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n\n## Merge risk\n\n${MERGE.map((l) => `- ${l}`).join('\n')}\n`);
   assert.equal(spawnSync(process.execPath, [text, 'check', 'out.md', '.github/pull_request_template.md', '--issue', 'issue.md'], { cwd: root }).status, 0);
   rmSync(root, { recursive: true });
 });

@@ -56,6 +56,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
+    [['take', 'o/r#5'], { name: 'take', task: 'o/r#5' }],
+    [['release', 'o/r#5'], { name: 'release', task: 'o/r#5' }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['issue', 'new', 'o/r', 'issue.md'], { name: 'issue new', repo: 'o/r', file: resolve('issue.md') }],
     [['queue'], { name: 'queue', json: false }],
@@ -69,7 +71,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -167,8 +169,8 @@ test('cli: config schema matches config set: each key and feature takes a value 
     return { object: Object.fromEntries((form.required ?? []).map((k) => [k, sample(form.properties[k])])), array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
   };
   const SCOPES = ['user', 'local', 'project'];
-  // sandboxDomains holds only a worker under sandbox srt, which the loader takes on macOS alone: its user case runs there, with srt set.
-  // The local and project cases run everywhere with no user config, refused as user-only.
+  // sandboxDomains holds only a worker under sandbox srt: its user case runs with srt set. The local and project cases run with no user
+  // config, refused as user-only.
   const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' } };
   const cases = [
     ...Object.entries(schema.properties).filter(([key]) => !NEEDS[key]).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
@@ -176,7 +178,7 @@ test('cli: config schema matches config set: each key and feature takes a value 
       ...SCOPES.map((scope) => ({ key: `features.${name}`, scope, value: true, ok: form['x-scopes'].includes(scope) })),
       ...(form['x-on-only'] ? [{ key: `features.${name}`, scope: 'project', value: false, ok: false }] : []),
     ]),
-    ...Object.entries(NEEDS).flatMap(([key, { value, user }]) => SCOPES.filter((scope) => scope !== 'user' || process.platform === 'darwin').map((scope) => ({ key, scope, value, ...(scope === 'user' ? { user } : {}), ok: schema.properties[key]['x-scopes'].includes(scope) }))),
+    ...Object.entries(NEEDS).flatMap(([key, { value, user }]) => SCOPES.map((scope) => ({ key, scope, value, ...(scope === 'user' ? { user } : {}), ok: schema.properties[key]['x-scopes'].includes(scope) }))),
   ];
   // Each call in a fresh user config and repository: a write would change what the next one is checked against.
   const run = ({ key, scope, value, user = '{}' }) => {
@@ -1249,7 +1251,7 @@ test('cli: start prints no sandbox warning in an attended mode or under srt', ()
     return out.stderr;
   };
   assert.equal(started('{"workerPermissionMode":"acceptEdits"}\n'), '');
-  if (process.platform === 'darwin') assert.equal(started('{"sandbox":"srt"}\n'), '');
+  assert.equal(started('{"sandbox":"srt"}\n'), '');
 });
 
 // A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.
@@ -2126,4 +2128,24 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   assert.equal(readFileSync(join(home, 'wt-8', 'notes.txt'), 'utf8'), 'mine\n');
   assert.equal(existsSync(join(home, 'state', 'cedarloom', 'salvage')), false);
   assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'session', 'plain')).sort(), ids);
+});
+
+test('cli: take and release set and clear the take of a task\'s running job in taken.json through the watcher script', () => {
+  const { home, cli } = setup('{}\n');
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z' }]));
+  const taken = () => JSON.parse(readFileSync(join(dir, 'taken.json'), 'utf8'));
+  const took = cli('take', 'o/r#5');
+  assert.equal(took.status, 0, took.stderr);
+  assert.deepEqual(Object.keys(taken()), ['o/r#5']);
+  // A second take by another key of the same task, and a task with no job, are refused and change nothing.
+  assert.notEqual(cli('take', 'o/r#9').status, 0);
+  assert.notEqual(cli('take', 'o/r#6').status, 0);
+  assert.deepEqual(Object.keys(taken()), ['o/r#5']);
+  // A release by the pull request's key frees the task.
+  const released = cli('release', 'o/r#9');
+  assert.equal(released.status, 0, released.stderr);
+  assert.deepEqual(taken(), {});
+  assert.notEqual(cli('release', 'o/r#5').status, 0);
 });

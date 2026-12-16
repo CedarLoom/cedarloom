@@ -29,6 +29,7 @@ import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage,
 import { readUsage } from '../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
+import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
 import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
@@ -64,7 +65,7 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -241,6 +242,7 @@ type Resolved = {
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   maxNeedsOwner: number;
+  mergeHours: string;
   workerPermissionMode: string;
   // The plugins a Claude worker loads besides CedarLoom, and the source of each credential of a sandboxed worker, null when unset:
   // tokens holds the set ones by provider name.
@@ -759,6 +761,8 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], [1, MAX_OPEN])) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
   if (doc['maxNeedsOwner'] !== undefined && !isWhole(doc['maxNeedsOwner'], [1, MAX_OPEN])) found.push(`maxNeedsOwner: must be a whole number from 1 to ${MAX_OPEN}`);
+  const hours = doc['mergeHours'];
+  if (hours !== undefined && !(typeof hours === 'string' && HOURS.test(hours) && hours.slice(0, 5) !== hours.slice(6))) found.push('mergeHours: must be a window of local time as HH:MM-HH:MM, its start and end different');
   const mode = doc['workerPermissionMode'];
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const workers = doc['workers'];
@@ -780,13 +784,13 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
   const unknownSession = session === undefined ? null : refusal('session', session);
   if (unknownSession) found.push(unknownSession);
-  // A sandbox wraps the plain session provider's workers only; srt runs on macOS until CedarLoom/cedarloom#1440.
+  // A sandbox wraps the plain session provider's workers only; srt runs on macOS and Linux.
   const box = doc['sandbox'];
   const unknownBox = box === undefined ? null : refusal('sandbox', box);
   if (unknownBox) found.push(unknownBox);
   else if (box !== undefined && box !== 'none') {
     if ((session ?? 'plain') !== 'plain') found.push(`sandbox: ${box as string} runs the plain session provider's workers only, and session is ${shown(String(session))}`);
-    if (box === 'srt' && process.platform !== 'darwin') found.push(`sandbox: srt runs on macOS only for now, and this machine runs ${process.platform}: Linux follows in CedarLoom/cedarloom#1440`);
+    if (box === 'srt' && process.platform !== 'darwin' && process.platform !== 'linux') found.push(`sandbox: srt runs workers on macOS and Linux only, and this machine runs ${process.platform}`);
   }
   const domains = doc['sandboxDomains'];
   // An empty list would read as no hosts and open the network: only a missing key means open.
@@ -1450,6 +1454,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     maxNeedsOwner: (user['maxNeedsOwner'] as number | undefined) ?? NEEDS_OWNER_MAX,
+    mergeHours: (user['mergeHours'] as string | undefined) ?? MERGE_HOURS,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
     workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [], tokens: Object.fromEntries(entries((user['workers'] as { tokens?: Record<string, Secret> } | undefined)?.tokens ?? {})) as Record<string, Secret>, ...Object.fromEntries(SECRETS.map((key) => [key, (user['workers'] as Record<string, Secret> | undefined)?.[key] ?? null])) as Record<typeof SECRETS[number], Secret | null> },
     session,
@@ -1698,6 +1703,7 @@ function main() {
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   console.log(`maxNeedsOwner: ${result.maxNeedsOwner}`);
+  console.log(`mergeHours: ${result.mergeHours}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`workers.plugins: ${list(result.workers.plugins)}`);
@@ -1768,6 +1774,7 @@ const EFFECTS: Record<string, Effect[]> = {
   ownerAsk: ['merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
+  mergeHours: ['merging'],
   watch: ['security', 'merging'],
 };
 type Schema = Record<string, unknown>;
@@ -1880,6 +1887,7 @@ function configSchema(): Schema {
     maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
     maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     maxNeedsOwner: whole([1, MAX_OPEN], 'The open pull requests of the watcher\'s workers labelled needs-owner at which no ready issue starts.', d.maxNeedsOwner),
+    mergeHours: { ...pattern(HOURS, 'The daily window of local time, HH:MM-HH:MM, in which a pull request of merge grade medium merges; an end before the start runs across midnight.'), default: d.mergeHours },
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({
       plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' },
@@ -1887,7 +1895,7 @@ function configSchema(): Schema {
       ...Object.fromEntries(SECRETS.map((key) => [key, secretSchema(SECRET_DESCRIPTIONS[key])])),
     }, 'What a worker loads, and the credentials of a sandboxed worker.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
-    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS, Claude workers only).' },
+    sandbox: { enum: [...SANDBOXES], default: d.sandbox, description: 'What a plain session worker runs inside: none, or srt (macOS and Linux, Claude workers only).' },
     sandboxDomains: { type: 'array', minItems: 1, items: pattern(HOST_NAME, 'A host name, as api.example.com or *.example.com.'), description: 'The only hosts a worker with sandbox srt reaches; unset, its network stays open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),

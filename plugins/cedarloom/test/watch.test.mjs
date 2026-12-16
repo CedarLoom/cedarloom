@@ -1015,3 +1015,81 @@ esac
   const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
   assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
 });
+
+test('watcher: taken task: a job a person took is not stopped, ended or followed up until its release, and text written while taken counts after it', () => {
+  // decide: the person pushed (head 11:00) and the session ended (11:30) after the owner's text at 10:30, written while taken (10:00 to 11:15).
+  const window = { from: '2026-12-01T10:00:00Z', to: '2026-12-01T11:15:00Z' };
+  const after = { texts: [say('owner', 'OWNER', 'rename foo', '2026-12-01T10:30:00Z')], headDate: '2026-12-01T11:00:00Z', sessionEnd: '2026-12-01T11:30:00Z' };
+  assert.equal(decide(pr(), ctx(after)).action, 'merge');
+  assert.equal(decide(pr(), ctx({ ...after, taken: window })).action, 'follow-up');
+  // Text before the take keeps the usual rule, and a follow-up counted after the release answers the take's text.
+  assert.equal(decide(pr(), ctx({ ...after, texts: [say('owner', 'OWNER', 'rename foo', '2026-12-01T09:30:00Z')], taken: window })).action, 'merge');
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: trusted text. A worker is on it.${AGENT}`, '2026-12-01T11:40:00Z');
+  assert.equal(decide(pr(), ctx({ ...after, texts: [...after.texts, count], headDate: '2026-12-01T11:50:00Z', taken: window })).action, 'merge');
+
+  // cycle: job a, a follow-up on o/r#7, green and clean, reports done; job b, a build worker on issue o/r#9, runs past its 1 minute cap.
+  // A person took both.
+  const root = mkdtempSync(join(tmpdir(), 'watcher-taken-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  const dir = join(state, 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const provider = join(root, 'provider.mjs');
+  const calls = join(root, 'provider.log');
+  const ghCalls = join(root, 'gh.log');
+  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null };
+console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
+`);
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
+    { job: 'a', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: ago(120), agent: 'claude' },
+    { job: 'b', sessionProvider: provider, repo: 'o/r', issue: 9, branch: 'feat/9-x', started: ago(180), agent: 'claude', caps: { minutes: 1 } },
+  ]));
+  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(60) }, 'o/r#9': { at: ago(60) } }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const tipHead = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const open = [{ number: 7, url: 'https://github.com/o/r/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:session' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', files: [], changedFiles: 0 }];
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat > /dev/null\necho "$*" >> '${ghCalls}'\ncase "$*" in "api user --jq .login") echo me ;; *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${tipHead}}}}' ;; *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${tipHead.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;; "pr list -R o/r --state open --limit"*) printf '%s\\n' '${JSON.stringify(open)}' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+  const env = { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const poll = () => {
+    writeFileSync(calls, '');
+    writeFileSync(ghCalls, '');
+    const out = spawnSync(process.execPath, ['-e', `
+      const { cycle } = await import(${JSON.stringify(watcher)});
+      cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+    `], { encoding: 'utf8', env });
+    assert.equal(out.status, 0, out.stderr);
+    const read = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean);
+    return { jobs: Object.fromEntries(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j])), provider: read(calls), gh: read(ghCalls), log: out.stdout };
+  };
+  const held = poll();
+  assert.deepEqual(held.provider, []);
+  assert.match(held.log, /o\/r#7: skip: taken/);
+  assert.deepEqual(held.gh.filter((c) => c.includes('/issues/7') || c.includes('/issues/9') || c.includes('pr merge')), []);
+  for (const id of ['a', 'b']) {
+    const j = held.jobs[id];
+    assert.deepEqual([j.handled, j.outOfTime, typeof j.takenAt, j.released, j.waited?.at(-1)?.cause, j.waited?.at(-1)?.to], [undefined, undefined, 'string', undefined, 'owner', undefined]);
+  }
+  // Released by the script, as `cedarloom release` runs it: the next poll ends a's run, takes cl:session off #7, and stops b.
+  for (const task of ['o/r#7', 'o/r#9']) assert.equal(spawnSync(process.execPath, [watcher, 'release', task], { encoding: 'utf8', env }).status, 0);
+  const released = poll();
+  assert.deepEqual([released.jobs.a.handled, typeof released.jobs.a.released, released.jobs.a.waited.at(-1).to !== undefined], [true, 'string', true]);
+  assert.ok(released.gh.some((c) => c.includes('repos/o/r/issues/7/labels/cl%3Asession')), released.gh.join('\n'));
+  assert.ok(released.provider.includes('stop b'), released.provider.join('\n'));
+  assert.equal(released.jobs.b.outOfTime, true);
+  // A take of #7 after its job ended still holds the pull request: no follow-up or merge until the release, and its cl:session stays.
+  writeFileSync(join(dir, 'taken.json'), JSON.stringify({ 'o/r#7': { at: ago(0) } }));
+  const late = poll();
+  assert.match(late.log, /o\/r#7: skip: taken/);
+  assert.deepEqual(late.gh.filter((c) => c.includes('cl%3Asession')), []);
+});

@@ -1,6 +1,7 @@
 // The text kinds of text.mts: per kind its fields with their limits, and the function that fills its template.
 // Order in every kind: the summary (result, decision or request) first, then what changed and why, the evidence, open points, reference detail.
 import { ID, LABEL_WORDS, OPTION_LIMITS } from '../../../core/question.mts';
+import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
 
 export type Field = {
   about: string;
@@ -104,6 +105,7 @@ export const KINDS: Record<string, Kind> = {
       tests: { about: 'the tests added and that each fails without the change, or why none was added', words: 60 },
       review: { about: 'per reviewer: each finding taken or rejected, with its one-line reason', optional: true, items: [1, 100], words: 40 },
       risk: { about: 'what could break and for whom, and how to undo it', words: 100 },
+      merge: { about: `the merge risk the watcher grades the merge by, ${MERGE_RISK_FORM}`, items: [5, 5], words: 30 },
       confirm: { about: 'departures and consequences the owner should confirm, one per item', optional: true, items: [1, 16], words: 50 },
       open: OPEN,
       steps: { about: 'the migration steps for existing users, in order', optional: true, items: [1, 20], words: 40 },
@@ -118,6 +120,7 @@ export const KINDS: Record<string, Kind> = {
       `## Evidence\n\n**Proof:**\n${bullets(list(v, 'proof'))}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
       part('**Review findings:**', bullets(list(v, 'review'))),
       part('## Risk and revert', text(v, 'risk')),
+      part(`## ${MERGE_RISK}`, bullets(list(v, 'merge'))),
       part('## Owner to confirm', bullets(list(v, 'confirm'))),
       part('## Open points', bullets(list(v, 'open'))),
       part('## Migration', numbered(list(v, 'steps'))),
@@ -236,7 +239,8 @@ export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
     // closes: [none] says the task has no issue; none next to a reference is no reference.
     const closes = list(v, 'closes');
     const refs = { closes: closes.length === 1 && closes[0] === 'none' ? [] : closes, related: list(v, 'related') };
-    return Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`));
+    const risk = mergeRisk(`## ${MERGE_RISK}\n\n${bullets(list(v, 'merge'))}`);
+    return [...Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)), ...('problem' in risk ? [`merge: ${risk.problem}`] : [])];
   },
   question: (v) => {
     const ask = `${text(v, 'where')}: ${text(v, 'decision')}`;

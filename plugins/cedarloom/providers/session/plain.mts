@@ -878,16 +878,25 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
 
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
+  const excluded = [RESULT, BRIEF];
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const plugins = pluginsOf(values['plugins']);
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), worker, dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
-    launch(job, dir, worktree, gitDir, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>);
+    try {
+      launch(job, dir, worktree, gitDir, repo, branch, worker, plugins, boxed as ReturnType<typeof sandboxOf>);
+    } catch (e) {
+      // The probe's wrap may have made what the sandbox keeps outside the job folder; the launch's error is the one thrown.
+      try { boxed?.box.remove?.(dir); } catch { /* the launch's error says more */ }
+      throw e;
+    }
   }, ['plugins', 'sandbox'], (worker, values) => {
     boxed = sandboxOf(worker, values['sandbox'], pluginsOf(values['plugins']), values['repo'] as string);
+    // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
+    excluded.push(...(boxed.box.excluded ?? []));
     return cloned({ sandbox: boxed.box.name });
   });
 }
@@ -1014,6 +1023,8 @@ function continueJob(id: string, argv: string[]) {
   } catch (e) {
     // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
     try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
+    // The probe's wrap may have made what the sandbox keeps outside the job folder.
+    try { boxed.box.remove?.(dir); } catch { /* the launch's error says more */ }
     for (const file of aside) renameSync(join(worktree, `${file}${ASIDE}`), join(worktree, file));
     rmSync(dir, { recursive: true, force: true });
     throw e;
@@ -1023,6 +1034,7 @@ function continueJob(id: string, argv: string[]) {
   const kept: string[] = [], left: string[] = [];
   for (const file of aside) { try { rmSync(join(worktree, `${file}${ASIDE}`), { force: true }); } catch (e) { kept.push((e as Error).message); } }
   for (const path of [join(jobsDir(), id, 'signing'), join(jobsDir(), id)]) { try { rmSync(path, { recursive: true, force: true }); } catch (e) { left.push((e as Error).message); } }
+  try { boxed.box.remove?.(join(jobsDir(), id)); } catch (e) { left.push((e as Error).message); }
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };
 }
 
@@ -1309,8 +1321,9 @@ function otherHolder(root: string, id: string, worktree: string) {
   });
 }
 
-// Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
-// worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
+// Removes the worktree, the folder, what its sandbox keeps outside it, the containers and the images built for them of a job whose
+// worker no longer runs, or refuses a worktree with an unfinished git operation, uncommitted changes, untracked files or commits no
+// origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
 // A sandboxed job's clone of its own goes as a folder after the same checks. Its git folder is the worker's: one that is no real folder
 // <worktree>/.git, whose work tree or common git folder is elsewhere (core.worktree, commondir), or that has an alternates file keeps
@@ -1318,11 +1331,18 @@ function otherHolder(root: string, id: string, worktree: string) {
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string }, mode: Mode = {}) {
   // A slot is reused, and a continue whose old folder stayed leaves a second job.json for its worktree: the worktree is that job's.
   const holder = otherHolder(root, id, job.worktree);
+  // What the sandbox keeps outside the job folder. A sandbox name no provider has, or a failed removal, is reported in left, and the
+  // job folder with its signing key goes all the same.
+  const dropBox = () => {
+    if (!job.sandbox) return {};
+    try { sandbox(job.sandbox).remove?.(join(root, id)); return {}; } catch (e) { return { left: (e as Error).message }; }
+  };
   if (holder) {
     const worktree = `kept: job ${holder} holds it`;
     if (mode.dryRun) return { job: id, removed: false as const, dryRun: true as const, wouldRemove: true as const, worktree };
+    const left = dropBox();
     rmSync(join(root, id), { recursive: true, force: true });
-    return { job: id, removed: true, worktree };
+    return { job: id, removed: true, worktree, ...left };
   }
   const foreign = cloned(job) && existsSync(job.worktree) ? foreignGit(job.worktree) : null;
   if (foreign) return { job: id, removed: false as const, reason: foreign, ...(mode.dryRun ? { dryRun: true as const } : {}) };
@@ -1331,8 +1351,9 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
   const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   dropWorktree(job.repo, job.worktree, cloned(job));
+  const left = dropBox();
   rmSync(join(root, id), { recursive: true, force: true });
-  return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
+  return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers), ...left };
 }
 
 function cleanup(id: string, mode: Mode) {
