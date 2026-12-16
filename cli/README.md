@@ -214,7 +214,7 @@ Updates the plugin in the plugin agent (`pluginAgent`): `claude plugin marketpla
 
 ### `cedarloom config schema --json`
 
-Prints the JSON Schema of every config key from the plugin's loader: its form, default and description, `x-scopes` (the scopes `config set --scope` writes it in), `x-on-only` (a feature a project config only turns on), `x-project` (the project config's form, for each key the project config also holds) and `x-effect` (a list of `security` and `merging`), described in [Keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys).
+Prints the JSON Schema of every config key from the plugin's loader: its form, default and description, `x-scopes` (the scopes `config set --scope` writes it in), `x-on-only` (a feature a project config only turns on), `x-project` (the project config's form, for each key the project config also holds), `x-effect` (a list of `security` and `merging`) and top-level `x-agents` (known models and valid effort levels per agent), described in [Keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys).
 
 ### `cedarloom config show [--json]`
 
@@ -222,6 +222,7 @@ The config for the current folder, as the loader resolves it: the files it read,
 
 - `--json` names the layer that decides each feature and setting in `sources` (`user`, `local`, `project` or `default`): for a switch any layer turns off (`merge`, `alerts`, `resumeOnReply`, `readyIssues.enabled`, `schedules.enabled`) the first layer turning it off, for `merge` on the last user or local layer turning it on, for a list that adds up over the layers the last one adding to it, else the last layer that sets the key (`schedules.runs`: any of its fields); for each of the repository's `limits` the project config where its value holds, else the user config where its watch entries change it, else the project config where its `priority` does.
 - `featureDetails` gives each feature's `value`, `default`, `layer` and `model`, true for one that calls a model.
+- `agentModels` gives each supported agent's known `models`, valid `efforts`, and accepted model or effort patterns.
 - It also names the repository of the local layer in `repo`.
 
 ### `cedarloom config compare`

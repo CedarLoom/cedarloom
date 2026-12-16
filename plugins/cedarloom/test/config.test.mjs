@@ -917,3 +917,28 @@ test('config: project flow only tightens: against the layers before it, a looser
     [{ user: { flow: { gates: { routine: { recheck: 'always' } } } }, project: { flow: { gates: { routine: { recheck: 'blocking' } } } } }, /flow\.gates\.routine\.recheck: blocking is looser than always/],
   ]) assert.throws(() => resolveConfig(setup(files)), (e) => e.file === 'project' && message.test(e.message), JSON.stringify(files));
 });
+
+test('config: known models and efforts per agent print in config show --json and config schema --json', () => {
+  const { project, env } = setup({});
+  const shown = spawnSync(process.execPath, [script, project, '--json'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(shown.status, 0, shown.stderr);
+  const doc = JSON.parse(shown.stdout);
+  const schemaOut = spawnSync(process.execPath, [script, '--schema'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.equal(schemaOut.status, 0, schemaOut.stderr);
+  const schema = JSON.parse(schemaOut.stdout);
+
+  for (const table of [doc.agentModels, schema['x-agents']]) {
+    assert.deepEqual(Object.keys(table), ['claude', 'codex', 'antigravity', 'opencode']);
+    assert.deepEqual(table.claude, { models: ['haiku', 'sonnet', 'opus', 'fable'], efforts: ['medium', 'high', 'xhigh', 'max'] });
+    assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
+    assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
+    assert.equal(typeof table.codex.modelPattern, 'string');
+    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-neon-high']);
+    assert.deepEqual(table.antigravity.efforts, []);
+    assert.equal(typeof table.antigravity.modelPattern, 'string');
+    assert.deepEqual(table.opencode.models, []);
+    assert.equal(table.opencode.efforts, null);
+    assert.equal(typeof table.opencode.modelPattern, 'string');
+    assert.equal(typeof table.opencode.effortPattern, 'string');
+  }
+});
