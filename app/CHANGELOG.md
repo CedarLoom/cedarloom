@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.16.0](https://github.com/CedarLoom/app/compare/v0.15.0...v0.16.0) (2026-12-16)
+
+
+### Features
+
+* **health:** exclude planned watcher stops from downtime and restarts ([#436](https://github.com/CedarLoom/app/issues/436)) ([81d38d5](https://github.com/CedarLoom/app/commit/81d38d519a5b61f711df8388c6929e15ae5b9773))
+* **ui:** app-wide top bar with watcher, ownerAsk, usage and bell, and the sidebar logo ([#437](https://github.com/CedarLoom/app/issues/437)) ([983eb67](https://github.com/CedarLoom/app/commit/983eb67f36e1fd89fc1ee1757ad536fb09997513))
+* **ui:** extension actions ask first, and extension settings use schema forms ([#440](https://github.com/CedarLoom/app/issues/440)) ([508448e](https://github.com/CedarLoom/app/commit/508448ee72444557d0ac21a0590ef44375049207))
+* **ui:** Inbox view by owner and repository, bell drawer, Home chips and sidebar GitHub links ([#449](https://github.com/CedarLoom/app/issues/449)) ([b7de03f](https://github.com/CedarLoom/app/commit/b7de03f595d713f19d3580f998f507a331f59a21))
+* **ui:** serialize setting saves, allow empty strings by schema, and add map editor ([#448](https://github.com/CedarLoom/app/issues/448)) ([99c4c0c](https://github.com/CedarLoom/app/commit/99c4c0c312bf19871a909ce4d0ac44eb7141a3c7))
+
+
+### Bug fixes
+
+* **ui:** keep swapping panels, filter buttons and live counts in fixed slots with zero layout shift ([#450](https://github.com/CedarLoom/app/issues/450)) ([747d3b2](https://github.com/CedarLoom/app/commit/747d3b2a516fc1e158d8a42e3034f22560c91ab1))
+
 ## [0.15.0](https://github.com/CedarLoom/app/compare/v0.14.0...v0.15.0) (2026-12-16)
 
 
