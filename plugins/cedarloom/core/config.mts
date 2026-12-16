@@ -462,12 +462,13 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
 
 // The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
 // Claude Code and OpenCode have no list.
-export function listedModels(name: Agent, env: Env): string[] | undefined {
+export function listedModels(name: Agent, env: Env, timeoutMs = 15_000): string[] | undefined {
   const provider = agent(name);
   const file = provider.models && program(provider.program, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    const parsed: unknown = JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: timeoutMs, killSignal: 'SIGKILL', windowsHide: true }));
+    return Array.isArray(parsed) && parsed.length > 0 && parsed.every((m) => typeof m === 'string' && m.length > 0) ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -1149,7 +1150,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const [key, c] of candidatesOf(models, at)) {
       if (c.agent === 'claude') continue;
       if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, env ?? {}));
-      if (lists.get(c.agent)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
+      const known = lists.get(c.agent);
+      if (known && known.length > 0 && !known.includes(c.model)) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
     }
   }
   // The grade rows of the user config's other agents.
@@ -1160,7 +1162,8 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
     for (const grade of GRADES) {
       const model = table[agent]?.[grade]?.model ?? '';
       if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
-      if (lists.get(agent)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
+      const known = lists.get(agent);
+      if (known && known.length > 0 && !known.includes(model)) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
     }
   }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
