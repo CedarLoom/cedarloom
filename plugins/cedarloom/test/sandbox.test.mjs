@@ -371,6 +371,62 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual(readdirSync(elsewhere), ['kept']);
 });
 
+test('sandbox: srt forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_API_TOKEN while dropping host tokens and local config directories', (t) => {
+  const { root, clone, bin, brief, plain } = setup();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { id, dir, worktree } = cloneJob(join(root, 'state'), clone);
+  const srtTemp = MAC ? join(dir, 'srt') : srtTempOf(id);
+  t.after(() => rmSync(srtTemp, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'signing'));
+  writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  const gh = join(bin, 'gh'), cli = join(bin, 'claude');
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  const host = {
+    PATH: bin,
+    JIRA_URL: 'https://acme.atlassian.net',
+    JIRA_EMAIL: 'bot@example.com',
+    JIRA_API_TOKEN: 'host-jira-token',
+    GH_CONFIG_DIR: '/host/gh-config',
+    GLAB_CONFIG_DIR: '/host/glab-config',
+    AZURE_CONFIG_DIR: '/host/azure-config',
+  };
+  const wrapped = srt.wrap({ file: cli, args: [], env: host }, job, { claude: TOKENS.claude, providers: { github: TOKENS.github, jira: 'test-jira-token-XYZ' } }).env;
+  assert.deepEqual([wrapped.JIRA_URL, wrapped.JIRA_EMAIL, wrapped.JIRA_API_TOKEN], ['https://acme.atlassian.net', 'bot@example.com', 'test-jira-token-XYZ']);
+  assert.equal(wrapped.GH_CONFIG_DIR, join(dir, 'home', '.config', 'gh'));
+  assert.equal(Object.hasOwn(wrapped, 'GLAB_CONFIG_DIR'), false);
+  assert.equal(Object.hasOwn(wrapped, 'AZURE_CONFIG_DIR'), false);
+  // Empty JIRA_EMAIL is omitted and host JIRA_API_TOKEN never enters without a configured jira token.
+  const empty = srt.wrap({ file: cli, args: [], env: { ...host, JIRA_EMAIL: '' } }, job, WRAP_TOKENS).env;
+  assert.equal(Object.hasOwn(empty, 'JIRA_EMAIL'), false);
+  assert.equal(Object.hasOwn(empty, 'JIRA_API_TOKEN'), false);
+  // Through plain.mts start -> runEnv -> boxEnv -> probe -> srt.wrap -> srtEnv end-to-end.
+  const probeSrt = fakeSrt(join(root, 'probe-srt'), '0.0.83');
+  const probeEnv = join(root, 'probe-env.json');
+  writeFileSync(probeSrt.cli, `import { writeFileSync } from 'node:fs';\nif (process.argv[2] === '--version') console.log('0.0.83');\nelse { writeFileSync(${JSON.stringify(probeEnv)}, JSON.stringify(process.env)); process.exit(71); }\n`, { mode: 0o755 });
+  const tools = join(root, 'probe-tools');
+  mkdirSync(tools);
+  for (const tool of ['bwrap', 'socat', 'rg']) writeFileSync(join(tools, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  symlinkSync(installed('git'), join(tools, 'git'));
+  const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt'], {
+    PATH: [probeSrt.bin, bin, tools].join(delimiter),
+    JIRA_URL: 'https://acme.atlassian.net',
+    JIRA_EMAIL: 'bot@example.com',
+    JIRA_API_TOKEN: 'host-jira-token',
+    GH_CONFIG_DIR: '/host/gh-config',
+    GLAB_CONFIG_DIR: '/host/glab-config',
+    AZURE_CONFIG_DIR: '/host/azure-config',
+  });
+  assert.equal(started.status, 3, started.stderr);
+  const probed = JSON.parse(readFileSync(probeEnv, 'utf8'));
+  assert.deepEqual([probed.JIRA_URL, probed.JIRA_EMAIL], ['https://acme.atlassian.net', 'bot@example.com']);
+  assert.equal(Object.hasOwn(probed, 'JIRA_API_TOKEN'), false);
+  assert.notEqual(probed.GH_CONFIG_DIR, '/host/gh-config');
+  assert.match(probed.GH_CONFIG_DIR, /\/home\/\.config\/gh$/);
+  assert.equal(Object.hasOwn(probed, 'GLAB_CONFIG_DIR'), false);
+  assert.equal(Object.hasOwn(probed, 'AZURE_CONFIG_DIR'), false);
+});
+
 test('sandbox: the srt settings refuse an allow that holds the home or job folder or lies in the signing folder, a domain that is no host name and an open network without a proxy port', () => {
   const layout = { dir: '/s/job', worktree: '/s/job/worktree', hostHome: '/Users/u', srt: '/opt/srt', read: ['/opt/tool'], domains: ['example.com'] };
   assert.deepEqual(srtSettings(layout).filesystem.allowWrite, ['/s/job/worktree', '/s/job/home', '/s/job/tmp']);
