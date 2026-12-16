@@ -68,25 +68,23 @@ const must = (path: string) => {
 // and a unix socket path has room for 108 bytes, which a path in the job folder can pass.
 const srtTemp = (dir: string) => (LINUX ? `/tmp/cedarloom-srt-${basename(dir)}` : join(dir, 'srt'));
 
-// The job's paths as the settings take them, each a real path: the job folder, its checkout, the shared git folder, the host's home
-// folder, srt's package folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config).
-// Then the only hosts the worker reaches, or none for the open network through CedarLoom's proxy at port.
-type Layout = { dir: string; worktree: string; commonDir: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined };
+// The job's paths as the settings take them, each a real path: the job folder, its checkout, the host's home folder, srt's package
+// folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config). Then the only hosts the
+// worker reaches, or none for the open network through CedarLoom's proxy at port.
+type Layout = { dir: string; worktree: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined };
 
 // The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
 // again. In srt an allow beats a broader deny, so this throws on an allow that holds the home folder or the job folder, one in the
-// signing folder but its key, a checkout that overlaps the shared git folder, a domain that is no host name, and an open network
-// without a proxy port. srt's own proxy serves the open network's SOCKS port, where its empty list refuses every host.
+// signing folder but its key, a domain that is no host name, and an open network without a proxy port. srt's own proxy serves the open
+// network's SOCKS port, where its empty list refuses every host.
 export function srtSettings(l: Layout) {
   const home = join(l.dir, 'home'), tmp = join(l.dir, 'tmp'), signing = join(l.dir, 'signing'), key = join(signing, 'key');
   const write = [l.worktree, home, tmp];
   // On Linux srt runs its seccomp helper from its package folder inside the sandbox, and its bridge sockets in its temp folder serve
   // the proxy there. The worker reads both; seccomp keeps it from opening a unix socket.
   const own = LINUX ? [srtTemp(l.dir), l.srt] : [];
-  // Of the shared git folder, only the objects the checkout borrows: its config can hold an origin URL with a credential.
-  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), join(l.commonDir, 'objects'), ...own, ...l.read];
+  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), ...own, ...l.read];
   for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
-  if (within(l.commonDir, l.worktree) || within(l.worktree, l.commonDir)) throw new Error(`srt: the checkout ${l.worktree} and the shared git folder ${l.commonDir} overlap`);
   const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
   if (bad !== undefined) throw new Error(`srt: sandboxDomains holds ${JSON.stringify(bad)}, which is no host name`);
   const open = l.domains.length === 0;
@@ -356,7 +354,7 @@ export const srt: SandboxProvider = {
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
     const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read];
-    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), commonDir: must(job.commonDir), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
+    writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(gh, host, key, job.git, join(dir, 'home'));
     // The CLI runs as its real file, in its install folder: the link PATH found it by can lie in a folder the worker does not read.

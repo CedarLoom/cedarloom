@@ -14,12 +14,11 @@ export type Risk = 'routine' | 'elevated' | 'critical';
 export type Choice = { at: string; task: string; reason: string; ask: Exclude<OwnerAsk, 'strict'>; asks: Level; choice: string; url: string | null; risk: Risk };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
-// balanced (usage cap, retry, threads) are routine; a safety stop at bypass elevated; outside text, sensitive paths, weakened tests, a
+// balanced (usage cap, retry) are routine; a safety stop at bypass elevated; outside text, sensitive paths, weakened tests, a
 // red default branch's fix, which may be critical, and an issue closed in place of the owner critical.
 const KINDS = {
   'usage cap': ['strict', 'routine', 'go on by the usual rules without needs-owner'],
   retry: ['strict', 'routine', 'one more build worker'],
-  threads: ['strict', 'routine', 'resolve the review bot threads a follow-up answered'],
   'out of time': ['auto', 'elevated', 'go on by the usual rules without needs-owner'],
   'safety stop': ['auto', 'elevated', 'one more follow-up'],
   'left open': ['auto', 'elevated', 'leave the pull request open without needs-owner'],

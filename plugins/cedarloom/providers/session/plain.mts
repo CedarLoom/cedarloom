@@ -299,20 +299,26 @@ function dropWorktree(repo: string, worktree: string, clone: boolean) {
   else git(repo, 'worktree', 'prune');
 }
 
-// Why the git of a job's own clone at worktree points elsewhere, or null: its .git is a link, a file or missing, or git's top, git
-// folder or common git folder is not the worktree's own.
+// Why the git of a job's own clone at worktree points elsewhere, or null: the worktree is no real folder, its .git is a link, a file or
+// missing, its objects are a link, hold one or borrow another repository's, or git's top, git folder or common git folder is not the
+// worktree's own.
 function foreignGit(worktree: string) {
+  // A slot that is a link would send the checks, the salvage and the removal to the folder it names.
+  if (!lstatSync(worktree).isDirectory()) return 'its worktree is no folder: a link or a file points elsewhere';
   const top = realpathSync(worktree);
   let folder = false;
   try { folder = lstatSync(join(worktree, '.git')).isDirectory(); } catch { /* none: git would find a repository above it */ }
   if (!folder) return 'its .git is no folder: a link, a file or its absence points git elsewhere';
-  // The salvage's git add writes loose objects: a link in the object folder would send them elsewhere. The alternates file itself, which
-  // names the shared clone's objects, stays.
+  // The salvage's git add writes loose objects: a link in the object folder would send them elsewhere.
   const objects = join(worktree, '.git', 'objects');
   const link = (path: string) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
   let entries: string[] = [];
   try { entries = readdirSync(objects); } catch { /* checked below */ }
-  if ([objects, ...entries.map((name) => join(objects, name)), join(objects, 'info', 'alternates')].some(link)) return 'its .git/objects holds a link, which would send git\'s writes elsewhere';
+  if ([objects, ...entries.map((name) => join(objects, name))].some(link)) return 'its .git/objects holds a link, which would send git\'s writes elsewhere';
+  // prepareJob writes no alternates file: one, a broken link too, reads objects another repository's gc can delete.
+  let alternates = false;
+  try { lstatSync(join(objects, 'info', 'alternates')); alternates = true; } catch { /* none */ }
+  if (alternates) return 'its .git/objects/info/alternates borrows objects from another repository, which a job clone never does: salvage or remove it by hand';
   let real = '';
   try { real = realpathSync(objects); } catch { /* none: refused below */ }
   if (dirname(real) !== join(top, '.git')) return 'its .git/objects is not its own folder';
@@ -340,10 +346,11 @@ function claimSlot(parent: string, slot: (n: number) => string) {
 
 // A job's agent-free part: fetches from, adds the job's detached worktree at it in the lowest free slot of the clone, slots/<clone>/<n>
 // under root (the clone's folder name and a hash of its path), or with beside <repo>.worktrees/slot-<n>, beside a new job folder under
-// root, with merge merges that commit in (mergeInto), adds excluded (paths in the worktree) to its info/exclude, then runs launch. With clone the worktree is a clone of its own that borrows the clone's objects
-// (--shared), with origin's URL and the clone's remote-tracking refs: what the worker writes, objects and refs included, stays in its
-// own git folder, and the clone is never written. Otherwise it is a linked worktree, which shares the clone's git folder. launch gets
-// the worktree's git folder, read before anything runs in it, for job.json's gitDir (salvage.mts Checkout). A launch that throws takes
+// root, with merge merges that commit in (mergeInto), adds excluded (paths in the worktree) to its info/exclude, then runs launch. With
+// clone the worktree is a repository of its own, with origin's URL and a fetch of the clone's remote-tracking refs alone. It holds
+// every object those refs reach, so no gc in the clone breaks it. What the worker writes, objects and refs included, stays in its own git
+// folder, and the clone is never written. Otherwise it is a linked worktree, which shares the clone's git folder. launch gets the
+// worktree's git folder, read before anything runs in it, for job.json's gitDir (salvage.mts Checkout). A launch that throws takes
 // the worktree and the job folder with it, unless its error sets keepJob.
 function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo: string; from: string; merge: string | undefined; beside: boolean | undefined; root: string; excluded: string[]; clone: boolean }, launch: (job: string, dir: string, worktree: string, gitDir: string) => void) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
@@ -369,14 +376,13 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
     if (!clone) git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
     if (clone) {
       const head = git(repo, 'rev-parse', '--verify', `refs/remotes/origin/${from}^{commit}`);
-      // From the clone's top: git clone takes no subfolder of a checkout, which --repo may name.
-      git(repo, 'clone', '--quiet', '--shared', '--no-checkout', top, worktree);
-      git(worktree, 'remote', 'set-url', 'origin', origin);
-      // git clone names the clone's local branches origin/*: the clone's own remote-tracking refs take their place.
-      git(worktree, 'fetch', '--quiet', '--prune', '--no-tags', top, '+refs/remotes/origin/*:refs/remotes/origin/*');
+      git(repo, 'init', '--quiet', worktree);
+      git(worktree, 'remote', 'add', 'origin', origin);
+      // Only the clone's remote-tracking refs and the objects they reach, from its top, as git fetch takes no subfolder of a checkout.
+      // No local branch, tag or alternates file of the clone comes along.
+      git(worktree, 'fetch', '--quiet', '--no-tags', top, '+refs/remotes/origin/*:refs/remotes/origin/*');
       git(worktree, 'update-ref', `refs/remotes/origin/${from}`, head);
-      // git clone pointed origin/HEAD at the clone's checked-out branch, whose ref the prune can drop: the clone's own origin/HEAD
-      // where the job has its ref, else the base, which salvage needs.
+      // The clone's own origin/HEAD where the job has its ref, else the base, which salvage needs.
       let originHead = `refs/remotes/origin/${from}`;
       try {
         const own = git(repo, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD');
@@ -839,8 +845,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins, credentials ? PLUGINS_MS : undefined), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  // The shared git folder from the repository, never from the worktree's .git pointer.
-  const boxJob: SandboxJob = { dir, worktree, commonDir: git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
+  const boxJob: SandboxJob = { dir, worktree, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) };
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
@@ -966,6 +971,9 @@ function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if ('script' in old) throw new Error('a regenerate job runs no agent to continue');
   if (running(old)) throw new Error('the worker is running; stop it first');
+  // Before anything moves: a clone that cleanup keeps (foreignGit) takes no new run.
+  const foreign = cloned(old) ? foreignGit(old.worktree) : null;
+  if (foreign) throw new Error(`the job's clone is kept: ${foreign}`);
   const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'sandbox', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
@@ -1053,12 +1061,12 @@ function sessionOf(id: string, job: Job): SessionLink | null {
   return null;
 }
 
-// A worker job's status names its sandbox and session link.
+// A worker job's status names its session link, its sandbox and the repository it started from.
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   const out = statusOf(id, job);
   const session = sessionOf(id, job);
-  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox };
+  return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox, repo: job.repo };
 }
 
 function statusOf(id: string, job: Job) {
@@ -1310,7 +1318,8 @@ function otherHolder(root: string, id: string, worktree: string) {
 // origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
 // A sandboxed job's clone of its own goes as a folder after the same checks. Its git folder is the worker's: one that is no real folder
-// <worktree>/.git, or whose work tree or common git folder is elsewhere (core.worktree, commondir), keeps the job, as the checks and the salvage would read that place.
+// <worktree>/.git, whose work tree or common git folder is elsewhere (core.worktree, commondir), or that has an alternates file keeps
+// the job, as the checks and the salvage would read that place.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string; gitDir: string; branch: string; sandbox?: string }, mode: Mode = {}) {
   // A slot is reused, and a continue whose old folder stayed leaves a second job.json for its worktree: the worktree is that job's.
   const holder = otherHolder(root, id, job.worktree);
