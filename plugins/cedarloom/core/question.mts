@@ -5,6 +5,7 @@
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
 type Letter = (typeof LETTERS)[number];
 type QuestionOption = { label: string };
+export type Choice = { letter: Letter; label: string };
 export type Question = {
   text: string;
   options: { A: QuestionOption; B: QuestionOption; C?: QuestionOption; D?: QuestionOption };
@@ -105,4 +106,19 @@ export function formatQuestion(q: Question): string {
   });
   const why = /[\r\n]/.test(q.why) ? `**Recommended (${q.recommended}):**\n\n${quote(q.why)}` : `**Recommended (${q.recommended}):** ${q.why}`;
   return `${quote(q.text)}\n\n${items.join('\n')}\n\n${why}`;
+}
+
+// The option of a posted question (formatQuestion) that reply chooses: its first word is the option's letter, alone on its line or
+// before punctuation, as "B", "b." or "B, go". Any other reply is free text (null): a letter before more words ("A better way"), one
+// whose other lines or words, quoted lines aside, name an option too ("A, B or C?"), and one to a question without that option. The
+// question's own text and reasons are no list lines, and a label comes without HTML comments, which GitHub hides from the reader.
+export function choiceIn(question: string, reply: string): Choice | null {
+  const [, first, rest] = /^([A-D])(?:$|[\r\n]|[.,:;)!](?:\s|$))([^]*)/i.exec(reply.trim()) ?? [];
+  if (first === undefined || rest === undefined) return null;
+  if (rest.split(/\r\n?|\n/).some((line) => !line.startsWith('>') && /\b[A-D]\b/.test(line))) return null;
+  const letter = first.toUpperCase() as Letter;
+  const item = `- **${letter}:** `;
+  const line = question.split(/\r\n?|\n/).find((l) => l.startsWith(item));
+  const label = line === undefined ? '' : uncommented(line.slice(item.length).replace(/ \(Recommended\)$/, '')).trim();
+  return label ? { letter, label } : null;
 }
