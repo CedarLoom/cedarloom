@@ -12,7 +12,7 @@
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
 // no template yet). Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read or write, 2 bad input.
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -33,11 +33,14 @@ class BadInput extends Error {}
 type Where = { project: string | null; env: NodeJS.ProcessEnv };
 type Found = { id: string; layer: FlowLayer; file: string; folder: string };
 
-// The top of the current folder's git repository, or null outside one (git's 128) or without git. Any other failure, such as a
-// repository config hookFreeGit refuses, is thrown: the project's templates must not silently drop out.
+// The top of the current folder's git repository, or null outside one or without git. Any other failure, such as a repository config
+// hookFreeGit refuses or a repository git calls dubious, is thrown: the project's templates must not silently drop out.
 function projectTop(): string | null {
   if (!gitProgram()) return null;
-  try { return hookFreeGit(process.cwd())('rev-parse', '--show-toplevel').trim() || null; } catch (e) { if ((e as { status?: unknown }).status === 128) return null; throw e; }
+  try { return hookFreeGit(process.cwd())('rev-parse', '--show-toplevel').trim() || null; } catch (e) {
+    if (/^fatal: not a git repository/m.test(String((e as { stderr?: unknown }).stderr ?? ''))) return null;
+    throw e;
+  }
 }
 
 // Each layer's folder, the project's only in a repository. The project's .cedarloom and flows may not be links (projectFolder): a
@@ -89,8 +92,8 @@ function findFlow(id: string, w: Where): Found {
 
 // The file of id in scope's folder, where save writes it.
 function target(id: string, scope: 'user' | 'project', w: Where): Found {
-  const folder = flowFolders(w).find((f) => f.layer === scope)?.folder;
-  if (folder === undefined) throw new BadInput('--scope project: the current folder is in no git repository');
+  if (scope === 'project' && w.project === null) throw new BadInput('--scope project: the current folder is in no git repository');
+  const folder = scope === 'project' ? projectFolder(w.project as string, 'flows') : join(userFolder(w.env), 'flows');
   if (id.startsWith('builtin/')) throw new Error(`flow template ${id}: builtin templates are read-only`);
   return { id, layer: scope, file: join(folder, `${id}${SUFFIX}`), folder };
 }
@@ -98,14 +101,15 @@ function target(id: string, scope: 'user' | 'project', w: Where): Found {
 // A template file's JSON: a plain file of at most MAX_FLOW_BYTES, opened without waiting for a writer (a FIFO). A builtin one follows no link.
 function readTemplateFile(file: string, noFollow = false): unknown {
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (noFollow ? (constants.O_NOFOLLOW ?? 0) : 0));
-  let text: string;
+  // One byte past the limit is read at most: a file that grows, or reports no size as /proc does, is cut there.
+  const buf = Buffer.alloc(MAX_FLOW_BYTES + 1);
+  let size = 0;
   try {
-    const st = fstatSync(fd);
-    if (!st.isFile()) throw new Error(`${file}: not a plain file`);
-    if (st.size > MAX_FLOW_BYTES) throw new Error(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
-    text = readFileSync(fd, 'utf8');
+    if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a plain file`);
+    for (let n; size < buf.length && (n = readSync(fd, buf, size, buf.length - size, null)) > 0;) size += n;
   } finally { closeSync(fd); }
-  if (Buffer.byteLength(text) > MAX_FLOW_BYTES) throw new Error(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+  if (size > MAX_FLOW_BYTES) throw new Error(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+  const text = buf.toString('utf8', 0, size);
   try { return JSON.parse(text); } catch (e) { throw new Error(`${file}: invalid JSON (${(e as Error).message})`); }
 }
 
@@ -118,7 +122,9 @@ function idIn(raw: unknown, file: string): string {
 function main(argv: string[], out: (text: string) => void): number {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { json: { type: 'boolean', default: false }, scope: { type: 'string' }, expect: { type: 'string' } } });
   const [sub, arg, ...extra] = positionals;
-  const w: Where = { project: projectTop(), env: process.env };
+  // Found on first use, after the arguments are checked: validate --scope user needs no repository.
+  let top: string | null | undefined;
+  const w: Where = { get project() { return top === undefined ? (top = projectTop()) : top; }, env: process.env };
   const scope = values.scope ?? 'project';
   const takesFile = sub === 'validate' || sub === 'preview' || sub === 'save';
   if (extra.length || (sub === 'list') !== (arg === undefined) || (values.scope !== undefined && !takesFile) || (values.expect !== undefined) !== (sub === 'save')) throw new BadInput(USAGE);

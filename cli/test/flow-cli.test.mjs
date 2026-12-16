@@ -91,8 +91,14 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   json('save', file, '--expect', 'none');
   for (const out of [cli('show', 'loud').stdout, cli('show', 'loud', '--json').stdout, cli('list').stdout]) assert.doesNotMatch(out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202e]/);
   assert.equal(json('show', 'loud').template.description, 'z\u009b\u202e');
-  // validate needs no repository.
+  // validate needs no repository; a repository config git runs refused fails the project's commands instead of hiding its templates.
   assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'validate', file, '--scope', 'user'], { cwd: home, env, encoding: 'utf8' }).status, 0);
+  const refused = join(home, 'refused');
+  mkdirSync(refused);
+  execFileSync(GIT, ['-C', refused, 'init', '-q']);
+  execFileSync(GIT, ['-C', refused, 'config', 'core.pager', 'cat']);
+  const inRefused = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: refused, env, encoding: 'utf8' }).status;
+  assert.deepEqual([inRefused('validate', file, '--scope', 'user'), inRefused('list')], [0, 1]);
   writeFileSync(file, JSON.stringify(template({ entry: 'missing' })));
   assert.equal(cli('validate', file).status, 1);
   writeFileSync(file, JSON.stringify(template({ id: 'builtin/mine' })));
@@ -109,6 +115,8 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   writeFileSync(file, JSON.stringify(template()));
   assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'save', file, '--expect', 'none'], { cwd: other, env, encoding: 'utf8' }).status, 1);
   assert.deepEqual(readdirSync(outside), []);
+  // --scope user never looks at the project's .cedarloom.
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'preview', file, '--scope', 'user'], { cwd: other, env, encoding: 'utf8' }).status, 0);
   mkdirSync(join(outside, 'flows'), { mode: 0o700 });
   writeFileSync(join(outside, 'flows', 'triage-proposals.flow.json'), JSON.stringify(template()), { mode: 0o600 });
   for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
