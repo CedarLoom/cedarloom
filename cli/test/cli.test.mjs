@@ -424,6 +424,16 @@ test('cli: doctor prints each agent\'s usage lines and their source, and fails c
   assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
   cswap('exit 2');
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
+
+  // With accounts.claude set to signed-in, doctor skips cswap and uses user/default usage.lines even with cswap on PATH.
+  const { home: homeSigned, cli: cliSigned } = setup('{ "accounts": { "claude": "signed-in" }, "usage": { "lines": { "claude": { "fiveHour": 82, "weekly": 91 } } } }');
+  const binSigned = join(homeSigned, 'bin');
+  mkdirSync(binSigned);
+  writeFileSync(join(binSigned, 'cswap'), '#!/bin/sh\nexit 2\n', { mode: 0o755 });
+  const signedChecks = Object.fromEntries(JSON.parse(cliSigned.env({ PATH: binSigned })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  assert.equal(signedChecks['cswap'].status, 'skipped');
+  assert.equal(signedChecks['usage-lines:claude'].status, 'pass');
+  assert.match(signedChecks['usage-lines:claude'].text, /user config.*82\/91%/);
 });
 
 test('cli: doctor notes a signed-in worker agent missing from the user config\'s agents, and no listed or signed-out one', () => {

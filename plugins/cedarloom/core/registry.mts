@@ -2,6 +2,7 @@
 // name. Each capability's folder in providers/ owns its list of names.
 import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
+import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
 import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
 import { githubIssues } from '../providers/issues/github.mts';
@@ -27,7 +28,7 @@ const STATUSES = { repository: REPOSITORY_PROVIDERS, issues: ISSUE_PROVIDERS };
 export type Hosted = keyof typeof STATUSES;
 export const HOSTED = Object.keys(STATUSES) as Hosted[];
 
-const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], sandbox: SANDBOXES, repository: Object.keys(REPOSITORY_PROVIDERS), issues: Object.keys(ISSUE_PROVIDERS) };
+const NAMES = { session: PROVIDERS, agent: AGENTS as readonly string[], accounts: ACCOUNTS_PROVIDERS as readonly string[], sandbox: SANDBOXES, repository: Object.keys(REPOSITORY_PROVIDERS), issues: Object.keys(ISSUE_PROVIDERS) };
 type Capability = keyof typeof NAMES;
 // The names a capability takes.
 export const names = (capability: Capability) => NAMES[capability];
