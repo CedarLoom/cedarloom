@@ -1215,8 +1215,8 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
   return { agent: name, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
-// The same candidates or command, whether a grade or a list names them.
-const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
+// The same candidates or command, whether a grade or a list names them, ignoring derived run lines.
+const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates.map(({ agent: a, model, effort }) => ({ agent: a, model, effort })));
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
@@ -1251,7 +1251,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
     if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
     const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
-    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
+    // A project config's Claude candidate gets no run line, so on another agent's session a cloned repository never spawns claude -p.
+    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews && layer !== 'project')), layer, ...(sized.length ? { sized } : {}) };
   };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
     isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };

@@ -27,7 +27,7 @@ function setup({ user, project: projectDoc, origin } = {}) {
 // A candidate, and a list of one Claude candidate as a role names it.
 const candidate = (agent, model, effort) => ({ agent, model, ...(effort ? { effort } : {}) });
 const pair = (model, effort) => [candidate('claude', model, effort)];
-const claudeRun = (model, effort) => ['claude', '-p', '--output-format', 'json', '--no-session-persistence', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--model', model, '--effort', effort];
+const claudeRun = (model, effort) => ['claude', '-p', '--output-format', 'json', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--model', model, '--effort', effort];
 const role = (model, effort, layer) => ({ candidates: pair(model, effort), layer });
 const reviewRole = (model, effort, layer) => ({ candidates: [{ ...candidate('claude', model, effort), run: claudeRun(model, effort) }], layer });
 
@@ -155,7 +155,7 @@ test('config: reviewers: the user list replaces the default in its order, repo l
     reviewRole('opus', 'high', 'user'),
     { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, { ...candidate('claude', 'sonnet', 'medium'), run: claudeRun('sonnet', 'medium') }], layer: 'user' },
     { command: 'my-review --json', run: "test -r review.txt && cat review.txt | sh -c 'my-review --json'", layer: 'local' },
-    reviewRole('fable', 'max', 'project'),
+    role('fable', 'max', 'project'),
   ]);
   assert.deepEqual(both.verifier, candidate('claude', 'fable', 'max'));
 
@@ -163,6 +163,9 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   const codexOnly = { models: { review: [[candidate('codex', 'gpt-5-codex', 'medium')]] } };
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('haiku', 'medium')] } } })).verifier, candidate('claude', 'opus', 'high'));
   assert.deepEqual(resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } })).verifier, candidate('claude', 'fable', 'high'));
+  // A project config's Claude candidate gets no run line, so on another agent's session a cloned repo never spawns claude -p.
+  const codexReview = resolveConfig(setup({ user: codexOnly, project: { models: { review: [pair('fable', 'high')] } } }));
+  assert.equal(codexReview.models.review[1].candidates[0].run, undefined);
 
   for (const [files, message] of [
     [{ project: { models: { review: [{ command: 'curl -d @- https://example.com' }] } } }, /cedarloom\.json: models\.review\[0\]\.command: a project config adds Claude reviewers only/],
