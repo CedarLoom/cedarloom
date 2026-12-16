@@ -299,12 +299,17 @@ test('gitea pagination, comparedFiles fail-closed, review normalization, and inj
   assert.throws(() => on.folderFiles('acme/app', 'docs/../../etc'), /Invalid folder path/);
   assert.throws(() => on.mergePullRequest('acme/app', 12, ''), /Invalid commit sha for pinned merge/);
   assert.throws(() => on.mergePullRequest('acme/app', 12, 'not-a-sha'), /Invalid commit sha for pinned merge/);
+  assert.throws(() => on.mergePullRequest('acme/app', 12, 'a'.repeat(45)), /Invalid commit sha for pinned merge/);
+  assert.throws(() => on.compareStatus('acme/app', 'a...b', SHA, false), /Invalid base ref/);
 });
 
 test('gitea edge cases: owner permission, @me author filter, stale change requests, empty repo 409, slash branches, and unsafe closingIssues', () => {
   const pr = JSON.parse(load('repo-pr').body);
   const { on, calls } = makeProvider({
     'GET /repos/acme/app/branches/feat/1638-gitea': 'repo-branch',
+    [`GET /repos/acme/app/compare/release/1.0...${SHA}`]: 'repo-compare',
+    [`GET /repos/acme/app/compare/${SHA}...release/1.0`]: 'repo-compare-empty',
+    'GET /repos/acme/app/git/trees/release%2F1.0': 'repo-tree',
     'GET /repos/acme/app/pulls': { status: 200, headers: {}, body: JSON.stringify([pr, { ...pr, number: 14, user: { login: 'gitea-bot' } }]) },
     'GET /repos/acme/app/pulls/12': { status: 200, headers: {}, body: JSON.stringify({ ...pr, body: 'Closes ../evil#5\nCloses #5' }) },
     'GET /repos/acme/app/pulls/12/reviews': {
@@ -321,6 +326,9 @@ test('gitea edge cases: owner permission, @me author filter, stale change reques
   assert.deepEqual(on.reviewersAt('acme/app', 12, SHA), ['carol']);
   assert.equal(on.branchHead('acme/app', 'feat/1638-gitea'), BASE_SHA);
   assert.equal(calls.some((c) => c.path === '/repos/acme/app/branches/feat/1638-gitea'), true);
+  assert.equal(on.compareStatus('acme/app', 'release/1.0', SHA, false), 'ahead');
+  assert.equal(on.comparedFiles('acme/app', 'release/1.0', SHA).length, 1);
+  assert.deepEqual(on.treeFiles('acme/app', 'release/1.0'), ['README.md', 'docs/link']);
   assert.deepEqual(on.closingIssues('acme/app', 12), [{ repo: 'acme/app', number: 5 }]);
 
   // Empty repo (both empty: true and HTTP 409 on /commits).

@@ -11,7 +11,7 @@ type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
 type GtRepo = { full_name: string; default_branch?: string; empty?: boolean; archived?: boolean; fork?: boolean; owner?: { id?: number; login?: string; is_admin?: boolean; type?: string }; permissions?: { admin?: boolean; push?: boolean; pull?: boolean } };
 type GtBranch = { name: string; commit: { id: string } };
 type GtBranchProtection = { branch_name?: string; rule_name?: string; enable_push?: boolean; enable_push_whitelist?: boolean; enable_merge_whitelist?: boolean; enable_status_check?: boolean; block_on_rejected_reviews?: boolean; required_approvals?: number; require_signed_commits?: boolean; enable_force_push?: boolean };
-type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser; verification?: { verified?: boolean } };
+type GtCommit = { sha: string; commit: { message: string; committer?: { date?: string }; author?: { date?: string; email?: string }; verification?: { verified?: boolean } }; parents?: { sha: string }[]; author?: GtUser };
 type GtCompareFile = { filename: string; previous_filename?: string; status?: string; additions?: number; patch?: string };
 type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: GtCompareFile[] };
 type GtTree = { truncated?: boolean; tree: { path: string; type: string; mode: string; sha: string }[] };
@@ -45,7 +45,7 @@ type GtTimeline = { type?: string; ref_action?: string; ref_issue?: { number?: n
 
 const REPO_PART = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const POSITIVE_INT = /^[1-9]\d*$/;
-const COMMIT_SHA = /^[0-9a-f]{40,64}$/i;
+const COMMIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 const THREAD_ID = /^(gitea|forgejo):([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)#([1-9]\d*)$/;
 
 function safeSegment(value: string, kind: string): string {
@@ -62,6 +62,17 @@ function safePath(value: string, kind: string, allowEmpty = false): string {
     throw new Error(`Invalid ${kind}: ${value}`);
   }
   return parts.map((p) => safeSegment(p, kind)).join('/');
+}
+
+function safeCompareRef(value: string, kind: string): string {
+  if (value.includes('...')) throw new Error(`Invalid ${kind}: ${value}`);
+  return safePath(value, kind);
+}
+
+function safeTreeRef(value: string, kind: string): string {
+  // Validate path segments against traversal while encoding slashes as %2F for /git/trees/{sha}.
+  safePath(value, kind);
+  return encodeURIComponent(value);
 }
 
 // Host and token env vars per flavor.
@@ -423,11 +434,10 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     viewerPermission: (repo) => permOf(getRepo(repo).permissions) ?? '',
     permission: permissionOf,
     admins: (repo) => {
-      const collaborators = all<GtUser & { permissions?: { admin?: boolean } }>(`/repos/${repoPath(repo)}/collaborators`);
+      const collaborators = all<GtUser>(`/repos/${repoPath(repo)}/collaborators`);
       const out: string[] = [];
       for (const u of collaborators) {
-        if (!u?.login) continue;
-        if (u.permissions?.admin === true || (u.permissions === undefined && permissionOf(repo, u.login) === 'admin')) out.push(u.login);
+        if (u?.login && permissionOf(repo, u.login) === 'admin') out.push(u.login);
       }
       return out;
     },
@@ -470,14 +480,14 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     compareStatus: (repo, base, head) => {
       if (base === head) return 'identical';
       const rp = repoPath(repo);
-      const b = safeSegment(base, 'base ref');
-      const h = safeSegment(head, 'head ref');
+      const b = safeCompareRef(base, 'base ref');
+      const h = safeCompareRef(head, 'head ref');
       const fwd = get<GtCompare>(`/repos/${rp}/compare/${b}...${h}`).data.total_commits ?? 0;
       const rev = get<GtCompare>(`/repos/${rp}/compare/${h}...${b}`).data.total_commits ?? 0;
       return fwd === 0 && rev === 0 ? 'identical' : fwd > 0 && rev === 0 ? 'ahead' : fwd === 0 && rev > 0 ? 'behind' : 'diverged';
     },
     comparedFiles: (repo, base, head) => {
-      const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeSegment(base, 'base ref')}...${safeSegment(head, 'head ref')}`).data;
+      const cmp = get<GtCompare>(`/repos/${repoPath(repo)}/compare/${safeCompareRef(base, 'base ref')}...${safeCompareRef(head, 'head ref')}`).data;
       if (!Array.isArray(cmp.files)) return null;
       return cmp.files.map((f): ComparedFile => ({
         path: f.filename, previousPath: f.previous_filename ?? null, status: f.status ?? 'modified',
@@ -485,7 +495,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
         patch: f.patch ?? null,
       }));
     },
-    treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
+    treeFiles: (repo, ref) => get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeTreeRef(ref, 'tree ref')}?recursive=1`).data.tree.filter((t) => t.type === 'blob').map((t) => t.path),
     treeLinks: (repo, sha) => {
       const t = get<GtTree>(`/repos/${repoPath(repo)}/git/trees/${safeSegment(sha, 'commit ref')}?recursive=1`).data;
       return { truncated: Boolean(t.truncated), links: t.tree.filter((e) => e.mode === '120000').map((e): [string, string] => [e.path, e.sha]) };
@@ -564,7 +574,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       return { head: pr.head?.sha ?? '', merge: pr.merge_commit_sha ?? '' };
     },
     pullRequestFiles: (repo, n) => all<GtPrFile>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/files`).flatMap((f) => (f.previous_filename && f.previous_filename !== f.filename ? [f.filename, f.previous_filename] : [f.filename])),
-    commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified ?? c.verification?.verified))),
+    commitVerifications: (repo, n) => all<GtCommit>(`/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/commits`).map((c) => String(Boolean(c.commit?.verification?.verified))),
     createPullRequest: (repo, head, title, body) => {
       const base = getRepo(repo).default_branch || 'main';
       return send<GtPr>('POST', `/repos/${repoPath(repo)}/pulls`, { head, base, title, body }).data.html_url;
