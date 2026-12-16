@@ -1,0 +1,121 @@
+// The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id and each
+// contribution point's entries. The JSON Schemas an entry names are checked where they are used (ext run, ext set).
+import { escaped } from '../watcher/policy.mjs';
+
+// An id is the extension's folder name in the store: 2 to 64 chars, one case, no leading dot, no trailing hyphen, never a Windows device name.
+export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+const VERSION = /^[\x21-\x7e]{1,64}$/;
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+const VIEW_KINDS = ['table', 'list', 'stat', 'chart'] as const;
+const FLOW_POINTS = ['ready.before', 'gate.before', 'review.before', 'review.findings', 'pr.before', 'followUp.redCi', 'followUp.conflict', 'merge.before'] as const;
+
+const POINTS = {
+  commands: ['description', 'argv', 'output'],
+  views: ['kind', 'command'],
+  actions: ['description', 'view', 'argv', 'output'],
+  settings: ['description', 'schema'],
+  providers: ['capability', 'argv', 'output'],
+  agentPlugins: ['path'],
+  checks: ['points', 'argv', 'output'],
+} as const;
+
+export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
+const descriptionRule = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 300 && v.trim().length > 0 && !UNSAFE_TEXT.test(v);
+
+// A relative path strictly inside the extension folder: no leading /, no Windows drive, no \, no trailing /, no empty/. /.. segments, no control or bidi chars.
+const inFolder = (v: unknown) =>
+  typeof v === 'string'
+  && v.length > 0
+  && !UNSAFE_TEXT.test(v)
+  && !v.includes('\\')
+  && !v.startsWith('/')
+  && !/^[A-Za-z]:/.test(v)
+  && !v.endsWith('/')
+  && v.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..');
+
+const argvRule = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && !s.includes('\0')) && inFolder(v[0]);
+const pointsRule = (v: unknown) =>
+  Array.isArray(v)
+  && v.length > 0
+  && v.every((p) => typeof p === 'string' && (FLOW_POINTS as readonly string[]).includes(p))
+  && new Set(v).size === v.length;
+
+const validNames = (list: unknown): Set<string> => {
+  const out = new Set<string>();
+  if (!Array.isArray(list)) return out;
+  for (const entry of list) {
+    if (!isObject(entry)) continue;
+    const name = own(entry, 'name');
+    if (typeof name === 'string' && NAME.test(name)) out.add(name);
+  }
+  return out;
+};
+
+type Rule = (v: unknown, manifest: Record<string, unknown>) => boolean;
+const RULES: Record<string, [Rule, string]> = {
+  description: [descriptionRule, 'must be one non-blank line of 1 to 300 characters with no control or format characters'],
+  argv: [argvRule, 'must be a program in the extension folder (a relative path with no . or .. segment) and its arguments'],
+  output: [isObject, 'must be a JSON Schema object'],
+  schema: [isObject, 'must be a JSON Schema object'],
+  kind: [(v) => typeof v === 'string' && (VIEW_KINDS as readonly string[]).includes(v), `must be one of ${VIEW_KINDS.join(', ')}`],
+  command: [(v, m) => typeof v === 'string' && validNames(own(m, 'commands')).has(v), "must name one of the extension's commands"],
+  view: [(v, m) => typeof v === 'string' && validNames(own(m, 'views')).has(v), "must name one of the extension's views"],
+  capability: [(v) => typeof v === 'string' && NAME.test(v), 'must be a capability name (1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen)'],
+  path: [inFolder, 'must be a folder in the extension folder (a relative path with no . or .. segment)'],
+  points: [pointsRule, `must be a non-empty list of unique flow point names (${FLOW_POINTS.join(', ')})`],
+};
+
+const shown = (key: string) => escaped(key.length > 60 ? `${key.slice(0, 60)}...` : key);
+const unknown = (o: Record<string, unknown>, allowed: readonly string[], at: string) =>
+  Object.keys(o).filter((k) => !k.startsWith('//') && !allowed.includes(k)).map((k) => `${at}${shown(k)}: not a key here`);
+
+// Each way manifest breaks the contract, one line each; none for a manifest add may store.
+export function manifestErrors(manifest: unknown): string[] {
+  if (!isObject(manifest)) return ['the manifest must be a JSON object'];
+  const errors = unknown(manifest, ['id', 'version', 'description', ...Object.keys(POINTS)], '');
+  const id = own(manifest, 'id');
+  if (typeof id !== 'string' || !ID.test(id)) errors.push('id: must be 2 to 64 lower-case letters, digits and hyphens, starting with a letter, not ending with a hyphen, and no device name such as con');
+  const version = own(manifest, 'version');
+  if (typeof version !== 'string' || !VERSION.test(version)) errors.push('version: must be 1 to 64 non-whitespace printable ASCII characters');
+  if (!descriptionRule(own(manifest, 'description'))) errors.push('description: must be one non-blank line of 1 to 300 characters with no control or format characters');
+  for (const [point, keys] of Object.entries(POINTS)) {
+    const list = own(manifest, point);
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) { errors.push(`${point}: must be a list`); continue; }
+    const seen = new Set<string>();
+    list.forEach((entry, i) => {
+      const at = `${point}[${i}].`;
+      if (!isObject(entry)) { errors.push(`${point}[${i}]: must be an object`); return; }
+      errors.push(...unknown(entry, ['name', ...keys], at));
+      const name = own(entry, 'name');
+      if (typeof name !== 'string' || !NAME.test(name)) errors.push(`${at}name: must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter and not ending with a hyphen`);
+      else if (seen.has(name)) errors.push(`${at}name: ${name} comes twice in ${point}`);
+      else seen.add(name);
+      for (const key of keys) {
+        const [valid, rule] = RULES[key]!;
+        const value = own(entry, key);
+        if (!valid(value, manifest)) errors.push(`${at}${key}: ${value === undefined ? 'missing' : rule}`);
+      }
+    });
+  }
+  return errors;
+}
+
+// Each point the manifest fills (non-empty list), with its entries' names in order.
+export function contributions(manifest: Record<string, unknown>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const point of Object.keys(POINTS)) {
+    const list = own(manifest, point);
+    if (!Array.isArray(list) || !list.length) continue;
+    const names = list.flatMap((e) => {
+      if (!isObject(e)) return [];
+      const name = own(e, 'name');
+      return typeof name === 'string' ? [name] : [];
+    });
+    if (names.length) out[point] = names;
+  }
+  return out;
+}
