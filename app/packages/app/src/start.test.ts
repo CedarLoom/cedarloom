@@ -423,11 +423,11 @@ describe('bin/cedarloom-app.js, broken by a preload', () => {
   });
 
   it('escapes the thrown text as printable of core does, so text that reads as an escape stays apart, when core does not load', () => {
-    const thrown = 'C:\\Users \\u202e \u202e \\u0041 \ud800';
     const child = binWith(
       [
         "import { registerHooks } from 'node:module';",
-        `registerHooks({ resolve: (name, context, next) => { if (name.startsWith('@cedarloom/')) throw ${JSON.stringify(thrown)}; return next(name, context); } });`,
+        "const thrown = 'C:\\\\Users \\\\u202e \\u202e \\\\u0041 \\ud800';",
+        "registerHooks({ resolve: (name, context, next) => { if (name.startsWith('@cedarloom/')) throw thrown; return next(name, context); } });",
       ].join('\n'),
       [],
     );
