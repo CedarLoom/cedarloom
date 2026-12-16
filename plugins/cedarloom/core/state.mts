@@ -39,7 +39,7 @@ export const claudeProjects = (env: NodeJS.ProcessEnv = process.env, platform: N
   ];
   for (const root of cswapRoots) {
     let profiles: string[] = [];
-    try { profiles = readdirSync(root).sort(); } catch (e) { if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
+    try { profiles = readdirSync(root).sort(); } catch (e) { if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) throw e; }
     for (const profile of profiles) add([root, join(root, profile), join(root, profile, 'projects')]);
   }
   return [config, ...folders];

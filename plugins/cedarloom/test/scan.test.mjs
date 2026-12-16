@@ -307,4 +307,9 @@ test('scan: profile session tokens: counts cswap profile transcripts without dou
   const linuxRel = claudeProjects({ HOME: home, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: 'relative/path' }, 'linux');
   assert.ok(linuxRel.includes(defaultShareProj), linuxRel.join(', '));
   assert.ok(!linuxRel.includes(xdgProj));
+  // A symlink loop at a cswap sessions root is skipped rather than aborting the scan.
+  const loopHome = join(root, 'loop-home');
+  mkdirSync(join(loopHome, '.claude-swap-backup'), { recursive: true });
+  symlinkSync(join(loopHome, '.claude-swap-backup', 'sessions'), join(loopHome, '.claude-swap-backup', 'sessions'));
+  assert.deepEqual(claudeProjects({ HOME: loopHome, CLAUDE_CONFIG_DIR: defaultClaude, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'no-data') }, 'darwin'), [join(defaultClaude, 'projects')]);
 });

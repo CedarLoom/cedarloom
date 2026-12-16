@@ -362,17 +362,21 @@ esac
   assert.match(activeFail.stderr, /cswap run 1 --require-session failed with exit status 1/);
   assert.ok(!activeFail.stderr.includes('secret-active@example.com'), activeFail.stderr);
 
-  // --account validation refusals (invalid slot, flag injection, non-claude, sandbox srt).
-  for (const extra of [
-    ['--agent', 'claude', '--account', '0', '--sandbox', 'none'],
-    ['--agent', 'claude', '--account', '-2', '--sandbox', 'none'],
-    ['--agent', 'claude', '--account', '--help', '--sandbox', 'none'],
-    ['--agent', 'codex', '--account', '2', '--sandbox', 'none'],
-    ['--agent', 'claude', '--account', '2', '--sandbox', 'srt'],
+  // --account validation refusals (invalid slot, leading-dash flag injection, non-claude, sandbox srt before credentials).
+  for (const [extra, pattern] of [
+    [['--agent', 'claude', '--account', '0', '--sandbox', 'none'], /usage: --account must be a positive account number/],
+    [['--agent', 'claude', '--account=-2', '--sandbox', 'none'], /usage: --account must be a positive account number/],
+    [['--agent', 'claude', '--account=--help', '--sandbox', 'none'], /usage: --account must be a positive account number/],
+    [['--agent', 'codex', '--account', '2', '--sandbox', 'none'], /usage: --account is for claude only/],
+    [['--agent', 'claude', '--account', '2', '--sandbox', 'srt'], /usage: --account requires --sandbox none, not srt/],
   ]) {
     const r = spawnSync(process.execPath, [PLAIN, 'start', '--repo', clone, '--branch', 'feat/bad', '--base', 'main', '--brief-file', brief2, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
-    assert.notEqual(r.status, 0, extra.join(' '));
+    assert.equal(r.status, 2, `${extra.join(' ')}: ${r.stderr}`);
+    assert.match(r.stderr, pattern, extra.join(' '));
   }
+  const contSrt = spawnSync(process.execPath, [PLAIN, 'continue', cont.job, '--agent', 'claude', '--permission-mode', 'auto', '--account', '2', '--sandbox', 'srt'], { env, encoding: 'utf8' });
+  assert.equal(contSrt.status, 2, contSrt.stderr);
+  assert.match(contSrt.stderr, /usage: --account requires --sandbox none, not srt/);
 
   // terminal.mts with --account 2 unsets CLAUDE_CONFIG_DIR and execs cswap run 2 --require-session -- with --plugin-dir.
   const termLauncher = join(root, 'term-launcher.sh');

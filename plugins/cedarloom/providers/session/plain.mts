@@ -939,9 +939,11 @@ function start(argv: string[]) {
     }
   }, ['plugins', 'sandbox', 'account'], (worker, values) => {
     const plugins = pluginsOf(values['plugins']);
-    boxed = sandboxOf(worker, values['sandbox'], plugins, values['repo'] as string);
-    account = accountOf(worker, values['account'], boxed.box.name);
+    if (values['sandbox'] === undefined) throw new Error('usage: --sandbox is required');
+    const boxName = sandbox(values['sandbox']).name;
+    account = accountOf(worker, values['account'], boxName);
     accountDirs = account ? plugins.map((id) => pluginFolder(id, 'cswap')) : [];
+    boxed = sandboxOf(worker, values['sandbox'], plugins, values['repo'] as string);
     // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
     excluded.push(...(boxed.box.excluded ?? []));
     return cloned({ sandbox: boxed.box.name });
@@ -1033,9 +1035,10 @@ function continueJob(id: string, argv: string[]) {
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was. The sandbox is the one given, not the old job's.
   refuseHooksOff(worker);
-  const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo);
-  const account = accountOf(worker, values['account'], boxed.box.name);
+  if (values['sandbox'] === undefined) throw new Error('usage: --sandbox is required');
+  const account = accountOf(worker, values['account'], sandbox(values['sandbox']).name);
   const accountDirs = account ? plugins.map((id) => pluginFolder(id, 'cswap')) : [];
+  const boxed = sandboxOf(worker, values['sandbox'], plugins, old.repo);
   // A sandbox runs in a clone of its own, which a linked worktree is not: a job continues in the form it started in.
   const clone = cloned(old);
   // A job's own clone keeps the origin URL it started with in its config, which its worker reads.
