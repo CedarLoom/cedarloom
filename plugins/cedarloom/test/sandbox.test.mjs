@@ -308,7 +308,8 @@ async function appFixture(t) {
     child.stderr.on('data', (b) => { stderr += b; });
     child.on('close', (status) => resolve({ status, stdout, stderr }));
   });
-  const dir = join(s.root, 'job'), worktree = join(dir, 'worktree');
+  const id = randomUUID(), dir = join(s.root, id), worktree = join(dir, 'worktree');
+  if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
   for (const folder of [worktree, join(dir, 'signing')]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
   const fake = fakeSrt(join(s.root, 'srt-run'), '0.0.83', { run: true });

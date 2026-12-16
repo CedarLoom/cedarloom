@@ -154,7 +154,7 @@ export const SECRETS = ['signingKey', 'claudeToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
 // A GitHub App of the owner's: its client ID and the source of its private key.
-export type AppSource = { app: { client: string; key: Secret } };
+type AppSource = { app: { client: string; key: Secret } };
 const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
 const APP_RULE = `${SECRET_RULE}, or { "app": { "client": "<the App's client ID, Iv...>", "key": <its private key's file or command, as above> } }`;
 // Whether v names a secret by a file or a command, each by an absolute path. The error for it never shows v, which may be the secret.

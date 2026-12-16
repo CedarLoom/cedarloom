@@ -536,13 +536,17 @@ async function appToken(app: { client: string; key: string }, api: string, owner
   return { token, expires };
 }
 
+// Proxy variables stripped from the mint worker thread so App token requests always go direct, matching run's RUN_VARS.
+const PROXY_VARS = /^(NODE_USE_ENV_PROXY|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY)$/i;
+
 // appToken for a caller that blocks, as start and continue do: it runs in a thread of its own, which gets its input and posts its
 // answer through a message port, never argv or env, while this thread waits ms at most.
 function mintNow(app: { client: string; key: string }, api: string, owner: string, repo: string, ms: number) {
   if (ms <= 0) throw new Error(`the GitHub App token was not minted: the secret commands used up their ${COMMANDS_MS / 1000} seconds`);
   const done = new Int32Array(new SharedArrayBuffer(4));
   const { port1, port2 } = new MessageChannel();
-  const thread = new Thread(new URL(import.meta.url), { workerData: { cedarloomMint: { done, port: port2 } }, transferList: [port2] });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !PROXY_VARS.test(k)));
+  const thread = new Thread(new URL(import.meta.url), { env, workerData: { cedarloomMint: { done, port: port2 } }, transferList: [port2] });
   thread.unref();
   try {
     port1.postMessage({ app, api, owner, repo });
@@ -761,7 +765,10 @@ function probe(box: SandboxProvider, boxJob: SandboxJob, cli: string, tokens: To
     const job = proxy ? { ...boxJob, port: proxy.port } : boxJob;
     try { box.wrap({ file: cli, args: [], env }, job, tokens); } catch (e) { throw refusal(`refused start: ${box.name}: ${(e as Error).message}`); }
     probeWith(box, job, tokens, env);
-  } finally { proxy?.close(); }
+  } finally {
+    if (box.name !== 'none') rmSync(join(boxJob.dir, 'gh', 'hosts.yml'), { force: true });
+    proxy?.close();
+  }
 }
 function probeWith(box: SandboxProvider, job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
   const hidden = [tokens.claude, ...Object.values(tokens.providers)];
@@ -844,10 +851,14 @@ async function run(output: string, cli: string, json: string, name: string, boxJ
     if (a && ['client', 'key', 'api', 'owner', 'repo'].every((k) => typeof a[k] === 'string') && typeof a['expires'] === 'number') app = a as App;
   }
   // A proxied job's open network: the proxy lives in this process, through the resume, and closes once the runs end. A runner that
-  // dies takes it along.
-  const proxy = box.proxied?.(given) ? await startProxy() : null;
-  const job = proxy ? { ...given, port: proxy.port } : given;
-  try { await runs(output, cli, worker, box, job, tokens, app); } finally { proxy?.close(); }
+  // dies takes it along. Any hosts.yml written before or during the run goes in finally, even if startProxy throws or stdin failed.
+  try {
+    const proxy = box.proxied?.(given) ? await startProxy() : null;
+    const job = proxy ? { ...given, port: proxy.port } : given;
+    try { await runs(output, cli, worker, box, job, tokens, app); } finally { proxy?.close(); }
+  } finally {
+    if (box.name !== 'none') rmSync(join(given.dir, 'gh', 'hosts.yml'), { force: true });
+  }
 }
 
 // Renews a GitHub App's token while the runs go on: an unref'd tick every 60 s, and one at once, mints a new token (appToken) once
@@ -887,11 +898,12 @@ async function runs(output: string, cli: string, worker: Worker, box: SandboxPro
   const end = () => {
     over = true;
     stopRenewal();
-    if (tokens) rmSync(join(job.dir, 'gh', 'hosts.yml'), { force: true });
+    if (box.name !== 'none') rmSync(join(job.dir, 'gh', 'hosts.yml'), { force: true });
   };
-  // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
+  // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end,
+  // and halts token renewal at once so no late mint writes hosts.yml while the group exits.
   let signalled = false;
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; over = true; stopRenewal(); });
   type Ended = { error?: Error; signal: NodeJS.Signals | null; status: number | null };
   // With tokens, the CLI's stderr goes on to worker.log as it comes, each token replaced. The last characters, one fewer than the
   // longest token then hidden, wait for the next chunk, so a token split between two chunks is replaced too. The run ends with the
@@ -1166,7 +1178,7 @@ function continueJob(id: string, argv: string[]) {
   // in aside and the old job's folder in left. The old job's key goes first, on its own.
   const kept: string[] = [], left: string[] = [];
   for (const file of aside) { try { rmSync(join(worktree, `${file}${ASIDE}`), { force: true }); } catch (e) { kept.push((e as Error).message); } }
-  for (const path of [join(jobsDir(), id, 'signing'), join(jobsDir(), id)]) { try { rmSync(path, { recursive: true, force: true }); } catch (e) { left.push((e as Error).message); } }
+  for (const path of [join(jobsDir(), id, 'signing'), join(jobsDir(), id, 'gh'), join(jobsDir(), id)]) { try { rmSync(path, { recursive: true, force: true }); } catch (e) { left.push((e as Error).message); } }
   try { boxed.box.remove?.(join(jobsDir(), id)); } catch (e) { left.push((e as Error).message); }
   return { job, worktree, branch: old.branch, containers, ...(kept.length ? { aside: kept.join('; ') } : {}), ...(left.length ? { left: left.join('; ') } : {}) };
 }
@@ -1249,9 +1261,10 @@ function stop(id: string) {
   // Ten seconds for the worker and every process it started in its group, then SIGKILL for what ignores SIGTERM.
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let i = 0; i < 20 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 500);
-  // A runner killed below removes no token: its sandbox's GitHub token goes first.
-  rmSync(join(jobsDir(), id, 'gh', 'hosts.yml'), { force: true });
+  // Kill any surviving runner first, wait briefly for the group to exit, then remove gh/ so neither a racing renewal nor an interrupted temp file survives.
   signalGroup(job.pid, 'SIGKILL');
+  for (let i = 0; i < 40 && groupAlive(job.pid); i++) Atomics.wait(wait, 0, 0, 50);
+  rmSync(join(jobsDir(), id, 'gh'), { recursive: true, force: true });
   return { job: id, stopped: true };
 }
 
