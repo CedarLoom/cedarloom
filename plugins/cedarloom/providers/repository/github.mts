@@ -239,11 +239,18 @@ export const githubLinks: RepositoryLinks = {
   },
 };
 
+// The merge queue queries: whether a pull request's base requires one, whether it is queued and the queue's entries, and its head
+// once enqueued.
+const QUEUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { isMergeQueueEnabled isInMergeQueue mergeQueue { entries(first: 1) { totalCount } } } } }';
+const ENQUEUE = 'mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { pullRequest { headRefOid } } } }';
+const DEQUEUE = 'mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { clientMutationId } }';
+
 // The provider over run, a runner or the budget.
 export const github = (run: Run): RepositoryProvider => {
   const gh = (...args: string[]) => run(args);
   const graphql = (query: string, variables: Record<string, string | number> = {}, read: { paginate?: boolean; jq?: string } = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
     ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
+  const nodeId = (repo: string, n: number) => gh('pr', 'view', String(n), '-R', repo, '--json', 'id', '--jq', '.id').trim();
   const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
   return {
     ...githubLinks,
@@ -309,6 +316,13 @@ export const github = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
+    mergeQueue: (repo, n) => {
+      const [required, queued, entries] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.mergeQueue.entries.totalCount // 0)' }).split('\n');
+      return { required: required === 'true', queued: queued === 'true', entries: Number(entries) || 0 };
+    },
+    // enqueuePullRequest adds it only when it can be added at once, never by turning auto-merge on, and fails otherwise.
+    enqueuePullRequest: (repo, n, head) => graphql(ENQUEUE, { id: nodeId(repo, n), head }, { jq: '.data.enqueuePullRequest.mergeQueueEntry.pullRequest.headRefOid // ""' }).trim() || null,
+    dequeuePullRequest: (repo, n) => { graphql(DEQUEUE, { id: nodeId(repo, n) }); },
     pullRequestChecks: (n, repo) => {
       const args = ['pr', 'checks', n, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'];
       // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
