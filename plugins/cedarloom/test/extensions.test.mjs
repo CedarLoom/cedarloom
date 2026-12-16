@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -126,8 +126,14 @@ test('ext add pins and validates', (t) => {
   assert.match(headAdd.stdout, new RegExp(`sample-ext 2\\.0\\.0 at ${secondCommit} from `));
   assert.equal(statSync(store).mode & 0o777, 0o700);
   const recordsFile = join(store, 'extensions.json');
-  assert.equal(statSync(recordsFile).mode & 0o777, 0o600);
-  const records = JSON.parse(readFileSync(recordsFile, 'utf8'));
+  const fd = openSync(recordsFile, 'r');
+  let records;
+  try {
+    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+    records = JSON.parse(readFileSync(fd, 'utf8'));
+  } finally {
+    closeSync(fd);
+  }
   assert.equal(records['sample-ext'].commit, secondCommit);
   assert.equal(records['sample-ext'].approved, false);
   assert.equal(records['sample-ext'].source, repoUrl);
