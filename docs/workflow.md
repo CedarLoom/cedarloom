@@ -64,6 +64,8 @@ Example: a routine fix of a wrong default runs the module's tests and gets one r
 
 Fails when: a reviewer cannot run (its tool is missing or logged out, or exits non-zero). The flow stops and asks ([Review loop](review-loop.md#reviewers)). A reviewer at its usage limit hands over to the next candidate, and with none left it is skipped: it never stops the flow.
 
+As a flow template, the default and the critical flow are one template, `builtin/default` (`plugins/cedarloom/skills/workflow/assets/flows/default.flow.json`, [ADR 0013](decisions/0013-flow-templates-and-run-journal.md)): classify, spec and its approval, build, review, security review, fix, recheck, gate and merge. `core/flow-plan.mts` compiles it for a run's risk class with `flow.gates`, `flow.followUps` and `flow.points`. A step the gates leave out passes the run on: the spec without `spec`, the review at `review` 0, the security review without `securityReview`, the fix at `fixRounds` 0, and the recheck at `recheck` `never` or without fix rounds. A template may only tighten the config's gates and follow-up cap, and each plan must keep every write behind its reviews and the gate. `flow.defaultTemplate` names the template a run follows ([Keys](watcher/config.md#keys)).
+
 ## Size
 
 Every flow builds the best known design. A change too big for one pull request splits into several, data first, then view. A stopgap or a deferred asked-for part needs the owner's yes; a worker builds nothing and puts the split into its `question`. A reviewer ranks one without that yes Blocking ([Findings](review-loop.md#findings)).

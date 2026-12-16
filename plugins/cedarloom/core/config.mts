@@ -39,7 +39,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
-import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
+import { FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, TEMPLATE_ID, type Conflict, type Flow, type PointLayer, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
@@ -147,7 +147,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_K
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
-  'flow.followUps', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.defaultTemplate', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -668,9 +668,13 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'points'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'points', 'defaultTemplate'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
+  // A cloned repository does not pick the flow its own changes follow.
+  const template = flow['defaultTemplate'];
+  if (layer === 'project') found.push(...ownerOnly(template, `${path}.defaultTemplate`, true));
+  else if (template !== undefined && (typeof template !== 'string' || !TEMPLATE_ID.test(template))) found.push(`${path}.defaultTemplate: must be a flow template id, such as builtin/default`);
   if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
   const gates = flow['gates'];
   if (gates === undefined) return found;
@@ -1634,6 +1638,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
+    defaultTemplate: lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate),
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
@@ -2097,6 +2102,7 @@ function main() {
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')})`);
+  console.log(`flow.defaultTemplate: ${result.flow.defaultTemplate} (${layerOf('defaultTemplate')})`);
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   const { before } = result.flow.points.gate, { conflict } = result.flow.points.followUp;
   for (const name of POINT_NAMES) {
@@ -2271,6 +2277,7 @@ function configSchema(): Schema {
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
+      defaultTemplate: { ...pattern(TEMPLATE_ID, 'The flow template a run follows when no rule picks another; the user and local configs set it.'), default: d.flow.defaultTemplate },
       points: fields({
         gate: fields({
           before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments; the changed files follow.' }, files: { type: 'array', minItems: 1, items: strings, description: 'Git pathspecs of the changed files the step takes; all without it.' } }, 'A run step.'), required: ['run'] }, description: `Checks gate.mts runs in order before the gate on the changed files, the project config's after them; each stops after ${POINTS['gate.before'].timeout} minutes and a failure fails the gate.` },

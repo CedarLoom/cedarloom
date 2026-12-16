@@ -25,7 +25,8 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-export type Flow = { followUps: number; gates: Record<Risk, Gate>; points: Points };
+// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it).
+export type Flow = { followUps: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   conflictFollowUps: 3,
@@ -35,6 +36,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { gate: { before: [] }, followUp: { conflict: null } },
+  defaultTemplate: 'builtin/default',
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
@@ -225,7 +227,7 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
@@ -544,7 +546,7 @@ function tighterRecheck(a: Gate['recheck'], b: Gate['recheck']): Gate['recheck']
   return RECHECKS.indexOf(a) >= RECHECKS.indexOf(b) ? a : b;
 }
 
-function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
+export function effectiveGateFor(template: FlowTemplate, risk: Risk, baseFloor: FlowFloor, enforceFloor: boolean): Gate {
   const base = baseFloor.gates[risk];
   const over = template.gates?.[risk];
   if (!over) return { ...base };
