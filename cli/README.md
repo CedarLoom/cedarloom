@@ -131,6 +131,15 @@ Adds the ready label (`readyIssues.label` of the repository's config, as the wat
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
+### `cedarloom answer <owner/repo#n> <letter> [<text>] [--question <id>]`
+
+Reads the newest CedarLoom question on an open pull request or issue again from GitHub, validates the option letter through the installed plugin's question script, posts the choice as your gh login without the agent line, and wakes the watcher.
+
+- Without `<text>`, it posts the uppercase letter (`B`); with single-line text, `<letter>. <text>`; with multi-line text, `<letter>` followed by a blank line and `<text>`.
+- `--question <id>` checks that the newest CedarLoom question matches that comment or issue id, database id, URL or timestamp, and refuses when a newer question exists.
+- It refuses with exit 1 and posts nothing when the pull request or issue is not open, `needs-owner` is no longer on, your gh login lacks write access, no CedarLoom question by your login exists, `needs-owner` was removed after that question and added again for another reason, your login or the repository owner already replied after it, `<letter>` is not an option of that question (or its label holds `<`), or `<text>` holds the agent line.
+- Unknown flags are refused as usage errors (exit 2) so a mistyped flag is never posted as text; pass `--` before text that starts with `-`.
+
 ### `cedarloom ready-check <file> [--red-first]`
 
 Runs the plugin's `text.mts ready` on the issue body file and forwards its output and exit code: 0 when ready, 1 on spec failures, 2 on usage or file errors.

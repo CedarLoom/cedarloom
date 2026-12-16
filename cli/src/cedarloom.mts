@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { addIssueLabel, branchRules, commitsVerified, createIssue, disableAutoMerge, isFork, issueView, labelNames, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, pullRequest, pullRequestSearch, readyRead, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
+import { addIssueLabel, answerRead, branchRules, commitsVerified, createIssue, disableAutoMerge, isFork, issueView, labelNames, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, postIssueComment, pullRequest, pullRequestSearch, readyRead, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
 import { gate, run, started } from './process.mts';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -85,6 +85,10 @@ export const USAGE = `usage: cedarloom <command>
                                    with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
+  answer <owner/repo#n> <letter> [<text>] [--question <id>]
+                                   post your option letter (and text) on an open pull request or issue after reading its newest
+                                   CedarLoom question again; refuses when the letter is not an option, a newer question or answer
+                                   exists, or needs-owner is no longer on
   ready-check <file> [--red-first] check an issue body against the ready spec rules (text.mts ready); --red-first also verifies
                                    at least one Check: command fails on origin/HEAD
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
@@ -198,6 +202,7 @@ export type Command =
   | { name: 'cap'; task: string; value: string }
   | { name: 'take' | 'release'; task: string }
   | { name: 'ready'; issue: string }
+  | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
   | { name: 'issue new'; repo: string; file: string }
   | { name: 'issue'; args: string[] }
@@ -274,6 +279,7 @@ export function parse(argv: string[]): Command {
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
+  if (first === 'answer') return answerArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);
@@ -410,6 +416,33 @@ export function parse(argv: string[]): Command {
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
+}
+
+// answer <owner/repo#n> <letter> [<text>] [--question <id>]; unknown flags fail Usage so a typo is never posted as text.
+const ANSWER_USAGE = 'answer <owner/repo#n> <letter> [<text>] [--question <id>]';
+function answerArgs(argv: string[]): Extract<Command, { name: 'answer' }> {
+  const positional: string[] = [];
+  let question: string | undefined;
+  let options = true;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '';
+    if (options && arg === '--') { options = false; continue; }
+    if (options && arg === '--question') {
+      const value = argv[i + 1];
+      if (question !== undefined || !value || value.startsWith('-')) throw new Usage(ANSWER_USAGE);
+      question = value;
+      i += 1;
+      continue;
+    }
+    if (options && arg.startsWith('-')) throw new Usage(ANSWER_USAGE);
+    positional.push(arg);
+  }
+  const [target, rawLetter, rawText, ...rest] = positional;
+  if (!target || !rawLetter || rest.length > 0) throw new Usage(ANSWER_USAGE);
+  if (!ISSUE.test(target)) throw new Usage(`not a pull request or issue as owner/repo#number: ${target}`);
+  if (!/^[A-Da-d]$/.test(rawLetter)) throw new Usage(`not an option letter (A to D): ${rawLetter}`);
+  const text = rawText?.trim();
+  return { name: 'answer', target, letter: rawLetter.toUpperCase(), ...(text ? { text } : {}), ...(question === undefined ? {} : { question }) };
 }
 
 // The logs arguments; the plugin's watcher script checks the --since and --level values.
@@ -1425,6 +1458,37 @@ async function ready(issue: string) {
   addIssueLabel(r.nameWithOwner, n, label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
+  wake();
+}
+
+// Reads the newest CedarLoom question on an open pull request or issue again, validates the choice through the installed plugin's
+// question script, posts the letter (and optional text) as the owner's gh login with no agent marker, and wakes the watcher.
+function answer(c: Extract<Command, { name: 'answer' }>) {
+  const script = join(pluginFolder(), 'core', 'question.mts');
+  const [repo = '', n = ''] = c.target.split('#');
+  const read = answerRead(repo, n);
+  if (!REPO.test(read.repo)) throw new Error(`${c.target}: unexpected repository name from GitHub: ${printable(read.repo)}`);
+  const payload = {
+    kind: read.kind,
+    state: read.state,
+    labels: read.labels,
+    viewer: read.viewer,
+    viewerPermission: read.viewerPermission,
+    needsOwner: read.needsOwner,
+    issue: read.issue,
+    comments: read.comments,
+    reviews: read.reviews,
+    letter: c.letter,
+    ...(c.text === undefined ? {} : { text: c.text }),
+    ...(c.question === undefined ? {} : { question: c.question }),
+  };
+  const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
+  if (checked.status !== 0) throw new Error(`${read.repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
+  const result = JSON.parse(checked.stdout) as { letter: string; label: string; body: string };
+  const posted = postIssueComment(read.repo, n, result.body);
+  if (posted.status !== 0) throw new Error(`gh api repos/${read.repo}/issues/${n}/comments: ${printable(posted.stderr.split('\n')[0] ?? '') || `exit status ${posted.status}`}`);
+  const url = posted.stdout.trim();
+  console.log(printable(`${read.repo}#${n}: answered ${result.letter} (${result.label})${url ? ` ${url}` : ''}`));
   wake();
 }
 
@@ -3538,6 +3602,7 @@ async function main(c: Command) {
     case 'cap': return cap(c.task, c.value);
     case 'take': case 'release': return take(c.name, c.task);
     case 'ready': return ready(c.issue);
+    case 'answer': return answer(c);
     case 'ready-check': {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
