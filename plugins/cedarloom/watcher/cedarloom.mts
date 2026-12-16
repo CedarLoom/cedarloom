@@ -86,42 +86,44 @@ function pruneClosedClaims(jobs: Job[]) {
   }
 }
 // Active claims from open run journals. Always preserves readable active claims; when runs/ or any run journal cannot be read,
-// marks partial: true so previously taken jobs stay held and affected runs fail closed.
+// marks partial: true so previously taken jobs and affected runs fail closed.
 function readActiveTakes(say: (line: string, level: Level) => void = log): TakesSnapshot {
   try {
     const { claims, unreadable } = activeClaims();
     if (unreadable.length > 0) {
       const names = unreadable.map((u) => `${u.runId} (${u.error})`).join('; ');
       say(`runs: unreadable run journal(s), the jobs taken at the last poll stay taken: ${names}`, 'warn');
-      return { claims, partial: true, unreadable: unreadable.map((u) => u.runId) };
+      return { claims, partial: true, unreadable: unreadable.map((u) => u.runId), allUnreadable: false };
     }
-    return { claims, partial: false, unreadable: [] };
+    return { claims, partial: false, unreadable: [], allUnreadable: false };
   } catch (e) {
     say(`runs: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
-    return { claims: {}, partial: true, unreadable: [] };
+    return { claims: {}, partial: true, unreadable: [], allUnreadable: true };
   }
 }
-// When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim immediately, and when
-// run journals are partially unreadable (takes.partial) keeps previously taken jobs (and jobs whose own journal is unreadable) held.
-const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => {
+// When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim immediately (with resume: true),
+// and when run journals are partially or wholly unreadable (takes.partial) holds previously taken jobs and affected unmarked jobs
+// without resuming paused workers (resume: false).
+const takenStateOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): { at: string; resume: boolean } | null => {
   const matched = keysOf(job, jobs)
     .flatMap((k) => (Object.hasOwn(takes.claims, k) ? [(takes.claims[k] as { at: string }).at] : []))
     .sort((a, b) => Date.parse(a) - Date.parse(b))
     .at(-1);
-  if (matched !== undefined) return matched;
+  if (matched !== undefined) return { at: matched, resume: true };
   if (takes.partial) {
-    if (job.takenAt !== undefined && job.released === undefined) return job.takenAt;
-    if (takes.unreadable.includes(job.job)) return job.started;
+    if (job.takenAt !== undefined && job.released === undefined) return { at: job.takenAt, resume: false };
+    if (takes.allUnreadable || takes.unreadable.includes(job.job)) return { at: job.started, resume: false };
   }
   return null;
 };
-// Marks job for the take at (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
-// limits paused, so the person's session runs; the end of a take is marked once (released), which ends its owner wait. True when
-// job changed.
-function markTaken(job: Job, at: string | null, now: number): boolean {
+const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => takenStateOf(takes, job, jobs)?.at ?? null;
+// Marks job for the take (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
+// limits paused only on an explicit readable claim (take.resume), never on an unreadable-journal hold; the end of a take is marked
+// once (released), which ends its owner wait. True when job changed.
+function markTaken(job: Job, take: { at: string; resume: boolean } | null, now: number): boolean {
   let changed = false;
-  if (at !== null && job.takenAt !== at) { job.takenAt = at; delete job.released; changed = true; }
-  if (at !== null && job.paused) {
+  if (take !== null && (job.takenAt !== take.at || job.released !== undefined)) { job.takenAt = take.at; delete job.released; changed = true; }
+  if (take !== null && take.resume && job.paused) {
     const where = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     try {
       const out = provider(job.sessionProvider, 'resume', job.job) as { resumed?: unknown; reason?: unknown };
@@ -129,7 +131,7 @@ function markTaken(job: Job, at: string | null, now: number): boolean {
       else log(`${where}: worker ${job.job} not resumed for its take: ${escaped(String(out.reason ?? 'not supported'))}`, 'warn');
     } catch (e) { log(`${where}: worker ${job.job} not resumed for its take: ${message(e)}`, 'warn'); }
   }
-  if (at === null && isTaken(job)) { job.released = new Date(now).toISOString(); endWaits(job, now, 'owner'); changed = true; }
+  if (take === null && isTaken(job)) { job.released = new Date(now).toISOString(); endWaits(job, now, 'owner'); changed = true; }
   return changed;
 }
 // The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
@@ -330,7 +332,7 @@ export function cycle(memory: Memory) {
   const caps = readCaps();
   uncapped(memory, jobs, caps);
   const taken = readActiveTakes();
-  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenOf(taken, j, jobs), Date.now())).includes(true)) writeJson(JOBS, jobs);
+  if (jobs.filter((j) => !j.handled).map((j) => markTaken(j, takenStateOf(taken, j, jobs), Date.now())).includes(true)) writeJson(JOBS, jobs);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();

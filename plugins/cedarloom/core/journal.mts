@@ -1494,13 +1494,18 @@ export function acquireClaim(
   validateRunId(runId);
   if (!isNonEmptyString(input.holder)) throw new Error('claim holder must be non-empty');
   const taskKeys = input.taskKeys !== undefined ? normalizeTaskKeys(input.taskKeys, 'taskKeys') : [];
-  const dir = assertContainedDir(runsRoot(opts.env), [runId], true)!;
+  const root = runsRoot(opts.env);
+  const existingDir = assertContainedDir(root, [runId], false);
+  const derivedRepo = input.repo ?? taskKeys[0]?.split('#')[0];
+  if (existingDir === null && (!derivedRepo || !REPO_NAME.test(derivedRepo))) {
+    throw new Error('acquireClaim on a new run requires repo or a valid owner/repo#n taskKey');
+  }
+  const dir = existingDir ?? assertContainedDir(root, [runId], true)!;
 
   return withLock(join(dir, 'journal.jsonl.lock'), () => {
     const { events } = readJournal(runId, opts);
     let state = reduceRun(runId, events);
     if (events.length === 0) {
-      const derivedRepo = input.repo ?? taskKeys[0]?.split('#')[0];
       if (!derivedRepo || !REPO_NAME.test(derivedRepo)) {
         throw new Error('acquireClaim on a new run requires repo or a valid owner/repo#n taskKey');
       }

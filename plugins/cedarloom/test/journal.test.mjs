@@ -730,6 +730,9 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
   ], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { try { holder.kill('SIGKILL'); } catch { /* exited */ } });
 
+  const holderDone = new Promise((resolve, reject) => {
+    holder.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`holder exit ${code}`))));
+  });
   await new Promise((resolve, reject) => {
     let out = '';
     holder.stdout.on('data', (chunk) => {
@@ -741,9 +744,7 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
 
   assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'blocked', kind: 'agent' }, { env, lockWaitMs: 50 }));
 
-  await new Promise((resolve, reject) => {
-    holder.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`holder exit ${code}`))));
-  });
+  await holderDone;
 
   // 2. Concurrent child processes appending to the same journal produce strictly monotonic 1..N seq with zero lost events.
   const workers = 4;
@@ -766,9 +767,11 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
   assert.equal(final.events.length, 1 + workers * perWorker);
   assert.deepEqual(final.events.map((e) => e.seq), Array.from({ length: 1 + workers * perWorker }, (_, i) => i + 1));
 
-  // Unused spawnSync check avoided by checking lock symlink refusal via core/lock.mts directly.
+  // Symlinked lock pointing to a valid dead-PID lock record must be refused via O_NOFOLLOW (not followed and reaped).
+  const deadTarget = join(runDir(runId, env), 'dead-lock-target');
+  writeFileSync(deadTarget, '9999999\n2000-01-01T00:00:00Z\ntoken\n', { mode: 0o600 });
   const symLock = join(runDir(runId, env), 'sym.lock');
-  symlinkSync(journalPath(runId, env), symLock);
+  symlinkSync(deadTarget, symLock);
   const symRes = spawnSync(process.execPath, [
     '-e',
     `import { withLock } from ${JSON.stringify(LOCK_URL)}; withLock(${JSON.stringify(symLock)}, () => {}, 50);`,

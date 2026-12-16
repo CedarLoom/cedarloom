@@ -189,7 +189,7 @@ export const readJobs = () => {
 };
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
 export type Takes = Record<string, { at: string; runId: string; generation: number }>;
-export type TakesSnapshot = { claims: Takes; partial: boolean; unreadable: string[] };
+export type TakesSnapshot = { claims: Takes; partial: boolean; unreadable: string[]; allUnreadable: boolean };
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
 // line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
 export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);

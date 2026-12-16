@@ -2246,12 +2246,17 @@ test('cli: take and release record generation-fenced claims in the run journal t
   assert.equal(afterRelease.at(-1).event, 'claim.released');
   assert.equal(afterRelease.at(-1).generation, 1);
   assert.notEqual(cli('release', 'o/r#5').status, 0);
-  // An unreadable run journal fails closed for both take and release without mutating existing journals.
-  mkdirSync(join(dir, 'runs', 'corrupt'), { recursive: true });
-  writeFileSync(join(dir, 'runs', 'corrupt', 'journal.jsonl'), '{"seq":1,"event":"invalid"}\n');
-  assert.notEqual(cli('take', 'o/r#5').status, 0);
+  // An unreadable run journal fails closed for release of an active claim and for take, without mutating existing journals.
+  assert.equal(cli('take', 'o/r#5').status, 0);
+  const activeCount = journalEvents().length;
+  const corruptDir = join(dir, 'runs', 'corrupt');
+  mkdirSync(corruptDir, { recursive: true });
+  writeFileSync(join(corruptDir, 'journal.jsonl'), '{"seq":1,"event":"invalid"}\n');
   assert.notEqual(cli('release', 'o/r#5').status, 0);
-  assert.equal(journalEvents().length, afterRelease.length);
+  assert.notEqual(cli('take', 'o/r#5').status, 0);
+  assert.equal(journalEvents().length, activeCount);
+  rmSync(corruptDir, { recursive: true, force: true });
+  assert.equal(cli('release', 'o/r#5').status, 0);
 });
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination

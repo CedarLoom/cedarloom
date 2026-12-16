@@ -38,7 +38,7 @@ function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, br
   const keys = [`${repo.toLowerCase()}#${n}`, ...mine.flatMap((j) => keysOf(j, poll.jobs))];
   if (mine.some((j) => !j.handled && isTaken(j))) return true;
   if (keys.some((k) => Object.hasOwn(poll.takes.claims, k))) return true;
-  if (poll.takes.partial && mine.length > 0 && (poll.takes.unreadable.length === 0 || mine.some((j) => poll.takes.unreadable.includes(j.job)))) return true;
+  if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(j.job)))) return true;
   return false;
 }
 // A default taken by a merge at bypass, said after the merge in one comment and recorded; the merge stands without its comment, so a
