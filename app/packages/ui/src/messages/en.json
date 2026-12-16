@@ -1242,6 +1242,7 @@
       ]
     ],
     "ui.resources.shared": ["shared with other containers"],
+    "ui.resources.started": ["Recording started ", ["at"], "; shaded spans mark hours without samples."],
     "ui.resources.tile": [
       [
         "tile",

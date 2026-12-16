@@ -1315,6 +1315,11 @@
       ]
     ],
     "ui.resources.shared": ["mit anderen Containern geteilt"],
+    "ui.resources.started": [
+      "Aufzeichnung gestartet ",
+      ["at"],
+      "; schattierte Bereiche markieren Stunden ohne Messwerte."
+    ],
     "ui.resources.tile": [
       [
         "tile",

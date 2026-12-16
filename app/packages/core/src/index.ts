@@ -123,6 +123,7 @@ export { Hash, PlanOperation, PlanPreview, planHash } from './plan.ts';
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
 export { type AccountUsage, type UsageMeter, usageMeters, usagePast } from './usage.ts';
+export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
 export { type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { CostReport, TaskRecords } from '@cedarloom/core';
+import { CostReport, ResourcesPast, TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 
@@ -1188,18 +1188,48 @@ test('the resources tab gives the CedarLoom total, where the machine memory goes
     'aria-label',
     'Memory, last 24 hours; Sandbox runtime 9.3 GiB; Workers 1.6 GiB; App, watcher and other CedarLoom 0.5 GiB; Used machine memory 22.8 GiB',
   );
-  // The gap from 05:30 to 08:10 breaks the used memory's line in two.
+  // The gap from 05:30 to 08:10 breaks the used memory's line in two and shades the unrecorded span.
   await expect(memoryChart.locator('path[fill="none"]')).toHaveCount(2);
+  await expect(memoryChart.locator('rect[data-gap="true"]')).toHaveCount(1);
   const gateChart = panel.getByRole('img', { name: /^Compressor and free memory, last 24 hours/ });
   await expect(gateChart).toHaveAttribute(
     'aria-label',
     'Compressor and free memory, last 24 hours; Compressor 6.2 GiB; Free memory 1.5 GiB; Compressor hold 9 GiB; Free memory hold 0.1 GiB',
   );
-  // One dashed rule per hold threshold, and two runs per series across the 05:30 to 08:10 gap.
+  // One dashed rule per hold threshold, two runs per series across the 05:30 to 08:10 gap, and one shaded gap band.
   await expect(gateChart.locator('line[stroke-dasharray="6 4"]')).toHaveCount(2);
   await expect(gateChart.locator('path[fill="none"]')).toHaveCount(4);
+  await expect(gateChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  await expect(panel.getByText(/Recording started .+; shaded spans mark hours without samples\./)).toHaveCount(2);
   await checkResourceTables(panel);
   await inBothSchemes(page, 'health-resources');
+});
+
+test('resources charts with one latest reading shade the prior 24 hours as a gap with a recording-start note and draw no false line', async ({
+  page,
+}) => {
+  const parsed = ResourcesPast.parse(resourcesPast);
+  const lone = { ...parsed, past: parsed.past.slice(-1) };
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/resources': () => [200, resources],
+      'GET /api/resources/past': () => [200, lone],
+    },
+    '/health?tab=resources',
+  );
+  const panel = page.getByRole('main');
+  const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
+  await expect(memoryChart.locator('path')).toHaveCount(0);
+  await expect(memoryChart.locator('circle')).toHaveCount(1);
+  await expect(memoryChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  const gateChart = panel.getByRole('img', { name: /^Compressor and free memory, last 24 hours/ });
+  await expect(gateChart.locator('path[fill="none"]')).toHaveCount(0);
+  await expect(gateChart.locator('circle')).toHaveCount(2);
+  await expect(gateChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  await expect(panel.getByText(/Recording started .+; shaded spans mark hours without samples\./)).toHaveCount(2);
+  await accessibleInBoth(page);
 });
 
 test('a failed read asks again on Try again, says what it reads while it is slow and shows the data', async ({

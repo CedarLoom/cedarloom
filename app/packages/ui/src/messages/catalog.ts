@@ -250,6 +250,7 @@ export const MESSAGE_IDS = [
   'ui.resources.pressure',
   'ui.resources.section',
   'ui.resources.shared',
+  'ui.resources.started',
   'ui.resources.tile',
   'ui.resources.total',
   'ui.resources.used',
@@ -619,6 +620,7 @@ export interface MessagePlaceholders {
   'ui.resources.pressure': 'pressure';
   'ui.resources.section': 'section';
   'ui.resources.shared': never;
+  'ui.resources.started': 'at';
   'ui.resources.tile': 'tile';
   'ui.resources.total': never;
   'ui.resources.used': never;

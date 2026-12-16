@@ -1328,6 +1328,10 @@ msgid "ui.resources.no-past"
 msgstr "Der Watcher hat in den letzten 24 Stunden keine Messwerte gespeichert."
 
 #. js-lingui-explicit-id
+msgid "ui.resources.started"
+msgstr "Aufzeichnung gestartet {at}; schattierte Bereiche markieren Stunden ohne Messwerte."
+
+#. js-lingui-explicit-id
 msgid "ui.resources.idle"
 msgstr "Der Watcher führt gerade keine Worker aus."
 

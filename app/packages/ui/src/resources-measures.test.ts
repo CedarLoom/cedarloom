@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byComponent, gateDay, memoryBar, memoryDay } from './resources-measures.ts';
+import { byComponent, gateDay, historyGaps, memoryBar, memoryDay } from './resources-measures.ts';
 
 const use = (rssBytes: number) => ({ rssBytes, cpuPercent: 0, processes: 1 });
 // 100 bytes of RAM, 60 used: CedarLoom 40, of it the sandbox 30, the workers 9.5 and the watcher 0.5.
@@ -90,4 +90,38 @@ it('the compressor and free memory chart keeps the last 24 hours, breaks over ha
     ],
     [{ at: '2026-12-15T07:00:00.000Z', x: 19, compressed: null, free: 4 }],
   ]);
+});
+
+it('resources history line orders unsorted samples over a full day into one continuous run with no gaps', () => {
+  const now = Date.parse('2026-12-15T12:00:00.000Z');
+  // One sample every 30 minutes across the entire 24-hour window, shuffled out of order.
+  const fullDay = Array.from({ length: 49 }, (_, index) =>
+    reading(new Date(now - (48 - index) * 30 * 60_000).toISOString(), [10, 5, 1], 50 + (index % 5)),
+  ).toReversed();
+  const runs = memoryDay(fullDay, now, 0.5);
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toHaveLength(49);
+  expect(runs[0]?.[0]?.x).toBe(0);
+  expect(runs[0]?.at(-1)?.x).toBe(24);
+  expect(historyGaps(runs, 0.5)).toEqual({ startedAt: '2026-12-14T12:00:00.000Z', gaps: [] });
+});
+
+it('resources history gaps marks leading, interior and trailing hours without samples and reports when recording started', () => {
+  const now = Date.parse('2026-12-15T12:00:00.000Z');
+  const runs = memoryDay(past, now, 0.5);
+  expect(historyGaps(runs, 0.5)).toEqual({
+    startedAt: '2026-12-15T06:00:00.000Z',
+    gaps: [
+      { from: 0, to: 18 },
+      { from: 18 + 1 / 3, to: 19 },
+      { from: 19, to: 24 },
+    ],
+  });
+
+  // A single latest sample at now leaves the preceding 24 hours as one leading gap.
+  const lone = memoryDay([reading('2026-12-15T11:55:00.000Z', [2, 1, 0], 60)], now, 0.5);
+  expect(historyGaps(lone, 0.5)).toEqual({
+    startedAt: '2026-12-15T11:55:00.000Z',
+    gaps: [{ from: 0, to: 24 - 5 / 60 }],
+  });
 });

@@ -53,27 +53,58 @@ export type DayPoint = { at: string; x: number; sandbox: number; workers: number
  */
 export type GatePoint = { at: string; x: number; compressed: number | null; free: number | null };
 
-// The readings of the 24 hours before `now`, each mapped by `point` (null skips it), in runs that a gap of more than
-// `gap` hours between readings breaks. A reading after `now` shows at `now`.
+/** An unrecorded interval along the 24-hour chart axis, in hours from the left edge (`0` to `24`). */
+export type GapSpan = { from: number; to: number };
+
+/** Recording start timestamp and every unrecorded span along the 24-hour chart axis. */
+export type HistoryGaps = { startedAt: string | null; gaps: GapSpan[] };
+
+// The readings of the 24 hours before `now`, oldest first, each mapped by `point` (null skips it), in runs that a gap
+// of more than `gap` hours between readings breaks. A reading after `now` shows at `now`.
 const dayRuns = <P extends { at: string }>(
   past: readonly Reading[],
   now: number,
   gap: number,
   point: (reading: Reading, x: number) => P | null,
 ): P[][] =>
-  past.reduce<P[][]>((runs, reading) => {
-    const x = Math.min(24, 24 - (now - Date.parse(reading.at)) / HOUR);
-    if (x < 0) return runs;
-    const mapped = point(reading, x);
-    if (mapped === null) return runs;
-    const run = runs.at(-1);
-    const last = run?.at(-1);
-    // The times, not the chart's rounded hours, tell a gap: an exact half hour stays joined.
-    if (run === undefined || last === undefined || Date.parse(reading.at) - Date.parse(last.at) > gap * HOUR)
-      runs.push([mapped]);
-    else run.push(mapped);
-    return runs;
-  }, []);
+  past
+    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .reduce<P[][]>((runs, reading) => {
+      const x = Math.min(24, 24 - (now - Date.parse(reading.at)) / HOUR);
+      if (x < 0) return runs;
+      const mapped = point(reading, x);
+      if (mapped === null) return runs;
+      const run = runs.at(-1);
+      const last = run?.at(-1);
+      if (last !== undefined && Date.parse(reading.at) === Date.parse(last.at)) return runs;
+      // The times, not the chart's rounded hours, tell a gap: an exact half hour stays joined.
+      if (run === undefined || last === undefined || Date.parse(reading.at) - Date.parse(last.at) > gap * HOUR)
+        runs.push([mapped]);
+      else run.push(mapped);
+      return runs;
+    }, []);
+
+const interiorGap = (prev: readonly { x: number }[] | undefined, next: readonly { x: number }[]): GapSpan[] => {
+  const from = prev?.at(-1)?.x;
+  const to = next[0]?.x;
+  return from !== undefined && to !== undefined && to > from ? [{ from, to }] : [];
+};
+
+/**
+ * The earliest recorded timestamp and every interval without samples along `[0, 24]`: before the first sample if past
+ * `gap` hours, between consecutive runs, and after the last sample if more than `gap` hours before `now`.
+ */
+export const historyGaps = (runs: readonly (readonly { at: string; x: number }[])[], gap: number): HistoryGaps => {
+  const first = runs[0]?.[0];
+  const last = runs.at(-1)?.at(-1);
+  if (first === undefined || last === undefined) return { startedAt: null, gaps: [] };
+  const gaps: GapSpan[] = [
+    ...(first.x > gap ? [{ from: 0, to: first.x }] : []),
+    ...runs.slice(1).flatMap((run, index) => interiorGap(runs[index], run)),
+    ...(24 - last.x > gap ? [{ from: last.x, to: 24 }] : []),
+  ];
+  return { startedAt: first.at, gaps };
+};
 
 /**
  * The readings of the 24 hours before `now`, in runs that a gap of more than `gap` hours between readings breaks: each

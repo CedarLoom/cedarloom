@@ -1009,6 +1009,53 @@ describe('the usage route', () => {
   });
 });
 
+const resourceSnapshot = (at: string, usedBytes: number, past: unknown[] = []) =>
+  JSON.stringify({
+    at,
+    machine: {
+      totalBytes: 1000,
+      usedBytes,
+      compressedBytes: Math.round(usedBytes / 3),
+      freeBytes: 1000 - usedBytes,
+      pressure: 'normal',
+      load: 1,
+      cores: 4,
+    },
+    total: { rssBytes: 100, cpuPercent: 10, processes: 2 },
+    components: [{ id: 'app', rssBytes: 100, cpuPercent: 10, processes: 2 }],
+    past,
+  });
+
+describe('the resources route', () => {
+  it('resources history line keeps server readings across polls when the watcher stops recording', async () => {
+    const { send } = await served({
+      'cedarloom resources --json': [resourceSnapshot('2026-12-15T10:00:00.000Z', 400)],
+      'cedarloom resources --json --since 24h': [
+        resourceSnapshot('2026-12-15T10:15:00.000Z', 450, [
+          {
+            at: '2026-12-15T08:00:00.000Z',
+            machine: { usedBytes: 350, compressedBytes: 100, freeBytes: 90, pressure: 'normal' },
+            components: { app: { rssBytes: 90, cpuPercent: 8 } },
+          },
+        ]),
+      ],
+    });
+    expect((await send('GET', '/api/resources'))[0]).toBe(200);
+    const [status, body] = await send('GET', '/api/resources/past');
+    expect(status).toBe(200);
+    expect(
+      body.past.map(({ at, machine: { usedBytes } }: { at: string; machine: { usedBytes: number } }) => [
+        at,
+        usedBytes,
+      ]),
+    ).toEqual([
+      ['2026-12-15T08:00:00.000Z', 350],
+      ['2026-12-15T10:00:00.000Z', 400],
+      ['2026-12-15T10:15:00.000Z', 450],
+    ]);
+  });
+});
+
 // cedarloom's config schema as config schema --json prints it, and what config show prints of the files and layers.
 const SETTINGS_SCHEMA = readFileSync(
   new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url),

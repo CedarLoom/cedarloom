@@ -33,8 +33,10 @@ import {
   QueueMove,
   RepoName,
   Report,
+  type ResourceReading,
   Resources,
   ResourcesPast,
+  mergeResourceHistory,
   RubricScores,
   ScoreEstimate,
   ScoreTask,
@@ -261,6 +263,7 @@ const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => 
   // shortcut: cedarloom usage gives only the last reading, so the readings live in this server's memory, taken while a
   // page asks; read them from cedarloom once it prints its readings of the day.
   let past: UsageReading[] = [];
+  let resourceReadings: ResourceReading[] = [];
   routes.get('/api/usage', read(BODIES.usage), async (_req, reply) => {
     const done = await usageReport(exec);
     if (!done.ok) return answer(reply, done);
@@ -268,10 +271,17 @@ const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => 
     return { ...done.value, past };
   });
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
-  routes.get('/api/resources', read(BODIES.resources), async (_req, reply) => answer(reply, await resources(exec)));
-  routes.get('/api/resources/past', read(BODIES.resourcesPast), async (_req, reply) =>
-    answer(reply, await resourcesPast(exec)),
-  );
+  routes.get('/api/resources', read(BODIES.resources), async (_req, reply) => {
+    const done = await resources(exec);
+    if (done.ok) resourceReadings = mergeResourceHistory(resourceReadings, [], done.value);
+    return answer(reply, done);
+  });
+  routes.get('/api/resources/past', read(BODIES.resourcesPast), async (_req, reply) => {
+    const done = await resourcesPast(exec);
+    if (!done.ok) return answer(reply, done);
+    resourceReadings = mergeResourceHistory(resourceReadings, done.value.past, done.value);
+    return { ...done.value, past: resourceReadings };
+  });
 };
 
 // A read of a window as ?since=7d: only these values reach the command line.

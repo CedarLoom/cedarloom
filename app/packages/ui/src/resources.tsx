@@ -1,7 +1,7 @@
 import './resources.css';
 import './segment-bar.css';
 import { Anchor, Group, Stack, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { Api } from './api.ts';
 import { ChartFrame, type Place } from './chart-frame.tsx';
 import { chartColor } from './chart-color.ts';
@@ -13,8 +13,10 @@ import type { components } from './openapi.d.ts';
 import {
   byComponent,
   type DayPoint,
+  type GapSpan,
   gateDay,
   type GatePoint,
+  historyGaps,
   memoryBar,
   memoryDay,
   type Part,
@@ -107,29 +109,85 @@ const band = (place: Place, run: DayPoint[], index: number): string =>
     'Z',
   ].join('');
 
-// Each run's stacked parts and the machine's used memory as a line above them.
-const DayMarks = ({ place, runs }: { place: Place; runs: DayPoint[][] }): ReactNode =>
-  runs.map((run) => (
-    <g key={run[0]?.at}>
-      {STACK.map((part, index) => (
-        <path key={part} d={band(place, run, index)} fill={FILL[part]} />
+// Shaded bands marking hours without samples so unrecorded spans are never mistaken for 0 GiB.
+const GapBands = ({ place, gaps, topY }: { place: Place; gaps: readonly GapSpan[]; topY: number }): ReactNode => {
+  const hatchId = useId();
+  if (gaps.length === 0) return null;
+  const y = place.yOf(topY);
+  const height = Math.max(0, place.yOf(0) - y);
+  return (
+    <g aria-hidden>
+      <defs>
+        <pattern id={hatchId} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+          <rect width={8} height={8} fill="var(--cl-raised)" />
+          <line x1={0} y1={0} x2={0} y2={8} stroke="var(--cl-line)" strokeWidth={1} />
+        </pattern>
+      </defs>
+      {gaps.map(({ from, to }) => (
+        <rect
+          key={`${String(from)}-${String(to)}`}
+          x={place.xOf(from)}
+          y={y}
+          width={Math.max(1, place.xOf(to) - place.xOf(from))}
+          height={height}
+          fill={`url(#${hatchId})`}
+          data-gap="true"
+        />
       ))}
-      <path
-        d={run
-          .map(({ x, used }, at) => `${at === 0 ? 'M' : 'L'}${String(place.xOf(x))},${String(place.yOf(used / GIB))}`)
-          .join('')}
-        fill="none"
-        stroke="var(--cl-ink)"
-        strokeWidth={2}
-        strokeLinejoin="round"
-      />
-      {/* A reading alone between gaps draws no line or area: a dot shows it. */}
-      {run.length === 1 &&
-        run.map(({ at, x, used }) => (
-          <circle key={at} cx={place.xOf(x)} cy={place.yOf(used / GIB)} r={3} fill="var(--cl-ink)" />
-        ))}
     </g>
-  ));
+  );
+};
+
+const RecordingNote = ({ startedAt, gaps }: { startedAt: string | null; gaps: readonly GapSpan[] }): ReactNode =>
+  gaps.length === 0 || startedAt === null ? null : (
+    <Text size="xs" c="dimmed">
+      {text('ui.resources.started', { at: timeText(startedAt) })}
+    </Text>
+  );
+
+// Unrecorded gap bands, then each run's stacked parts and the machine's used memory line (or dot for a lone sample).
+const DayMarks = ({
+  place,
+  runs,
+  gaps,
+  topY,
+}: {
+  place: Place;
+  runs: DayPoint[][];
+  gaps: readonly GapSpan[];
+  topY: number;
+}): ReactNode => (
+  <>
+    <GapBands place={place} gaps={gaps} topY={topY} />
+    {runs.map((run) => (
+      <g key={run[0]?.at}>
+        {run.length > 1 ? (
+          <>
+            {STACK.map((part, index) => (
+              <path key={part} d={band(place, run, index)} fill={FILL[part]} />
+            ))}
+            <path
+              d={run
+                .map(
+                  ({ x, used }, at) =>
+                    `${at === 0 ? 'M' : 'L'}${String(place.xOf(x))},${String(place.yOf(used / GIB))}`,
+                )
+                .join('')}
+              fill="none"
+              stroke="var(--cl-ink)"
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+          </>
+        ) : (
+          run.map(({ at, x, used }) => (
+            <circle key={at} cx={place.xOf(x)} cy={place.yOf(used / GIB)} r={3.5} fill="var(--cl-ink)" />
+          ))
+        )}
+      </g>
+    ))}
+  </>
+);
 
 // Round ticks up to the machine's memory, which is the top; a round tick near it would crowd its label.
 const ramTicks = (ram: number): number[] => [...ticks(ram).filter((tick) => tick <= ram * 0.85), ram];
@@ -154,6 +212,8 @@ const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
   const { at, machine, past } = day;
   const runs = memoryDay(past, Date.parse(at), GAP_HOURS);
   if (runs.length === 0) return <Empty>{text('ui.resources.no-past')}</Empty>;
+  const { startedAt, gaps } = historyGaps(runs, GAP_HOURS);
+  const ram = machine.totalBytes / GIB;
   const name = (part: (typeof STACK)[number] | 'used'): string =>
     part === 'used' ? text('ui.resources.used') : text('ui.resources.part', { part });
   const parts = memoryBar(day).filter(({ part }) => part !== 'others' && part !== 'free');
@@ -162,26 +222,29 @@ const MemoryDay = ({ day }: { day: ResourcesPast }): ReactNode => {
     `${name('used')} ${gib(machine.usedBytes)}`,
   ];
   return (
-    <ChartFrame
-      label={[text('ui.resources.section', { section: 'day' }), ...now].join('; ')}
-      legend={[
-        ...STACK.map((part) => ({ name: name(part), color: FILL[part] })),
-        { name: name('used'), color: '', swatch: <UsedSwatch /> },
-      ]}
-      x={DAY_X}
-      y={gibAxis(ramTicks(machine.totalBytes / GIB))}
-      tips={runs.flat().map((point) => ({
-        title: timeText(point.at),
-        x: point.x,
-        y: point.used / GIB,
-        values: [...STACK, 'used' as const].map((part) => ({
-          name: name(part),
-          color: part === 'used' ? 'var(--cl-ink)' : FILL[part],
-          value: gib(point[part]),
-        })),
-      }))}
-      marks={(place) => <DayMarks place={place} runs={runs} />}
-    />
+    <Stack gap={4}>
+      <ChartFrame
+        label={[text('ui.resources.section', { section: 'day' }), ...now].join('; ')}
+        legend={[
+          ...STACK.map((part) => ({ name: name(part), color: FILL[part] })),
+          { name: name('used'), color: '', swatch: <UsedSwatch /> },
+        ]}
+        x={DAY_X}
+        y={gibAxis(ramTicks(ram))}
+        tips={runs.flat().map((point) => ({
+          title: timeText(point.at),
+          x: point.x,
+          y: point.used / GIB,
+          values: [...STACK, 'used' as const].map((part) => ({
+            name: name(part),
+            color: part === 'used' ? 'var(--cl-ink)' : FILL[part],
+            value: gib(point[part]),
+          })),
+        }))}
+        marks={(place) => <DayMarks place={place} runs={runs} gaps={gaps} topY={ram} />}
+      />
+      <RecordingNote startedAt={startedAt} gaps={gaps} />
+    </Stack>
   );
 };
 
@@ -312,7 +375,10 @@ const gateChart = ({ machine, holds }: ResourcesPast, runs: GatePoint[][]) => {
 const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
   const runs = gateDay(day.past, Date.parse(day.at), GAP_HOURS);
   if (runs.length === 0) return null;
+  const { startedAt, gaps } = historyGaps(runs, GAP_HOURS);
   const { series, rules, top, now } = gateChart(day, runs);
+  const yTicks = ticks(top);
+  const topY = yTicks.at(-1) ?? top;
   return (
     <Section title={text('ui.resources.section', { section: 'gate' })}>
       <ChartFrame
@@ -322,7 +388,7 @@ const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
           ...rules.map(({ name, color }) => ({ name, color: '', swatch: <RuleSwatch color={color} /> })),
         ]}
         x={DAY_X}
-        y={gibAxis(ticks(top))}
+        y={gibAxis(yTicks)}
         tips={runs.flat().map((point) => ({
           title: timeText(point.at),
           x: point.x,
@@ -336,8 +402,14 @@ const GateSection = ({ day }: { day: ResourcesPast }): ReactNode => {
               : [{ name: gateName('free'), color: GATE_COLOR.free, value: gib(point.free) }]),
           ],
         }))}
-        marks={(place) => <GateMarks place={place} series={series} rules={rules} />}
+        marks={(place) => (
+          <>
+            <GapBands place={place} gaps={gaps} topY={topY} />
+            <GateMarks place={place} series={series} rules={rules} />
+          </>
+        )}
       />
+      <RecordingNote startedAt={startedAt} gaps={gaps} />
     </Section>
   );
 };

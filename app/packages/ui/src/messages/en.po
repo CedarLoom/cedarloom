@@ -1328,6 +1328,10 @@ msgid "ui.resources.no-past"
 msgstr "The watcher kept no readings in the last 24 hours."
 
 #. js-lingui-explicit-id
+msgid "ui.resources.started"
+msgstr "Recording started {at}; shaded spans mark hours without samples."
+
+#. js-lingui-explicit-id
 msgid "ui.resources.idle"
 msgstr "The watcher runs no workers now."
 
