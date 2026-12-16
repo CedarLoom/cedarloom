@@ -228,11 +228,12 @@ esac
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --author @me --limit 1000')), many.gh.join('\n'));
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --app cedar-app --limit 1000')), many.gh.join('\n'));
 
-  // 3) Fail-closed when GET /app fails: App PR #10 is never merged.
+  // 3) Fail-closed when GET /app fails: App PR #10 is never merged, even with a login of the same App read more than six hours ago.
   writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   apiMode = 'fail';
   writeFileSync(prsFile, JSON.stringify([prObj(10, 'app/cedar-app')]));
-  const failed = await runCycle(`mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  const appKey = JSON.stringify(`${CLIENT}\0${host}\0${JSON.stringify({ file: keyFile })}`);
+  const failed = await runCycle(`mem.appBotCache = { key: ${appKey}, login: 'cedar-app[bot]', at: Date.now() - 7 * 60 * 60_000 }; mem.green.set('o/r#10', { head: ${JSON.stringify(HEAD)}, since: 0 }); mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(failed.status, 0, failed.stderr);
   assert.equal(failed.gh.some((c) => c.startsWith('pr merge 10')), false);
 

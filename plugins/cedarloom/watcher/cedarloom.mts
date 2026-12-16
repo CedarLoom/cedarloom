@@ -1253,10 +1253,12 @@ const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [.
 
 const APP_BOT_TTL = 60 * 60_000;
 const APP_BOT_RETRY = 5 * 60_000;
+const APP_BOT_KEEP = 6 * APP_BOT_TTL;
 // Resolves and caches the configured GitHub App's canonical <slug>[bot] login from GET /app (user config only), refreshed hourly.
 // Null without an App. Fails closed (undefined, which counts as no bot) on any error so no bot login is ever guessed from pull request
 // or issue metadata, and a check that would end for good on a missing login can wait for the next poll. A failed refresh keeps the
-// login GET /app gave for the same App and key, and a failed lookup is tried again after APP_BOT_RETRY, not on every poll.
+// login GET /app gave for the same App and key up to APP_BOT_KEEP after it was read, and a failed lookup is tried again after
+// APP_BOT_RETRY, not on every poll.
 function resolveAppBot(memory: Memory): string | null | undefined {
   let app: ReturnType<typeof configuredApp>;
   try { app = configuredApp(process.env); } catch (e) {
@@ -1272,7 +1274,7 @@ function resolveAppBot(memory: Memory): string | null | undefined {
     return null;
   }
   const key = `${app.client}\0${process.env['GH_HOST'] || 'github.com'}\0${JSON.stringify(app.key)}`;
-  const cached = memory.appBotCache?.key === key ? memory.appBotCache : undefined;
+  const cached = memory.appBotCache?.key === key && Date.now() - memory.appBotCache.at < APP_BOT_KEEP ? memory.appBotCache : undefined;
   if (cached && Date.now() - cached.at < APP_BOT_TTL) return cached.login;
   if (memory.appBotRetry?.key === key && Date.now() - memory.appBotRetry.at < APP_BOT_RETRY) return cached?.login;
   try {
