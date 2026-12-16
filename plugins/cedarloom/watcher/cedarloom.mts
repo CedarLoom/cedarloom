@@ -49,7 +49,7 @@ import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mt
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
 // The providers whose job folders lie in <state>/cedarloom/session/<provider>/.
-const UNLISTED_PROVIDERS = ['plain', 'terminal'];
+const UNLISTED_PROVIDERS = ['plain', 'terminal', 'colab'];
 const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;

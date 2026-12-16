@@ -19,7 +19,7 @@ import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { links, originMatch } from '../../core/registry.mts';
-import { configHome, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
+import { configHome, regenerateLine, resolveConfig } from '../../core/config.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
@@ -796,8 +796,9 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
   const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
   const deadline = Date.now() + COMMANDS_MS;
   // A credential by its key under workers, as workers.claudeToken or workers.tokens.github.
-  const secret = (key: string, source: typeof resolved.workers[typeof SECRETS[number]] | undefined) => {
+  const secret = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
     if (!source) throw refuse(`workers.${key} is not set in the user config, and a sandboxed worker reaches no other credential`);
+    if ('app' in source) throw refuse(`workers.${key} is a GitHub App credential, which local sandboxed workers do not mint: use a { file } or { command } token for local sandboxes`);
     const [path = '', ...args] = 'file' in source ? [source.file] : source.command;
     const where = (root: string) => refuse(`workers.${key}: ${path} lies in ${root}, which a sandboxed worker can ${'file' in source ? 'read or ' : ''}write: keep it elsewhere, as in ~/.local/share/cedarloom-secrets`);
     if ('file' in source) {
@@ -816,7 +817,7 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     }
     try { return 'file' in source ? secretFile(path) : secretCommand(path, program, args, Math.min(COMMAND_MS, deadline - Date.now())); } catch (e) { throw refuse(`workers.${key}: ${(e as Error).message}`); }
   };
-  const token = (key: string, source: typeof resolved.workers[typeof SECRETS[number]] | undefined) => {
+  const token = (key: string, source: typeof resolved.workers.tokens[string] | null | undefined) => {
     const value = secret(key, source).toString('utf8').trim();
     if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
     return value;
