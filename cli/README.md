@@ -452,8 +452,29 @@ Prints the merged tasks of the current clone's repository (or of `--repo`) in th
 - `bench suggest --pick <n>` picks a representative set of n: kinds and sizes in proportion, each kind and each size at least once while n allows.
 - It adds none.
 
+### `cedarloom ext add <git url> [--commit <sha>]`
+
+Fetches one commit of an extension repository into the user-scope store (`$XDG_STATE_HOME/cedarloom/extensions/<id>`) via the plugin's `ext.mts`, validates `cedarloom-extension.json` from git's object database, and records it in `extensions.json` as not approved.
+
+- Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials.
+- Without `--commit`, pins the remote `HEAD`; with `--commit`, requires a full 40- or 64-character hex commit id.
+- Fetches and checks out with hooks, submodules and filters off; nothing from the extension runs at `add`.
+- Refuses an extension id already in the store, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
+
+### `cedarloom ext list [--json]`
+
+Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, `source` and contributions), or `No extensions.` when none are installed.
+
+- `--json` prints an array of `{ id, version, source, commit, approved, contributions }`, sorted by `id`.
+
+### `cedarloom ext remove <id>`
+
+Deletes an extension's record from `extensions.json` and its folder from `$XDG_STATE_HOME/cedarloom/extensions/`.
+
+- Exits 1 when the id has neither a record nor a folder in the store; removes an orphan folder left without a record.
+
 ## Files the commands write and read
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
-`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps` and `watch list` write nothing. `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each GitHub Actions run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.
+`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list` and `watch list` write nothing. `ext add` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each GitHub Actions run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.
