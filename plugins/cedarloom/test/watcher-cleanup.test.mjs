@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/plain.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
 import { readLog, rotate } from '../watcher/log.mts';
 import { decide, salvage } from '../providers/session/salvage.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
@@ -275,13 +275,13 @@ test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase,
   const clone = clonedRepo(root);
   const folder = join(root, 'salvage', 'x');
   const job = (change) => {
-    const { worktree } = plainJob(state, clone);
+    const { worktree, gitDir } = plainJob(state, clone);
     change(worktree, gitAt(worktree));
-    return worktree;
+    return { worktree, gitDir };
   };
   const rebase = job((wt, git) => mkdirSync(resolve(wt, git('rev-parse', '--git-path', 'rebase-merge').toString().trim())));
   const from = { repo: clone, branch: 'feat/x' };
-  const kept = decide('r', { ...from, worktree: rebase }, { salvage: folder });
+  const kept = decide('r', { ...from, ...rebase }, { salvage: folder });
   assert.deepEqual({ ...kept.out, reason: undefined }, { job: 'r', removed: false, reason: undefined });
   assert.match(kept.out.reason, /rebase-merge/);
   const nested = job((wt) => { mkdirSync(join(wt, 'inner')); initRepo(join(wt, 'inner')); });
@@ -293,11 +293,11 @@ test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase,
   const plain = job((wt) => writeFileSync(join(wt, 'new.txt'), 'n\n'));
   assert.equal(salvage(plain, folder, 'p', from).folder, folder);
   assert.equal(salvage(plain, folder, 'p', from).folder, folder);
-  writeFileSync(join(plain, 'new.txt'), 'm\n');
+  writeFileSync(join(plain.worktree, 'new.txt'), 'm\n');
   assert.equal(salvage(plain, folder, 'p', from).folder, `${folder}-2`);
   assert.equal(salvage(plain, folder, 'p', from).folder, `${folder}-2`);
   assert.equal(readFileSync(join(folder, 'changes.diff'), 'utf8').includes('+n'), true);
-  for (const wt of [rebase, nested, hidden, plain]) assert.equal(existsSync(wt), true);
+  for (const wt of [rebase, nested, hidden, plain]) assert.equal(existsSync(wt.worktree), true);
   assert.deepEqual(readdirSync(join(root, 'salvage')).sort(), ['x', 'x-2']);
 });
 
@@ -348,7 +348,7 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
     git('worktree', 'add', '-q', '--detach', worktree, 'main');
     if (dirty) writeFileSync(join(worktree, 'notes.txt'), 'only here\n');
     // A started time no process has: the worker ended.
-    writeFileSync(join(jobs, job, 'job.json'), JSON.stringify({ job, pid: process.pid, started: 'ended', repo, worktree, branch: 'main' }));
+    writeFileSync(join(jobs, job, 'job.json'), JSON.stringify({ job, pid: process.pid, started: 'ended', repo, worktree, gitDir: execFileSync('git', ['-C', worktree, 'rev-parse', '--absolute-git-dir'], { encoding: 'utf8' }).trim(), branch: 'main' }));
     const at = (now - days * 86_400_000) / 1000;
     for (const path of [worktree, join(jobs, job, 'job.json'), join(jobs, job)]) utimesSync(path, at, at);
     return job;
@@ -391,20 +391,30 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   return state;
 };
 
-test('watcher cleanup: an unheld container of a plain job folder (gone, or its worker ended) goes with the images built for it, a running one stopped first, and one of a live or unread plain job stays; in another job folder a stopped worker container goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one whose folder still exists and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash; a shared dev container image goes once a newer one replaced it and no container uses it; a package cache volume goes once no shared image of its repository is left and no container uses it, and no volume of another name goes', (t) => {
+test('watcher cleanup: an unheld container of a plain slot (no job holds it, or its job\'s worker ended) goes, a running one stopped first, with the images built for it (Compose ones only of a job it names), and one of a live or unread plain job stays, as does a slot without a job while a job.json is unread; in another job folder a stopped worker container goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one of another provider\'s job and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash; a shared dev container image goes once a newer one replaced it and no container uses it; a package cache volume goes once no shared image of its repository is left and no container uses it, and no volume of another name goes', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
   const state = fakeEngine(t, root);
 
   const jobs = '/cedarloom-test/state/cedarloom/session/terminal';
-  // Plain job folders: e ended, f gone, g live, h unread.
+  // Plain jobs, each in a slot its job.json names: e ended, g live, h unread; slot 2 was f's, whose job folder is gone.
   const plain = join(root, 'session', 'plain');
-  const [e, f, g, h] = ['0000000e', '0000000f', '00000001', '00000002'].map((prefix) => `${prefix}-0000-4000-8000-000000000000`);
-  for (const id of [e, g, h]) mkdirSync(join(plain, id, 'worktree'), { recursive: true });
+  const [e, g, h] = ['0000000e', '00000001', '00000002'].map((prefix) => `${prefix}-0000-4000-8000-000000000000`);
+  const slot = (n) => join(plain, 'slots', 'repo-0123456789ab', String(n));
+  for (const [n, id] of [[1, e], [3, g], [4, h]]) {
+    mkdirSync(slot(n), { recursive: true });
+    mkdirSync(join(plain, id));
+    writeFileSync(join(plain, id, 'job.json'), JSON.stringify({ job: id, worktree: slot(n) }));
+  }
+  mkdirSync(slot(2));
+  // A leftover job.json of an ended job names g's slot too, listed before g's: g's container stays.
+  mkdirSync(join(plain, '00000000-0000-4000-8000-00000000000d'));
+  writeFileSync(join(plain, '00000000-0000-4000-8000-00000000000d', 'job.json'), JSON.stringify({ worktree: slot(3) }));
   const runs = (id) => { if (id === h) throw new Error('job.json not read'); return id === g; };
-  const composed = (id, project) => ({ 'com.docker.compose.project.working_dir': join(plain, id, 'worktree', '.devcontainer'), 'com.docker.compose.project': project, 'com.docker.compose.service': 'app' });
+  const composed = (n, project) => ({ 'com.docker.compose.project.working_dir': join(slot(n), '.devcontainer'), 'com.docker.compose.project': project, 'com.docker.compose.service': 'app' });
   // A job whose folder still exists: its own cleanup removes its containers.
   const live = join(root, 'session', 'terminal');
   mkdirSync(join(live, '00000000-0000-4000-8000-00000000000c', 'worktree'), { recursive: true });
+  writeFileSync(join(live, '00000000-0000-4000-8000-00000000000c', 'job.json'), JSON.stringify({ worktree: join(live, '00000000-0000-4000-8000-00000000000c', 'worktree') }));
   const worktree = `${jobs}/00000000-0000-4000-8000-00000000000a/worktree`;
   const now = Date.parse('2026-12-09T12:00:00Z');
   const container = (Id, Running, Created, FinishedAt, Labels) => ({ Id, Name: Id, Created, State: { Running, FinishedAt }, Config: { Labels } });
@@ -421,10 +431,10 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
       container('nested', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': join(live, '00000000-0000-4000-8000-00000000000c', 'worktree', '.devcontainer') }),
       container('mixed', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'devcontainer.local_folder': '/elsewhere/project' }),
       container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
-      container('unheld', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(e, 'cl-0000000e')),
-      container('orphan', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(f, 'cl-0000000f')),
-      { ...container('held', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', composed(g, 'cl-00000001')), Image: 'localhost/cedarloom-app:used', Volumes: ['cedarloom-held-0000abcd-packages'] },
-      container('unread', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', composed(h, 'cl-00000002')),
+      container('unheld', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(1, 'cl-0000000e')),
+      container('orphan', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(2, 'cl-0000000f')),
+      { ...container('held', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', composed(3, 'cl-00000001')), Image: 'localhost/cedarloom-app:used', Volumes: ['cedarloom-held-0000abcd-packages'] },
+      container('unread', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', composed(4, 'cl-00000002')),
       container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/session/plain-old/00000000-0000-4000-8000-00000000000b/worktree' }),
     ],
     images: [
@@ -465,17 +475,19 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
 
   // The cleanup names the plain root through a link; the labels hold its real path.
   symlinkSync(plain, join(root, 'plain-link'));
-  const out = removeContainers(staleContainers(jobContainers([jobs, live, plain]), now, join(root, 'plain-link'), runs));
+  const at = jobsAt([join(root, 'plain-link'), live]);
+  const found = jobContainers([jobs, live, plain], undefined, (folder) => at.jobsOf(folder)[0]?.id);
+  // A slot no job holds stays while a job.json was not read: that job may hold it.
+  assert.ok(staleContainers(found, now, join(root, 'plain-link'), { ...at, unread: [join(plain, 'x')] }, runs).kept.some((line) => line.startsWith('podman orphan ')));
+  const out = removeContainers(staleContainers(found, now, join(root, 'plain-link'), at, runs));
   assert.deepEqual(logged('stop'), ['unheld', 'orphan']);
   assert.deepEqual(out.stopped, ['podman unheld', 'podman orphan']);
   assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp', 'mixed', 'unheld', 'orphan']);
   assert.deepEqual(logged('rmi'), [
     'localhost/vsc-worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94-uid:latest',
     'localhost/vsc-worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94:latest',
-    'localhost/cl-00000000_app:latest',
-    'cl-00000000-app:latest',
+    // Only the Compose project of a job whose worktree holds the container: no job holds the others.
     'localhost/cl-0000000e_app:latest',
-    'localhost/cl-0000000f_app:latest',
     // Replaced by a newer one of its repository and used by no container.
     'localhost/cedarloom-app:old',
   ]);

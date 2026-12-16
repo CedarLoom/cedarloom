@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/antigravity.mts hooks/github-guard/github-guard.mts --agent antigravity",
+            "command": "node ./hooks/antigravity.mts hooks/guard/guard.mts --agent antigravity",
             "timeout": 30
           }
         ]

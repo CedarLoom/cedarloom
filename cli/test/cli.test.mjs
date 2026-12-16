@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { edit, inProgress, mergeRun, parse, queued } from '../src/cedarloom.mts';
+import { edit, inProgress, mergeRun, parse } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -521,7 +521,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(copy, 'hooks', entry));
   writeFileSync(join(copy, 'hooks', 'broken.mjs'), 'process.exit(1);\n');
   writeFileSync(join(copy, 'hooks', 'open.mjs'), '');
-  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/github-guard/github-guard.mts', 'hooks/open.mjs');
+  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/guard/guard.mts', 'hooks/open.mjs');
   writeFileSync(join(copy, 'hooks', 'claude-code.json'), file);
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: VERSION }] } }));
   const broken = hooks();
@@ -777,6 +777,20 @@ test('cli: status names bypass while the user config sets it, which config set w
   assert.ok(status().includes('ownerAsk: bypass'));
 });
 
+test('cli: resources --since 24h --json adds the watcher\'s readings of the last 24 hours as past, oldest first', () => {
+  const { home, cli } = setup('{}');
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  const hours = (n) => new Date(Date.now() - n * 3_600_000).toISOString();
+  const reading = (at, usedBytes) => ({ at, machine: { usedBytes, pressure: 'normal' }, components: { workers: { rssBytes: 100, cpuPercent: 1.5 }, watcher: { rssBytes: 50, cpuPercent: 0.2 } } });
+  const fixture = [reading(hours(30), 1), reading(hours(20), 2), reading(hours(1), 3)];
+  writeFileSync(join(dir, 'resources.jsonl'), fixture.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  const out = cli('resources', '--since', '24h', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).past, fixture.slice(1));
+  assert.equal(cli('resources', '--since', '24h').status, 2);
+});
+
 test('cli: status shows the compressor, free memory and load from the machine-wide readings', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
@@ -881,6 +895,24 @@ esac
 `, { mode: 0o755 });
   const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
+});
+
+test('cli: todo lists first the steps that unblock the most issues: a pull request by the issues it closes, the others in their order', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: `b${n}`, baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/o/r/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
+  // #1 closes two issues that block 2 open issues between them; #2 and #3 close none.
+  const blocks = { data: { r0: { n1: { closingIssuesReferences: { nodes: [{ issueDependenciesSummary: { blocking: 1 } }, { issueDependenciesSummary: { blocking: 1 } }] } }, n2: { closingIssuesReferences: { nodes: [] } }, n3: { closingIssuesReferences: { nodes: [] } } } } };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3 $4" in
+  "api graphql -f "*issueOrPullRequest*) echo '${JSON.stringify(blocks)}';;
+  ${graphqlCase(bin, { 'o/r': [pr(3, 'CLEAN'), pr(2, 'DIRTY'), pr(1, 'DIRTY')] }, { 1: 'o/r', 2: 'o/r', 3: 'o/r' }).replace('"api graphql -f")', '"api graphql -f "*)')}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.target).map((s) => [s.kind, s.target, s.unblocks]), [['needs-owner', 'o/r#1', 2], ['merge', 'o/r#3', undefined], ['needs-owner', 'o/r#2', undefined]]);
 });
 
 test('cli: push-only todo lists the watcher\'s note of a failed push-only run once, with its workflow name and run link, until the watcher clears it', () => {
@@ -1099,6 +1131,41 @@ test('cli: overview names the worktree and branch of each running job, null befo
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const o = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('overview', '--json').stdout);
   assert.deepEqual(o.inProgress.map((j) => [j.job, j.branch, j.worktree]), [['b1', 'feat/7-x', '/work/o-r/feat-7-x'], ['f1', 'fix/3-y', null]]);
+});
+
+test('cli: overview shows permissions: the provider\'s app in health when the session provider has permissionMode false', () => {
+  const { home, cli } = setup(JSON.stringify({ session: 'orca', watch: { repos: {} } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '{"data":{"viewer":{"login":"me"},"open":{"issueCount":0,"nodes":[]},"merged":{"issueCount":0,"nodes":[]}}}'\n`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const json = run('overview', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).health.permissions, "the provider's app");
+  const text = run('overview');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^permissions: the provider's app$/m);
+});
+
+test('cli: list prints the session link under the worker row and list --json gives session', () => {
+  const { home, cli } = setup('{}\n');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const link = { id: '11111111-2222-3333-4444-555555555555', open: "cd '/tmp/w1' && claude --resume 11111111-2222-3333-4444-555555555555" };
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([
+    { job: 'j1', sessionProvider: 'plain', repo: 'o/r', issue: 7, branch: 'feat/7-x', started: '2026-12-09T08:00:00.000Z', session: link },
+    { job: 'j2', sessionProvider: 'terminal', repo: 'o/r', pr: 3, branch: 'feat/3-y', started: '2026-12-09T08:00:00.000Z' },
+  ]));
+  const text = cli('list');
+  assert.equal(text.status, 0, text.stderr);
+  assert.deepEqual(text.stdout.trim().split('\n'), [
+    'o/r issue #7\tplain\trunning\tj1\t-',
+    `  ${link.open}`,
+    'o/r#3\tterminal\trunning\tj2\t-',
+  ]);
+  const json = cli('list', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).map((j) => [j.job, j.session]), [['j1', link], ['j2', null]]);
 });
 
 test('cli: overview waits: --json sums the waits by cause of the tasks that ended within --since', () => {
@@ -1842,16 +1909,6 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
   assert.equal(existsSync(join(repo, '.cedarloom')), false);
 });
 
-test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
-  const list = ['o/r#1', 'o/r#2', 'o/lib#3'];
-  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9' }), ['o/r#1', 'o/r#2', 'o/lib#3', 'o/r#9']);
-  assert.deepEqual(queued(list, { name: 'queue add', issue: 'o/r#9', position: 1 }), ['o/r#9', 'o/r#1', 'o/r#2', 'o/lib#3']);
-  assert.deepEqual(queued(list, { name: 'queue move', issue: 'O/LIB#3', position: 2 }), ['o/r#1', 'O/LIB#3', 'o/r#2']);
-  assert.deepEqual(queued(list, { name: 'queue move', issue: 'o/r#1', position: 9 }), ['o/r#2', 'o/lib#3', 'o/r#1']);
-  assert.deepEqual(queued(list, { name: 'queue remove', issue: 'o/r#2' }), ['o/r#1', 'o/lib#3']);
-  assert.throws(() => queued(list, { name: 'queue add', issue: 'o/r#2' }), /queued already, at 2/);
-  assert.throws(() => queued(list, { name: 'queue remove', issue: 'o/r#7' }), /not queued/);
-});
 
 test('cli: watch add and remove keep one entry per repository, under its owner once the owner is watched', () => {
   let doc = { watch: { repos: { 'acme/site': { path: '/srv/site' }, 'me/dots': { path: '/srv/dots' } } } };
@@ -2037,7 +2094,7 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
     const worktree = join(home, `wt-${pr}`);
     git(clone, 'worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
     mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', id), { recursive: true });
-    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, branch: `feat/${pr}`, agent: 'claude' }));
+    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir').trim(), branch: `feat/${pr}`, agent: 'claude' }));
     return { job: id, sessionProvider: 'plain', repo: 'acme/app', branch: `feat/${pr}`, pr, closed: true, handled: true, started: new Date(Date.now() - 10 * day - 60_000).toISOString() };
   };
   const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];

@@ -14,7 +14,7 @@ import { hosted, standalone } from '../core/registry.mts';
 import { ready } from '../skills/workflow/scripts/text.mts';
 import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
 
-// The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/github-guard).
+// The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/guard).
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 const PREFIX = PLAN_TITLE;
 const SOURCES = [FROM_BACKLOG, FROM_MAINTAIN, FROM_IMPROVE];

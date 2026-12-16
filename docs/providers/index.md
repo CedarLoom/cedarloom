@@ -12,7 +12,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 |---|---|---|---|---|
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
 
-The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([GitHub guard](../plugins/github.md#github-guard)).
+The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
 The other capabilities:
 

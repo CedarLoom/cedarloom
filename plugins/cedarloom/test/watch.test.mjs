@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
 import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { githubLinks } from '../providers/repository/github.mts';
 import { rateGate } from '../providers/repository/github.mts';
@@ -66,7 +69,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/github-guard/gate.mts', 'src/hooks/github-guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/github-guard/gate.mts']);
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
   const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/watcher/precheck.mjs', 'plugins/cedarloom/watcher/thread.mjs', 'plugins/cedarloom/core/git.mts'];
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
@@ -781,4 +784,215 @@ test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minut
   assert.throws(() => call('secondary'));
   assert.deepEqual(ran, ['denied', 'a', 'secondary', 'too many', 'd', 'secondary']);
   assert.deepEqual(logged.map((line) => /no GitHub call until (\S+)$/.exec(line)?.[1]), ['2026-12-08T10:01:00.000Z', '2026-12-08T10:03:00.000Z', '2026-12-08T10:04:00.000Z']);
+});
+
+// Runs one watcher cycle in an isolated child process with a custom session provider and ready issues, returning jobs.json, log lines
+// and the calls the provider recorded.
+function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-caps-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const clone = join(root, 'r');
+  mkdirSync(clone);
+  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  const provider = join(root, 'provider.mjs');
+  const calls = join(root, 'calls.jsonl');
+  writeFileSync(calls, '');
+  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+${providerBody}
+`);
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 2,
+    session: provider,
+    workerPermissionMode: 'auto',
+    worktreesBesideClone: true,
+    terminalCommand: ['my-term', '-e'],
+    workers: { plugins: ['extra@market'] },
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: { repos: { 'o/r': { path: clone } } },
+    ...configOver,
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = issues.map((n) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
+  const full = (n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+${issues.map((n) => `  "api repos/o/r/issues/${n}") printf '%s\\n' '${JSON.stringify(full(n)).replaceAll("'", "'\\''")}' ;;`).join('\n')}
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobsPath = join(state, 'cedarloom', 'watcher', 'jobs.json');
+  const jobs = (() => { try { return JSON.parse(readFileSync(jobsPath, 'utf8')); } catch { return []; } })();
+  return {
+    provider,
+    jobs,
+    log: run.stdout,
+    calls: readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+  };
+}
+
+test('watcher: start options by capabilities: passes only options capabilities allow and caches capabilities per run', () => {
+  // Provider allowing all four start options: receives all four, and capabilities is queried once for two starts on the same agent.
+  const all = runCapabilitiesPoll({
+    issues: [1, 2],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'running', result: null }));`,
+  });
+  assert.equal(all.jobs.length, 2);
+  assert.deepEqual(all.calls.filter((c) => c[0] === 'capabilities'), [['capabilities', '--agent', 'claude']]);
+  const allStarts = all.calls.filter((c) => c[0] === 'start');
+  assert.equal(allStarts.length, 2);
+  for (const args of allStarts) {
+    assert.equal(args[args.indexOf('--permission-mode') + 1], 'auto');
+    assert.equal(args[args.indexOf('--plugins') + 1], '["extra@market"]');
+    assert.equal(args.includes('--worktrees-beside-clone'), true);
+    assert.equal(args[args.indexOf('--terminal-command') + 1], '["my-term","-e"]');
+  }
+
+  // Provider allowing none of those four options: receives none of them even though all four are configured.
+  const none = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-1' } : { job: args[1], status: 'running', result: null }));`,
+  });
+  assert.equal(none.jobs.length, 1);
+  const [noneStart] = none.calls.filter((c) => c[0] === 'start');
+  for (const flag of ['--permission-mode', '--plugins', '--worktrees-beside-clone', '--terminal-command']) {
+    assert.equal(noneStart.includes(flag), false, `unexpected ${flag} in ${noneStart.join(' ')}`);
+  }
+});
+
+test('watcher: provider without capabilities: a provider path that does not answer capabilities fails its starts with a logged reason', () => {
+  const missing = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.error('unknown subcommand: capabilities'); process.exit(2); }
+console.log(JSON.stringify({ job: 'should-not-start' }));`,
+  });
+  assert.deepEqual(missing.jobs, []);
+  assert.equal(missing.calls.some((c) => c[0] === 'start'), false);
+  assert.match(missing.log, /did not answer capabilities for claude/);
+
+  // A provider that prints a JSON object missing capability booleans also fails its starts.
+  const malformed = runCapabilitiesPoll({
+    issues: [1],
+    providerBody: `if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true })); process.exit(0); }
+console.log(JSON.stringify({ job: 'should-not-start' }));`,
+  });
+  assert.deepEqual(malformed.jobs, []);
+  assert.equal(malformed.calls.some((c) => c[0] === 'start'), false);
+  assert.match(malformed.log, /did not answer capabilities for claude/);
+});
+
+test('watcher: session per repository: starts each repository with its watch entry session provider and keeps top-level session as default', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-session-repo-'));
+  const state = join(root, 'state');
+  const configHome = join(root, 'config');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  const makeClone = (repo) => {
+    const dir = join(root, repo.replace('/', '-'));
+    mkdirSync(dir, { recursive: true });
+    initRepo(dir)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
+    return dir;
+  };
+  const makeProvider = (name) => {
+    const script = join(root, `${name}.mjs`);
+    writeFileSync(script, `const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
+`);
+    return script;
+  };
+  const defaultProvider = makeProvider('def');
+  const ownerProvider = makeProvider('own');
+  const repoProvider = makeProvider('rep');
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    maxWorkers: 4,
+    session: defaultProvider,
+    readyIssues: { enabled: true },
+    models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
+    watch: {
+      owners: {
+        acme: {
+          session: ownerProvider,
+          repos: {
+            'acme/a': { path: makeClone('acme/a') },
+            'acme/b': { path: makeClone('acme/b'), session: repoProvider },
+          },
+        },
+      },
+      repos: {
+        'other/c': { path: makeClone('other/c') },
+      },
+    },
+  }));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+  const listed = (n) => [{ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
+  const full = (repo, n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: `https://api.github.com/repos/${repo}`, user: { login: 'me' }, author_association: 'OWNER', body: SPEC, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/${repo}/issues/${n}` });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"users/acme/repos"*|*"orgs/acme/repos"*) echo '[]' ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}},"r2":{"defaultBranchRef":${head}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R acme/a"*) printf '%s\\n' '${JSON.stringify(listed(1)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R acme/b"*) printf '%s\\n' '${JSON.stringify(listed(2)).replaceAll("'", "'\\''")}' ;;
+  "issue list -R other/c"*) printf '%s\\n' '${JSON.stringify(listed(3)).replaceAll("'", "'\\''")}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/acme/a/issues/1") printf '%s\\n' '${JSON.stringify(full('acme/a', 1)).replaceAll("'", "'\\''")}' ;;
+  "api repos/acme/b/issues/2") printf '%s\\n' '${JSON.stringify(full('acme/b', 2)).replaceAll("'", "'\\''")}' ;;
+  "api repos/other/c/issues/3") printf '%s\\n' '${JSON.stringify(full('other/c', 3)).replaceAll("'", "'\\''")}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+  const run = spawnSync(process.execPath, ['-e', `
+    const { cycle } = await import(${JSON.stringify(watcher)});
+    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+    cycle(memory);
+    cycle(memory);
+  `], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const jobs = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'jobs.json'), 'utf8'));
+  const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
+  assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
 });

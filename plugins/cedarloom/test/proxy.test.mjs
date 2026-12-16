@@ -187,7 +187,7 @@ case "$*" in *--resume*) mkdir -p .cedarloom && printf '{"pr":null,"summary":"re
   closeSync(output);
   let stderr = '';
   runner.stderr.on('data', (data) => { stderr += data; });
-  runner.stdin.end(JSON.stringify({ claude: 'test-claude-token-XYZ', github: 'test-gh-token-XYZ' }));
+  runner.stdin.end(JSON.stringify({ claude: 'test-claude-token-XYZ', providers: { github: 'test-gh-token-XYZ' } }));
   assert.equal(await new Promise((done) => runner.on('close', done)), 0, stderr);
   const lines = readFileSync(log, 'utf8').trim().split('\n');
   const [port] = lines[0].split(' ');

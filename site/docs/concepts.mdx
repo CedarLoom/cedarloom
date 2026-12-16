@@ -74,7 +74,7 @@ The guard refuses only the commands it recognizes, so a command written to get a
 
 :::
 
-In depth: [GitHub guard](/reference/plugins/github#github-guard), [the watcher's merge](../../docs/watcher/follow-ups.md#merge)
+In depth: [Guard](/reference/plugins/github#guard), [the watcher's merge](../../docs/watcher/follow-ups.md#merge)
 
 ## Questions and away mode
 
@@ -138,12 +138,16 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Machine incident | The time from a failed machine check to the first poll on which that check passes and no check fails. It sends a notification at its start and its recovery, and the watcher starts no worker meanwhile. |
 | Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
 
-### Session providers
+### Providers
 
 | Term | Meaning |
 |---|---|
-| Session provider | The thin command that starts, watches, stops and cleans up workers: `plain` (headless), `terminal` (a window) or `orca` (the Orca app). All three ship in the plugin, and the user config's `session` picks one for every worker ([contract](../../docs/providers/session.md)). |
-| Sandbox | What a plain provider worker runs inside, the user config's `sandbox`: `none` (the default), or `srt` on macOS for a Claude Code worker. Under srt the worker writes only its checkout, a private home and a temp folder, and reaches none of your own credentials. Its [limits](../../docs/providers/sandbox.md#limits) list what it does not stop. |
+| Provider | One interchangeable implementation of a capability (agent, session, sandbox, issues or repository), chosen in the config ([0009](../../docs/decisions/0009-providers-by-capability.md)). |
+| Agent provider | The agent CLI a worker runs on, set by `agents` and the model roles. |
+| Session provider | What starts, watches, stops, continues and cleans up a worker's session on the machine: `plain` (headless), `terminal` (a window) or `orca` (the Orca app), set by `session` ([contract](../../docs/providers/session.md)). The watcher is the orchestrator. |
+| Sandbox provider | What isolates a plain provider worker on the machine, set by `sandbox`: `none` (the default, nothing beyond its worktree) or `srt` on macOS for a Claude Code worker ([Sandbox](../../docs/providers/sandbox.md)). Under srt the worker writes only its checkout, a private home and a temp folder, and reaches none of your own credentials; its [limits](../../docs/providers/sandbox.md#limits) list what it does not stop. A dev container only runs project commands. |
+| Issues provider | Where the watcher reads and updates issues, labels and blockers, set per repository under `providers.issues` (`github` ships in the plugin). |
+| Repository provider | Where the watcher reads pull requests, checks, reviews, security alerts and merges, set per repository under `providers.repository` (`github` ships in the plugin). |
 | `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher, edits the user config and sets up CedarLoom for a repository from any terminal; the `/cedarloom:setup` skill runs it and drafts the repository's agent instructions ([commands](../../cli/README.md)). |
 
 ### Config and trust
@@ -162,7 +166,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 |---|---|
 | Risk class | Routine, elevated or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
 | Default flow, critical flow | The two ways a change is checked: one review and one fix round for routine and elevated, a spec and a completion check against it for critical ([above](#the-two-flows)). |
-| Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
+| Guardrail | A hook that stops a session that forgets a rule, such as the guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
 In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher/index.md).
@@ -175,7 +179,7 @@ No. CedarLoom is the one `cedarloom` plugin for Claude Code, Codex, Antigravity 
 
 ### Will CedarLoom merge my pull requests?
 
-Not by default. With `features.guard` on (the default), the GitHub guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It lets a command pass when the guard itself fails. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
+Not by default. With `features.guard` on (the default), the guard of the `cedarloom` plugin refuses the `gh` merge commands it recognizes in every Claude Code session. It lets a command pass when the guard itself fails. Only the watcher merges, and only where you turn [`merge`](/settings#merge) on.
 
 ### Does it spend tokens while nothing happens?
 
