@@ -227,8 +227,7 @@ function commandFindings(file: string, text: string): Finding[] {
   return [...frontMatterFindings(file, fm, SKILL_KEYS, 'command-key', 'command'), ...flagFindings(file, fm, 'command-value')];
 }
 
-// An Open Factory Spec scorer file (https://github.com/warpdotdev/open-factory-spec, SPEC.md 5.7 and schemas/scorer.schema.json):
-// its front matter keys besides x- ones, and a label's.
+// A scorer file (docs/plugins/scorers.md): its front matter keys besides x- ones, and a label's.
 const SCORER = /(^|\/)scorers\/[^/]+\/scorer\.md$/;
 const SCORER_KEYS = ['name', 'description', 'workers', 'stages', 'scopeMode', 'output', 'labels', 'passingScore', 'samplingRate', 'model', 'runner', 'secrets', 'mcpServers'];
 const LABEL_KEYS = ['value', 'score', 'description'];

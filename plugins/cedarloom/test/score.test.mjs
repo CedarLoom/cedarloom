@@ -105,7 +105,7 @@ test('scorer selection: scoring.scorers of the local config narrows the run for 
   assert.equal(lines.filter((l) => l.startsWith('acme/app: not graded')).length, 1);
 });
 
-test('a scorer file is read in the Open Factory Spec shape, and lint names what breaks it', () => {
+test('a scorer file is read by its format, and lint names what breaks it', () => {
   const good = '---\nname: tidy\ndescription: "Tidy runs."\nscopeMode: task\nx-team: core\nlabels:\n  - value: tidy\n    score: 1\n    description: "No mess: none."\n  - value: messy\n    score: 0.25\npassingScore: 0.5\n---\nGrade the mess.\n';
   assert.deepEqual(scorerOf('tidy', good), { findings: [], scorer: { name: 'tidy', description: 'Tidy runs.', labels: [{ value: 'tidy', score: 1, description: 'No mess: none.' }, { value: 'messy', score: 0.25, description: '' }], passingScore: 0.5, samplingRate: 100, rubric: 'Grade the mess.' } });
   const root = mkdtempSync(join(tmpdir(), 'scorer-'));

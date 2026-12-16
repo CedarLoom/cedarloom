@@ -1,0 +1,68 @@
+# Bench suite files
+
+This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `plugins/cedarloom/bench/bench.mts`, and refuses a suite with a wrong or missing field, naming each.
+
+## File
+
+A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites from finished tasks](bench.md#suites-from-finished-tasks)), or at any path `bench run` names. JSON is also valid YAML 1.2.
+
+```json
+{
+  "name": "default",
+  "tokenCap": 2000000,
+  "configurations": [
+    { "agent": "claude", "model": "opus", "effort": "high" },
+    { "agent": "claude", "model": "opus", "effort": "high", "variant": "no-review" }
+  ],
+  "tasks": [
+    {
+      "title": "acme/app#42",
+      "prompt": "Make the importer skip empty rows.",
+      "successCriteria": ["node --test test/import.test.mjs"],
+      "startingRepoRefs": ["3f2c1e0d9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e"],
+      "mergeRef": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+      "referencePaths": ["test/import.test.mjs"],
+      "tags": ["kind:fix", "split:dev"]
+    }
+  ]
+}
+```
+
+## Suite
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | yes | The suite's name, a text that is not empty. |
+| `configurations` | yes | A list of at least one configuration (below), no two of one label. |
+| `tasks` | yes | A list of at least one task (below), no two of one `title`. |
+| `tokenCap` | no | A whole number above 0, 2,000,000 by default: the tokens (input, output and cache writes) past which a run stops unsolved. |
+
+## Configuration
+
+A configuration is one way to run a task: an agent, a model and a harness variant. [The bench](bench.md#bench) states what each variant switches off and which agents take it.
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `agent` | yes | `claude`, `codex` or `antigravity`. |
+| `model` | yes | A model, as a build candidate names it on that agent. |
+| `effort` | as the agent needs | An effort, as a build candidate names it on that agent. |
+| `variant` | no | `full` (the default), `no-ponytail`, `no-rules`, `no-review` or `no-recheck`. Codex and Antigravity take `full`, `no-review` and `no-recheck`. |
+| `review` | no | The one reviewer of the review and fix rounds of its runs: `agent`, `model` and `effort`, as `models.review` takes them. Not with `no-review`. |
+| `version` | no | The CedarLoom version its workers run: a release tag, a branch, a full commit id or `pull/<n>` of CedarLoom/cedarloom. Claude Code only. |
+
+Its label, `<agent>/<model>[/<effort>]/<variant>`, then `+review:<agent>/<model>[/<effort>]` with a `review` and `@<version>` with a `version`, names it in the matrix and `bench report`.
+
+## Task
+
+A task is one change to build in the repository `bench run` runs in.
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `title` | yes | A text that is not empty. `bench add` writes the issue as `owner/repo#n`. |
+| `prompt` | yes | The task, a text that is not empty. The worker gets it after a fixed preamble. |
+| `successCriteria` | yes | A list of at least one shell command: the task's checks. A run solves the task when each exits 0. |
+| `startingRepoRefs` | yes | A list of one commit of the repository: each run starts there. |
+| `mergeRef` | no | The commit that solved the task. The task's checks must fail at its start and pass at its `mergeRef`. |
+| `referencePaths` | no, and only with `mergeRef` | A list of file paths in the repository: relative, with `/` between parts, none empty, `.`, `..` or `.git`. Each is copied from `mergeRef` over a run's clone before its checks, so those files grade it. |
+| `tags` | no | A list of texts. A task tagged `split:heldout` is in the held-out split, any other in `dev`. |
+| `repo` | no | The task's `owner/repo`; without it, the `owner/repo` of a `title` `owner/repo#n`. `bench run` refuses a task of another repository than the one it runs in. |
