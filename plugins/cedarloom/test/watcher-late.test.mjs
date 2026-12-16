@@ -28,7 +28,7 @@ const providerCalls = join(root, 'provider.log');
 const providerScript = join(root, 'provider.mjs');
 writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
-if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 appendFileSync(${JSON.stringify(providerCalls)}, args.join(' ') + '\\n');
 if (args[0] === 'continue' && args[1].startsWith('x')) { console.error('no continue'); process.exit(2); }
 const worktree = ${JSON.stringify(join(root, 'w'))} + '/' + args[1];
