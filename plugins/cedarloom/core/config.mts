@@ -41,8 +41,7 @@ import { FLOW, GATE_FIELDS, looser, RECHECKS, RISKS, type Flow, type Risk } from
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
 // The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
-// weekly analysis). Each spends this machine's usage, so only the user or local config sets one; an unset one runs as the light role of
-// the layers before the project config.
+// weekly analysis). Each spends this machine's usage, so only the defaults, the user or the local config set one.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers instead.
@@ -231,9 +230,9 @@ type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' ? Row[] : Row>
 // The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
 type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'local' | 'project';
-// A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. from: light, on a monitor role no
-// layer sets, which runs as the light role. sized: build's candidates for one issue size each, kept out of candidates (buildFor).
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light'; sized?: Sized[] };
+// A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. sized: build's candidates for one
+// issue size each, kept out of candidates (buildFor).
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[] };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
@@ -1339,12 +1338,9 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const review: Reviewer[] = [];
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.agent === 'claude').map((c) => ({ c, layer: r.layer })) : []));
   let defaults: Candidate[] = [];
-  // The light role of the owner's layers: an unset monitor role runs as it, so a project config never picks one.
-  let ownersLight: Role | undefined;
   const low: string[] = [];
   const lowLayers: Layer[] = [];
   for (const { layer, path, at, models: section } of found) {
-    if (layer === 'project') ownersLight = models.light;
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'user') review.length = 0;
@@ -1375,7 +1371,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
-  for (const role of MONITOR_ROLES) models[role] ??= { ...((ownersLight ?? models.light) as Role), from: 'light' };
   const claude = claudeOf(review);
   const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
   const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
@@ -1876,7 +1871,7 @@ function main() {
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.
-  const shownRole = (r: Role) => `${r.from ? `as ${r.from}, ` : ''}${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
+  const shownRole = (r: Role) => `${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
   console.log(`agents: ${result.agents.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);

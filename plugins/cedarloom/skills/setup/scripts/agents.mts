@@ -21,7 +21,7 @@ type Candidate = { agent: string; model: string; effort?: string; size?: string;
 type Grade = (typeof GRADES)[number];
 type Value = Grade | Candidate[];
 type Reviewer = Value | { command: string };
-// The monitor roles, each only where the user config sets it: an unset one runs as light.
+// The monitor roles; propose() takes those its caller gives.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 type Models = { build: Value; review: Reviewer[]; light: Value } & Partial<Record<(typeof MONITOR_ROLES)[number], Value>>;
 // OpenCode's grade lists open models, each run on the route a pick finds at run time.
@@ -112,7 +112,7 @@ function main() {
   const config = resolveConfig({ project: null, skipProject: true });
   const { models: resolved, grades } = config;
   const value = (r: { grade?: Grade; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => r.grade ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
-  const monitor = Object.fromEntries(MONITOR_ROLES.flatMap((role) => (resolved[role].from ? [] : [[role, value(resolved[role])]])));
+  const monitor = Object.fromEntries(MONITOR_ROLES.map((role) => [role, value(resolved[role])]));
   const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light), ...monitor };
   const notProposed: string[] = [];
   const proposable: string[] = [];
@@ -127,7 +127,7 @@ function main() {
   const agents = [...config.agents.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);
   // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
-  const set: Partial<Record<keyof Models, boolean>> = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default', ...Object.fromEntries(Object.keys(monitor).map((role) => [role, true])) };
+  const set: Partial<Record<keyof Models, boolean>> = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default', ...Object.fromEntries(MONITOR_ROLES.map((role) => [role, resolved[role].layer !== 'default'])) };
   const changed = (models: Models) => Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
   const modes = (['balanced', 'strict'] as const).map((mode) => {
     const models = propose(current, mode, agents, grades);
