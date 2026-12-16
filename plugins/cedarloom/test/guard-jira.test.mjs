@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const HOOK = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url));
 
 // The hook's deny reason for one Bash command, or null when it lets the call through. Tests assert the decision alone, not its text.
-const guard = (command) => {
-  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+const guard = (command, env = process.env) => {
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8', env, timeout: 30_000, killSignal: 'SIGKILL' });
   assert.equal(r.status, 0, r.stderr);
   if (!r.stdout) return null;
   const out = JSON.parse(r.stdout).hookSpecificOutput;
@@ -54,4 +57,20 @@ test('guard jira: REST requests below rest/api/2 or 3 are judged by method and r
   refuses(['curl -X POST https://s.atlassian.net/rest/api/3/bulk/issues/fields -d \'{"editedFieldsInput":{"richTextFields":[{"fieldId":"description","richText":{"adfValue":{}}}]}}\'']);
   passes(['http POST https://s.atlassian.net/rest/api/3/issueLink type:=\'{"name":"Blocks"}\' inwardIssue:=\'{"key":"KEY-1"}\' outwardIssue:=\'{"key":"KEY-2"}\'']);
   refuses(['http POST https://s.atlassian.net/rest/api/3/issueLink type:=\'{"name":"Blocks"}\' type:=\'{"name":"Duplicate"}\' inwardIssue:=\'{"key":"KEY-1"}\' outwardIssue:=\'{"key":"KEY-2"}\'', 'http POST https://s.atlassian.net/rest/api/3/issueLink type:=\'{"name":"Duplicate"}\' inwardIssue:=\'{"key":"KEY-1"}\' outwardIssue:=\'{"key":"KEY-2"}\'']);
+});
+
+test('guard jira: REST label writes refuse renamed non-cl: owner labels and fail closed on a refused user config', () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-jira-'));
+  try {
+    mkdirSync(join(home, 'cedarloom'));
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ labels: { planAccepted: 'ship-it' } }));
+    const env = { ...process.env, XDG_CONFIG_HOME: home, HOME: home };
+    assert.notEqual(guard('curl -X POST https://s.atlassian.net/rest/api/3/issue -d \'{"fields":{"labels":["ship-it"]}}\'', env), null);
+    assert.notEqual(guard('curl -X POST https://s.atlassian.net/rest/api/3/bulk/issues/fields -d \'{"editedFieldsInput":{"labelsFields":[{"labels":[{"name":"SHIP-IT"}]}]}}\'', env), null);
+    assert.equal(guard('curl -X PUT https://s.atlassian.net/rest/api/3/issue/KEY-1 -d \'{"fields":{"summary":"ship-it soon"}}\'', env), null);
+    writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), '{bad');
+    assert.notEqual(guard('curl -X PUT https://s.atlassian.net/rest/api/3/issue/KEY-1 -d \'{"fields":{"labels":["bug"]}}\'', env), null);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
