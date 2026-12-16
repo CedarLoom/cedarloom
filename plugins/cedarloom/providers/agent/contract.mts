@@ -1,6 +1,7 @@
 // The agent providers (docs/decisions/0009-providers-by-capability.md): one file per agent CLI beside this one, with its notes as
 // <agent>-notes.md. A worker runs on any of them, on OpenCode experimentally. Every session provider checks its --agent,
 // --permission-mode, --model and --effort here (docs/providers/session.md#command). run.mts runs the model lists.
+import type { SECRETS } from '../../core/config.mts';
 import { antigravity } from './antigravity.mts';
 import { claude, EFFORTS, MODELS, WORKER_MODES } from './claude.mts';
 import { codex, CODEX_EFFORTS } from './codex.mts';
@@ -34,7 +35,8 @@ type Common = { program: string; models?: (file: string) => Promise<string[]>; r
 // any other end; at: when the output was last written. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
 // or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
-// throws where a worker started with the agent's flags would run without the CedarLoom hooks.
+// throws where a worker started with the agent's flags would run without the CedarLoom hooks. token: the user config key under workers
+// of a sandboxed worker's token and the variable its CLI reads it from; an agent without one runs in no sandbox but none.
 export type WorkerProvider = Common & {
   flags: (w: Worker) => string[];
   args: (w: Worker, how: 'print' | 'session', text: string, extra?: string[]) => string[];
@@ -44,6 +46,7 @@ export type WorkerProvider = Common & {
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
   refuseUntrustedHooks?: () => void;
   refuseHooksOff?: () => void;
+  token?: { key: Exclude<typeof SECRETS[number], 'signingKey'>; env: string };
 };
 
 const PROVIDERS: Record<Agent, WorkerProvider> = { claude, codex, antigravity, opencode };

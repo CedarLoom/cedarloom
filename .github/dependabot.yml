@@ -1,7 +1,8 @@
 # Version updates for the `uses:` pins (SHA plus version comment), the root package.json (the TypeScript toolchain) and
 # site/package.json (the Docusaurus site).
 # Not covered, bumped by hand: Claude Code in .github/claude-code (pinned at the README's minimum), srt in .github/srt
-# (pinned at SRT_VERSION of plugins/cedarloom/providers/sandbox/srt.mts), the actionlint image digest in checks.yml,
+# (pinned at SRT_VERSION of plugins/cedarloom/providers/sandbox/srt.mts), the container sandbox's Claude Code, gh and Node.js
+# (TOOLS of plugins/cedarloom/providers/sandbox/container.mts, each with its SHA-256), the actionlint image digest in checks.yml,
 # node-version in the workflows, the Node image of .devcontainer/Dockerfile, and pnpm and the dev container CLI in
 # .github/tools with packageManager in package.json, whose pnpm versions match (check.mjs). Each
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
