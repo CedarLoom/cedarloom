@@ -18,13 +18,13 @@ import { childEnv } from '../../../watcher/policy.mjs';
 import { hosted, runner, standalone } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
 import { findings, read, since, type Event } from '../../../watcher/tasks.mts';
-import { FROM_IMPROVE, type Text } from '../../../watcher/watch.mts';
+import type { Text } from '../../../watcher/watch.mts';
 import { resolveConfig } from '../../../core/config.mts';
 import { CHILD_ARGS, condense, runChild, transcriptOf, type Candidate, type Tokens } from '../../../monitor/score.mts';
 import { help } from '../../../core/help.mts';
 
 const PLUGIN = fileURLToPath(new URL('../../..', import.meta.url));
-// Where the plan of the proposals goes (plan.mts), labelled where it came from and needs-owner. Labels on a new issue need triage
+// Where the plan of the proposals goes (plan.mts), labelled where it came from and needsHuman. Labels on a new issue need triage
 // access there: the step is for the repository's maintainers.
 const REPO = 'CedarLoom/cedarloom';
 // The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. claude-code/agents/ is the source of the
@@ -262,10 +262,10 @@ export function rank(found: Failure[], causes: Cause[]): Ranked[] {
     });
 }
 
-// The CedarLoom plans labelled FROM_IMPROVE by the titles of their items: an open plan, else the newest (gh lists the newest first).
+// The CedarLoom plans labelled fromImprove by the titles of their items: an open plan, else the newest (gh lists the newest first).
 function issues(gh: Run): Map<string, Issue> {
   const out = new Map<string, Issue>();
-  for (const p of plans(REPO, FROM_IMPROVE, gh)) {
+  for (const p of plans(REPO, 'fromImprove', gh)) {
     const state = p.state.toLowerCase() === 'open' ? 'open' : 'closed';
     for (const { key } of items(p.body)) if (!out.has(key) || (state === 'open' && out.get(key)!.state === 'closed')) out.set(key, { number: p.number, url: p.url, state });
   }
@@ -355,7 +355,7 @@ function main(args: string[]) {
     const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
     const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
     const { items, unfit } = planItems(ranked, hidden);
-    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: FROM_IMPROVE, list: items, gh: standalone(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
+    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: 'fromImprove', list: items, gh: standalone(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
     console.log(JSON.stringify({ ...filed, unfit }, null, 2));
   } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | group <failures file> | rank <failures file> <causes file> | file <ranked file> <failures file> | report [--since <time>]');
 }

@@ -17,7 +17,6 @@ import { resolveConfig } from '../../../core/config.mts';
 import { hosted, runner } from '../../../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../../../providers/issues/contract.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
-import { FROM_BACKLOG } from '../../../watcher/watch.mts';
 import { checkItem, filePlan, type Item } from '../../../watcher/plan.mts';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../../audit/scripts/token-budget.mts';
 import { help } from '../../../core/help.mts';
@@ -41,8 +40,8 @@ const BASE = '.cedarloom/backlog';
 const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
-// The label cedarloom setup creates for an issue the owner parked; the question queue skips it.
-const DEFERRED = 'cl:deferred';
+// The label of an issue the owner parked (labels.deferred); the question queue skips it.
+const deferredOf = (repo: string) => resolveConfig({ project: null, repo }).labels.deferred;
 // The verdict statuses of verify.md, the only votes a panel counts.
 const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'];
 // The spec check's criteria, each scored 1 to 5 (refine.md, Ready); a score under 4 or a confidence under 70 asks for a rewrite.
@@ -181,7 +180,7 @@ function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
     case 'comment': return void issues.comment(repo, n, markedText(plan, a, a.body ?? ''));
     case 'edit': return issues.edit(repo, n, { ...(a.title !== undefined ? { title: a.title } : {}), ...(a.body !== undefined ? { body: a.body } : {}) });
     case 'labels': return issues.edit(repo, n, { addLabels: a.add ?? [], removeLabels: a.remove ?? [] });
-    case 'defer': return issues.edit(repo, n, { addLabels: [DEFERRED] });
+    case 'defer': return issues.edit(repo, n, { addLabels: [deferredOf(repo)] });
     case 'milestone': return issues.edit(repo, n, { milestone: a.milestone ?? null });
     case 'close': return issues.close(repo, n, a.reason === 'duplicate' ? { duplicateOf: a.duplicateOf as number } : { reason: a.reason ?? '' });
     case 'reopen': return issues.reopen(repo, n);
@@ -196,7 +195,7 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
     case 'comment': return posted(view, plan, a, me);
     case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
-    case 'defer': return labels.some((n) => same(n, DEFERRED));
+    case 'defer': return labels.some((n) => same(n, deferredOf(plan.repo)));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone === a.milestone;
     case 'close': return view.state === 'CLOSED' && view.stateReason === STATE_REASON[a.reason ?? 'completed'];
     case 'reopen': return view.state === 'OPEN';
@@ -469,7 +468,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   };
   if (command === 'propose' && rest.length === 1 && !values.state && !values.plan && !values['trusted-only']) {
     const { repo, proposals } = parseProposals(json(rest[0] ?? ''));
-    print(printable(filePlan({ repo, kind: 'backlog', source: FROM_BACKLOG, list: proposals, gh: (args, input) => call(realGh, args, input), now: now(), apply: values.apply === true })));
+    print(printable(filePlan({ repo, kind: 'backlog', source: 'fromBacklog', list: proposals, gh: (args, input) => call(realGh, args, input), now: now(), apply: values.apply === true })));
     return 0;
   }
   const bare = !values.state && !values.plan && !values.apply && !values['trusted-only'];

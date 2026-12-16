@@ -70,12 +70,12 @@ test("watcher closing reference: another author's pull request is left as it is"
   assert.deepEqual(edits(), []);
 });
 
-// #7 of o/w: the watcher's green pull request, labelled needs-owner. The watcher labelled it for the review threads left at OLD.
+// #7 of o/w: the watcher's green pull request, labelled cl:needs-human. The watcher labelled it for the review threads left at OLD.
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
-const owned = (head) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
+const owned = (head) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'cl:needs-human' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
 const left = { author: 'me', association: 'OWNER', body: `CedarLoom leaves the unresolved review threads to you at ${OLD}: 6 follow-ups ran and still 1 unresolved review thread(s) at ${OLD}.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T10:00:00Z' };
-const labelled = { event: 'labeled', label: 'needs-owner', at: '2026-12-09T10:00:01Z' };
+const labelled = { event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T10:00:01Z' };
 const thread = { id: 'PRRT_1', comment: '41', path: 'src/a.ts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'https://github.com/o/w/pull/7#discussion_r1', body: 'handle null' };
 const jsonLines = (rows) => rows.map((r) => JSON.stringify(r)).join('\n');
 // The log lines and gh calls of one cycle on #7 at head, with its comments, label events and open review threads.
@@ -90,10 +90,10 @@ const poll = (head, { said = [left], labels = [labelled], open = [] } = {}) => {
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(memory()); } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8');
-  return { lines: lines.filter((l) => l.startsWith('o/w#7: ')), gh, lifted: gh.includes('api -X DELETE repos/o/w/issues/7/labels/needs-owner') };
+  return { lines: lines.filter((l) => l.startsWith('o/w#7: ')), gh, lifted: gh.includes('api -X DELETE repos/o/w/issues/7/labels/cl%3Aneeds-human') };
 };
 
-test('watcher needs-owner: lifts its own needs-owner, with a log line, once no review thread is open, the checks are green and the head moved', () => {
+test('watcher cl:needs-human: lifts its own cl:needs-human, with a log line, once no review thread is open, the checks are green and the head moved', () => {
   const lifted = poll(NEW);
   assert.ok(lifted.lifted, lifted.gh);
   assert.equal(lifted.lines.filter((l) => l.startsWith('o/w#7: lift: ')).length, 1, lifted.lines.join('\n'));
@@ -105,8 +105,8 @@ test('watcher needs-owner: lifts its own needs-owner, with a log line, once no r
   }
 });
 
-test('watcher needs-owner: keeps another needs-owner, set for another reason, by a person after the watcher\'s was removed, or kept by a worker out of time', () => {
-  const person = [labelled, { event: 'unlabeled', label: 'needs-owner', at: '2026-12-09T11:00:00Z' }, { event: 'labeled', label: 'needs-owner', at: '2026-12-09T12:00:00Z' }];
+test('watcher cl:needs-human: keeps another cl:needs-human, set for another reason, by a person after the watcher\'s was removed, or kept by a worker out of time', () => {
+  const person = [labelled, { event: 'unlabeled', label: 'cl:needs-human', at: '2026-12-09T11:00:00Z' }, { event: 'labeled', label: 'cl:needs-human', at: '2026-12-09T12:00:00Z' }];
   const late = { ...left, body: 'The CedarLoom worker on this pull request ran out of time (6 hours) and was stopped, so it waits for you.\n\n<!-- cedarloom: agent -->', at: '2026-12-09T13:00:00Z' };
   for (const c of [{ said: [] }, { labels: person }, { said: [left, late] }]) {
     const kept = poll(NEW, c);

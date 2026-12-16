@@ -17,13 +17,13 @@ export type Choice = { at: string; task: string; reason: string; ask: Exclude<Ow
 // balanced (usage cap, retry) are routine; a safety stop at bypass elevated; outside text, sensitive paths, weakened tests, a
 // red default branch's fix, which may be critical, and an issue closed in place of the owner critical.
 const KINDS = {
-  'usage cap': ['strict', 'routine', 'go on by the usual rules without needs-owner'],
+  'usage cap': ['strict', 'routine', 'go on by the usual rules without the needs-human label'],
   retry: ['strict', 'routine', 'one more build worker'],
-  'out of time': ['auto', 'elevated', 'go on by the usual rules without needs-owner'],
+  'out of time': ['auto', 'elevated', 'go on by the usual rules without the needs-human label'],
   'safety stop': ['auto', 'elevated', 'one more follow-up'],
-  'left open': ['auto', 'elevated', 'leave the pull request open without needs-owner'],
-  'issue open': ['auto', 'elevated', 'leave the issue open without needs-owner'],
-  'outside threads': ['auto', 'critical', 'leave the pull request open without needs-owner'],
+  'left open': ['auto', 'elevated', 'leave the pull request open without the needs-human label'],
+  'issue open': ['auto', 'elevated', 'leave the issue open without the needs-human label'],
+  'outside threads': ['auto', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['auto', 'critical', 'merge'],
   'red fix': ['auto', 'critical', 'merge the fix of the red default branch'],
   close: ['auto', 'critical', 'close the issue as completed'],

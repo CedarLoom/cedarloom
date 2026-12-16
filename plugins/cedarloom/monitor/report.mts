@@ -77,7 +77,7 @@ const readyAt: ReadyAt = (repo, issue, merged, ms) => {
   let cfg = configs.get(repo);
   if (!cfg) {
     const resolved = resolveConfig({ project: null, repo, skipProject: true });
-    cfg = { label: resolved.readyIssues.label.toLowerCase(), providers: resolved.providers };
+    cfg = { label: resolved.labels.ready.toLowerCase(), providers: resolved.providers };
     configs.set(repo, cfg);
   }
   const events = hosted(cfg.providers, runner({ timeout: ms, maxBuffer: 1 << 20 })).issues.events(repo, issue, false);

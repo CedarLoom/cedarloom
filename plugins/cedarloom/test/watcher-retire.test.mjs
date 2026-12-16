@@ -30,7 +30,7 @@ case "$*" in
   "pr view 11 -R o/r --json number,"*) echo '{"number":11,"state":"CLOSED","author":{"login":"me"},"body":"","headRefName":"feat/6-y","headRefOid":"a1","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"UNKNOWN","autoMergeRequest":null,"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":null,"mergeCommit":null}' ;;
   "pr view 11 -R o/r --json commits --jq "*) : ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F6-y"*|"api -i repos/o/r/issues/11/"*|"api -i repos/o/r/pulls/11/"*|"api -X DELETE repos/o/r/issues/6/labels/"*) ;;
-  "api -X POST repos/o/r/issues/6/labels -f labels[]=needs-owner") echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
+  "api -X POST repos/o/r/issues/6/labels -f labels[]=cl:needs-human") echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
   # The body is read, as gh does: an unread one fails the watcher's write with EPIPE once this exits. A shell builtin reads it, as only gh is on PATH.
   "issue comment 6 -R o/r --body-file -") while IFS= read -r line || [ -n "$line" ]; do :; done; echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
   *closedByPullRequestsReferences*" n=6") echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[{"state":"CLOSED","isCrossRepository":false}]}}}}}' ;;
@@ -59,13 +59,13 @@ const { cleanup, cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher poll: a running build worker whose branch\'s pull request merged is stopped and removed in that poll, also when the config read fails and a fork\'s open pull request has the same branch name; an older pull request on a reused branch frees nothing', () => {
   writeFileSync(calls, '');
-  const kept = [{ job: 'w2', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }];
-  jobs([{ job: 'w', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }, ...kept]);
+  const kept = [{ job: 'w2', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready-for-agent', started: '2026-12-09T00:00:00Z' }];
+  jobs([{ job: 'w', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready-for-agent', started: '2026-12-09T00:00:00Z' }, ...kept]);
   cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['w']);
   // Its issue loses cl:session and the ready label as it leaves.
-  assert.deepEqual(asked('unlabel'), ['cl%3Aready', 'cl%3Asession']);
+  assert.deepEqual(asked('unlabel'), ['cl%3Aready-for-agent', 'cl%3Asession']);
   // The worker that runs on keeps its record, with its active minutes as this poll read them.
   assert.deepEqual(left().map(({ used, ...j }) => j), kept);
   // Before it left jobs.json, its pull request's merge and then the worker's end (stopped, as it still ran) went to tasks.jsonl.
@@ -87,7 +87,7 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
 
 test('watcher poll: an issue whose build worker ended with a pull request goes to the owner when that pull request closes unmerged', () => {
   writeFileSync(calls, '');
-  jobs([{ job: 'h', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
+  jobs([{ job: 'h', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready-for-agent', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
   cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((l) => / 6$/.test(l)), ['issue comment 6', 'api -X 6']);
   assert.deepEqual(left(), []);

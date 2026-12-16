@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { LABELS } from '../core/config.mts';
 import { withLock } from '../core/lock.mts';
 import { queued, resolve } from '../watcher/queue.mts';
 
@@ -17,7 +18,7 @@ const issues = {
   'o/lib#2': { open: true, labels: [], blockers: [] },
   'o/r#4': { open: true, labels: [], blockers: [] },
   'o/r#6': { open: false, labels: [], blockers: [] },
-  'o/r#7': { open: true, labels: ['needs-owner'], blockers: [] },
+  'o/r#7': { open: true, labels: ['cl:needs-human'], blockers: [] },
   'o/r#8': { open: true, labels: [], blockers: ['x/y#1'] },
   'o/r#9': { open: true, labels: [], blockers: ['o/r#10'] },
   'o/r#10': { open: true, labels: [], blockers: ['o/r#9'] },
@@ -30,17 +31,17 @@ const read = (ref) => ({ pulled: false, ...issues[ref], blockers: () => issues[r
 const watched = (repo) => ['o/r', 'o/lib'].includes(repo);
 
 test('queue: a blocked queue head starts its open blockers first, depth first in their listed order, before the next entry; one with an open pull request waits for it', () => {
-  const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, watched);
+  const { start, held, closed } = resolve(['o/r#5', 'o/r#11'], read, watched, () => LABELS);
   assert.deepEqual(start, [{ ref: 'o/lib#2', position: 0 }, { ref: 'o/r#4', position: 1 }, { ref: 'o/r#11', position: 2 }]);
   assert.deepEqual([held, closed], [[], []]);
 });
 
-test('queue: a closed entry leaves; needs-owner, an open pull request that closes it, a blocker outside the watched repositories, a cycle and an unwatched entry hold', () => {
-  const { start, held, closed } = resolve(['o/r#6', 'o/r#7', 'o/r#13', 'o/r#8', 'o/r#9', 'x/y#1'], read, watched);
+test('queue: a closed entry leaves; cl:needs-human, an open pull request that closes it, a blocker outside the watched repositories, a cycle and an unwatched entry hold', () => {
+  const { start, held, closed } = resolve(['o/r#6', 'o/r#7', 'o/r#13', 'o/r#8', 'o/r#9', 'x/y#1'], read, watched, () => LABELS);
   assert.deepEqual(start, []);
   assert.deepEqual(closed, ['o/r#6']);
   assert.deepEqual(held, [
-    { entry: 'o/r#7', reason: 'it has needs-owner' },
+    { entry: 'o/r#7', reason: 'it has cl:needs-human' },
     { entry: 'o/r#13', reason: 'an open pull request closes it' },
     { entry: 'o/r#8', reason: 'blocker x/y#1 is outside the watched repositories' },
     { entry: 'o/r#9', reason: 'its blockers form a cycle: o/r#9 -> o/r#10 -> o/r#9' },
@@ -49,7 +50,7 @@ test('queue: a closed entry leaves; needs-owner, an open pull request that close
 });
 
 test('queue: a blocker closed since its issue read it starts nothing', () => {
-  assert.deepEqual(resolve(['o/r#14'], read, watched), { start: [], held: [], closed: [] });
+  assert.deepEqual(resolve(['o/r#14'], read, watched, () => LABELS), { start: [], held: [], closed: [] });
 });
 
 test('queue: add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {

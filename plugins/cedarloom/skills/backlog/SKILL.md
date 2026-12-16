@@ -4,7 +4,7 @@ description: "Cleans up a GitHub issue backlog on evidence: verifies issues agai
 disable-model-invocation: true
 argument-hint: "[scope] [quick | standard | deep | exhaustive] [minimal | balanced | collaborative | strict] [audit-only | plan-and-apply | autonomous | recurring] [resume]"
 metadata:
-  writes: "A local ledger in `.cedarloom/backlog/`, kept out of git by its line in `.git/info/exclude`. On GitHub only the plan actions you approve in the session: comments, issue edits, labels, milestones, blocked-by relationships, closes and reopens. An autonomous or recurring run writes only its proposals, as one plan issue labelled `cl:from-backlog` and `needs-owner`, or added to the open one. Never deletes an issue or a comment, never changes code."
+  writes: "A local ledger in `.cedarloom/backlog/`, kept out of git by its line in `.git/info/exclude`. On GitHub only the plan actions you approve in the session: comments, issue edits, labels, milestones, blocked-by relationships, closes and reopens. An autonomous or recurring run writes only its proposals, as one plan issue labelled `cl:from-backlog` and `cl:needs-human`, or added to the open one. Never deletes an issue or a comment, never changes code."
 ---
 
 # Backlog cleanup

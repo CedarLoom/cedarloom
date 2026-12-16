@@ -37,9 +37,9 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":'"$labels"',"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"","statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
-  "issue list -R o/a --label cl:ready "*) issues='[]'; [ -e '${readyIssues}' ] && read -r issues < '${readyIssues}'; printf '%s\\n' "$issues" ;;
+  "issue list -R o/a --label cl:ready-for-agent "*) issues='[]'; [ -e '${readyIssues}' ] && read -r issues < '${readyIssues}'; printf '%s\\n' "$issues" ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
-  *timeline*) echo '{"event":"labeled","label":"cl:ready","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   *reviewThreads*) echo '${JSON.stringify(thread)}' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
@@ -106,14 +106,14 @@ test('watcher held follow-up: a quick crash of a follow-up worker costs no try',
   writeFileSync(comments, [{ body: count, at: '2026-12-09T00:01:00Z' }, { body: noTry, at: '2026-12-09T00:03:00Z' }].map((c) => JSON.stringify({ author: 'me', association: 'OWNER', ...c })).join('\n') + '\n');
   const second = run();
   assert.ok(second.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), second.lines.join('\n'));
-  assert.ok(!second.gh.includes('labels[]=needs-owner'), second.gh);
+  assert.ok(!second.gh.includes('labels[]=cl:needs-human'), second.gh);
 });
 
-test('watcher held ready issue: needs-owner limit holds a build while maxNeedsOwner pull requests of the workers wait for the owner, and the log names it', () => {
+test('watcher held ready issue: cl:needs-human limit holds a build while maxNeedsOwner pull requests of the workers wait for the owner, and the log names it', () => {
   writeFileSync(comments, '');
   writeFileSync(userConfig, JSON.stringify({ ...config, maxWorkers: 3, maxNeedsOwner: 1, readyIssues: { enabled: true } }));
-  writeFileSync(readyIssues, JSON.stringify([{ number: 2, title: 'Issue 2', labels: [{ name: 'cl:ready' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: SPEC }]));
-  writeFileSync(prLabels, '[{"name":"needs-owner"}]');
+  writeFileSync(readyIssues, JSON.stringify([{ number: 2, title: 'Issue 2', labels: [{ name: 'cl:ready-for-agent' }], createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: SPEC }]));
+  writeFileSync(prLabels, '[{"name":"cl:needs-human"}]');
   // #1 is a build worker's pull request, so it counts. A home that does not exist: the host check cannot read this machine's load and
   // allows 2 workers, so the one running leaves room.
   const worker = { job: 'worker-1', sessionProvider: providerScript, repo: 'o/a', issue: 1, branch: 'feat/1-x', pr: 1, handled: true, started: new Date().toISOString() };

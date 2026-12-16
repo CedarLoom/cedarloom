@@ -20,7 +20,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 5. An audit that `schedules` switches on runs at its time ([Scheduled runs](scheduled.md#scheduled-runs)).
 6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `features.bench` or `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 
-Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a build worker needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `needs-owner`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
+Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a build worker needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `cl:needs-human`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
 
 ## Start and stop
 
@@ -87,7 +87,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `tasks.jsonl` (the events of each task, from its queue or claim to its pull request's merge or close: [Task records](../monitor.md#task-records));
   - `choices.jsonl` (each default it took in place of asking you: [Choices](../monitor.md#choices));
   - `notes.json` (the newest line the running watcher logged of each key since it started, at any level, and whether it holds a start or a red default branch's merges or leaves a step to you, as a failed push-only run, written at its start and after each poll);
-  - `owner.json` (why it labelled each pull request `needs-owner`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
+  - `owner.json` (why it labelled each pull request `cl:needs-human`: the line it logged and, for a worker it stopped past its usage cap, that cap's metric; the watcher's removal of the label drops it);
   - `notices.json` (when it noticed each [owner step](scheduled.md#owner-steps), by its kind and pull request or issue, for 90 days);
   - `pulls.json` (per watched repository its poll time and resolved config, and per open pull request `owner/repo#n` its fields as the repository provider lists them, with `checks` in the provider's neutral check shape and `updatedAt`, written after each poll; `cedarloom todo` reads it while younger than two polls);
   - `run-heads.json` (the head repository of each GitHub Actions run by run id, kept 30 days, shared with `cedarloom todo`);

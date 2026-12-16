@@ -9,17 +9,18 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings, resolveConfig } from '../../core/config.mts';
+import { hookSettings, LABELS, resolveConfig, type Labels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
-import { CONSENT, PLAN_ACCEPTED, UNCAPPED } from '../../hooks/guard/categories.mts';
+import { ownerLabels } from '../../hooks/guard/github.mts';
 import { quickCategory } from '../../hooks/guard/gitlab.mts';
 import { doneItems } from '../../skills/workflow/scripts/text.mts';
 import type { IssueProvider } from './contract.mts';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 type LoadedProvider = { name: string; issues: IssueProvider };
-type GuardPolicy = { guard: boolean; allowRemovals: boolean };
+// labels: the label names, whose owner's labels (removalOk, planAccepted, uncapped) issue edit and split never add.
+type GuardPolicy = { guard: boolean; allowRemovals: boolean; labels: Labels };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -28,8 +29,6 @@ type RunDeps = {
   print?: (line: string) => void;
 };
 
-// Owner-only labels that only the repository owner sets; never added through issue edit or split.
-const OWNER_LABELS = new Set([CONSENT, PLAN_ACCEPTED, UNCAPPED]);
 const REPO_SEGMENT = /^(?!\.\.?$)[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 const HASH_REF = /^([^#]+)#([1-9]\d{0,9})$/;
 const KEY_REF = /^([A-Za-z][A-Za-z0-9_]*)-([1-9]\d{0,9})$/;
@@ -100,11 +99,14 @@ export function numberFromUrl(url: string, repo: string): number | null {
   return tailMatch ? Number(tailMatch[1]) : null;
 }
 
-function checkLabels(labels: string[], checkOwner: boolean): string[] {
+// The owner-only labels that only the repository owner sets, in lower case; never added through issue edit or split.
+const ownerOnly = ({ removalOk, planAccepted, uncapped }: Labels) => new Set([removalOk, planAccepted, uncapped].map((l) => l.toLowerCase()));
+
+function checkLabels(labels: string[], owners: Set<string> | null): string[] {
   return labels.map((label) => {
     const trimmed = label.trim();
     if (!trimmed || INVALID_LABEL_CHAR.test(trimmed)) throw new BadInput(`invalid label name: ${safeLine(label)}`);
-    if (checkOwner && OWNER_LABELS.has(trimmed.toLowerCase())) {
+    if (owners?.has(trimmed.toLowerCase())) {
       throw new BadInput(`owner-only label cannot be set here: ${trimmed}`);
     }
     return trimmed;
@@ -122,8 +124,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  if (settings.error) return { guard: true, allowRemovals: false };
-  return { guard: settings.features.guard, allowRemovals: settings.allowRemovals };
+  if (settings.error) return { guard: true, allowRemovals: false, labels: { ...LABELS } };
+  return { guard: settings.features.guard, allowRemovals: settings.allowRemovals, labels: settings.labels };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -154,9 +156,9 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
     throw new BadInput(`refused by guard: ${name} issue body edits require allowRemovals in the user config`);
   }
   const existing = issues.view(target.repo, target.number);
-  if (existing.labels.some((l) => l.name.toLowerCase() === CONSENT)) return;
+  if (existing.labels.some((l) => l.name.toLowerCase() === policy.labels.removalOk.toLowerCase())) return;
   if (doneItems(body).length < doneItems(existing.body).length) {
-    throw new BadInput(`refused by guard: body edit drops Done when items without ${CONSENT} or allowRemovals`);
+    throw new BadInput(`refused by guard: body edit drops Done when items without ${policy.labels.removalOk} or allowRemovals`);
   }
 }
 
@@ -238,8 +240,8 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
   if (values.milestone !== undefined && !values.milestone.trim()) throw new BadInput('--milestone cannot be empty; use --clear-milestone to remove it');
 
   const target = parseRef(parsed.positionals[0]!);
-  const addLabels = checkLabels(values['add-label'] ?? [], true);
-  const removeLabels = checkLabels(values['remove-label'] ?? [], false);
+  const addLabels = checkLabels(values['add-label'] ?? [], ownerOnly(policy.labels));
+  const removeLabels = checkLabels(values['remove-label'] ?? [], null);
   const body = values['body-file'] !== undefined ? readInputFile(values['body-file']) : values.body;
 
   const change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null } = {};
@@ -286,7 +288,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   const [rawParent, ...files] = parsed.positionals;
   const parent = parseRef(rawParent!);
   const parentRef = formatRef(parent.repo, parent.number, parent.keyForm);
-  const labels = checkLabels(parsed.values.label ?? [], true);
+  const labels = checkLabels(parsed.values.label ?? [], ownerOnly(policy.labels));
   // Read and validate every split file before creating any issue on the tracker.
   const drafts = files.map((file) => parseIssueFile(readInputFile(file), file));
 
@@ -411,6 +413,7 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
   const env = deps.env ?? process.env;
   const getProvider = deps.provider ?? defaultProvider(cwd, env);
   const policy = deps.guardPolicy ?? readGuardPolicy(cwd, env);
+  ownerLabels(policy.labels);
   const print = deps.print ?? console.log;
   switch (command) {
     case 'view': return viewCommand(rest, getProvider, print);

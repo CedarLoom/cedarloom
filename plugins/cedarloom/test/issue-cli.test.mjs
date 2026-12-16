@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { LABELS } from '../core/config.mts';
 import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../providers/issues/issue.mts';
 
 const GUARD = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url));
@@ -52,7 +53,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     },
   });
 
-  const guarded = { guard: true, allowRemovals: false };
+  const guarded = { guard: true, allowRemovals: false, labels: LABELS };
   const linear = makeProvider('linear');
   const dir = mkdtempSync(join(tmpdir(), 'issue-cli-'));
   try {
@@ -80,7 +81,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
 
     // GitLab quick actions refused on both edit (even with allowRemovals for owner labels) and split.
     const gitlab = makeProvider('gitlab');
-    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, allowRemovals: true } }), BadInput);
+    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, allowRemovals: true, labels: LABELS } }), BadInput);
     const glDraft = join(dir, 'gl.md');
     writeFileSync(glDraft, '# Split\n\n/duplicate #2\n');
     assert.throws(() => runIssue(['split', 'acme/app#1', glDraft], { provider: gitlab, guardPolicy: guarded }), BadInput);

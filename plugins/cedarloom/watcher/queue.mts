@@ -1,7 +1,7 @@
 // The owner's local issue queue (docs/watcher/start-order.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
 // entries across the watched repositories, the first to start first. An entry starts its open blockers first, depth first in their
 // listed order, then itself once they are closed.
-import { NEEDS_OWNER, SESSION } from './watch.mts';
+import type { Labels } from '../core/config.mts';
 
 // An entry: owner/repo#number.
 export const ENTRY = /^([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+)#([1-9]\d{0,9})$/;
@@ -23,10 +23,10 @@ export function queued(list: string[], edit: QueueEdit): string[] {
 }
 
 // What the queue starts: each issue with no open blocker to start, in start order (position); the entries held, with why; and the closed
-// entries, which leave the queue. An entry with needs-owner or cl:session, or one an open pull request closes, is held and stays; a
+// entries, which leave the queue. An entry with its repository's session or needsHuman label (labels), or one an open pull request closes, is held and stays; a
 // blocker an open pull request closes starts nothing while it waits for that pull request. read may throw (a deleted issue, a failed
 // read): that entry is held with the error.
-export function resolve(entries: string[], read: (ref: string) => Read, watched: (repo: string) => boolean) {
+export function resolve(entries: string[], read: (ref: string) => Read, watched: (repo: string) => boolean, labels: (repo: string) => Labels) {
   const start: { ref: string; position: number }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
   for (const entry of entries) {
     const repo = ENTRY.exec(entry)?.[1];
@@ -35,7 +35,8 @@ export function resolve(entries: string[], read: (ref: string) => Read, watched:
     try {
       const issue = read(entry);
       if (!issue.open) { closed.push(entry); continue; }
-      const label = [SESSION, NEEDS_OWNER].find((l) => issue.labels.some((n) => n.toLowerCase() === l));
+      const { session, needsHuman } = labels(repo);
+      const label = [session, needsHuman].find((l) => issue.labels.some((n) => n.toLowerCase() === l.toLowerCase()));
       if (label) { held.push({ entry, reason: `it has ${label}` }); continue; }
       if (issue.pulled) { held.push({ entry, reason: 'an open pull request closes it' }); continue; }
       const leaves: string[] = [], seen = new Set<string>();

@@ -30,7 +30,7 @@ export function linearApiCategory({ method, endpoint, fields, unread, own, query
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, and a label renamed to an owner's label.
   if (/\b(issueAddLabel|labelIds|addedLabelIds)\b/.test(text)) return LABEL;
-  if (/\bissueLabelUpdate\b/.test(text) && ownerLabel(unescape(own).match(/cl:[\w-]+/g) ?? [], allow)) return LABEL;
+  if (/\bissueLabelUpdate\b/.test(text) && ownerLabel([...unescape(own).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1] ?? ''), allow)) return LABEL;
   if (ADMIN.test(text)) return LN_ADMIN;
   if (allow) return null;
   if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return LN_REMOVAL;
