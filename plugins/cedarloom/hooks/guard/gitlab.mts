@@ -83,7 +83,7 @@ const LABEL_FIELDS = new Set(['labels', 'add_labels']);
 const TEXT_PARTS = ['issues', 'merge_requests', 'epics', 'notes', 'draft_notes', 'discussions', 'comments'];
 
 // A path part with its percent escapes decoded; a malformed escape stays as written.
-const decode = (part: string) => {
+export const decode = (part: string) => {
   try {
     return decodeURIComponent(part);
   } catch {

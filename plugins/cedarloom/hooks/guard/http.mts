@@ -3,11 +3,13 @@
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
 import { FILLED } from './categories.mts';
 import { apiCategory, githubEndpoint } from './github.mts';
+import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
 import { gitlabApiCategory, gitlabEndpoint } from './gitlab.mts';
 
 // The API judges: a provider's endpoint for a URL's host, path and query string, null where the host is not its API's, and its
-// category of a request there.
-const APIS = [{ endpoint: githubEndpoint, category: apiCategory }, { endpoint: gitlabEndpoint, category: gitlabApiCategory }];
+// category of a request there. alone: a URL the provider claims is judged by its rules alone (GitHub names its API hosts); the
+// others claim paths on any host, so each that claims a URL judges it.
+const APIS = [{ endpoint: githubEndpoint, category: apiCategory, alone: true }, { endpoint: gitlabEndpoint, category: gitlabApiCategory, alone: false }, { endpoint: giteaEndpoint, category: giteaApiCategory, alone: false }];
 
 // A request as a client sends it: method in upper case, the URL as written, the key=value fields read from its body, whether a body
 // part stays unread, its GraphQL query where the body names one, and the body's raw texts.
@@ -270,8 +272,8 @@ function target(url: string): { host: string; path: string; query: string } | nu
   }
 }
 
-// The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by the first
-// API whose endpoint its URL is. command: the whole tool command; allow: allowRemovals.
+// The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
+// API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: allowRemovals.
 export function httpCategory(program: string, args: string[], command: string, allow: boolean) {
   for (const request of CLIENTS[program]?.(args) ?? []) {
     const at = target(request.url);
@@ -283,7 +285,7 @@ export function httpCategory(program: string, args: string[], command: string, a
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' ') }, command, allow);
       if (found) return found;
-      break;
+      if (api.alone) break;
     }
   }
   return null;

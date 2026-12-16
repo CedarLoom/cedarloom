@@ -20,6 +20,11 @@ export const GL_TOKEN = 'a command that prints or changes a GitLab token or CI s
 export const GL_REMOVAL = "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)";
 export const GL_BODY = 'a GitLab issue description edit that may drop Done when items';
 export const GL_UNREAD = 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)';
+// Gitea's and Forgejo's (gitea.mts): no consent path either, so a removal or body edit needs allowRemovals.
+export const GT_ADMIN = 'a Gitea or Forgejo admin operation';
+export const GT_TOKEN = 'a command that prints or changes a Gitea or Forgejo token or a runner registration token';
+export const GT_REMOVAL = "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)";
+export const GT_BODY = 'a Gitea or Forgejo issue body edit that may drop Done when items';
 export const CONSENT = 'cl:removal-ok';
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 export const UNCAPPED = 'cl:uncapped';
@@ -33,6 +38,8 @@ export const NEXT: Record<string, string> = {
   [GL_BODY]: 'Ask the owner: they edit it on GitLab, or set allowRemovals in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
   [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
+  [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or set allowRemovals in the user config.',
+  [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or set allowRemovals in the user config.',
 };
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
