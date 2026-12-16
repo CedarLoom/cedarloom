@@ -6,8 +6,9 @@ import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:
 import { isAbsolute, join } from 'node:path';
 import { jobContainers, stopContainers } from '../providers/session/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
+import type { AccountsConfig } from '../providers/accounts/contract.mts';
+import { readAccounts } from '../providers/accounts/run.mts';
 import type { AgentUsage, Lines, WorkerAgent } from '../providers/agent/contract.mts';
-import { readUsage } from '../providers/agent/run.mts';
 
 // The most workers host.json's maxWorkers may allow, and the clamp of "auto".
 export const HARD_MAX = 64;
@@ -249,7 +250,7 @@ export const system = (name: string, args: string[]) => { const path = program(n
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: WorkerAgent[]) => AgentUsage[]; total: number; free: number; load: number; parallelism: number; diskFree: number };
-export const readings = (): Readings => {
+export const readings = (accounts?: AccountsConfig): Readings => {
   const disk = statfsSync(homedir());
   return {
     platform: process.platform,
@@ -257,7 +258,7 @@ export const readings = (): Readings => {
     vmStat: () => system('vm_stat', []),
     sysctl: () => system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']),
     procVmstat: () => readFileSync('/proc/vmstat', 'utf8'),
-    usage: readUsage,
+    usage: (agents) => readAccounts(agents, accounts),
     total: totalmem(),
     free: freemem(),
     load: loadavg()[0] ?? NaN,

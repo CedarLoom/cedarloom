@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/cedarloom.mts';
-import { closing, fold, medians, reverts, score, tokenParts, waits } from '../watcher/tasks.mts';
+import { closing, fold, medians, reverts, score, scoreParts, tokenParts, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -78,6 +78,15 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     // claim, less 60 minutes on the owner and 30 in CI); the follow-up's tokens and both jobs' calls unknown, so tokens and efficiency
     // are left out: 56 of 80.
     score: 70,
+    scoreParts: [
+      { name: 'merged', weight: 40, points: 50, maxPoints: 50, values: { outcome: 'merged' }, reason: null },
+      { name: 'firstCi', weight: 10, points: 0, maxPoints: 12.5, values: { result: 'red', rounds: 2 }, reason: 'first CI round was red' },
+      { name: 'rounds', weight: 10, points: 8.33, maxPoints: 12.5, values: { rounds: 1, followUps: 1, conflicts: 0 }, reason: '1 follow-up or conflict round' },
+      { name: 'ownerTouches', weight: 10, points: 0, maxPoints: 12.5, values: { touches: 3, ownerPhases: 2, questions: 1 }, reason: '3 owner touches' },
+      { name: 'time', weight: 10, points: 11.72, maxPoints: 12.5, values: { hours: 2.5 }, reason: '2.5 active hours to merge' },
+      { name: 'tokens', weight: 10, points: null, maxPoints: 0, values: { tokens: null, median: null }, reason: 'worker tokens unread or no kind median' },
+      { name: 'efficiency', weight: 10, points: null, maxPoints: 0, values: { failed: null, repeated: null }, reason: 'worker tool calls unread' },
+    ],
     // Of 300 minutes: queued 60, build 45 (beside the claim), CI 30, review 35, owner 60, fix 30, merge 30, and 10 in no phase.
     shares: { time: { queued: 0.2, build: 0.15, ci: 0.1, review: 0.117, owner: 0.2, wait: 0.033, fix: 0.1, merge: 0.1 }, tokens: null },
     tokens: null,
@@ -276,4 +285,64 @@ test('tasks: a revert is a commit after the merge that names the merge commit, o
     commit('z', '2026-10-30T00:00:00Z', 'Revert "chore: bump deps"'),
   ]);
   assert.deepEqual(found.map((e) => [e.pr, e.merge, e.commit, e.at]), [[11, 'aaa', 'r1a', '2026-11-02T00:00:00.000Z'], [12, 'bbb', 'r2', '2026-11-03T00:00:00.000Z'], [15, 'eee', 'r5', '2026-11-05T00:00:00.000Z']]);
+});
+
+test('tasks: task score parts: tasks --json includes each score component with points summing to score and reasons for deductions', () => {
+  const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
+  const closed = closing({
+    repo: 'o/r', issue: 12, pr: 22, state: 'merged', opened: at('10:30'), at: at('16:00'),
+    runs: [
+      { headSha: 'a', createdAt: at('10:30'), updatedAt: at('11:00'), status: 'completed', conclusion: 'failure' },
+      { headSha: 'b', createdAt: at('12:00'), updatedAt: at('12:30'), status: 'completed', conclusion: 'success' },
+    ],
+    texts: [],
+    labels: [{ event: 'labeled', label: 'needs-owner', at: at('13:00') }, { event: 'unlabeled', label: 'needs-owner', at: at('14:00') }],
+  });
+  const tok = (n) => [{ agent: 'claude', model: 'opus', account: null, subagent: false, input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
+  const events = [
+    { event: 'claimed', at: at('10:00'), repo: 'o/r', issue: 12, pr: null },
+    { event: 'ended', at: at('10:30'), repo: 'o/r', issue: 12, pr: 22, job: 'b12', kind: 'build', start: at('10:00'), exitAt: at('10:30'), active: 30, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: tok(1000), sessions: ['s1'], calls: { failed: 1, repeated: 2 } },
+    { event: 'ended', at: at('12:00'), repo: 'o/r', issue: 12, pr: 22, job: 'f12', kind: 'follow-up', start: at('11:30'), exitAt: at('12:00'), active: 30, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: tok(500), sessions: ['s2'], calls: { failed: 0, repeated: 1 } },
+    closed,
+    // A still-running task gets score null and scoreParts null.
+    { event: 'claimed', at: at('15:00'), repo: 'o/r', issue: 13, pr: null },
+  ];
+  const state = mkdtempSync(join(tmpdir(), 'tasks-parts-'));
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n'));
+  const r = spawnSync(process.execPath, [SCRIPT, '--json'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const [done, open] = JSON.parse(r.stdout);
+  assert.equal(open.score, null);
+  assert.equal(open.scoreParts, null);
+  assert.deepEqual(done.scoreParts.map((p) => p.name), ['merged', 'firstCi', 'rounds', 'ownerTouches', 'time', 'tokens', 'efficiency']);
+  assert.deepEqual(done.scoreParts.map((p) => p.weight), [40, 10, 10, 10, 10, 10, 10]);
+  const sum = done.scoreParts.reduce((s, p) => s + (p.points ?? 0), 0);
+  assert.ok(Math.abs(sum - done.score) <= 1, `sum ${sum} did not match score ${done.score}`);
+  const byName = Object.fromEntries(done.scoreParts.map((p) => [p.name, p]));
+  assert.equal(byName.merged.points, 40);
+  assert.equal(byName.merged.reason, null);
+  assert.equal(byName.firstCi.points, 0);
+  assert.equal(byName.firstCi.reason, 'first CI round was red');
+  assert.equal(byName.rounds.values.rounds, 1);
+  assert.equal(byName.rounds.reason, '1 follow-up or conflict round');
+  assert.equal(byName.ownerTouches.values.touches, 1);
+  assert.equal(byName.ownerTouches.reason, '1 owner touch');
+  assert.equal(byName.time.values.hours, 4);
+  assert.equal(byName.tokens.values.tokens, 1500);
+  assert.equal(byName.tokens.values.median, 1500);
+  assert.equal(byName.efficiency.values.failed, 1);
+  assert.equal(byName.efficiency.values.repeated, 3);
+  assert.equal(byName.efficiency.reason, '1 failed and 3 repeated tool calls');
+  // Omitted parts when CI/tokens/calls are absent scale remaining maxPoints to 100.
+  const sparse = fold([
+    { event: 'claimed', at: at('10:00'), repo: 'o/r', issue: 99, pr: null },
+    closing({ repo: 'o/r', issue: 99, pr: 199, state: 'closed', opened: at('10:10'), at: at('10:20'), runs: [], texts: [], labels: [] }),
+  ])[0];
+  const sparseParts = scoreParts(sparse, new Map(), false);
+  const sparseSum = sparseParts.reduce((s, p) => s + (p.points ?? 0), 0);
+  assert.ok(Math.abs(sparseSum - score(sparse, new Map(), false)) <= 1);
+  assert.equal(sparseParts.find((p) => p.name === 'firstCi').points, null);
+  assert.equal(sparseParts.find((p) => p.name === 'firstCi').maxPoints, 0);
+  assert.equal(sparseParts.find((p) => p.name === 'efficiency').reason, 'features.scores is off');
 });

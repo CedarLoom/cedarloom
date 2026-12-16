@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { admit, capacity, endContainers, estimate, followUpThrottle, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
 import { throttleFollowUps } from '../watcher/cedarloom.mts';
-import { readAgent } from '../providers/agent/run.mts';
+import { readAccount } from '../providers/accounts/run.mts';
 
 const GiB = 2 ** 30;
 const MiB = 2 ** 20;
@@ -282,12 +282,12 @@ test('host capacity: Claude without cswap reads the signed-in account through Cl
   const path = process.env.PATH;
   try {
     process.env.PATH = claude;
-    assert.deepEqual(await readAgent('claude'), { agent: 'claude', reader: 'claude get_usage', state: 'read', accounts: [{
+    assert.deepEqual(await readAccount('claude'), { agent: 'claude', reader: 'claude get_usage', state: 'read', accounts: [{
       agent: 'claude', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0,
       five: { pct: 72, resetsAt: 1796773200780 }, seven: { pct: 53, resetsAt: 1797080400780 }, models: { fable: { five: null, seven: { pct: 0, resetsAt: 1797080400000 } } },
     }] });
     process.env.PATH = folder();
-    assert.equal((await readAgent('claude')).state, 'unknown');
+    assert.equal((await readAccount('claude')).state, 'unknown');
   } finally { process.env.PATH = path; }
 });
 
@@ -298,10 +298,10 @@ test('host capacity: cswap whose lines cannot be read holds Claude starts and na
   let claude, threshold;
   try {
     process.env.PATH = bin;
-    claude = await readAgent('claude');
+    claude = await readAccount('claude');
     // An account's own threshold that cannot be read holds too.
     writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) echo '{"schemaVersion": 1, "settings": [{"key": "autoswitch.threshold", "value": 95}]}' ;; list) echo '{"schemaVersion": 1, "accounts": [{"number": 1, "active": true, "usageStatus": "ok", "threshold": 0}]}' ;; esac\n`);
-    threshold = await readAgent('claude');
+    threshold = await readAccount('claude');
   } finally { process.env.PATH = path; }
   assert.deepEqual(claude, { agent: 'claude', reader: 'cswap', state: 'unknown', why: 'its lines unreadable: cswap failed', hold: true });
   assert.equal(threshold.hold, true);

@@ -20,7 +20,8 @@ import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../../../core/git.mts';
 import { AGENTS, type Agent } from '../../../providers/agent/contract.mts';
 import { RISKS, type Gate, type Risk } from '../../../core/flow.mts';
-import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { readAccounts } from '../../../providers/accounts/run.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { help } from '../../../core/help.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>]...';
@@ -41,9 +42,10 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 
 // Each reviewer as a run, or as the name of a review agent the session runs as a subagent.
-function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pickReviewer>[2], skip: string[]): { runs: Run[]; agents: string[] } {
+function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pickReviewer>[2], skip: string[], accounts?: Parameters<typeof accountsMap>[0]): { runs: Run[]; agents: string[] } {
   const runs: Run[] = [];
   const agents: string[] = [];
+  const read = (list: Parameters<typeof readAccounts>[0]) => readAccounts(list, accountsMap(accounts));
   for (const r of reviewers) {
     if (!('candidates' in r)) {
       runs.push({ name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false });
@@ -52,7 +54,7 @@ function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pic
     const left = r.candidates.filter((x) => !skip.includes(x.agent));
     // A skipped session agent loses its grade row too, which pickReviewer would otherwise put first.
     const own = skip.includes(agent) ? Object.fromEntries(Object.entries(grades).filter(([a]) => a !== agent)) : grades;
-    const c = pickReviewer({ ...r, candidates: left }, agent, own);
+    const c = pickReviewer({ ...r, candidates: left }, agent, own, read);
     if (c === undefined && (skip.includes(agent) || left.length < r.candidates.length)) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')}: no candidate left past --skip ${skip.join(', ')}: no review ran`);
     if (c === null) throw new Refused(`reviewer ${r.candidates.map(described).join(' or ')} ${SANDBOXED_REVIEW}: no review ran`);
     if (c?.run && c.agent !== agent) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
@@ -99,7 +101,7 @@ async function main(): Promise<number> {
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  const { runs, agents } = plan(config.models.review, agent, config.grades, values.skip);
+  const { runs, agents } = plan(config.models.review, agent, config.grades, values.skip, config.accounts);
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });

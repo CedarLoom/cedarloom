@@ -45,7 +45,7 @@ const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 // unless allow (allowRemovals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
 // number, labels the guard cannot read, or labels copied from another issue (/copy_metadata). quoted: the text is GraphQL or JSON
 // source, where a name sits between escaped quotes, so any label set is refused.
-function quickCategory(text: string, allow: boolean, quoted = false) {
+export function quickCategory(text: string, allow: boolean, quoted = false) {
   for (const [, raw = '', args = ''] of text.matchAll(quoted ? QUOTED : QUICK)) {
     const name = raw.toLowerCase();
     if (QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) return MERGE;
