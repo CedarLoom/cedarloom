@@ -717,6 +717,7 @@ function hostAnswer(capability, operation, repo, args, data) {
     case 'create': return data.created;
     case 'pullRequestRules': return data.rules ?? { approvals: 0, threadResolution: false, checks: [] };
     case 'ruleTypes': return data.ruleTypes ?? [];
+    case 'questionRead': return data.questions?.[`${repo}#${args[1]}`] ?? new Error('gh: not found');
     default: return undefined;
   }
 }
@@ -2950,4 +2951,50 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   assert.ok(indivLog.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0/plugins/cedarloom-audit'));
   assert.ok(!indivLog.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.1.0'));
   assert.ok(!indivLog.some((l) => l.startsWith('copilot ')));
+});
+
+test('cli: todo --json attaches structured question metadata via question.mts open for owner-issue and green needs-human merge PRs, while plain todo skips questionRead', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const issue = { number: 5, title: 'Pick a plan', state: 'OPEN', body: '', url: 'https://github.com/o/r/issues/5', labels: [{ name: 'cl:needs-human' }], createdAt: '2026-01-05T00:00:00Z', updatedAt: '', closedAt: null };
+  const pr = openPr('o/r', 9, 'CLEAN');
+  const makeQuestionRead = (kind, id, n) => ({
+    repo: 'o/r',
+    kind,
+    state: 'OPEN',
+    labels: ['cl:needs-human'],
+    viewer: 'me',
+    viewerPermission: 'ADMIN',
+    needsHuman: { label: 'cl:needs-human', labelled: '2026-01-05T00:00:00Z', unlabelled: null },
+    issue: { id: `I_${n}`, url: `https://github.com/o/r/issues/${n}`, author: 'me', body: 'hi', at: '2026-01-05T00:00:00Z' },
+    comments: [{
+      id,
+      url: `https://github.com/o/r/issues/${n}#issuecomment-1`,
+      author: 'me',
+      body: 'CedarLoom follow-up question:\n\n> Ship it?\n\n- **A:** Ship now (Recommended)\n- **B:** Wait\n\n**Recommended (A):** Checks passed\n\n<!-- cedarloom: agent -->',
+      at: '2026-01-05T00:01:00Z',
+    }],
+    reviews: [],
+  });
+  fakeHost(home, hostAnswer, {
+    open: { 'o/r': [pr] },
+    heads: { 9: 'o/r' },
+    issues: { 'o/r': { 'cl:needs-human': [issue], 'cl:needs-decision': [] } },
+    questions: { 'o/r#5': makeQuestionRead('Issue', 'IC_issue5', 5), 'o/r#9': makeQuestionRead('PullRequest', 'IC_pr9', 9) },
+  });
+  const run = cli.env({ PATH: '/usr/bin:/bin' });
+
+  const plain = run('todo');
+  assert.equal(plain.status, 0, plain.stderr);
+  const plainCalls = readFileSync(join(home, 'calls.log'), 'utf8');
+  assert.doesNotMatch(plainCalls, /"questionRead"/);
+
+  const json = run('todo', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  const steps = JSON.parse(json.stdout).steps;
+  const issueStep = steps.find((s) => s.kind === 'owner-issue' && s.target === 'o/r#5');
+  const prStep = steps.find((s) => s.kind === 'merge' && s.target === 'o/r#9');
+  assert.equal(issueStep?.question?.id, 'IC_issue5');
+  assert.deepEqual(issueStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
+  assert.equal(prStep?.question?.id, 'IC_pr9');
+  assert.deepEqual(prStep?.question?.options, [{ letter: 'A', label: 'Ship now', recommended: true }, { letter: 'B', label: 'Wait' }]);
 });

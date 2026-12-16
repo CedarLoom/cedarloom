@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { gate } from './process.mts';
+import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
 import { below, configIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
 
@@ -13,8 +13,9 @@ export const ownerRepositories = (owner: string) => host<Listed[]>('repository',
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
 // end. A new kind is one entry of TODO_KINDS.
-type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number };
-type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
+type OpenQuestion = { id: string; recommended?: string; options: { letter: string; label: string; recommended?: boolean }[] };
+type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[]; unblocks?: number; question?: OpenQuestion };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]>; question?: (target: string) => Promise<OpenQuestion | null> };
 export const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 // The plugin's scripts run at most 4 at once: each is a Node process.
 const scriptGate = gate(4);
@@ -446,6 +447,7 @@ const TODO_KINDS: Kind[] = [
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     command: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? null : ['cedarloom', 'merge']; },
     page: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? pr.url : null; },
+    question: async (t) => { const [repo, , pr] = await prOf(t); return labelled(pr, (await labelsFor(repo)).needsHuman) ? readOpenQuestion(t) : null; },
   },
   {
     id: 'needs-human', targets: openPrs,
@@ -457,6 +459,7 @@ const TODO_KINDS: Kind[] = [
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [, , pr] = await prOf(t); return pr.url; },
+    question: readOpenQuestion,
   },
   {
     // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
@@ -475,8 +478,27 @@ const TODO_KINDS: Kind[] = [
       return issue.state === 'OPEN' && on.length && !issue.labels.includes(l.deferred.toLowerCase()) ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
     },
     page: async (t) => { const [, , issue] = await issueOf(t); return issue.url; },
+    question: readOpenQuestion,
   },
 ];
+
+// Best-effort read of the active structured CedarLoom question on target through the installed plugin's question.mts open.
+async function readOpenQuestion(target: string): Promise<OpenQuestion | null> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  const folder = pluginInstall()?.folder;
+  if (!m?.[1] || !REPO.test(m[1]) || !folder) return null;
+  try {
+    const repo = m[1], n = Number(m[2]);
+    const { needsHuman } = await labelsFor(repo);
+    const read = await host<Record<string, unknown>>('issues', 'questionRead', repo, repo, n, needsHuman);
+    const out = await scriptGate(() => started(process.execPath, [join(folder, 'core', 'question.mts'), 'open'], { input: JSON.stringify(read) }));
+    if (out.status !== 0 || !out.stdout.trim()) return null;
+    const parsed = JSON.parse(out.stdout) as OpenQuestion | null;
+    return isObject(parsed) && typeof parsed['id'] === 'string' && Array.isArray(parsed['options']) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 // The labels of an issue that waits for the owner.
 const ownerIssueLabels = (l: Labels) => [l.needsHuman, l.decision];
 type Issue = { title: string; state: string; labels: string[]; url: string };
@@ -524,7 +546,7 @@ async function issueOf(target: string): Promise<[string, number, Issue]> {
   return [repo, n, { title: read.title, state: read.state, url: read.url, labels: read.labels.map((l) => l.name.toLowerCase()) }];
 }
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
-export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): Promise<Step[]> {
+export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS, includeQuestions = false): Promise<Step[]> {
   const found = await Promise.all(kinds.map(async (kind): Promise<Step[]> => {
     let targets: string[];
     try { targets = await kind.targets(notRead, refresh); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); return []; }
@@ -534,7 +556,8 @@ export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KI
         if (reason === null) return [];
         const sensitive = (await kind.sensitive?.(target)) ?? [];
         const command = (await kind.command?.(target)) ?? null, page = (await kind.page?.(target)) ?? null;
-        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}) }];
+        const question = includeQuestions ? ((await kind.question?.(target)) ?? null) : null;
+        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}), ...(question ? { question } : {}) }];
       } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); return []; }
     }));
     return steps.flat();
@@ -621,7 +644,7 @@ export async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await byUnblocked(await openSteps(warn, c.refresh), warn);
+  const steps = await byUnblocked(await openSteps(warn, c.refresh, TODO_KINDS, Boolean(c.json)), warn);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
