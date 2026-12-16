@@ -1384,13 +1384,13 @@ const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
-// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's providers/agent/run.mts prints each
-// cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
-async function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
-  const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+// Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's providers/accounts/run.mts
+// prints each cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
+async function usageLinesOfAccounts(plugin: Install, line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
+  const out = await started(process.execPath, [join(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', '--provider', 'claude=cswap', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
-  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
+  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's accounts reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
   if (reading['state'] !== 'read' || !Array.isArray(reading['accounts'])) return line('usage-lines:claude', false, `claude usage lines not read: ${printable(String(reading['why']))}${reading['hold'] ? '; the watcher holds Claude starts' : ''}`);
   // Accounts by their lines, as numbers and account numbers only.
   const byLines = new Map<string, string[]>();
@@ -1414,11 +1414,11 @@ async function doctor(json: boolean) {
     if (!own) first.push(line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin agent: ${PLUGIN_AGENTS[agent].install}`));
     else first.push(line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin agent${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`));
   } catch (e) { first.push(line('plugin', false, (e as Error).message)); }
-  // cswap as the watcher reads it: on the PATH, unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
+  // Usage as the watcher reads it: on unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
   // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
   let usageOff = false;
-  try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
-  const cswap = onPath('cswap');
+  try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads accounts */ }
+  const cfgPromise = own ? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }) : undefined;
 
   const login = async () => {
     const out = await ghLogin();
@@ -1426,13 +1426,22 @@ async function doctor(json: boolean) {
   };
   const accounts = async () => {
     if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
-    if (!cswap) return [line('cswap', null, 'cswap is not on the PATH')];
-    // Only account numbers and fixed states are shown: cswap's other output can hold addresses.
-    const out = await started(cswap, ['list', '--json'], LIMITS);
-    let listed: unknown;
-    try { listed = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
-    if (out.status !== 0 || !Array.isArray(listed)) return [line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`)];
-    const relogin = listed.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
+    if (!own) return [line('cswap', null, 'plugin is not installed')];
+    let resolved: Resolved | undefined;
+    if (cfgPromise) {
+      const cfg = await cfgPromise;
+      if (cfg.status === 0) try { resolved = JSON.parse(cfg.stdout) as Resolved; } catch { /* handled below */ }
+    }
+    const claudeAccount = resolved?.accounts?.['claude'];
+    if (claudeAccount?.layer === 'user' && claudeAccount.provider === 'signed-in') return [line('cswap', null, 'accounts.claude is signed-in')];
+    const out = await started(process.execPath, [join(own.folder, 'providers', 'accounts', 'run.mts'), 'check', '--provider', 'claude=cswap', 'claude'], { timeout: 15_000, killSignal: 'SIGKILL' });
+    let checked: Doc | undefined;
+    try { checked = JSON.parse(out.stdout); } catch { /* reported below */ }
+    if (!isObject(checked)) return [line('cswap', false, out.status === 127 ? out.stderr : `accounts check exited with status ${out.status}`)];
+    if (checked['state'] === 'skipped') return [line('cswap', null, printable(String(checked['text'] ?? 'skipped')))];
+    if (checked['state'] !== 'read' || !Array.isArray(checked['accounts'])) return [line('cswap', false, printable(String(checked['text'] ?? 'cswap check failed')))];
+    const listed = checked['accounts'].filter(isObject);
+    const relogin = listed.filter((a) => LOGIN_STATES.includes(String(a['status']))).map((a) => `account ${Number(a['id'])} needs a login (${String(a['status'])})`);
     return [line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${listed.length} accounts, none needs a login`)];
   };
   const disk = () => {
@@ -1447,7 +1456,7 @@ async function doctor(json: boolean) {
     const claude = onPath('claude');
     const [cc, cfg, watching] = await Promise.all([
       claude ? started(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' },
-      started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
+      cfgPromise ?? started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
       watcherAsync('status').then((s) => { const running = s['running'] === true; return line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`); }, (e: unknown) => line('watcher', false, `watcher status not read: ${(e as Error).message}`)),
     ]);
     const have = cc.status === 0 ? versionOf(cc.stdout) : undefined;
@@ -1465,7 +1474,7 @@ async function doctor(json: boolean) {
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
       const local = Object.entries(doc.repos ?? {}).filter(([r, entry]) => !r.startsWith('//') && isObject(entry) && entry['providers'] !== undefined).map(([r]) => r);
-      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved), providerChecks(resolved, local)]);
+      const [usage, rulesets, unlisted, hosts] = await Promise.all([usageLines(plugin, resolved), rulesetChecks(repos), unlistedAgents(plugin, resolved), providerChecks(resolved, local)]);
       checks.push(...hosts, ...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
@@ -1488,21 +1497,22 @@ async function doctor(json: boolean) {
     try { each = local.length ? await configsOf(new Map(local.map((repo) => [repo, null]))) : new Map(); } catch (e) { each = new Map(local.map((repo) => [repo, e as Error])); }
     return [line('providers', true, `providers: ${shown(resolved)}`), ...[...each].map(([repo, cfg]) => (cfg instanceof Error ? line(`providers:${repo}`, false, `${repo}: providers not read: ${cfg.message.split('\n')[0]}`) : line(`providers:${repo}`, true, `${repo}: providers ${shown(cfg)}`)))];
   };
-  const usageLines = async (resolved: Resolved): Promise<Check[]> => {
+  const usageLines = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
     // A plugin older than this command prints no usage lines.
     if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
-    return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && cswap ? usageLinesOfCswap(line)
+    return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && resolved.accounts?.[agent]?.provider === 'cswap' ? usageLinesOfAccounts(plugin, line)
       : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
   };
-  // A worker agent signed in here (an active account read ok by the plugin's usage reader) but not in the user config's agents,
+  // A worker agent signed in here (an active account read ok by the plugin's accounts reader) but not in the user config's agents,
   // where no graded role runs.
-  const unlistedAgents = async (resolved: Resolved): Promise<Check[]> => {
+  const unlistedAgents = async (plugin: Install, resolved: Resolved): Promise<Check[]> => {
     // A plugin older than this command prints no agents; the plugin check names the update.
     if (usageOff || !Array.isArray(resolved.agents)) return [];
     const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
     if (!missing.length) return [];
-    const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
+    const flags = missing.flatMap((a) => (resolved.accounts?.[a]?.provider ? ['--provider', `${a}=${resolved.accounts[a].provider}`] : []));
+    const out = await started(process.execPath, [join(plugin.folder, 'providers', 'accounts', 'run.mts'), 'read', ...flags, ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
     let read: unknown;
     try { read = JSON.parse(out.stdout); } catch { /* none read: none noted */ }
     const signedIn = (Array.isArray(read) ? read : []).filter((r): r is Doc => isObject(r) && r['state'] === 'read' && Array.isArray(r['accounts'])
@@ -1975,7 +1985,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { agents: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
