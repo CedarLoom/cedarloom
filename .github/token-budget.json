@@ -21,30 +21,17 @@
       "plugins/cedarloom/providers/agent/claude-notes.md": 300,
       "plugins/cedarloom/providers/agent/codex-notes.md": 300,
       "plugins/cedarloom/providers/agent/antigravity-notes.md": 300,
-      "plugins/cedarloom/providers/agent/opencode-notes.md": 300,
-      "plugins/cedarloom/skills/audit/references/fix.md": 2500
+      "plugins/cedarloom/providers/agent/opencode-notes.md": 300
     },
     "skills": {
       "default": {
         "max": 3700
-      },
-      "plugins/cedarloom/skills/audit/SKILL.md": {
-        "max": 1600
-      },
-      "plugins/cedarloom/skills/maintain/SKILL.md": {
-        "max": 3200,
-        "readFirst": [
-          "plugins/cedarloom/skills/maintain/references/knowledge.md"
-        ]
       },
       "plugins/cedarloom/skills/setup/SKILL.md": {
         "max": 2100
       },
       "plugins/cedarloom/skills/away/SKILL.md": {
         "max": 400
-      },
-      "plugins/cedarloom/skills/spec/SKILL.md": {
-        "max": 500
       },
       "plugins/cedarloom/skills/workflow/SKILL.md": {
         "max": 3000
@@ -63,28 +50,6 @@
     "docs/agents/git-and-processes.md": 910,
     "plugins/cedarloom/instructions/worker.md": 715,
     "plugins/cedarloom/skills/setup/assets/project.md": 119,
-    "plugins/cedarloom/skills/audit/SKILL.md": 1429,
-    "plugins/cedarloom/skills/audit/references/code.md": 315,
-    "plugins/cedarloom/skills/audit/references/docs.md": 309,
-    "plugins/cedarloom/skills/audit/references/drift.md": 411,
-    "plugins/cedarloom/skills/audit/references/fix.md": 2197,
-    "plugins/cedarloom/skills/audit/references/instructions.md": 1477,
-    "plugins/cedarloom/skills/backlog/SKILL.md": 1829,
-    "plugins/cedarloom/skills/backlog/references/apply.md": 863,
-    "plugins/cedarloom/skills/backlog/references/challenge.md": 607,
-    "plugins/cedarloom/skills/backlog/references/graph.md": 550,
-    "plugins/cedarloom/skills/backlog/references/ledger.md": 902,
-    "plugins/cedarloom/skills/backlog/references/refine.md": 522,
-    "plugins/cedarloom/skills/backlog/references/verify.md": 536,
-    "plugins/cedarloom/skills/maintain/SKILL.md": 2023,
-    "plugins/cedarloom/skills/maintain/references/architecture.md": 546,
-    "plugins/cedarloom/skills/maintain/references/build.md": 288,
-    "plugins/cedarloom/skills/maintain/references/dependencies.md": 392,
-    "plugins/cedarloom/skills/maintain/references/hardening.md": 389,
-    "plugins/cedarloom/skills/maintain/references/knowledge.md": 947,
-    "plugins/cedarloom/skills/maintain/references/performance.md": 421,
-    "plugins/cedarloom/skills/maintain/references/test-audit.md": 986,
-    "plugins/cedarloom/skills/maintain/references/tools.md": 860,
     "plugins/cedarloom/skills/setup/SKILL.md": 3536,
     "plugins/cedarloom/skills/setup/references/devcontainer.md": 908,
     "plugins/cedarloom/skills/setup/assets/work.md": 120,
@@ -96,8 +61,6 @@
     "plugins/cedarloom/claude-code/agents/verify.md": 334,
     "plugins/cedarloom/skills/away/SKILL.md": 602,
     "plugins/cedarloom/skills/away/references/queue.md": 1420,
-    "plugins/cedarloom/skills/spec/SKILL.md": 564,
-    "plugins/cedarloom/skills/research/SKILL.md": 685,
     "plugins/cedarloom/skills/workflow/SKILL.md": 1000,
     "plugins/cedarloom/skills/workflow/references/critical.md": 438,
     "plugins/cedarloom/skills/workflow/references/diagnose.md": 551,

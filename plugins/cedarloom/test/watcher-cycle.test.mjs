@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { program } from '../core/git.mts';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -20,10 +21,9 @@ mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider: each job ended done, the failed one apart; the workers of /w/job-s and /w/job-e worked in those folders.
-const provider = join(root, 'provider.mjs');
-writeFileSync(provider, `const [cmd, id] = process.argv.slice(2);
+const provider = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'failed' ? 'failed' : 'done', result: null, branch: 'fix/1-x', ...(id === 'failed' ? { worktree: '/w/job-s' } : id === 'exited' ? { worktree: '/w/job-e' } : {}) } : { job: id, stopped: true, removed: true, kept: [] }));
-`);
+`, { id: 'cycle-main', provider: 'p' });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
@@ -60,7 +60,7 @@ test('watcher: a job record without a session provider leaves jobs.json with a l
 
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
   const run = { job: 'r1', sessionProvider: provider, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, agent: 'claude', model: 'sonnet' };
-  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'other', agent: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
+  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: provider, agent: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
 });
 
 test('watcher: ended active time: the ended event carries the active time and the waits per cause in minutes, overlaps counted once', () => {
@@ -91,10 +91,9 @@ test('watcher: scan temp folder: ended counts the tokens of the sessions below t
     writeFileSync(join(folder, `${session}.jsonl`), `${reply(cwd, `m-${session}`, input)}\n`);
   }
   // A provider whose worker ended done in /w/job-v with its temporary folder /w/tmp-v.
-  const temp = join(root, 'temp.mjs');
-  writeFileSync(temp, `const [cmd, id] = process.argv.slice(2);
+  const temp = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null, branch: 'fix/1-x', worktree: '/w/job-v', temp: '/w/tmp-v' } : { job: id, stopped: true, removed: true, kept: [] }));
-`);
+`, { id: 'cycle-temp', provider: 'p' });
   const [event] = poll([{ job: 'v', sessionProvider: temp, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, agent: 'claude' }]);
   const row = (reviewer, input) => ({ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer, input_tokens: input, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
   assert.deepEqual([event.sessions, event.tokens], [['v1'], [row(false, 10), row(true, 20)]]);
@@ -119,13 +118,13 @@ test('watcher: usage cap stop: a running build worker past its usage cap is stop
   // 105 tokens: input 100, output 1 weighed 5.
   writeFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ cwd: '/w/job-c', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm1', model: 'claude-opus-5-5', content: [], usage: { input_tokens: 100, output_tokens: 1 } } })}\n`);
   // A provider whose job runs in /w/job-c and that records each stop.
-  const running = join(root, 'running.mjs'), stops = join(root, 'stops.log');
+  const stops = join(root, 'stops.log');
   writeFileSync(stops, '');
-  writeFileSync(running, `import { appendFileSync } from 'node:fs';
+  const running = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 if (cmd === 'stop') appendFileSync(${JSON.stringify(stops)}, id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/job-c' } : { job: id, stopped: true, removed: true, kept: [] }));
-`);
+`, { id: 'cycle-run', provider: 'p' });
   const job = { job: 'c1', sessionProvider: running, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, agent: 'claude' };
   assert.deepEqual([poll([{ ...job, caps: { tokens: 105 } }]), readFileSync(stops, 'utf8')], [[], '']);
   const [event] = poll([{ ...job, caps: { tokens: 104 } }]);
@@ -142,14 +141,13 @@ const readyPoll = (issues, listedBody = SPEC, events = []) => {
   const starts = join(root, 'starts.jsonl'), calls = join(root, 'gh-calls.log');
   writeFileSync(starts, '');
   writeFileSync(calls, '');
-  const recording = join(root, 'recording.mjs');
-  writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
+  const recording = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 const branch = args[args.indexOf('--branch') + 1];
 if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ branch, base: args.includes('--base') ? args[args.indexOf('--base') + 1] : null, brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/')[1].split('-')[0] } : { job: args[1], status: 'running', result: null }));
-`);
+`, { id: 'cycle-rec', provider: 'p' });
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: recording, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
   const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.at, updatedAt: '2026-12-09T00:00:00Z', body: listedBody }));
@@ -261,27 +259,26 @@ test('worker loads extension plugins', () => {
     };
   };
 
+  const savedRecords = readFileSync(join(extStore, 'extensions.json'), 'utf8');
   try {
-    rmSync(extStore, { recursive: true, force: true });
     const approved = makeExt('approved-ext', true);
     const unapproved = makeExt('unapproved-ext', false);
-    writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
-      'approved-ext': approved.record,
-      'unapproved-ext': unapproved.record,
-    }));
+    const records = JSON.parse(savedRecords);
+    records['approved-ext'] = approved.record;
+    records['unapproved-ext'] = unapproved.record;
+    writeFileSync(join(extStore, 'extensions.json'), JSON.stringify(records));
 
     const runWithCap = (pluginsCap, suffix) => {
       mkdirSync(clone, { recursive: true });
       try { initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git'); } catch { /* already initialized */ }
       const startsFile = join(root, `ext-starts-${suffix}.jsonl`);
       writeFileSync(startsFile, '');
-      const capProvider = join(root, `ext-provider-${suffix}.mjs`);
-      writeFileSync(capProvider, `import { appendFileSync } from 'node:fs';
+      const capProvider = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: ${pluginsCap}, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 if (args[0] === 'start') appendFileSync(${JSON.stringify(startsFile)}, JSON.stringify(args) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-ext-' + ${JSON.stringify(suffix)} } : { job: args[1], status: 'running', result: null }));
-`);
+`, { id: `ext-cap-${suffix}`, provider: 'p' });
       writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: capProvider, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
       const issue = readyIssue(7);
       const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
@@ -353,13 +350,12 @@ done
 exec '${realGit}' "$@"
 `, { mode: 0o755 });
     const cappedCallsFile = join(root, 'capped-calls.jsonl');
-    const cappedProvider = join(root, 'capped-provider.mjs');
-    writeFileSync(cappedProvider, `import { appendFileSync } from 'node:fs';
+    const cappedProvider = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(cappedCallsFile)}, JSON.stringify(args) + '\\n');
 console.log(JSON.stringify(args[0] === 'continue' || args[0] === 'start' ? { job: 'cont-9' } : { job: args[1] ?? 'j', status: 'done', result: null }));
-`);
+`, { id: 'ext-capped', provider: 'p' });
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: cappedProvider, maxWorkers: 2, watch: { repos: { 'o/r': { path: cappedClone } } } }));
     const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:05:00Z' };
     const headJson = `{"target":{"oid":"${mainOid}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
@@ -418,7 +414,10 @@ esac
       process.env.HOME = prevHome2;
     }
   } finally {
-    rmSync(extStore, { recursive: true, force: true });
+    for (const id of ['approved-ext', 'unapproved-ext', 'ext-cap-yes', 'ext-cap-no', 'ext-cap-tampered', 'ext-capped']) {
+      rmSync(join(extStore, id), { recursive: true, force: true });
+    }
+    writeFileSync(join(extStore, 'extensions.json'), savedRecords);
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
   }
 });
