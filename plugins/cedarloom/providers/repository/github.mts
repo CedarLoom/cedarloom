@@ -6,20 +6,24 @@ import { executable } from '../../core/git.mts';
 import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
 import { AGENT_LINE } from '../../watcher/thread.mjs';
 import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
-type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
+type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');
-// A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
+// A runner of gh, or of another provider's tool, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
 // default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
 // default the caller's, either without GH_FORCE_TTY and CLICOLOR_FORCE. stderr echo: Node's own stdio, which shows gh's stderr and keeps it in the error, with stdin a pipe; a failed call throws with gh's status, stdout and stderr.
 // The child's environment without GH_FORCE_TTY and CLICOLOR_FORCE, under which gh indents and colors what --jq prints, which parsed
 // reads one line at a time.
 const plain = (env?: () => NodeJS.ProcessEnv) => ({ ...(env ? env() : process.env), GH_FORCE_TTY: undefined, CLICOLOR_FORCE: undefined });
-export const runner = ({ program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
-  const gh = file ?? ghProgram();
-  if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
-  return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+export const runner = (options: RunOptions = {}): Run => {
+  const { tool = 'gh', program: file, env, stderr = 'pipe', ...limits } = options;
+  const call = (args: string[], input?: string) => {
+    const gh = file ?? executable(tool);
+    if (!gh) throw new Error(`${tool} is in no absolute folder of PATH`);
+    const stdio = stderr === 'echo' ? { input: input ?? '' } : { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr] as ('ignore' | 'pipe' | 'inherit')[] };
+    return execFileSync(gh, args, { ...stdio, encoding: 'utf8', env: plain(env), maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+  };
+  return file ? call : Object.assign(call, { of: (other: string) => runner({ ...options, tool: other }) });
 };
 
 // gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
@@ -29,8 +33,8 @@ const RATE_WAIT_MAX = 60 * 60_000;
 
 // gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
 // paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at and
-// says whether it moved the end. A call that succeeds resets the wait.
-export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
+// says whether it moved the end. A call that succeeds resets the wait. host: whose calls they are, for those lines.
+export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now, host = 'GitHub') {
   let until = 0;
   let wait = RATE_WAIT;
   let reason = 'after a rate limit';
@@ -39,11 +43,11 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
   const hold = (at: number) => {
     if (at <= until) return false;
     until = at;
-    reason = 'to keep the GitHub budget';
+    reason = `to keep the ${host} budget`;
     return true;
   };
   const call = (...args: A) => {
-    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} ${reason}`);
+    if (paused()) throw new Error(`${host} calls paused until ${new Date(until).toISOString()} ${reason}`);
     try {
       const out = run(...args);
       wait = RATE_WAIT;
@@ -54,7 +58,7 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
         until = Math.max(until, now() + wait);
         reason = 'after a rate limit';
         wait = Math.min(wait * 2, RATE_WAIT_MAX);
-        log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
+        log(`${host} rate limit (${first}): no ${host} call until ${new Date(until).toISOString()}`);
       }
       throw e;
     }
@@ -63,7 +67,7 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
 }
 
 // The runner of a script run on its own, as gh is: 120 s, 64 MB, stdin a pipe, stderr shown.
-export const standalone = () => runner({ stderr: 'echo' });
+export const standalone = (): Run => runner({ stderr: 'echo' });
 // The watcher's runner: without the variables that point gh or git at another repository.
 const free = runner({ env: watcherEnv });
 // The GitHub calls of the running poll by kind: unchanged counts the REST calls GitHub answered 304, which its rate limit does not count.
@@ -78,7 +82,15 @@ const gate = rateGate((args: string[], input?: string) => {
   calls[args[0] === 'pr' || args[0] === 'issue' || args[1] === 'graphql' ? 'graphql' : 'rest']++;
   return free(args, input);
 }, (line) => warn(line));
-export const budget = Object.assign((args: string[], input?: string) => (args[1] === 'rate_limit' ? free(args, input) : gate(args, input)), { paused: gate.paused, why: gate.why, hold: gate.hold });
+// of: another provider's tool in the watcher, uncounted, each held by a rate gate of its own.
+// shortcut: paused() tells of GitHub's gate alone, so a step another host's rate limit stops counts as failed; ask per repository once such a provider leaves experimental.
+const gates = new Map<string, Run>();
+const of = (tool: string) => {
+  const known = gates.get(tool) ?? rateGate(runner({ tool, env: watcherEnv }), (line) => warn(line), Date.now, tool);
+  gates.set(tool, known);
+  return known;
+};
+export const budget = Object.assign((args: string[], input?: string) => (args[1] === 'rate_limit' ? free(args, input) : gate(args, input)), { paused: gate.paused, why: gate.why, hold: gate.hold, of });
 
 // Each line of a --paginate --jq that prints one JSON object per item.
 export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
@@ -191,7 +203,7 @@ const POST = (at: string) => `{author: .user.login, association: .author_associa
 const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
 
 // A GitHub repository's name: owner/repo, with no . or .. as the repository.
-export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A host as gh names it: in lower case, and a subdomain of github.com (www., ssh.) as github.com.
 const normal = (name: string) => { const lower = name.toLowerCase(); return lower.endsWith('.github.com') ? 'github.com' : lower; };
 // The host gh asks: GH_HOST, else github.com.
