@@ -2,8 +2,8 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt|podman [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
-// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt|podman [--brief-file <path>]
+// Usage: node plain.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt|podman|docker [--worktrees-beside-clone] | regenerate --repo <path> --branch <name> --merge <commit> --spec-file <path> [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] --sandbox none|srt|podman|docker [--brief-file <path>]
 // (run <output file> <cli> <worker> <sandbox> <sandbox job>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';

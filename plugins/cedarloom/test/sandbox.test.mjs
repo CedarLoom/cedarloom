@@ -966,16 +966,16 @@ echo '{"type":"result","session_id":"${SESSION}"}'
   assert.ok(filled.out.split('\n').includes(`password=${TOKENS.github}`), 'git credential fill gave no test token');
 });
 
-// A fake engine and dev container CLI in bin, each recording its argv as a JSON line in log. The engine answers each call a container
+// A fake engine of name and a dev container CLI in bin, each recording its argv as a JSON line in log. The engine answers each call a container
 // sandbox makes: the shared image is there, the tools are installed, the container runs on x86_64, and exec runs its command on this
 // host, in its --workdir, with the variables its --env options give, a bare name's value from the engine's own environment. The dev
 // container CLI reads the config it is given and starts a container of the override's workspace folder.
-function fakeEngine(bin, log) {
-  writeFileSync(join(bin, 'podman'), `#!${process.execPath}
+function fakeEngine(bin, log, name) {
+  writeFileSync(join(bin, name), `#!${process.execPath}
 const { appendFileSync } = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(log)}, JSON.stringify(['podman', ...args]) + '\\n');
+appendFileSync(${JSON.stringify(log)}, JSON.stringify([${JSON.stringify(name)}, ...args]) + '\\n');
 if (args[0] === 'inspect') console.log('image-id');
 if (args[0] === 'create') console.log('helper-id');
 if (args[0] !== 'exec') process.exit(0);
@@ -1004,11 +1004,14 @@ if (args[0] === 'up') {
 `, { mode: 0o755 });
 }
 
-test('sandbox: a container sandbox worker starts in a container of the shared image from the default branch\'s config in its clone, commits signed as the owner and pushes, gets its tokens by name only, and a repository without that config fails the run', async (t) => {
+test('sandbox: a container sandbox worker, on podman and docker, starts in a container of the shared image from the default branch\'s config in its clone, commits signed as the owner and pushes, gets its tokens by name only, and a repository without that config fails the run', async (t) => {
+  for (const engine of ['podman', 'docker']) await t.test(engine, () => containerWorker(t, engine));
+});
+async function containerWorker(t, engine) {
   const { root, clone, bin, brief, plain, sources, configHome } = setup();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const log = join(root, 'engine.log');
-  fakeEngine(bin, log);
+  fakeEngine(bin, log, engine);
   const git = gitAt(clone);
   git('config', 'user.name', 'Owner Name');
   git('config', 'user.email', 'owner@example.com');
@@ -1023,7 +1026,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const user = join(configHome, 'cedarloom', 'cedarloom.json'), dotfile = join(root, 'dotfiles.json');
   renameSync(user, dotfile);
   symlinkSync(dotfile, user);
-  const start = (branch) => plain(['start', '--repo', clone, '--branch', branch, '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'podman']);
+  const start = (branch) => plain(['start', '--repo', clone, '--branch', branch, '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', engine]);
   const dirOf = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job);
 
   // No dev container config on the default branch: the run fails, with the reason in its log.
@@ -1075,13 +1078,13 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   assert.deepEqual(override.runArgs, ['-v', 'cedarloom-tools:/cedarloom-tools:ro,nocopy']);
   // The package cache is the sandbox's own, apart from the one the user's dev containers share.
   assert.match(override.mounts[0].source, /-sandbox-packages$/);
-  const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
+  const exec = calls.find(([what, verb, , user]) => what === engine && verb === 'exec' && user === 'dev');
   assert.ok(exec.includes('--env') && exec.includes('CLAUDE_CODE_OAUTH_TOKEN') && exec.includes('GH_TOKEN'), JSON.stringify(exec));
   for (const token of Object.values(TOKENS)) assert.equal(readFileSync(log, 'utf8').includes(token), false, 'a token reached an engine argument');
   const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
   assert.match(vars, new RegExp(`^CLAUDE_CODE_OAUTH_TOKEN=${TOKENS.claude}$`, 'm'));
   assert.match(vars, new RegExp(`^GH_TOKEN=${TOKENS.github}$`, 'm'));
   assert.match(vars, /^PATH=\/cedarloom-tools\/claude-2\.1\.345-x64:\/cedarloom-tools\/gh-2\.107\.0-x64\/bin:\/cedarloom-tools\/node-24\.24\.0-x64\/bin:/m);
-  assert.match(vars, /^CEDARLOOM_SANDBOX=podman$/m);
+  assert.match(vars, new RegExp(`^CEDARLOOM_SANDBOX=${engine}$`, 'm'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'container.json'), 'utf8')), { id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' });
-});
+}

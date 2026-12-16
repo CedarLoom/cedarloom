@@ -1,5 +1,5 @@
 // The container sandbox providers: run a Claude Code worker in a container of its repository's shared dev container image
-// (devcontainer.mts) on a container engine, podman. The container starts once per job, from the default branch's dev container config
+// (devcontainer.mts) on a container engine, podman or docker. The container starts once per job, from the default branch's dev container config
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
 // checks against their SHA-256 and copies into the engine's tools volume, which the container mounts read-only, never filled from an
@@ -170,6 +170,7 @@ function provider(engine: string): SandboxProvider {
 }
 
 export const podman = provider('podman');
+export const docker = provider('docker');
 
 // The runner's engine calls, with the engine's variables alone; one that fails throws with its stderr's last line.
 const call = (spec: Spec, args: string[], input?: string) => execFileSync(spec.engine, args, { env: engineEnv(process.env), encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20 }).trim();

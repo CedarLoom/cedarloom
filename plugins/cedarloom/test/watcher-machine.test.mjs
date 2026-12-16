@@ -40,6 +40,32 @@ test('watcher machine check: with containerEngine podman, a Podman that does not
   ]);
 });
 
+test('watcher machine check: with containerEngine docker, a Podman incident ends, a Docker that does not answer opens an incident on docker info and runs no machine start', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-docker-'));
+  process.env.XDG_STATE_HOME = join(root, 'state');
+  process.env.XDG_CONFIG_HOME = join(root, 'config');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const calls = join(root, 'calls');
+  const up = join(root, 'up');
+  const script = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  script('docker', `echo "docker $*" >> '${calls}'\n[ -f '${up}' ] || exit 1`);
+  script('podman', `echo "podman $*" >> '${calls}'`);
+  for (const name of ['osascript', 'notify-send']) script(name, 'exit 0');
+  process.env.PATH = `${bin}:${process.env.PATH}`;
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ containerEngine: 'docker' }));
+  const { checkMachine } = await import('../watcher/cedarloom.mts');
+  // An incident Podman left open, before containerEngine named Docker, ends.
+  const machine = { incident: { reading: { check: 'Podman VM disk', ok: false, value: '97% used', command: 'podman machine list, then podman machine ssh <running machine> df -h /' }, started: true } };
+  await checkMachine(machine);
+  assert.deepEqual(machine.incident?.reading, { check: 'Docker answers', ok: false, value: 'exit 1', command: 'docker info' });
+  writeFileSync(up, '');
+  await checkMachine(machine);
+  assert.equal(machine.incident, null);
+  assert.equal(readFileSync(calls, 'utf8').includes('podman'), false);
+});
+
 test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a machine incident, none without the key; a failed ping is logged without the URL', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-heartbeat-'));
   process.env.XDG_STATE_HOME = join(root, 'state');

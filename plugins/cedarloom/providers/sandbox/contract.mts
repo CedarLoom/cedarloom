@@ -1,8 +1,8 @@
 // The sandbox providers (docs/decisions/0009-providers-by-capability.md): what a plain session worker's agent CLI runs inside. none runs
-// it as it is; srt runs it under the pinned srt (@anthropic-ai/sandbox-runtime); podman runs it in a container of the repository's
-// shared dev container image (container.mts). devcontainer.mts beside this file is the shared dev container image script, no provider
+// it as it is; srt runs it under the pinned srt (@anthropic-ai/sandbox-runtime); podman and docker run it in a container of the
+// repository's shared dev container image (container.mts). devcontainer.mts beside this file is the shared dev container image script, no provider
 // of this contract.
-import { podman } from './container.mts';
+import { docker, podman } from './container.mts';
 import { none } from './none.mts';
 import { srt } from './srt.mts';
 
@@ -31,8 +31,8 @@ export type Tokens = { claude: string; providers: Record<string, string> };
 // to build, so it starts in the worker's run.
 export type SandboxProvider = { name: string; engine?: string; excluded?: string[]; remove?: (dir: string) => void; check: (writable: string[]) => { refused: string } | { program?: string }; wrap: (command: Command, job: SandboxJob, tokens?: Tokens) => Command; reach?: (env: NodeJS.ProcessEnv, programs: string[], configHome: string) => string[]; proxied?: (job: SandboxJob) => boolean };
 
-export const SANDBOXES = ['none', 'srt', 'podman'];
-const PROVIDERS: Record<string, SandboxProvider> = { none, srt, podman };
+export const SANDBOXES = ['none', 'srt', 'podman', 'docker'];
+const PROVIDERS: Record<string, SandboxProvider> = { none, srt, podman, docker };
 // The sandboxes that run a worker in a container, which sandboxNetwork applies to.
 export const CONTAINER_SANDBOXES = SANDBOXES.filter((name) => PROVIDERS[name]?.engine);
 // The provider of a configured name; throws on a name it does not know.

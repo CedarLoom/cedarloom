@@ -9,13 +9,14 @@ import { sandbox } from '../providers/sandbox/contract.mts';
 import { jobContainers, program, removeContainers, stopContainers } from '../providers/session/plain.mts';
 import { gitAt, initRepo } from './git-repo.mjs';
 
-// The container sandbox against a real engine: the shared image of a pinned config, the pinned tools downloaded into the engine's
+// The container sandbox against a real engine, Podman here and Docker Engine in CI's devcontainer.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, gh and Node.js the
 // first time, starts a container of its own and removes it; the tools volume and the shared image stay for the next run. It runs only when asked, and alone:
 // the plugin test env puts stub engines on PATH.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/container-engine.test.mjs';
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const IMAGE = 'docker.io/library/buildpack-deps:bookworm-scm';
 
 test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js run in the job\'s container from the read-only tools volume, the brief is read-only, a second run reuses the container, and stop and cleanup reach it', { skip, timeout: 900_000 }, () => {
   const box = sandbox(ENGINE);
@@ -27,7 +28,10 @@ test('container sandbox on a real engine: the pinned Claude Code, gh and Node.js
     const seed = join(root, 'seed');
     mkdirSync(join(seed, '.devcontainer'), { recursive: true });
     const seedGit = initRepo(seed);
-    writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), '{ "image": "docker.io/library/buildpack-deps:bookworm-scm" }\n');
+    // The container runs as the user CEDARLOOM_ENGINE_TEST_USER names, where set (the Docker CI step: on Docker Engine, which runs as
+    // root, the container's root would leave files the runner cannot remove).
+    const user = process.env.CEDARLOOM_ENGINE_TEST_USER;
+    writeFileSync(join(seed, '.devcontainer', 'devcontainer.json'), JSON.stringify({ image: IMAGE, ...(user ? { containerUser: user, remoteUser: user, updateRemoteUserUID: false } : {}) }));
     seedGit('add', '-A');
     seedGit('commit', '-qm', 'dev container');
     const clone = join(root, 'clone');
