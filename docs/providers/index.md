@@ -11,7 +11,11 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | Provider | Status | Repository | Issues | Self-hosted |
 |---|---|---|---|---|
 | GitHub | supported | `github` | `github` | GitHub Enterprise Server through gh's `GH_HOST`; the watcher's links still name github.com |
-| [GitLab](#gitlab) | experimental | `gitlab` | none | GitLab Self-Managed and Dedicated through `GITLAB_HOST` |
+| [Linear](#linear) | experimental | none | `linear` | cloud only (`api.linear.app`); `LINEAR_HOST` overrides the API host |
+| [Jira](#jira) | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
+| [GitLab](#gitlab) | experimental | `gitlab` | `gitlab` | GitLab Self-Managed and Dedicated through `GITLAB_HOST` (default `gitlab.com`) and `GITLAB_SUBFOLDER` |
+| [Gitea and Forgejo](#gitea-and-forgejo) | experimental | none | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
+| [Azure DevOps](#azure-devops) | experimental | none | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -39,21 +43,68 @@ The user config's `providers` key picks the repository provider and the issue pr
 
 `cedarloom config set --scope local providers.issues github`, run in the clone, writes the repository's entry. Without the key both are `github`.
 
+## Linear
+
+The `linear` issue provider (`experimental`, guarded) talks to Linear's GraphQL API at `api.linear.app` (override with `LINEAR_HOST`). Set `LINEAR_API_KEY` to a personal API key or OAuth token, or configure `workers.tokens.linear` for sandboxed workers.
+
+Use the Linear team key (for example `ENG`) as the repository identifier; issues resolve as `<TEAM>-<n>`. Workflow state types `completed` and `canceled` map to `CLOSED` and all others to `OPEN`. Duplicates use `duplicate` relations, blockers use `blocks` relations, events come from issue history, and closing pull requests come from GitHub attachments. Linear has no native pull requests, so `commentPullRequest` throws. Watcher repositories currently require `owner/repo` and do not yet map a separate team key; list trusted Linear accounts in `trustedAuthors` because non-admin commenters report `association: 'NONE'`.
+
+```sh
+cedarloom config set --scope local providers.issues linear
+```
+
+## Jira
+
+The `jira` issue provider (`experimental`, guarded) talks to Jira Cloud (`/rest/api/3`, Atlassian Document Format converted both ways) when `JIRA_URL` names an `*.atlassian.net` host, and Jira Data Center (`/rest/api/2`, Markdown/text bodies) for any other base URL. Set `JIRA_URL` to your site URL and `JIRA_API_TOKEN` (or `workers.tokens.jira` in the sandbox); on Cloud also set `JIRA_EMAIL` for Basic authentication (Data Center sends a Bearer token).
+
+Use the Jira project key (for example `PROJ`) as the repository identifier; issues resolve as `<PROJ>-<n>`. Lists use JQL search, closing picks a Done-category transition with a resolution, `Blocks` and `Duplicate` issue links handle blockers and duplicates, events come from the issue changelog, and closing pull requests come from remote links whose title or branch names the issue key. Jira creates labels on the fly and has no native pull requests, so `createLabel` is a no-op and `commentPullRequest` throws. Watcher repositories currently require `owner/repo` and do not yet map a separate project key; list trusted Jira accounts in `trustedAuthors` because unverified commenters report `association: 'NONE'`.
+
+```sh
+cedarloom config set --scope local providers.issues jira
+```
+
 ## GitLab
 
-The `gitlab` repository provider reads and merges merge requests through [`glab`](https://docs.gitlab.com/cli/), GitLab's CLI, as `glab api` calls.
+The `gitlab` repository provider (`experimental`, guarded) reads and merges merge requests through [`glab`](https://docs.gitlab.com/cli/), GitLab's CLI, as `glab api` calls. The `gitlab` issue provider (`experimental`, guarded) talks to GitLab's REST API v4 (`/api/v4`) on `gitlab.com` or the host `GITLAB_HOST` names.
 
-1. Install `glab` and log in as the account the watcher acts as: `glab auth login`, with `--hostname <host>` for your own instance. The token needs the `api` scope, and the account a role that may push and merge.
+1. Install `glab` and log in as the account the watcher acts as: `glab auth login`, with `--hostname <host>` for your own instance. Set `GITLAB_TOKEN` to a personal, project or group access token with `api` scope (or configure `workers.tokens.gitlab` for sandboxed workers), and give the account a role that may push and merge.
 2. For an instance other than gitlab.com, set `GITLAB_HOST` in the environment the watcher's service is installed from: its host (`gitlab.example.com`) or its base URL (`https://example.com/gitlab`). Where the instance lives under a subpath (such as `/gitlab`), also set `GITLAB_SUBFOLDER=gitlab` (or run `glab config set subfolder gitlab --host example.com -g`) so `glab api` routes under that prefix.
-3. Pick the provider for the repository: `cedarloom config set --scope local providers.repository gitlab`, run in the clone.
+3. Pick the providers for the repository in the clone:
+
+```sh
+cedarloom config set --scope local providers.repository gitlab
+cedarloom config set --scope local providers.issues gitlab
+```
 
 How it maps GitLab:
 
-- A repository is `group/project`. A project in a subgroup is not supported.
+- A repository is `group/project`. A project in a subgroup is not supported by the repository provider.
 - A pipeline is a CI run and each of its jobs a check, beside the commit statuses other tools set. A failed job with `allow_failure` is neutral; a manual job that blocks its pipeline needs an action.
 - A merge is a squash merge pinned to the checked head (`sha`). The provider never asks GitLab to merge later (`auto_merge`).
 - A merge request discussion is a review thread. An approval counts for a head only when it came after that head was pushed. GitLab requests reviews of users, not of groups.
 - A line of a description or reply that starts with a [quick action](https://docs.gitlab.com/user/project/quick_actions/), such as `/merge`, is escaped, so GitLab shows it and does not run it.
 - A project with merge trains gets no merge from the watcher: the provider does not add a merge request to a train.
 - Vulnerabilities need GitLab Ultimate. Below it the provider reports none.
+- For issues, closing and reopening use `state_event`, duplicates post the `/duplicate` quick action, closing merge requests come from `closed_by`, blockers use `is_blocked_by` issue links, and events combine `resource_label_events` and `resource_state_events`. Unverified commenters report `association: 'NONE'`, so list trusted GitLab accounts in `trustedAuthors`.
 - The guard refuses the owner's steps on GitLab ([GitLab](../plugins/github.md#gitlab)). The `srt` [sandbox](sandbox.md) sets git's login up for GitHub alone, so a sandboxed worker cannot push to GitLab.
+
+## Gitea and Forgejo
+
+The `gitea` and `forgejo` issue providers (`experimental`, guarded) share one implementation over the `/api/v1` REST API. Set `GITEA_HOST` and `GITEA_TOKEN` for Gitea (default host `gitea.com`), or `FORGEJO_HOST` and `FORGEJO_TOKEN` for Forgejo (default host `codeberg.org`); sandboxed workers read `workers.tokens.gitea` or `workers.tokens.forgejo`.
+
+Use `owner/repo` as the repository identifier. Blockers use `/dependencies`, events and closing pull requests come from `/timeline`, duplicates add the `duplicate` label and close the issue, and label removal deletes by label id. Non-owner commenters report `association: 'NONE'`, so list trusted accounts in `trustedAuthors`.
+
+```sh
+cedarloom config set --scope local providers.issues gitea
+cedarloom config set --scope local providers.issues forgejo
+```
+
+## Azure DevOps
+
+The `azure` issue provider (`experimental`, guarded) talks to Azure Boards over the REST API (`_apis/wit`, `api-version=7.1`) on Azure DevOps Services (`dev.azure.com`) or an Azure DevOps Server collection URL set in `AZURE_DEVOPS_ORG_URL`. Set `AZURE_DEVOPS_EXT_PAT` to a personal access token with Work Items (and Code for pull request comments) scope, or configure `workers.tokens.azure` for sandboxed workers.
+
+Use `org/project/repo` (or `project/repo` / `project` when `AZURE_DEVOPS_ORG_URL` names the organization or collection) as the repository identifier. Lists run WIQL queries followed by `workitemsbatch`, labels map to `System.Tags` (`createLabel` is a no-op since tags are created on assignment), blockers use `Predecessor` (`System.LinkTypes.Dependency-Reverse`) relations, duplicates add a `System.LinkTypes.Duplicate-Reverse` (`Duplicate Of`) relation and close the work item, events come from `/updates`, and closing pull requests come from `ArtifactLink` pull request links. Unverified commenters report `association: 'NONE'`, so list trusted Azure DevOps accounts in `trustedAuthors`.
+
+```sh
+cedarloom config set --scope local providers.issues azure
+```

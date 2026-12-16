@@ -1,15 +1,29 @@
 // The issue providers (docs/decisions/0009-providers-by-capability.md): issues, their labels and comments, their events and timelines,
-// and the issues that block one. GitHub, in github.mts beside this file, is the one implementation, which ISSUE_PROVIDERS lists for
-// the registry. A repository is the repository provider's path (providers/repository/contract.mts). GitHub serves a pull request's
-// comments and labels as its issue's: the label, comment, event and timeline operations take a pull request's number too. With
-// cached, a read goes by a conditional request, which a 304 answer, uncounted by GitHub, serves. Each operation throws the runner's
-// error, with gh's stderr, on a failed call. A state is OPEN or CLOSED.
-import type { HostedProvider } from '../../core/registry.mts';
-import { GH_ENV } from '../repository/contract.mts';
+// and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
+// gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
+// org/project/repo). GitHub, GitLab, Gitea/Forgejo and Azure DevOps also support commentPullRequest; Linear and Jira throw on it. With
+// cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
+// missing labels or resources. A state is OPEN or CLOSED.
+import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import { GH_ENV, GL_ENV } from '../repository/contract.mts';
+
+export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
+export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', config: ['JIRA_EMAIL'], repo: [] };
+export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
+export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
 // of its CLI.
-export const ISSUE_PROVIDERS: Record<string, HostedProvider> = { github: { experimental: false, guarded: true, env: GH_ENV } };
+export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
+  github: { experimental: false, guarded: true, env: GH_ENV },
+  linear: { experimental: true, guarded: true, env: LINEAR_ENV },
+  jira: { experimental: true, guarded: true, env: JIRA_ENV },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV },
+};
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the
 // author's tie to the repository (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ...); body: '' for none; at: when it was written, an
@@ -36,8 +50,8 @@ export type Blocker = { repo: string; number: number; state: string };
 export type ClosingPullRequest = { number: number; state: string; headRefName: string; headRefOid: string; isCrossRepository: boolean };
 
 // An issue's or pull request's label names and its newest 50 label additions, oldest first, each with the label as it is now
-// (labelUpdatedAt: the label's last change, so a label renamed since shows its new name), when it was added and by whom (null: a
-// deleted account).
+// (labelUpdatedAt: the label's last change, or '9999-12-31T23:59:59.000Z' when the provider cannot verify label renames so
+// cap-unlock checks fail closed), when it was added and by whom (null: a deleted account).
 export type LabelHistory = { labels: string[]; added: { label: string; labelUpdatedAt: string; at: string; actor: string | null }[] };
 
 // Every issue of a repository in a state for a backlog inventory: viewerPermission (ADMIN, MAINTAIN, WRITE, TRIAGE, READ; null
