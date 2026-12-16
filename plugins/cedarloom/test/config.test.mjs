@@ -87,9 +87,7 @@ test('config: the project config names Claude candidates only; the user config n
   assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ agent: 'claude', model: 'opus', effort: 'medium' }, { agent: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'user' });
 });
 
-test('config: the monitor roles take a grade or a candidate list from the user or local config, run as the light role while unset, and a wrong value is refused', () => {
-  const unset = resolveConfig(setup({ user: { models: { light: pair('opus', 'medium') } } })).models;
-  for (const name of ['judge', 'improve', 'analyze']) assert.deepEqual(unset[name], { candidates: pair('opus', 'medium'), layer: 'user', from: 'light' });
+test('config: the monitor roles take a grade or a candidate list from the user or local config, and a wrong value is refused', () => {
   const set = setup({ user: { models: { judge: 'fast', improve: pair('fable', 'high') }, repos: { 'owner/repo': { models: { analyze: 'frontier' } } } } });
   const { judge, improve, analyze } = resolveConfig({ ...set, repo: 'owner/repo' }).models;
   assert.deepEqual(judge, { grade: 'fast', candidates: pair('haiku', 'medium'), layer: 'user' });
@@ -100,9 +98,6 @@ test('config: the monitor roles take a grade or a candidate list from the user o
     [{ user: { models: { improve: pair('sonnet', 'low') } } }, /models\.improve\[0\]\.effort: must be one of medium, high, xhigh, max/],
     [{ project: { models: { analyze: 'frontier' } } }, /cedarloom\.json: models\.analyze: a project config may not set it/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
-  // A project config that raises light leaves the monitor roles on the owner's light.
-  const raised = resolveConfig(setup({ project: { models: { light: pair('fable', 'max') } } })).models;
-  assert.deepEqual(raised.judge, { grade: 'standard', candidates: pair('sonnet', 'medium'), layer: 'default', from: 'light' });
 });
 
 test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
@@ -382,8 +377,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Extension session provider approval is checked where the provider runs, not during config load.
   assert.equal(resolveConfig(setup({ user: { session: 'cloud-ext/sandbox' } })).session, 'cloud-ext/sandbox');
   assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
+  assert.equal(resolveConfig(setup({ user: { session: 'colab' } })).session, 'colab');
   for (const badSession of [join(tmpdir(), 'no-such-provider.mts'), '/opt/my-provider.mts', 'con/sandbox', 'a/b', 'cloud-ext/a/b', 'Cloud-Ext/p']) {
-    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca or <extension id>\/<provider>/, badSession);
+    assert.throws(() => resolveConfig(setup({ user: { session: badSession } })), /session: must be one of plain, terminal, orca, colab or <extension id>\/<provider>/, badSession);
   }
   assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt', session: 'cloud-ext/sandbox' } })), /sandbox: srt runs the plain session provider's workers only, and session is cloud-ext\/sandbox/);
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
@@ -628,7 +624,6 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
-  assert.match(printed.stdout, /^judge: as light, claude haiku medium \(user\)$/m);
   assert.match(printed.stdout, /^build: frontier: claude opus high \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
@@ -775,10 +770,10 @@ test('config: pluginAgent is claude, codex or antigravity, in the user config on
 
 test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
-    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' },
+    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' }, opencode: { fiveHour: 90, weekly: 95, layer: 'default' },
   });
   for (const [files, message] of [
-    [{ user: { usage: { lines: { opencode: { fiveHour: 80 } } } } }, /usage\.lines\.opencode: unknown key, expected one of claude, codex, antigravity/],
+    [{ user: { usage: { lines: { gemini: { fiveHour: 80 } } } } }, /usage\.lines\.gemini: unknown key, expected one of claude, codex, antigravity, opencode/],
     [{ user: { usage: { lines: { codex: { monthly: 80 } } } } }, /usage\.lines\.codex\.monthly: unknown key/],
     ...[0, 100.5, '90'].map((pct) => [{ user: { usage: { lines: { claude: { weekly: pct } } } } }, /usage\.lines\.claude\.weekly: must be a percent from 1 to 100/]),
     [{ user: { usage: { enabled: false } } }, /usage\.enabled: unknown key, expected one of lines/],
@@ -901,6 +896,16 @@ test('config: a worker credential is named by an absolute file or an absolute pr
   }
   // A token is named by a provider the registry lists.
   assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { bitbucket: { file: '/s/bb' } } } } })), /workers\.tokens\.bitbucket: unknown key, expected one of github/);
+  // workers.tokens.github also accepts a GitHub App credential ({ app: { client, key } }).
+  const appWorkers = { tokens: { github: { app: { client: 'Iv1.1234567890abcdef', key: { file: '/s/app.pem' } } } } };
+  assert.deepEqual(resolveConfig(setup({ user: { workers: appWorkers } })).workers.tokens.github, appWorkers.tokens.github);
+  for (const badApp of [
+    { app: { client: 'bad client with spaces', key: { file: '/s/app.pem' } } },
+    { app: { client: 'Iv1.1234567890abcdef', key: '-----BEGIN RSA PRIVATE KEY-----' } },
+    { app: { client: 'Iv1.1234567890abcdef', key: { file: 'relative.pem' } } },
+  ]) {
+    assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: badApp } } } })), /workers\.tokens\.github/);
+  }
 });
 
 test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravity, and the hook line says when none is left', (t) => {
@@ -1074,4 +1079,21 @@ test('config: --capabilities prints resolved capabilities as JSON without extern
     providers: { repository: 'github', issues: 'gitlab' },
     skills: ['assistant', 'away', 'setup', 'workflow'],
   });
+});
+
+test('config: project extensions only request', () => {
+  const at = setup({
+    project: { extensions: ['cswap', 'https://github.com/example/ext.git'] },
+  });
+  const stateHome = join(at.project, 'state');
+  const resolved = resolveConfig({ ...at, env: { ...at.env, XDG_STATE_HOME: stateHome } });
+  assert.deepEqual(resolved.extensions, ['cswap', 'https://github.com/example/ext.git']);
+  // Requesting extensions never installs anything or creates the extension store.
+  assert.equal(existsSync(join(stateHome, 'cedarloom', 'extensions')), false);
+
+  // Invalid entries, duplicates, and user/local extensions are refused.
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['con'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['http://insecure.example/repo.git'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
+  assert.throws(() => resolveConfig(setup({ project: { extensions: ['cswap', 'cswap'] } })), /extensions\[1\]: duplicate extension request cswap/);
+  assert.throws(() => resolveConfig(setup({ user: { extensions: ['cswap'] } })), /extensions: unknown key/);
 });

@@ -142,5 +142,5 @@ test('terminal provider: capabilities reports plugins and needsYou for claude on
   assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true });
   assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false });
   assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false });
-  assert.equal(cap('--agent', 'opencode').status, 2);
+  assert.equal(cap('--agent', 'gemini').status, 2);
 });

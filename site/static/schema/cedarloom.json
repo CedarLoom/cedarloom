@@ -462,6 +462,12 @@
       "description": "The watcher's limits for this repository. A red default branch's fix, a security alert fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
       "examples": [{ "maxWorkers": 1, "maxOpenPullRequests": 1 }]
     },
+    "extensions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Extensions this repository requests, each as a catalog id or git URL. CedarLoom never installs or approves them; doctor and setup report the missing or unapproved ones with their Directory ratings.",
+      "examples": [["cswap", "https://github.com/example/ext.git"]]
+    },
     "schedules": {
       "type": "object",
       "additionalProperties": false,

@@ -196,7 +196,7 @@ srt narrows what a worker reads, writes and connects to, through macOS's Seatbel
 
 ## The container sandboxes
 
-With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). Its worktree is a clone of its own, as under srt.
+With `"sandbox": "podman"` or `"docker"` a Claude Code, Codex or Antigravity worker runs in a container of the repository's [shared dev container image](session.md#shared-dev-container-image), on that engine. It uses [the keys](#the-keys) the srt backend uses, a Codex worker `workers.codexToken` and an Antigravity worker `workers.antigravityToken` in place of `workers.claudeToken`, and is refused for the same reasons ([When a worker starts](#when-a-worker-starts)). An OpenCode worker, with no key of its own here, is refused. Its worktree is a clone of its own, as under srt.
 
 A Codex worker signs in with an OpenAI API key, which OpenAI bills per use at API rates, not with your ChatGPT login: parallel workers on one login file would break each other's sign-in and yours. Create a key for workers alone in the OpenAI platform and keep it as [Set them up](#set-them-up) says.
 

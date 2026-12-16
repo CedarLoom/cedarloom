@@ -44,6 +44,20 @@ const LIVE_SKIP = !SRT && !LIVE ? 'srt is not installed: install @anthropic-ai/s
 const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file));
 const listening = (pid) => spawnSync(LSOF, ['-a', '-p', String(pid), '-iTCP', '-sTCP:LISTEN', '-n', '-P', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').filter((line) => line.startsWith('n')).map((line) => line.slice(1));
 // A file's text once it is there, waited for up to 30 seconds; null if it never comes.
+// Removes a test's root once each job's detached runner it started has ended with its process group, killed after 30 s: a runner
+// still writes in the job folder after the result a test waits for, and a removal racing it fails with ENOTEMPTY.
+async function removeRoot(root) {
+  const jobs = join(root, 'state', 'cedarloom', 'session', 'plain');
+  for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
+    let pid;
+    try { ({ pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'))); } catch { continue; }
+    const alive = () => { try { process.kill(-pid, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 300 && alive(); i++) await new Promise((done) => setTimeout(done, 100));
+    if (alive()) process.kill(-pid, 'SIGKILL');
+  }
+  rmSync(root, { recursive: true, force: true });
+}
+
 async function waitFor(file) {
   for (let i = 0; i < 300; i++) {
     try { return readFileSync(file, 'utf8'); } catch { await new Promise((done) => setTimeout(done, 100)); }
@@ -1014,7 +1028,7 @@ test('sandbox: a container sandbox worker, on podman and docker, starts in a con
 });
 async function containerWorker(t, engine) {
   const { root, clone, bin, brief, plain, sources, configHome } = setup();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeRoot(root));
   const log = join(root, 'engine.log');
   fakeEngine(bin, log, engine);
   const git = gitAt(clone);
@@ -1096,7 +1110,7 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
 
 test('sandbox: container sandbox agents: a Codex worker is refused without workers.codexToken, and with it runs its pinned CLI on its key by name, without its own sandbox, with CedarLoom in its CODEX_HOME, and commits', async (t) => {
   const { root, clone, bin, brief, plain, secrets, sources, configHome } = setup();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeRoot(root));
   const log = join(root, 'engine.log');
   fakeEngine(bin, log, 'podman');
   const git = gitAt(clone);
@@ -1159,7 +1173,7 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
 
 test('sandbox: container sandbox antigravity: an Antigravity worker is refused without workers.antigravityToken, and with it runs its pinned CLI on the Gemini API by its key by name, without its own sandbox, with CedarLoom as its global plugin, and commits', async (t) => {
   const { root, clone, bin, brief, plain, path, secrets, sources, configHome } = setup();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => removeRoot(root));
   const log = join(root, 'engine.log');
   fakeEngine(bin, log, 'podman');
   const git = gitAt(clone);
@@ -1190,6 +1204,13 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const refused = start();
   assert.equal(refused.status, 3, refused.stderr);
   assert.match(refused.stderr, /^refused start: podman: workers\.antigravityToken is not set in the user config/);
+  // An agent without a key of its own, OpenCode, is refused before any credential is read.
+  writeFileSync(join(bin, 'opencode'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  mkdirSync(join(configHome, 'opencode'), { recursive: true });
+  writeFileSync(join(configHome, 'opencode', 'opencode.json'), JSON.stringify({ plugins: [fileURLToPath(new URL('..', import.meta.url))] }));
+  const openCode = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'opencode', '--permission-mode', 'auto', '--sandbox', 'podman']);
+  assert.equal(openCode.status, 3, openCode.stderr);
+  assert.match(openCode.stderr, /^refused start: podman: runs no opencode worker/);
 
   const key = 'test-gemini-key-XYZ';
   writeFileSync(join(secrets, 'gemini'), `${key}\n`, { mode: 0o600 });
