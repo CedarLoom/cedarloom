@@ -395,6 +395,9 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   // A conflict follow-up names the head, and whether it was green; one that rides along in a counted follow-up does not.
   assert.deepEqual(step(decide(pr({ ...owned, mergeable: 'CONFLICTING' }), ctx(main))), ['follow-up', `a merge conflict with main on the green head ${HEAD}`]);
   assert.deepEqual(decide(pr({ ...red, mergeable: 'CONFLICTING' }), ctx(main)).reasons, ['CI red: checks', 'a merge conflict with main']);
+  // Commit statuses alone make no green head: a head pushed while it conflicted ran no pull request workflow.
+  const status = { ...run('review', 'SUCCESS'), workflow: null };
+  assert.deepEqual(step(decide(pr({ mergeable: 'CONFLICTING', checks: [status] }), ctx(main))), ['follow-up', `a merge conflict with main on the head ${HEAD}`]);
   // Two follow-ups reached the cap. Then the base moved under the green head e…e, merged in at 12:00, and the merge is red.
   const count = (n, at) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'b'.repeat(40)}: CI red: lint. A worker is on it.${AGENT}`, at);
   const two = [count(1, '2026-12-01T10:00:00Z'), count(2, '2026-12-01T11:00:00Z')];
@@ -408,6 +411,9 @@ test('watch: a cl:needs-human pull request gets a follow-up for a red check or a
   const three = [...two, green, count(1, '2026-12-01T13:00:00Z')];
   assert.deepEqual(step(decide(pr(red), ctx({ texts: three }))), ['follow-up', 2]);
   assert.deepEqual(step(decide(pr(red), ctx({ texts: [...three, count(2, '2026-12-01T14:00:00Z')] }))), ['needs-human', '2 follow-ups ran and still CI red: checks']);
+  // A conflict with another base counts toward the 2 as before: a follow-up that left the head stops it.
+  const stacked = pr({ baseRefName: 'develop', mergeable: 'CONFLICTING' });
+  assert.deepEqual(step(decide(stacked, ctx({ texts: [say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: a merge conflict with develop. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z')] }))), ['needs-human', `a follow-up left the head at ${HEAD}`]);
   // A change request keeps the whole count.
   const asks = say('owner', 'OWNER', 'rename foo', '2026-12-01T12:30:00Z');
   assert.deepEqual(step(decide(pr(red), ctx({ texts: [...two, green, asks] }))), ['needs-human', '2 follow-ups ran and still CI red: checks; 1 trusted review text(s) asking for changes']);

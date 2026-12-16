@@ -224,7 +224,7 @@ export const WORKTREE_MINUTES = 30;
 export const releaseComment = (hours: number, worktree: boolean, session: string, needsHuman: string) => {
   const quiet = worktree ? `no process in its branch's worktree on the watcher's machine and no push, comment or review for ${WORKTREE_MINUTES} minutes` : `no push, comment or review for ${hours} hours`;
   const hold = worktree ? 'keep a process working in that worktree' : `push, comment or review at least every ${hours} hours`;
-  return `${RELEASED} it had \`${session}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on, so never while it has \`${needsHuman}\`. To hold it while you work on it, add \`${session}\` again and ${hold}.`;
+  return `${RELEASED} it had \`${session}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up from now on, and merges it by its usual rules once it has no \`${needsHuman}\`. To hold it while you work on it, add \`${session}\` again and ${hold}.`;
 };
 
 // The comment for a follow-up on review threads that waits for room, or null: one for other reasons gets none, and a head with this
@@ -562,11 +562,12 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // A conflict on a green head came from the base moving under it. From the first conflict follow-up on the newest green head (the
   // head itself while it is green, from now where none named it yet), a red check or a merge conflict alone counts only the
   // follow-ups since: the pull request gets them again, while its own changes failing again stop.
-  const green = checks.length > 0 && checks.every((x) => x.state === 'green');
+  // A head pushed while it conflicted ran no pull request workflow, so commit statuses alone make no green head.
+  const green = checks.length > 0 && checks.every((x) => x.state === 'green') && pr.checks.some((x) => x.workflow !== null && x.conclusion === 'SUCCESS');
   const named = conflicts.flatMap((t) => { const m = t.body.match(NAMED_HEAD); return m?.[2] ? [{ head: m[2], green: !!m[1], at: Date.parse(t.at) }] : []; }).sort((a, b) => a.at - b.at);
   const newest = green ? pr.headRefOid : named.findLast((g) => g.green)?.head;
   const restart = named.find((g) => g.head === newest)?.at ?? Infinity;
-  const moved = reasons.every((r) => r.startsWith('CI red') || r.startsWith('a merge conflict'));
+  const moved = reasons.every((r) => r.startsWith('CI red') || conflict.includes(r));
   const fresh = (list: Text[]) => (moved && newest !== undefined ? list.filter((t) => !(Date.parse(t.at) < restart)) : list);
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
@@ -608,7 +609,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
     if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: on, failed: [], texts: [] };
     // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all.
-    if (!owner && bypass && (capped ? workers === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner && bypass && (capped ? all.length === FLOW.conflictFollowUps : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
     if (!owner) return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
