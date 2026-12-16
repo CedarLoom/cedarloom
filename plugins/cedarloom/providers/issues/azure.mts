@@ -1,0 +1,456 @@
+// The Azure DevOps Boards issue provider (contract.mts), for Azure DevOps Services and Server (_apis/wit).
+// A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
+import type { Run } from '../repository/contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueProvider, LabelHistory, ListedIssue, Post } from './contract.mts';
+import { conditionalGet, httpError, httpRunner, isNotFound, json } from './http.mts';
+
+type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
+type AzureRelation = { rel: string; url: string; attributes?: Record<string, unknown> };
+type AzureWorkItem = {
+  id: number;
+  url?: string;
+  _links?: { html?: { href?: string } };
+  fields: {
+    'System.Title'?: string;
+    'System.Description'?: string;
+    'System.State'?: string;
+    'System.Reason'?: string;
+    'System.Tags'?: string;
+    'System.TeamProject'?: string;
+    'System.IterationPath'?: string;
+    'System.CreatedDate'?: string;
+    'System.ChangedDate'?: string;
+    'Microsoft.VSTS.Common.ClosedDate'?: string;
+    'System.CreatedBy'?: AzureIdentity;
+  };
+  relations?: AzureRelation[];
+};
+type AzureUpdate = {
+  id: number;
+  revisedDate?: string;
+  revisedBy?: AzureIdentity;
+  fields?: {
+    'System.Tags'?: { oldValue?: string; newValue?: string };
+    'System.State'?: { oldValue?: string; newValue?: string };
+  };
+};
+type AzureComment = { id?: number; commentId?: number; text: string; createdDate: string; createdBy?: AzureIdentity; url?: string };
+type AzurePr = {
+  pullRequestId: number;
+  status: string;
+  sourceRefName?: string;
+  lastMergeSourceCommit?: { commitId?: string };
+  forkSource?: unknown;
+};
+
+const API_VERSION = '7.1';
+const PATCH_TYPE = 'application/json-patch+json';
+const PREDECESSOR_REL = 'System.LinkTypes.Dependency-Reverse';
+const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Forward';
+const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
+const CLOSED_STATES = new Set(['closed', 'done', 'resolved', 'completed', 'removed']);
+
+const stateOf = (state?: string) => (CLOSED_STATES.has((state ?? '').toLowerCase()) ? 'CLOSED' : 'OPEN');
+const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.displayName || id?.id || null;
+const parseTags = (raw?: string): string[] => (raw ?? '').split(';').map((t) => t.trim()).filter(Boolean);
+const formatTags = (tags: string[]) => tags.join('; ');
+const escapeWiql = (value: string) => value.replace(/'/g, "''");
+
+// Resolves organization/collection base URL, project and git repository name from AZURE_DEVOPS_ORG_URL and repo.
+function targetOf(repo: string) {
+  const parts = repo.split('/').filter(Boolean);
+  const envRaw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
+  const envUrl = envRaw ? (/^https?:\/\//i.test(envRaw) ? envRaw : `https://${envRaw}`) : undefined;
+  if (envUrl) {
+    const parsed = new URL(envUrl);
+    const segs = parsed.pathname.split('/').filter(Boolean);
+    if (parts.length >= 3 && segs.length === 0) {
+      return { base: `${envUrl}/${encodeURIComponent(parts[0]!)}`, project: parts[1]!, gitRepo: parts[2]! };
+    }
+    if (parts.length >= 3) {
+      return { base: envUrl, project: parts[1]!, gitRepo: parts[2]! };
+    }
+    if (parts.length === 2) {
+      return segs.length === 0
+        ? { base: `${envUrl}/${encodeURIComponent(parts[0]!)}`, project: parts[1]!, gitRepo: parts[1]! }
+        : { base: envUrl, project: parts[0]!, gitRepo: parts[1]! };
+    }
+    return { base: envUrl, project: parts[0] ?? repo, gitRepo: parts[0] ?? repo };
+  }
+  const [org = '', project = '', gitRepo = project] = parts;
+  return { base: `https://dev.azure.com/${encodeURIComponent(org)}`, project, gitRepo };
+}
+
+function workItemIdFromUrl(url: string): number | null {
+  const m = /\/workitems\/(\d+)(?:[/?#]|$)/i.exec(url);
+  return m?.[1] ? Number(m[1]) : null;
+}
+
+function prArtifactParts(url: string): { projectId: string; repoId: string; prId: number } | null {
+  if (!url.startsWith(PR_ARTIFACT_PREFIX)) return null;
+  const decoded = decodeURIComponent(url.slice(PR_ARTIFACT_PREFIX.length));
+  const [projectId, repoId, prRaw] = decoded.split('/');
+  const prId = Number(prRaw);
+  if (!projectId || !repoId || !Number.isSafeInteger(prId) || prId < 1) return null;
+  return { projectId, repoId, prId };
+}
+
+function updatesToEvents(updates: AzureUpdate[]): IssueEvent[] {
+  const out: IssueEvent[] = [];
+  for (const u of updates) {
+    const at = u.revisedDate ?? '';
+    const actor = identityLogin(u.revisedBy);
+    const tags = u.fields?.['System.Tags'];
+    if (tags) {
+      const before = new Set(parseTags(tags.oldValue));
+      const after = new Set(parseTags(tags.newValue));
+      for (const t of after) if (!before.has(t)) out.push({ event: 'labeled', label: t, actor, at });
+      for (const t of before) if (!after.has(t)) out.push({ event: 'unlabeled', label: t, actor, at });
+    }
+    const st = u.fields?.['System.State'];
+    if (st) {
+      const fromClosed = CLOSED_STATES.has((st.oldValue ?? '').toLowerCase());
+      const toClosed = CLOSED_STATES.has((st.newValue ?? '').toLowerCase());
+      if (!fromClosed && toClosed) out.push({ event: 'closed', label: null, actor, at });
+      else if (fromClosed && !toClosed && st.oldValue) out.push({ event: 'reopened', label: null, actor, at });
+    }
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
+  const etagCache = new Map<string, { etag: string; body: string }>();
+  const authHeaders = (): Record<string, string> => {
+    const pat = process.env['AZURE_DEVOPS_EXT_PAT'];
+    return pat ? { Authorization: `Basic ${Buffer.from(`:${pat}`).toString('base64')}` } : {};
+  };
+
+  const getJson = <T,>(url: string, cached = false): T => {
+    const headers = authHeaders();
+    if (cached) return JSON.parse(conditionalGet(run, url, { Accept: 'application/json', ...headers }, etagCache).body) as T;
+    return json<T>(run, 'GET', url, { headers }).data;
+  };
+
+  const patchItem = (base: string, project: string, n: number, ops: Record<string, unknown>[]) =>
+    json<AzureWorkItem>(run, 'PATCH', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`, {
+      headers: { ...authHeaders(), 'Content-Type': PATCH_TYPE },
+      body: ops,
+    }).data;
+
+  const batchRead = (base: string, project: string, ids: number[], fields: string[]): AzureWorkItem[] => {
+    if (!ids.length) return [];
+    const byId = new Map<number, AzureWorkItem>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const { data } = json<{ value: AzureWorkItem[] }>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitemsbatch?api-version=${API_VERSION}`, {
+        headers: authHeaders(),
+        body: { ids: chunk, fields },
+      });
+      for (const wi of data.value) byId.set(wi.id, wi);
+    }
+    return ids.flatMap((id) => { const found = byId.get(id); return found ? [found] : []; });
+  };
+
+  const wiqlIds = (base: string, project: string, query: string, limit: number): number[] => {
+    const { data } = json<{ workItems: { id: number }[] }>(
+      run,
+      'POST',
+      `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?api-version=${API_VERSION}&$top=${limit}`,
+      { headers: authHeaders(), body: { query } },
+    );
+    return (data.workItems ?? []).map((w) => w.id).slice(0, limit);
+  };
+
+  const closingPrs = (base: string, relations: AzureRelation[] | undefined): ClosingPullRequest[] => {
+    const out: ClosingPullRequest[] = [];
+    for (const rel of relations ?? []) {
+      if (rel.rel !== 'ArtifactLink') continue;
+      const parts = prArtifactParts(rel.url);
+      if (!parts) continue;
+      const pr = getJson<AzurePr>(`${base}/${encodeURIComponent(parts.projectId)}/_apis/git/repositories/${encodeURIComponent(parts.repoId)}/pullrequests/${parts.prId}?api-version=${API_VERSION}`);
+      const status = pr.status.toLowerCase();
+      out.push({
+        number: pr.pullRequestId,
+        state: status === 'completed' ? 'MERGED' : status === 'abandoned' ? 'CLOSED' : 'OPEN',
+        headRefName: (pr.sourceRefName ?? '').replace(/^refs\/heads\//, ''),
+        headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
+        isCrossRepository: Boolean(pr.forkSource),
+      });
+    }
+    return out;
+  };
+
+  const htmlUrl = (base: string, project: string, wi: AzureWorkItem) =>
+    wi['_links']?.html?.href ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${wi.id}`;
+
+  const readUpdates = (repo: string, n: number, cached: boolean): IssueEvent[] => {
+    const { base, project } = targetOf(repo);
+    const data = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?api-version=${API_VERSION}`, cached);
+    return updatesToEvents(data.value ?? []);
+  };
+
+  return {
+    list: (repo, { state, label, search, limit }) => {
+      const { base, project } = targetOf(repo);
+      const clauses = [`[System.TeamProject] = '${escapeWiql(project)}'`];
+      if (state === 'open') clauses.push("[System.State] NOT IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
+      else if (state === 'closed') clauses.push("[System.State] IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
+      if (label !== undefined) clauses.push(`[System.Tags] CONTAINS '${escapeWiql(label)}'`);
+      if (search !== undefined) clauses.push(`([System.Title] CONTAINS '${escapeWiql(search)}' OR [System.Description] CONTAINS '${escapeWiql(search)}')`);
+      const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] DESC`;
+      const ids = wiqlIds(base, project, query, limit);
+      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
+      return items.map((wi): ListedIssue => ({
+        number: wi.id,
+        title: wi.fields['System.Title'] ?? '',
+        state: stateOf(wi.fields['System.State']),
+        body: wi.fields['System.Description'] ?? '',
+        url: htmlUrl(base, project, wi),
+        labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
+        createdAt: wi.fields['System.CreatedDate'] ?? '',
+        updatedAt: wi.fields['System.ChangedDate'] ?? '',
+        closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
+      }));
+    },
+
+    updatedSince: (repo, since, limit) => {
+      const { base, project } = targetOf(repo);
+      const query = `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = '${escapeWiql(project)}' AND [System.ChangedDate] >= '${escapeWiql(since)}' ORDER BY [System.ChangedDate] DESC`;
+      const ids = wiqlIds(base, project, query, limit);
+      return batchRead(base, project, ids, ['System.Title', 'System.CreatedBy', 'System.Tags']).map((wi) => ({
+        title: wi.fields['System.Title'] ?? '',
+        user: { login: identityLogin(wi.fields['System.CreatedBy']) },
+        labels: parseTags(wi.fields['System.Tags']),
+      }));
+    },
+
+    view: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`);
+      const closed = stateOf(wi.fields['System.State']) === 'CLOSED';
+      const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
+      const reason = wi.fields['System.Reason'] ?? '';
+      const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
+      return {
+        state: closed ? 'CLOSED' : 'OPEN',
+        stateReason,
+        title: wi.fields['System.Title'] ?? '',
+        body: wi.fields['System.Description'] ?? '',
+        labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
+        milestone: wi.fields['System.IterationPath'] ?? null,
+        createdAt: wi.fields['System.CreatedDate'] ?? '',
+        updatedAt: wi.fields['System.ChangedDate'] ?? '',
+      };
+    },
+
+    read: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      const author = identityLogin(wi.fields['System.CreatedBy']);
+      return {
+        author,
+        association: author ? 'MEMBER' : 'NONE',
+        body: wi.fields['System.Description'] ?? '',
+        at: wi.fields['System.CreatedDate'] ?? '',
+        url: htmlUrl(base, project, wi),
+        number: wi.id,
+        title: wi.fields['System.Title'] ?? '',
+        state: stateOf(wi.fields['System.State']),
+        labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
+        repo,
+        pullRequest: false,
+      };
+    },
+
+    closing: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      let wi: AzureWorkItem;
+      try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`); } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+      return { state: stateOf(wi.fields['System.State']), labels: parseTags(wi.fields['System.Tags']), closedBy: closingPrs(base, wi.relations) };
+    },
+
+    issue: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      let wi: AzureWorkItem;
+      try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`); } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+      const prs = closingPrs(base, wi.relations).filter((pr) => pr.state !== 'CLOSED').slice(0, 50);
+      return {
+        state: stateOf(wi.fields['System.State']),
+        title: wi.fields['System.Title'] ?? '',
+        body: wi.fields['System.Description'] ?? '',
+        createdAt: wi.fields['System.CreatedDate'] ?? '',
+        updatedAt: wi.fields['System.ChangedDate'] ?? '',
+        labels: parseTags(wi.fields['System.Tags']),
+        closedBy: prs.map(({ state, isCrossRepository }) => ({ state, isCrossRepository })),
+      };
+    },
+
+    labelled: (items) =>
+      items.map(({ repo, number }): LabelHistory | null => {
+        const { base, project } = targetOf(repo);
+        let wi: AzureWorkItem;
+        try { wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${number}?api-version=${API_VERSION}`); } catch (e) {
+          if (isNotFound(e)) return null;
+          throw e;
+        }
+        const updates = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${number}/updates?api-version=${API_VERSION}`);
+        const added = updatesToEvents(updates.value ?? [])
+          .filter((e) => e.event === 'labeled' && e.label !== null)
+          .slice(-50)
+          .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }));
+        return { labels: parseTags(wi.fields['System.Tags']), added };
+      }),
+
+    id: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      return String(wi.id);
+    },
+
+    lastComment: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      const data = getJson<{ comments: AzureComment[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`);
+      return (data.comments ?? []).at(-1)?.text ?? '';
+    },
+
+    create: (repo, title, labels, body) => {
+      const { base, project } = targetOf(repo);
+      const ops: Record<string, unknown>[] = [
+        { op: 'add', path: '/fields/System.Title', value: title },
+        { op: 'add', path: '/fields/System.Description', value: body },
+      ];
+      if (labels.length) ops.push({ op: 'add', path: '/fields/System.Tags', value: formatTags(labels) });
+      const { data } = json<AzureWorkItem>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/$Issue?api-version=${API_VERSION}`, {
+        headers: { ...authHeaders(), 'Content-Type': PATCH_TYPE },
+        body: ops,
+      });
+      return htmlUrl(base, project, data);
+    },
+
+    edit: (repo, n, { title, body, addLabels = [], removeLabels = [], milestone }) => {
+      const { base, project } = targetOf(repo);
+      const ops: Record<string, unknown>[] = [];
+      if (title !== undefined) ops.push({ op: 'add', path: '/fields/System.Title', value: title });
+      if (body !== undefined) ops.push({ op: 'add', path: '/fields/System.Description', value: body });
+      if (milestone !== undefined) ops.push(milestone === null ? { op: 'remove', path: '/fields/System.IterationPath' } : { op: 'add', path: '/fields/System.IterationPath', value: milestone });
+      if (addLabels.length || removeLabels.length) {
+        const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+        const removeLower = new Set(removeLabels.map((l) => l.toLowerCase()));
+        const next = parseTags(wi.fields['System.Tags']).filter((t) => !removeLower.has(t.toLowerCase()));
+        for (const l of addLabels) if (!next.some((t) => t.toLowerCase() === l.toLowerCase())) next.push(l);
+        ops.push({ op: 'add', path: '/fields/System.Tags', value: formatTags(next) });
+      }
+      if (ops.length) patchItem(base, project, n, ops);
+    },
+
+    close: (repo, n, { duplicateOf, comment }) => {
+      const { base, project } = targetOf(repo);
+      if (comment !== undefined) {
+        json(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`, {
+          headers: authHeaders(),
+          body: { text: comment },
+        });
+      }
+      const ops: Record<string, unknown>[] = [{ op: 'add', path: '/fields/System.State', value: 'Closed' }];
+      if (duplicateOf !== undefined) {
+        ops.push({ op: 'add', path: '/relations/-', value: { rel: DUPLICATE_REL, url: `${base}/${encodeURIComponent(project)}/_apis/wit/workItems/${duplicateOf}` } });
+      }
+      patchItem(base, project, n, ops);
+    },
+
+    reopen: (repo, n) => {
+      const { base, project } = targetOf(repo);
+      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.State', value: 'Active' }]);
+    },
+
+    canCloseAsDuplicate: () => true,
+
+    addLabel: (repo, n, name) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      const tags = parseTags(wi.fields['System.Tags']);
+      if (!tags.some((t) => t.toLowerCase() === name.toLowerCase())) tags.push(name);
+      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.Tags', value: formatTags(tags) }]);
+    },
+
+    removeLabel: (repo, n, name) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?api-version=${API_VERSION}`);
+      const tags = parseTags(wi.fields['System.Tags']);
+      const next = tags.filter((t) => t.toLowerCase() !== name.toLowerCase());
+      if (next.length === tags.length) throw httpError(404, `Tag ${name} is not on work item ${n}`);
+      patchItem(base, project, n, [{ op: 'add', path: '/fields/System.Tags', value: formatTags(next) }]);
+    },
+
+    // Azure Boards creates tags automatically when added to System.Tags.
+    createLabel: () => {},
+
+    comments: (repo, n, cached) => {
+      const { base, project } = targetOf(repo);
+      const data = getJson<{ comments: AzureComment[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`, cached);
+      return (data.comments ?? [])
+        .sort((a, b) => a.createdDate.localeCompare(b.createdDate))
+        .map((c): Post => {
+          const author = identityLogin(c.createdBy);
+          return { author, association: author ? 'MEMBER' : 'NONE', body: c.text, at: c.createdDate, url: c.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}` };
+        });
+    },
+
+    comment: (repo, n, body) => {
+      const { base, project } = targetOf(repo);
+      const { data } = json<AzureComment>(run, 'POST', `${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/comments?api-version=${API_VERSION}`, {
+        headers: authHeaders(),
+        body: { text: body },
+      });
+      return data.url ?? `${base}/${encodeURIComponent(project)}/_workitems/edit/${n}`;
+    },
+
+    commentPullRequest: (repo, n, body) => {
+      const { base, project, gitRepo } = targetOf(repo);
+      const { data } = json<{ id: number }>(
+        run,
+        'POST',
+        `${base}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(gitRepo)}/pullrequests/${n}/threads?api-version=${API_VERSION}`,
+        { headers: authHeaders(), body: { comments: [{ parentCommentId: 0, content: body, commentType: 1 }], status: 1 } },
+      );
+      return `${base}/${encodeURIComponent(project)}/_git/${encodeURIComponent(gitRepo)}/pullrequest/${n}?_a=overview&discussionId=${data.id}`;
+    },
+
+    events: (repo, n, cached) => readUpdates(repo, n, cached),
+    timeline: (repo, n) => readUpdates(repo, n, false),
+
+    blockers: (repo, n, cached) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`, cached);
+      const ids = (wi.relations ?? [])
+        .filter((r) => r.rel === PREDECESSOR_REL)
+        .map((r) => workItemIdFromUrl(r.url))
+        .filter((id): id is number => id !== null);
+      return batchRead(base, project, ids, ['System.State', 'System.TeamProject']).map((b): Blocker => ({
+        repo,
+        number: b.id,
+        state: stateOf(b.fields['System.State']),
+      }));
+    },
+
+    addBlocker: (repo, n, id) => {
+      const { base, project } = targetOf(repo);
+      const url = /^https?:\/\//i.test(id) ? id : `${base}/${encodeURIComponent(project)}/_apis/wit/workItems/${id}`;
+      patchItem(base, project, n, [{ op: 'add', path: '/relations/-', value: { rel: PREDECESSOR_REL, url } }]);
+    },
+
+    removeBlocker: (repo, n, id) => {
+      const { base, project } = targetOf(repo);
+      const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`);
+      const idx = (wi.relations ?? []).findIndex((r) => r.rel === PREDECESSOR_REL && (r.url === id || String(workItemIdFromUrl(r.url)) === id));
+      if (idx < 0) throw httpError(404, `Blocker ${id} is not on work item ${n}`);
+      patchItem(base, project, n, [{ op: 'remove', path: `/relations/${idx}` }]);
+    },
+  };
+};

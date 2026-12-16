@@ -13,6 +13,7 @@ export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIR
 export const GITLAB_ENV: ProviderEnv = { token: () => 'GITLAB_TOKEN', host: 'GITLAB_HOST', config: ['GLAB_CONFIG_DIR'], repo: ['GITLAB_REPO'] };
 export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA_HOST', config: [], repo: [] };
 export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
+export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), and the variables
 // of its CLI.
@@ -23,6 +24,7 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
   gitlab: { experimental: true, guarded: true, env: GITLAB_ENV },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV },
 };
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the

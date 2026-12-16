@@ -15,6 +15,7 @@ Repository providers (branches, pull requests, checks and merges) and issue prov
 | Jira | experimental | none | `jira` | Cloud (`*.atlassian.net`, `/rest/api/3`, ADF) and Data Center (`/rest/api/2`, Bearer token) selected by `JIRA_URL` |
 | GitLab | experimental | none | `gitlab` | self-managed GitLab through `GITLAB_HOST` (default `gitlab.com`) |
 | Gitea and Forgejo | experimental | none | `gitea`, `forgejo` | self-hosted instances through `GITEA_HOST` (default `gitea.com`) or `FORGEJO_HOST` (default `codeberg.org`) |
+| Azure DevOps | experimental | none | `azure` | Azure DevOps Services (`dev.azure.com`) and Server through `AZURE_DEVOPS_ORG_URL` |
 
 The watcher starts and continues no worker in a repository whose repository or issue provider the guard does not cover ([guard](../plugins/github.md#guard)).
 
@@ -81,4 +82,14 @@ Use `owner/repo` as the repository identifier. Blockers use `/dependencies`, eve
 ```sh
 cedarloom config set --scope local providers.issues gitea
 cedarloom config set --scope local providers.issues forgejo
+```
+
+## Azure DevOps
+
+The `azure` issue provider (`experimental`, guarded) talks to Azure Boards over the REST API (`_apis/wit`, `api-version=7.1`) on Azure DevOps Services (`dev.azure.com`) or an Azure DevOps Server collection URL set in `AZURE_DEVOPS_ORG_URL`. Set `AZURE_DEVOPS_EXT_PAT` to a personal access token with Work Items (and Code for pull request comments) scope, or configure `workers.tokens.azure` for sandboxed workers.
+
+Use `org/project/repo` (or `project/repo` / `project` when `AZURE_DEVOPS_ORG_URL` names the organization or collection) as the repository identifier. Lists run WIQL queries followed by `workitemsbatch`, labels map to `System.Tags` (`createLabel` is a no-op since tags are created on assignment), blockers use `Predecessor` (`System.LinkTypes.Dependency-Reverse`) relations, duplicates add a `System.LinkTypes.Duplicate-Forward` relation and close the work item, events come from `/updates`, and closing pull requests come from `ArtifactLink` pull request links.
+
+```sh
+cedarloom config set --scope local providers.issues azure
 ```
