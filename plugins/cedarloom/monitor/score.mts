@@ -250,7 +250,7 @@ export function transcriptOf(env: Env, id: string): string | undefined {
 // task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
 // features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
 // A batch runs every prompt of a pass on one model of a batch provider (providers/batch/contract.mts) and answers each in order.
-export type Batch = (c: Candidate, prompts: string[]) => Answer[];
+type Batch = (c: Candidate, prompts: string[]) => Answer[];
 const runBatch: Batch = (c, prompts) => {
   const found = batchOf(c.agent, c.model);
   if (!found) throw new Error(`${c.agent} ${c.model}: no batch provider runs it`);

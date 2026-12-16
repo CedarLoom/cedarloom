@@ -11,13 +11,13 @@ The `colab` batch provider (experimental) runs a list of prompts as one vLLM bat
 5. `colab download` of the answers file.
 6. `colab stop`, also when a step before it fails.
 
-A batch fails after 30 minutes without output and after 3 hours in all, and the session stops either way. When `colab stop` fails, the run logs the session's name: stop it with `colab stop -s <name>`, as it spends units until it stops.
+The vLLM run fails after 30 minutes without output and after 3 hours in all; with the start, install and file steps a session lasts at most about 4 hours, and it stops either way. The run logs the session's name when it starts. A session spends units until it stops: where the run logs that `colab stop` failed or that the account's sessions changed, `colab sessions` lists them, and `colab stop -s <name or endpoint>` or `colab stop --all` stops one. A start that fails while the server's sessions change, as after a start that timed out, starts no other GPU.
 
 The transcripts the judge grades go to the Colab VM, which runs under Google's terms, and nowhere else.
 
 ## Turn it on
 
-1. Install the [Colab CLI](https://github.com/googlecolab/google-colab-cli) on Linux or macOS (`uv tool install google-colab-cli`) and put `colab` on the `PATH` that runs `cedarloom score`.
+1. Install the [Colab CLI](https://github.com/googlecolab/google-colab-cli) on Linux or macOS (`uv tool install google-colab-cli`) and put `colab` on the `PATH` that runs the scoring.
 2. Sign in once with any `colab` command, such as `colab sessions`, and keep a paid compute-unit balance above zero.
 3. In the user config, turn the judge on and name the Colab model as its candidate:
 
@@ -28,9 +28,9 @@ The transcripts the judge grades go to the Colab VM, which runs under Google's t
 }
 ```
 
-4. Run `cedarloom score`, or `node <plugin folder>/monitor/score.mts --agent opencode`. The watcher's [leftover runs](../watcher/scheduled.md#leftover-runs) spend a hosted agent's usage room, so they skip a Colab judge.
+4. Run `node <plugin folder>/monitor/score.mts`: it grades every due job, the Colab judge's as one batch per model. The watcher's [leftover runs](../watcher/scheduled.md#leftover-runs) spend a hosted agent's usage room, so they skip a Colab judge. `cedarloom score <owner/repo#n>` grades one task's jobs and starts a whole session for their few prompts.
 
-The candidate's model is `colab/` and a Hugging Face repo id. The default, [`Qwen/Qwen3.6-27B-FP8`](https://huggingface.co/Qwen/Qwen3.6-27B-FP8), is 30.9 GB of weights and fits one H100. Its card reports 77.2 on SWE-bench Verified and 59.3 on Terminal-Bench 2.0. Where it does not fit or load, [`Qwen/Qwen3.6-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8) reports 73.4 and 51.5 and runs 3B parameters per token. vLLM runs these FP8 checkpoints on an A100 with its weight-only FP8 kernels ([quantization](https://docs.vllm.ai/en/latest/features/quantization/)).
+The candidate's model is `colab/` and a Hugging Face repo id. The default, [`Qwen/Qwen3.6-27B-FP8`](https://huggingface.co/Qwen/Qwen3.6-27B-FP8), is 30.9 GB of weights and fits one H100. Its card reports 77.2 on SWE-bench Verified and 59.3 on Terminal-Bench 2.0. Where it does not fit or load, [`Qwen/Qwen3.6-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8) reports 73.4 and 51.5 and runs 3B parameters per token. vLLM runs these FP8 checkpoints on an A100 with its weight-only FP8 kernels ([quantization](https://docs.vllm.ai/en/latest/features/quantization/)). The batch asks for a 131,072-token context; whether that fits beside the weights on a 40 GB A100 is untested, and a model that does not load fails the batch and stops the session.
 
 ## Units per hour
 
