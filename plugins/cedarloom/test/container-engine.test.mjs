@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sandbox } from '../providers/sandbox/contract.mts';
 import { jobContainers, program, removeContainers, stopContainers } from '../providers/session/plain.mts';
-import { gitAt, initRepo } from './git-repo.mjs';
+import { initRepo } from './git-repo.mjs';
 
 // The container sandbox against a real engine, Podman here and Docker Engine in CI's devcontainer.yml: the shared image of a pinned config, the pinned tools downloaded into the engine's
 // tools volume, the CLI run in the job's container, and its stop and removal. It downloads the pinned Claude Code, gh and Node.js the
