@@ -65,7 +65,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@03c846446f0cb835b9bcba0bf3ae56f07d11a2ad # v0.7.1
+    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@b29080a88f77a0bde04a87417b3eeb05133ad5d0 # v0.8.0
     with:
       tag: ${{ needs.release-please.outputs.tag }}
       node-version: "26"
