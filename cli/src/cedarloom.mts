@@ -267,7 +267,7 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   if (unreached.length) console.log(`\nQueued, not reached by the last poll (${unreached.length})\n${unreached.map((e, i) => `${i + 1}. ${printable(e)}`).join('\n')}`);
 }
 
-// A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/cedarloom.mts): its starts in the start
+// A row of order.json, which the watcher writes on each poll (startAll in the plugin's watcher/starts.mts): its starts in the start
 // order, each held with its reason or null when it started; source queue marks the local queue's entries.
 type StartRow = { class: string; source: string; repo: string; number: number | null; title: string; priority: string; held: string | null };
 function startOrder(): StartRow[] {
