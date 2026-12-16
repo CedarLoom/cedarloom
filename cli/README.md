@@ -131,12 +131,53 @@ Adds the ready label (`readyIssues.label` of the repository's config, as the wat
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
+### `cedarloom answer <owner/repo#n> <letter> [<text>] [--question <id>]`
+
+Reads the newest CedarLoom question on an open pull request or issue again from GitHub, validates the option letter through the installed plugin's question script, posts the choice as your gh login without the agent line, and wakes the watcher.
+
+- Without `<text>`, it posts the uppercase letter (`B`); with single-line text, `<letter>. <text>`; with multi-line text, `<letter>` followed by a blank line and `<text>`.
+- `--question <id>` checks that the newest CedarLoom question matches that comment or issue id, database id, URL or timestamp, and refuses when a newer question exists.
+- It refuses with exit 1 and posts nothing when the pull request or issue is not open, `needs-owner` is no longer on, your gh login lacks write access, no CedarLoom question by your login exists, `needs-owner` was removed after that question and added again for another reason, your login or the repository owner already replied after it, `<letter>` is not an option of that question (or its label holds `<`), or `<text>` holds the agent line.
+- Unknown flags are refused as usage errors (exit 2) so a mistyped flag is never posted as text; pass `--` before text that starts with `-`.
+
+### `cedarloom ready-check <file> [--red-first]`
+
+Runs the plugin's `text.mts ready` on the issue body file and forwards its output and exit code: 0 when ready, 1 on spec failures, 2 on usage or file errors.
+
+- With `--red-first`, once the text rules pass, runs each `Check:` command in a detached worktree of `origin/HEAD` and exits 1 when every check already passes or one exceeds 60 seconds.
+
 ### `cedarloom issue new <owner/repo> <file>`
 
 Files one issue in the repository from the file: its first line, without a heading's `#`, is the title, and the lines after it are the body.
 
 - The body must pass the plugin's ready check of a spec (`text.mts ready`: a Size of S or M, 1 to 4 Done when items each with its `Check:` command, within the word cap, no open question or HTML comment); else the command prints the failures, exits 1 and files nothing.
 - It prints the new issue as `<owner/repo>#<n>` and adds no label: `cedarloom ready` adds the ready label.
+
+### `cedarloom issue view <ref> [--json]`
+
+Reads an issue, its comments and its blockers through the configured `IssueProvider` (`github`, `linear`, `jira`, `gitlab`, `gitea`, `forgejo` or `azure`) via the plugin's `issue.mts`.
+
+- `<ref>` is `<repo>#<n>` (`owner/repo#42`, `group/sub/project#42`, `org/project/repo#42`) or `<KEY>-<n>` (`ENG-42`, `PROJ-42`).
+- `--json` prints `{ provider, repo, number, ref, state, stateReason, title, body, labels, milestone, createdAt, updatedAt, comments, blockers }`.
+
+### `cedarloom issue edit <ref> [options]`
+
+Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`: `--title <text>`, `--body <text>` or `--body-file <file>`, repeatable `--add-label <name>` and `--remove-label <name>`, and `--milestone <name>` or `--clear-milestone`, with optional `--json`.
+
+- Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`) with exit 2 and enforces the guard's body-edit and GitLab quick-action rules while `features.guard` is on.
+
+### `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]`
+
+Creates one issue per draft file (first line the title, rest the body) in the repository of `<ref>` through the configured `IssueProvider` via the plugin's `issue.mts`.
+
+- `--chain` marks each created issue as blocked by the previous one; `--block-parent` marks `<ref>` as blocked by each created issue.
+- Refuses owner-only labels in `--label` with exit 2 and validates all draft files before creating any issue.
+
+### `cedarloom issue block <ref> <blocker> [--remove] [--json]`
+
+Adds (or with `--remove`, removes) a blocked-by dependency on `<ref>` pointing to `<blocker>` (another `<ref>`, or a bare issue number in the same repository) through the configured `IssueProvider` via the plugin's `issue.mts`.
+
+- Refuses self-blocking with exit 2.
 
 ### `cedarloom watch add <owner>`
 
@@ -390,6 +431,12 @@ Runs the plugin's `skills/kaizen/scripts/improve.mts report` and prints the caus
 - It reads `improvements.jsonl` and, with one `gh issue list`, the `cl:from-improve` plan that holds each cause's title in CedarLoom/cedarloom.
 - A refusal of the script is printed and exits 1.
 
+### `cedarloom kaizen improve <read|group|rank|file|report> [args...]`
+
+Runs the plugin's `skills/kaizen/scripts/improve.mts` backend (`read`, `group`, `rank`, `file`, `report` or `--help`) and forwards all arguments, output and exit code directly.
+
+- `read`, `group`, `rank` and `file` require `features.kaizen` on in the user config; `report` reads `improvements.jsonl` regardless of the switch.
+
 ### `cedarloom lint [<path>] [--json]`
 
 Runs the plugin's `lint.mts` over the agent instruction files of the repository folder (the current folder by default), offline: the files of `include` in its `.github/token-budget.json`, else CLAUDE.md, AGENTS.md, `.claude/` rules, skills, agents and commands, plugin skills and agents and `docs/agents/`.
@@ -474,6 +521,46 @@ Prints each installed extension from `extensions.json` (`id`, `version`, `commit
 Deletes an extension's record from `extensions.json` and its folder from `$XDG_STATE_HOME/cedarloom/extensions/`.
 
 - Exits 1 when the id has neither a record nor a folder in the store; removes an orphan folder left without a record.
+
+### `cedarloom backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]`
+
+Fetches every issue of the repository in scope through its configured issue provider (`watcher/backlog.mts`) into `.cedarloom/backlog/inventory.json` (or `inventory.partial.json` when a fetch stops early).
+
+- `--state` filters by `open` (default), `closed` or `all`.
+- `--trusted-only` keeps titles, bodies and comments only from authors with write access.
+- Stops without a retry on a rate limit and exits 1 when the fetch is incomplete.
+
+### `cedarloom backlog apply --plan <file> [--apply]`
+
+Previews the approved actions of a backlog plan without writing, or applies them through the repository's configured issue provider when `--apply` is given and `.cedarloom/backlog/ledger.json` sets `settings.execution` to `plan-and-apply`.
+
+- Records each applied action in `.cedarloom/backlog/applied.json`, skips actions whose issue changed since the plan, and exits 1 on a refused ledger or any skipped, failed or remaining action.
+
+### `cedarloom backlog propose <file> [--dry-run]`
+
+Validates a backlog proposals file and records `proposal.created` events (`origin: "backlog"`, deterministic fingerprint) directly in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl`, creating zero tracker issues.
+
+- Skips proposals whose fingerprint is already open, filed or dismissed.
+- `--dry-run` prints what would be added or skipped without writing `proposals.jsonl`.
+
+### `cedarloom proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]`
+
+Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
+
+- Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- `--json` prints `{"proposals": [...]}`.
+
+### `cedarloom proposals file <id> [--json]`
+
+Files an open local proposal as an issue through its repository's configured issue provider and appends a `proposal.filed` event to `proposals.jsonl`.
+
+- Refuses unknown, dismissed or already filed proposals and exits 1.
+
+### `cedarloom proposals dismiss <id> [--reason <text>] [--json]`
+
+Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
+
+- Refuses unknown, filed or already dismissed proposals and exits 1.
 
 ## Files the commands write and read
 
