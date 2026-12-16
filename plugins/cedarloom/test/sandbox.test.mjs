@@ -382,6 +382,7 @@ test('sandbox: cleanup of a sandboxed job\'s own clone runs nothing its hostile 
   writeFileSync(join(elsewhere, 'secret'), 'not the job\'s\n');
   const linkedOut = /its \.git\/objects holds a link/;
   for (const [what, point, reason] of [
+    ['a worktree link to the clone', (worktree) => { rmSync(worktree, { recursive: true }); symlinkSync(clone, worktree); }, /its worktree is no folder/],
     ['core.worktree', (worktree) => gitAt(worktree)('config', 'core.worktree', elsewhere), /core\.worktree/],
     ['a .git file', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); writeFileSync(join(worktree, '.git'), `gitdir: ${join(clone, '.git')}\n`); }, /its \.git is no folder/],
     ['a .git link', (worktree) => { rmSync(join(worktree, '.git'), { recursive: true }); symlinkSync(join(clone, '.git'), join(worktree, '.git')); }, /its \.git is no folder/],

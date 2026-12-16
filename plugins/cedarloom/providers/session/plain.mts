@@ -299,9 +299,12 @@ function dropWorktree(repo: string, worktree: string, clone: boolean) {
   else git(repo, 'worktree', 'prune');
 }
 
-// Why the git of a job's own clone at worktree points elsewhere, or null: its .git is a link, a file or missing, its objects are a
-// link, hold one or borrow another repository's, or git's top, git folder or common git folder is not the worktree's own.
+// Why the git of a job's own clone at worktree points elsewhere, or null: the worktree is no real folder, its .git is a link, a file or
+// missing, its objects are a link, hold one or borrow another repository's, or git's top, git folder or common git folder is not the
+// worktree's own.
 function foreignGit(worktree: string) {
+  // A slot that is a link would send the checks, the salvage and the removal to the folder it names.
+  if (!lstatSync(worktree).isDirectory()) return 'its worktree is no folder: a link or a file points elsewhere';
   const top = realpathSync(worktree);
   let folder = false;
   try { folder = lstatSync(join(worktree, '.git')).isDirectory(); } catch { /* none: git would find a repository above it */ }
