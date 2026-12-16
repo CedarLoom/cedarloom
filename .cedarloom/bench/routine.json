@@ -237,7 +237,7 @@
       "successCriteria": [
         "node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/cli.test.mjs",
         "node .github/scripts/check.mjs",
-        "grep -E \"oxlint.*'cli'\" .github/scripts/check.mjs | grep -qF \"'.github/scripts'\""
+        "tr '\\n' ' ' < .github/scripts/check.mjs | grep -oE \"oxlint[\\\"'][^]]*\" | grep -E \"[\\\"']cli[\\\"']\" | grep -qE \"[\\\"']\\.github/scripts[\\\"']\""
       ],
       "startingRepoRefs": [
         "bdfeebbea43dd06e94b9679e3de4a1481777e0cb"
