@@ -204,13 +204,14 @@ Takes an issue out of the queue and wakes the watcher.
 
 ### `cedarloom update`
 
-Updates the plugin in the plugin agent (`pluginAgent`): `claude plugin marketplace update cedarloom` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace upgrade cedarloom` and `codex plugin add cedarloom@cedarloom`, or, as Antigravity has no update command, `agy plugin install` again. Then it restarts a running watcher with the new version.
+Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if everything installed is already at the npm version, `cedarloom update` installs nothing and says the release waits for npm.
 
+- It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
 - It names each worker or scheduled run that `list` shows as `running`, `paused` or `needs-you`: they keep running, and the restarted watcher picks them up from its state.
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
-- Antigravity's install replaces the folder the watcher runs from, so with `antigravity` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
-- Before the restart it installs the command itself at the plugin's new version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command. npm serves a release a few minutes after it is published: until then the install fails, the update says so and exits 1, and running `cedarloom update` again installs it.
+- Antigravity's install replaces the folder the watcher runs from, so with `antigravity` as `pluginAgent` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
+- Before the restart it installs the command itself at the npm version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command.
 
 ### `cedarloom config schema --json`
 
