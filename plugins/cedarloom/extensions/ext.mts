@@ -1,24 +1,24 @@
-// Usage: node ext.mts add <git url> [--commit <sha>] | list [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
-// off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed extensions, or
-// removes one. Nothing from an extension runs here.
+// off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
+// extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
+// (clearing approval when changed), or removes one. Nothing from an extension runs here.
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
 import { help } from '../core/help.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
 import { escaped, sh } from '../watcher/policy.mjs';
-import { contributions, ID, isObject, manifestErrors } from './manifest.mts';
+import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
+import { contributions, FULL_SHA, ID, isObject, manifestErrors, parseUrl, type Scheme } from './manifest.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url> [--commit <sha>] | list [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | remove <id>';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
-const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
-const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-const SCP_URL = /^[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[^\s]+$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
 const MANIFEST_FILE = 'cedarloom-extension.json';
 const MAX_MANIFEST_BYTES = 64 * 1024;
@@ -41,13 +41,32 @@ const LOCAL_GIT_ENV = {
   LC_ALL: 'C',
 };
 
-type Scheme = 'https' | 'ssh' | 'file';
+export type ExtOptions = {
+  catalogFile?: string;
+  stdin?: NodeJS.ReadableStream;
+  stdout?: (s: string) => void;
+  stderr?: (s: string) => void;
+  isTTY?: boolean;
+  env?: NodeJS.ProcessEnv;
+};
+
+type Runtime = {
+  catalogFile: string;
+  stdin: NodeJS.ReadableStream;
+  stdout: (s: string) => void;
+  stderr: (s: string) => void;
+  isTTY: boolean;
+  env: NodeJS.ProcessEnv;
+};
 
 type ExtensionRecord = {
   source: string;
   commit: string;
   approved: boolean;
+  approvedAt?: string;
+  approvedCommit?: string;
   added: string;
+  updated?: string;
   manifest: Record<string, unknown>;
 };
 
@@ -62,33 +81,8 @@ class CliError extends Error {
 function usage(message: string): never { throw new CliError(message, 2); }
 function fail(message: string): never { throw new CliError(message, 1); }
 
-// Validates a git remote URL and returns its protocol scheme for GIT_ALLOW_PROTOCOL, or null.
-function parseUrl(raw: string): { url: string; scheme: Scheme } | null {
-  if (!raw || raw.includes('\\') || UNSAFE_URL.test(raw)) return null;
-  if (/^(?:https|ssh|file):\/\//.test(raw)) {
-    let parsed: URL;
-    try { parsed = new URL(raw); } catch { return null; }
-    if (parsed.protocol === 'https:') {
-      if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.username || parsed.password) return null;
-      return { url: raw, scheme: 'https' };
-    }
-    if (parsed.protocol === 'ssh:') {
-      // Git scans for / (not ? or #) to end ssh:// authority, so reject ? and # to prevent authority differential bypasses.
-      if (raw.includes('?') || raw.includes('#') || parsed.search || parsed.hash || parsed.pathname.length <= 1) return null;
-      if (!parsed.hostname || parsed.hostname.startsWith('-') || parsed.hostname.includes('%') || parsed.password || parsed.username.startsWith('-') || parsed.username.includes('%')) return null;
-      return { url: raw, scheme: 'ssh' };
-    }
-    if (parsed.protocol === 'file:') {
-      if ((parsed.hostname !== '' && parsed.hostname !== 'localhost') || parsed.username || parsed.password || parsed.pathname.length <= 1) return null;
-      return { url: raw, scheme: 'file' };
-    }
-    return null;
-  }
-  if (SCP_URL.test(raw) && !raw.includes('::')) return { url: raw, scheme: 'ssh' };
-  return null;
-}
-
-const storeDir = () => join(stateFolder(), 'extensions');
+const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
+const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
 const recordsPath = (store: string) => join(store, 'extensions.json');
 const lockPath = (store: string) => join(store, 'extensions.lock');
 
@@ -123,41 +117,30 @@ function writeRecords(store: string, records: Record<string, ExtensionRecord>): 
   }
 }
 
-function parseAddArgs(args: string[]): { url: string; scheme: Scheme; commit?: string } {
-  let rawUrl: string | undefined;
-  let commit: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? '';
-    if (arg === '--commit') {
-      const value = args[++i];
-      if (commit !== undefined || !value || !COMMIT.test(value)) usage('ext add: --commit must be a full 40- or 64-character hex commit id');
-      commit = value.toLowerCase();
-    } else if (arg.startsWith('-')) {
-      usage(USAGE);
-    } else if (rawUrl === undefined) {
-      rawUrl = arg;
-    } else {
-      usage(USAGE);
-    }
+function loadCatalogOrFail(file: string) {
+  try {
+    return loadCatalog(file);
+  } catch (e) {
+    fail(e instanceof Error ? e.message : escaped(String(e)));
   }
-  if (rawUrl === undefined) usage(USAGE);
-  const parsed = parseUrl(rawUrl);
-  if (!parsed) usage(`ext add: invalid git URL: ${escaped(rawUrl)}`);
-  return commit === undefined ? parsed : { ...parsed, commit };
 }
 
-function addExtension(args: string[]): void {
-  const { url, scheme, commit: given } = parseAddArgs(args);
-  const git = gitProgram();
-  if (!git) fail('git is in no absolute folder of PATH');
-  const store = storeDir();
-  mkdirSync(store, { recursive: true, mode: 0o700 });
+// Fetches one commit into a temporary staging folder inside store, validates cedarloom-extension.json from git objects,
+// and checks it out detached with hooks, submodules and filters disabled. Always removes staging on error.
+function fetchAndValidate(
+  store: string,
+  git: string,
+  url: string,
+  scheme: Scheme,
+  givenCommit: string | undefined,
+  expectedId?: string,
+): { staging: string; commit: string; manifest: Record<string, unknown>; id: string; version: string } {
   const staging = mkdtempSync(join(store, '.add-'));
   try {
     const remoteGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store });
     const localGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_LFS_SKIP_SMUDGE: '1' });
 
-    let commit = given;
+    let commit = givenCommit;
     if (!commit) {
       let out: string;
       try {
@@ -230,6 +213,9 @@ function addExtension(args: string[]): void {
     const manifest = parsed as Record<string, unknown>;
     const id = manifest['id'] as string;
     const version = manifest['version'] as string;
+    if (expectedId !== undefined && id !== expectedId) {
+      fail(`manifest id ${escaped(id)} does not match expected ${expectedId}`);
+    }
 
     try {
       localGit('checkout', '-q', '--detach', commit);
@@ -237,70 +223,403 @@ function addExtension(args: string[]): void {
       fail(`git checkout failed: ${gitStderr(e)}`);
     }
 
+    return { staging, commit, manifest, id, version };
+  } catch (e) {
+    rmSync(staging, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+function parseAddArgs(args: string[], catalogFile: string): { url: string; scheme: Scheme; commit?: string; expectedId?: string } {
+  let rawTarget: string | undefined;
+  let commit: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--commit') {
+      const value = args[++i];
+      if (commit !== undefined || !value || !COMMIT.test(value)) usage('ext add: --commit must be a full 40- or 64-character hex commit id');
+      commit = value.toLowerCase();
+    } else if (arg.startsWith('-')) {
+      usage(USAGE);
+    } else if (rawTarget === undefined) {
+      rawTarget = arg;
+    } else {
+      usage(USAGE);
+    }
+  }
+  if (rawTarget === undefined) usage(USAGE);
+  if (ID.test(rawTarget)) {
+    const catalog = loadCatalogOrFail(catalogFile);
+    const entry = catalog.find((e) => e.id === rawTarget);
+    if (!entry) usage(`ext add: invalid git URL or unknown catalog id: ${escaped(rawTarget)}`);
+    const parsed = parseUrl(entry.repository);
+    if (!parsed) fail(`extension catalog: invalid repository URL for ${entry.id}`);
+    return { ...parsed, commit: commit ?? entry.commit, expectedId: entry.id };
+  }
+  const parsed = parseUrl(rawTarget);
+  if (!parsed) usage(`ext add: invalid git URL: ${escaped(rawTarget)}`);
+  return commit === undefined ? parsed : { ...parsed, commit };
+}
+
+function addExtension(args: string[], rt: Runtime): void {
+  const { url, scheme, commit: given, expectedId } = parseAddArgs(args, rt.catalogFile);
+  const git = gitProgram();
+  if (!git) fail('git is in no absolute folder of PATH');
+  const store = storeDir(rt.env);
+  mkdirSync(store, { recursive: true, mode: 0o700 });
+  const fetched = fetchAndValidate(store, git, url, scheme, given, expectedId);
+  try {
     withLock(lockPath(store), () => {
       const records = readRecords(store);
-      const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === id);
-      if (Object.hasOwn(records, id) || existsInStore) fail(`${id} is in the store already; ext remove ${id} first`);
-      const dest = join(store, id);
-      renameSync(staging, dest);
-      const record: ExtensionRecord = { source: url, commit, approved: false, added: new Date().toISOString(), manifest };
+      const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === fetched.id);
+      if (Object.hasOwn(records, fetched.id) || existsInStore) fail(`${fetched.id} is in the store already; ext remove ${fetched.id} first`);
+      const dest = join(store, fetched.id);
+      renameSync(fetched.staging, dest);
+      const record: ExtensionRecord = { source: url, commit: fetched.commit, approved: false, added: new Date().toISOString(), manifest: fetched.manifest };
       try {
-        writeRecords(store, { ...records, [id]: record });
+        writeRecords(store, { ...records, [fetched.id]: record });
       } catch (e) {
         rmSync(dest, { recursive: true, force: true });
         throw e;
       }
     }, LOCK_WAIT_MS);
 
-    console.log(`${escaped(id)} ${escaped(version)} at ${commit} from ${escaped(url)}: added, not approved; nothing of it runs until it is approved`);
+    rt.stdout(`${escaped(fetched.id)} ${escaped(fetched.version)} at ${fetched.commit} from ${escaped(url)}: added, not approved; nothing of it runs until it is approved\n`);
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    rmSync(fetched.staging, { recursive: true, force: true });
   }
 }
 
-function listExtensions(args: string[]): void {
-  if (args.length > 1 || (args.length === 1 && args[0] !== '--json')) usage('ext list [--json]');
-  const json = args[0] === '--json';
-  const records = readRecords(storeDir());
+function formatContributionLines(manifest: Record<string, unknown>): string[] {
+  const lines: string[] = [];
+  const formatArgv = (v: unknown) => (Array.isArray(v) ? v.map((item) => escaped(String(item))).join(' ') : '');
+  const listOf = (point: string) => {
+    const raw = own(manifest, point);
+    return Array.isArray(raw) ? raw.filter(isObject) : [];
+  };
+  for (const e of listOf('commands')) {
+    lines.push(`  commands: ${escaped(String(own(e, 'name') ?? ''))} (${formatArgv(own(e, 'argv'))}) - ${escaped(String(own(e, 'description') ?? ''))}`);
+  }
+  for (const e of listOf('views')) {
+    lines.push(`  views: ${escaped(String(own(e, 'name') ?? ''))} (${escaped(String(own(e, 'kind') ?? ''))} -> ${escaped(String(own(e, 'command') ?? ''))})`);
+  }
+  for (const e of listOf('actions')) {
+    lines.push(`  actions: ${escaped(String(own(e, 'name') ?? ''))} (view ${escaped(String(own(e, 'view') ?? ''))}, ${formatArgv(own(e, 'argv'))}) - ${escaped(String(own(e, 'description') ?? ''))}`);
+  }
+  for (const e of listOf('settings')) {
+    lines.push(`  settings: ${escaped(String(own(e, 'name') ?? ''))} - ${escaped(String(own(e, 'description') ?? ''))}`);
+  }
+  for (const e of listOf('providers')) {
+    lines.push(`  providers: ${escaped(String(own(e, 'name') ?? ''))} (capability ${escaped(String(own(e, 'capability') ?? ''))}, ${formatArgv(own(e, 'argv'))})`);
+  }
+  for (const e of listOf('agentPlugins')) {
+    lines.push(`  agentPlugins: ${escaped(String(own(e, 'name') ?? ''))} (path ${escaped(String(own(e, 'path') ?? ''))})`);
+  }
+  for (const e of listOf('checks')) {
+    const pts = Array.isArray(own(e, 'points')) ? (own(e, 'points') as unknown[]).map((p) => escaped(String(p))).join(', ') : '';
+    lines.push(`  checks: ${escaped(String(own(e, 'name') ?? ''))} (points ${pts}, ${formatArgv(own(e, 'argv'))})`);
+  }
+  return lines;
+}
+
+async function readPromptLine(prompt: string, input: NodeJS.ReadableStream, writeOut: (s: string) => void): Promise<string | undefined> {
+  writeOut(prompt);
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) return line;
+    return undefined;
+  } finally {
+    rl.close();
+  }
+}
+
+function parseApproveArgs(args: string[]): { id: string; yes: boolean; confirm?: string } {
+  let id: string | undefined;
+  let yes = false;
+  let confirm: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--yes') {
+      if (yes || confirm !== undefined) usage('ext approve <id> [--yes | --confirm <id>]');
+      yes = true;
+    } else if (arg === '--confirm') {
+      const value = args[++i];
+      if (yes || confirm !== undefined || !value || value.startsWith('-')) usage('ext approve <id> [--yes | --confirm <id>]');
+      confirm = value;
+    } else if (arg.startsWith('-')) {
+      usage('ext approve <id> [--yes | --confirm <id>]');
+    } else if (id === undefined) {
+      id = arg;
+    } else {
+      usage('ext approve <id> [--yes | --confirm <id>]');
+    }
+  }
+  if (id === undefined || !ID.test(id)) usage(`ext approve: invalid extension id: ${escaped(id ?? '')}`);
+  return confirm === undefined ? { id, yes } : { id, yes, confirm };
+}
+
+async function approveExtension(args: string[], rt: Runtime): Promise<void> {
+  const { id, yes, confirm } = parseApproveArgs(args);
+  const catalog = loadCatalogOrFail(rt.catalogFile);
+  const store = storeDir(rt.env);
+  const initialRecords = readRecords(store);
+  if (!Object.hasOwn(initialRecords, id)) fail(`${id} is not in the store`);
+  const record = initialRecords[id];
+  if (!isObject(record)) fail(`extensions.json: invalid record for ${id}`);
+  const source = own(record, 'source');
+  const commit = own(record, 'commit');
+  const manifest = own(record, 'manifest');
+  if (
+    typeof source !== 'string' || parseUrl(source) === null
+    || typeof commit !== 'string' || !FULL_SHA.test(commit)
+    || !isObject(manifest) || manifestErrors(manifest).length > 0 || own(manifest, 'id') !== id
+  ) {
+    fail(`extensions.json: invalid record for ${id}`);
+  }
+  try {
+    if (!readdirSync(store).some((e) => e.toLowerCase() === id)) fail(`${id} folder is missing from the store`);
+  } catch (e) {
+    if (e instanceof CliError) throw e;
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') fail(`${id} is not in the store`);
+    throw e;
+  }
+
+  const status = catalogStatus(catalog, id, source, commit);
+  const manifestSnapshot = JSON.stringify(manifest);
+  const version = String(own(manifest, 'version') ?? '');
+  const description = String(own(manifest, 'description') ?? '');
+  const catalogLine = status === 'match'
+    ? 'Catalog: approved catalog match'
+    : status === 'different-commit'
+      ? 'Catalog: different commit from approved catalog'
+      : 'Catalog: NOT in approved catalog (unreviewed outside code)';
+
+  rt.stdout(`${escaped(id)} ${escaped(version)}\n`);
+  rt.stdout(`Source: ${escaped(source)}\n`);
+  rt.stdout(`Commit: ${commit}\n`);
+  rt.stdout(`${catalogLine}\n`);
+  rt.stdout(`Description: ${escaped(description)}\n`);
+  const contribLines = formatContributionLines(manifest);
+  if (contribLines.length) {
+    rt.stdout('Contributions:\n');
+    for (const line of contribLines) rt.stdout(`${line}\n`);
+  } else {
+    rt.stdout('Contributions: none\n');
+  }
+
+  if (status === 'match') {
+    if (confirm !== undefined) {
+      if (confirm !== id) fail(`confirmation did not match ${id}`);
+    } else if (!yes) {
+      if (!rt.isTTY) fail(`ext approve requires an interactive terminal, --yes, or --confirm ${id}`);
+      const answer = await readPromptLine(`Approve ${id}? [y/N]: `, rt.stdin, rt.stdout);
+      if (answer === undefined || !/^(?:y|yes)$/i.test(answer.trim())) fail('Approval cancelled.');
+    }
+  } else {
+    rt.stdout(`WARNING: ${escaped(id)} at ${commit} is not in the approved catalog. Only approve code you have reviewed.\n`);
+    if (yes) usage(`${id} is not in the approved catalog; pass --confirm ${id} or type its id interactively`);
+    if (confirm !== undefined) {
+      if (confirm !== id) fail(`confirmation did not match ${id}`);
+    } else {
+      if (!rt.isTTY) fail(`ext approve requires an interactive terminal or --confirm ${id}`);
+      const answer = await readPromptLine(`Type "${id}" to approve: `, rt.stdin, rt.stdout);
+      if (answer === undefined || answer.trim() !== id) fail('Approval cancelled.');
+    }
+  }
+
+  withLock(lockPath(store), () => {
+    const records = readRecords(store);
+    const cur = Object.hasOwn(records, id) ? records[id] : undefined;
+    const folderPresent = readdirSync(store).some((e) => e.toLowerCase() === id);
+    if (
+      !isObject(cur)
+      || own(cur, 'source') !== source
+      || own(cur, 'commit') !== commit
+      || JSON.stringify(own(cur, 'manifest')) !== manifestSnapshot
+      || !folderPresent
+    ) {
+      fail(`${id} changed while waiting for approval; run ext approve ${id} again`);
+    }
+    const updated: ExtensionRecord = {
+      ...cur,
+      source,
+      commit,
+      approved: true,
+      approvedAt: new Date().toISOString(),
+      approvedCommit: commit,
+      added: typeof own(cur, 'added') === 'string' ? (own(cur, 'added') as string) : new Date().toISOString(),
+      manifest,
+    };
+    writeRecords(store, { ...records, [id]: updated });
+  }, LOCK_WAIT_MS);
+
+  rt.stdout(`Approved ${id} at ${commit}.\n`);
+}
+
+function parseUpdateArgs(args: string[]): { id: string; commit?: string } {
+  let id: string | undefined;
+  let commit: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--commit') {
+      const value = args[++i];
+      if (commit !== undefined || !value || !COMMIT.test(value)) usage('ext update: --commit must be a full 40- or 64-character hex commit id');
+      commit = value.toLowerCase();
+    } else if (arg.startsWith('-')) {
+      usage('ext update <id> [--commit <sha>]');
+    } else if (id === undefined) {
+      id = arg;
+    } else {
+      usage('ext update <id> [--commit <sha>]');
+    }
+  }
+  if (id === undefined || !ID.test(id)) usage(`ext update: invalid extension id: ${escaped(id ?? '')}`);
+  return commit === undefined ? { id } : { id, commit };
+}
+
+function updateExtension(args: string[], rt: Runtime): void {
+  const { id, commit: given } = parseUpdateArgs(args);
+  const store = storeDir(rt.env);
+  const initialRecords = readRecords(store);
+  if (!Object.hasOwn(initialRecords, id)) fail(`${id} is not in the store`);
+  const record = initialRecords[id];
+  if (!isObject(record)) fail(`extensions.json: invalid record for ${id}`);
+  const sourceVal = own(record, 'source');
+  const parsed = typeof sourceVal === 'string' ? parseUrl(sourceVal) : null;
+  if (!parsed) fail(`extensions.json: invalid source URL for ${id}`);
+
+  const git = gitProgram();
+  if (!git) fail('git is in no absolute folder of PATH');
+  const fetched = fetchAndValidate(store, git, parsed.url, parsed.scheme, given, id);
+  try {
+    const changed = withLock(lockPath(store), () => {
+      const records = readRecords(store);
+      const cur = Object.hasOwn(records, id) ? records[id] : undefined;
+      if (!isObject(cur) || own(cur, 'source') !== parsed.url) {
+        fail(`${id} changed while updating; run ext update ${id} again`);
+      }
+      const existing = readdirSync(store).find((e) => e.toLowerCase() === id);
+      if (
+        fetched.commit === own(cur, 'commit')
+        && existing !== undefined
+        && JSON.stringify(fetched.manifest) === JSON.stringify(own(cur, 'manifest'))
+      ) {
+        return false;
+      }
+
+      const dest = join(store, id);
+      const backup = join(store, `.old-${randomUUID()}`);
+      let backedUp = false;
+      let swapped = false;
+      if (existing) {
+        try {
+          renameSync(join(store, existing), backup);
+          backedUp = true;
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+        }
+      }
+      const updatedRecord: ExtensionRecord = {
+        source: parsed.url,
+        commit: fetched.commit,
+        approved: false,
+        added: typeof own(cur, 'added') === 'string' ? (own(cur, 'added') as string) : new Date().toISOString(),
+        updated: new Date().toISOString(),
+        manifest: fetched.manifest,
+      };
+      try {
+        renameSync(fetched.staging, dest);
+        swapped = true;
+        writeRecords(store, { ...records, [id]: updatedRecord });
+      } catch (e) {
+        if (swapped) rmSync(dest, { recursive: true, force: true });
+        if (backedUp) renameSync(backup, dest);
+        throw e;
+      }
+      if (backedUp) rmSync(backup, { recursive: true, force: true });
+      return true;
+    }, LOCK_WAIT_MS);
+
+    if (!changed) {
+      rt.stdout(`${escaped(id)} is already at ${fetched.commit}.\n`);
+    } else {
+      rt.stdout(`${escaped(id)} ${escaped(fetched.version)} updated to ${fetched.commit}: not approved; run cedarloom ext approve ${id} before use\n`);
+    }
+  } finally {
+    rmSync(fetched.staging, { recursive: true, force: true });
+  }
+}
+
+function listExtensions(args: string[], rt: Runtime): void {
+  let json = false;
+  let showCatalog = false;
+  for (const arg of args) {
+    if (arg === '--json' && !json) json = true;
+    else if (arg === '--catalog' && !showCatalog) showCatalog = true;
+    else usage('ext list [--json] [--catalog]');
+  }
+  const catalog = loadCatalogOrFail(rt.catalogFile);
+  if (showCatalog) {
+    if (json) {
+      rt.stdout(`${JSON.stringify(catalog, null, 2)}\n`);
+      return;
+    }
+    if (!catalog.length) {
+      rt.stdout('No catalog extensions.\n');
+      return;
+    }
+    for (const entry of catalog) {
+      rt.stdout(`${escaped(entry.id)} ${entry.commit} ${escaped(entry.repository)}\n`);
+      if (entry.description !== undefined) rt.stdout(`  ${escaped(entry.description)}\n`);
+    }
+    return;
+  }
+
+  const records = readRecords(storeDir(rt.env));
   const rows = Object.keys(records)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((id) => {
       const rec = isObject(records[id]) ? (records[id] as Record<string, unknown>) : {};
-      const manifestVal = Object.hasOwn(rec, 'manifest') ? rec['manifest'] : undefined;
+      const manifestVal = own(rec, 'manifest');
       const manifest = isObject(manifestVal) ? manifestVal : {};
-      const versionVal = Object.hasOwn(manifest, 'version') ? manifest['version'] : undefined;
-      const sourceVal = Object.hasOwn(rec, 'source') ? rec['source'] : undefined;
-      const commitVal = Object.hasOwn(rec, 'commit') ? rec['commit'] : undefined;
-      const approvedVal = Object.hasOwn(rec, 'approved') ? rec['approved'] : undefined;
+      const versionVal = own(manifest, 'version');
+      const sourceVal = own(rec, 'source');
+      const commitVal = own(rec, 'commit');
+      const approvedVal = own(rec, 'approved');
+      const approvedCommitVal = own(rec, 'approvedCommit');
+      const source = typeof sourceVal === 'string' ? sourceVal : '';
+      const commit = typeof commitVal === 'string' ? commitVal : '';
+      const approved = approvedVal === true && typeof approvedCommitVal === 'string' && FULL_SHA.test(approvedCommitVal) && approvedCommitVal === commit;
       return {
         id,
         version: typeof versionVal === 'string' ? versionVal : '',
-        source: typeof sourceVal === 'string' ? sourceVal : '',
-        commit: typeof commitVal === 'string' ? commitVal : '',
-        approved: approvedVal === true,
+        source,
+        commit,
+        approved,
+        catalog: catalogStatus(catalog, id, source, commit),
         contributions: contributions(manifest),
       };
     });
   if (json) {
-    console.log(JSON.stringify(rows, null, 2));
+    rt.stdout(`${JSON.stringify(rows, null, 2)}\n`);
     return;
   }
   if (!rows.length) {
-    console.log('No extensions.');
+    rt.stdout('No extensions.\n');
     return;
   }
   for (const row of rows) {
-    console.log(`${escaped(row.id)} ${escaped(row.version)} ${escaped(row.commit)} ${row.approved ? 'approved' : 'not approved'} ${escaped(row.source)}`);
+    rt.stdout(`${escaped(row.id)} ${escaped(row.version)} ${escaped(row.commit)} ${row.approved ? 'approved' : 'not approved'} ${row.catalog} ${escaped(row.source)}\n`);
     const parts = Object.entries(row.contributions).map(([point, names]) => `${point}: ${names.map((n) => escaped(n)).join(', ')}`);
-    if (parts.length) console.log(`  ${parts.join('; ')}`);
+    if (parts.length) rt.stdout(`  ${parts.join('; ')}\n`);
   }
 }
 
-function removeExtension(args: string[]): void {
+function removeExtension(args: string[], rt: Runtime): void {
   if (args.length !== 1) usage('ext remove <id>');
   const id = args[0]!;
   if (!ID.test(id)) usage(`ext remove: invalid extension id: ${escaped(id)}`);
-  const store = storeDir();
+  const store = storeDir(rt.env);
   try {
     readdirSync(store);
   } catch (e) {
@@ -318,28 +637,38 @@ function removeExtension(args: string[]): void {
     }
     if (folder) rmSync(join(store, folder), { recursive: true, force: true });
   }, LOCK_WAIT_MS);
-  console.log(`Removed ${id}.`);
+  rt.stdout(`Removed ${id}.\n`);
 }
 
-function main(argv: string[]): void {
-  const [sub, ...rest] = argv;
-  if (sub === 'add') addExtension(rest);
-  else if (sub === 'list') listExtensions(rest);
-  else if (sub === 'remove') removeExtension(rest);
-  else usage(USAGE);
+export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<number> {
+  const rt: Runtime = {
+    catalogFile: opts.catalogFile ?? DEFAULT_CATALOG,
+    stdin: opts.stdin ?? process.stdin,
+    stdout: opts.stdout ?? ((s) => { process.stdout.write(s); }),
+    stderr: opts.stderr ?? ((s) => { process.stderr.write(s); }),
+    isTTY: opts.isTTY ?? Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    env: opts.env ?? process.env,
+  };
+  try {
+    const [sub, ...rest] = argv;
+    if (sub === 'add') addExtension(rest, rt);
+    else if (sub === 'list') listExtensions(rest, rt);
+    else if (sub === 'approve') await approveExtension(rest, rt);
+    else if (sub === 'update') updateExtension(rest, rt);
+    else if (sub === 'remove') removeExtension(rest, rt);
+    else usage(USAGE);
+    return 0;
+  } catch (error: unknown) {
+    if (error instanceof CliError) {
+      rt.stderr(`${error.message}\n`);
+      return error.code;
+    }
+    rt.stderr(`${escaped(error instanceof Error ? error.message : String(error))}\n`);
+    return 1;
+  }
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
-  try {
-    main(process.argv.slice(2));
-  } catch (error: unknown) {
-    if (error instanceof CliError) {
-      console.error(error.message);
-      process.exitCode = error.code;
-    } else {
-      console.error(escaped(error instanceof Error ? error.message : String(error)));
-      process.exitCode = 1;
-    }
-  }
+  process.exitCode = await runExt(process.argv.slice(2));
 }

@@ -441,7 +441,7 @@ Runs the plugin's `skills/kaizen/scripts/improve.mts` backend (`read`, `group`, 
 
 Runs the plugin's `lint.mts` over the agent instruction files of the repository folder (the current folder by default), offline: the files of `include` in its `.github/token-budget.json`, else CLAUDE.md, AGENTS.md, `.claude/` rules, skills, agents and commands, plugin skills and agents and `docs/agents/`.
 
-- It also checks each `scorers/<slug>/scorer.md` file, as in `.cedarloom/scorers/`, in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) scorer form, and two scorers of one name in one folder.
+- It also checks each `scorers/<slug>/scorer.md` file, as in `.cedarloom/scorers/`, by the [scorer file](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/scorers.md) rules, and two scorers of one name in one folder.
 - Errors: an unknown or unreadable front matter key or value of a skill, agent, command or scorer, a plugin agent key Claude Code ignores or link outside `${CLAUDE_PLUGIN_ROOT}`, a dead link, anchor or `@import`, a CLAUDE.md beside an AGENTS.md it does not import, and a command in code that runs a script no `package.json` of the repository has (workspaces included; `run` of npm and pnpm, and `test`) or a package manager no lockfile or `packageManager` names, outside plugin folders, whose instructions run in other repositories, and outside lines that forbid it (never, do not, must not).
 - It also reads the hooks of `.claude/settings.json` and `.claude/settings.local.json`, git-ignored too, and each plugin's `hooks/hooks.json` and manifest `hooks`: errors are a file that is no JSON, a hook event or tool matcher in another case, a matcher that is no regular expression and a `${CLAUDE_PROJECT_DIR}` or `${CLAUDE_PLUGIN_ROOT}` hook script or hooks file that does not exist; an unknown event or a matcher no built-in tool matches is a warning.
 - Warnings: a skill name other than its folder or outside lowercase letters, digits and hyphens (the Agent Skills format, which Codex reads), a backticked path that does not exist, a CLAUDE.md or AGENTS.md over 200 lines, a SKILL.md over 500, and code that uses `--no-verify`, force-pushes (`--force-with-lease` passes) or pipes a download into a shell, unless its line forbids it (never, do not, must not).
@@ -501,20 +501,35 @@ Prints the merged tasks of the current clone's repository (or of `--repo`) in th
 - `bench suggest --pick <n>` picks a representative set of n: kinds and sizes in proportion, each kind and each size at least once while n allows.
 - It adds none.
 
-### `cedarloom ext add <git url> [--commit <sha>]`
+### `cedarloom ext add <git url | catalog id> [--commit <sha>]`
 
 Fetches one commit of an extension repository into the user-scope store (`$XDG_STATE_HOME/cedarloom/extensions/<id>`) via the plugin's `ext.mts`, validates `cedarloom-extension.json` from git's object database, and records it in `extensions.json` as not approved.
 
-- Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials.
-- Without `--commit`, pins the remote `HEAD`; with `--commit`, requires a full 40- or 64-character hex commit id.
+- Accepts `https://`, `ssh://`, `file://` or scp-like URLs without embedded credentials, or an extension `id` from the approved catalog (`plugins/cedarloom/core/extension-catalog.json`).
+- Without `--commit`, pins the catalog entry's commit (for a catalog id) or the remote `HEAD` (for a URL); with `--commit`, requires a full 40- or 64-character hex commit id.
 - Fetches and checks out with hooks, submodules and filters off; nothing from the extension runs at `add`.
-- Refuses an extension id already in the store, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
+- Refuses an extension id already in the store, a catalog id whose manifest `id` does not match, a symbolic-link or oversized manifest, or any manifest contract error, leaving nothing behind.
 
-### `cedarloom ext list [--json]`
+### `cedarloom ext list [--json] [--catalog]`
 
-Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, `source` and contributions), or `No extensions.` when none are installed.
+Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, contributions }`, sorted by `id`.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`.
+- `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
+
+### `cedarloom ext approve <id> [--yes | --confirm <id>]`
+
+Prints the installed extension's `source`, pinned `commit`, catalog status, description and every contribution, then marks that commit approved in `extensions.json` (`approved: true`, `approvedAt`, `approvedCommit`).
+
+- For an exact catalog match (matching `id`, `repository` and `commit`), accepts one confirmation (`y`/`yes` on a TTY, `--yes`, or `--confirm <id>`).
+- For anything else (unlisted, different repository URL or different commit), prints a warning, refuses `--yes`, and requires typing `<id>` back on a TTY or passing `--confirm <id>`.
+- Refused by the guard in agent sessions so only the owner approves outside code.
+
+### `cedarloom ext update <id> [--commit <sha>]`
+
+Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`).
+
+- When already at that commit with the same manifest and store folder present, reports already up to date and leaves `extensions.json` unchanged.
 
 ### `cedarloom ext remove <id>`
 
@@ -566,4 +581,4 @@ Dismisses an open local proposal and appends a `proposal.dismissed` event to `pr
 
 Every command that changes the config (`watch`, `pause`, `resume`, `merge`, `config set`) writes the user config, `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config` when the variable is unset or not absolute), except `config set --scope project`, which writes the repository's `cedarloom.json`. It checks the result with the plugin's config loader, the one the watcher uses, a project config over the user config and its local entry, and writes nothing that the loader refuses; `--scope project` and `--scope local` also write nothing while the loader refuses the config of the current folder; it writes through a temporary file, then wakes a running watcher so it reads the change on its next poll.
 
-`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list` and `watch list` write nothing. `ext add` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each GitHub Actions run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.
+`todo` writes only the script file you name and the run heads below, `report` with `--json` only `report-ready.json` in the state folder; `lint`, `mishaps`, `ext list` and `watch list` write nothing. `ext add`, `ext approve`, `ext update` and `ext remove` write only under `$XDG_STATE_HOME/cedarloom/extensions/` (`extensions.json`, `extensions.lock` and one folder per extension id). `list`, `logs`, `status`, `todo`, `queue` and `overview` read the watcher's own state files, and `cap` and `queue add|move|remove` have the watcher's script write `caps.json` and `queue.json` there; the command keeps none but `status-line.json`, the counts that `status` writes there and `statusline` dates when it starts a refresh, `run-heads.json` there, the head repository of each GitHub Actions run the watcher, `todo` and `status` read, kept 30 days, and doctor's Directory cache and `usage-scan.json` there, the rows of the day's usage scan.
