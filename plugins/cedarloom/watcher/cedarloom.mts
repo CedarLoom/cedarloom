@@ -18,15 +18,18 @@ import { jobContainers, program, readJob, removeContainers, RESULT, running as w
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { pickAccount, type AccountProviderName, type PickedAccount } from '../providers/accounts/contract.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
+import { isExtensionProvider } from '../extensions/manifest.mts';
 import { parseCapabilities, PROVIDERS, type Capabilities, type SessionLink } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import type { LabelHistory, Post } from '../providers/issues/contract.mts';
 import { ALERT_KINDS, type AlertKind, type Check, type CiRun, type ComparedFile, type OwnedRepository, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
+import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { type Flow, type Risk } from '../core/flow.mts';
 import { formatQuestion, parseQuestion, QUESTION, quote, type Question } from '../core/question.mts';
 import { budget, calls, hosted, onRateLimit, provider as registered, REPO_NAME, unguarded, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
+import { resolveSkillFile, skillsVersion } from '../core/skills.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, readings as hostReadings, reserved, type HostConfig, type Machine } from './capacity.mts';
@@ -48,7 +51,7 @@ import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, sessionOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
 import { criticalIssue, filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
-import { runsOf, supervise, took } from './supervisor.mts';
+import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
@@ -107,7 +110,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -146,7 +149,7 @@ const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.ur
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
-const KAIZEN = fileURLToPath(new URL('../skills/kaizen/scripts/kaizen.mts', import.meta.url));
+const KAIZEN = fileURLToPath(new URL('../monitor/kaizen.mts', import.meta.url));
 const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
 const COMMIT = /^[0-9a-f]{40}$/;
 const DIR = join(stateFolder(), 'watcher');
@@ -179,7 +182,7 @@ const PULLS = join(DIR, 'pulls.json'), RUN_HEADS = join(DIR, 'run-heads.json');
 // The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
 // for its cleanup at its next poll (clean).
 const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');
-const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
+const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), STOP_REASON = join(DIR, 'stop-reason.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 
@@ -366,9 +369,10 @@ export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'age
   const ci = tools.flatMap((r) => r.ci_waits ?? []).filter(([from]) => Date.parse(from) >= runStart(job)).map(([from, to]) => ({ from, to }));
   return { tokens: tokensOf(scan.tokens), sessions, calls, ci };
 }
-// A session provider, model or effort name as stored; one given as a path is stored as other.
+// A model or effort name as stored; anything else becomes other. A session provider keeps built-in and <extension id>/<provider> names.
 const NAME = /^[\w.:@-]{1,100}$/;
 const named = (name: string) => (NAME.test(name) ? name : 'other');
+const namedSession = (name: string) => (NAME.test(name) || isExtensionProvider(name) ? name : 'other');
 // When job exited: the newest write of its Claude Code transcripts since its start (lastWrite), as an ISO time; null without one or
 // unread (logged), on another agent (as stalled reads them), and for one the watcher stopped out of time, whose stop is its exit.
 function exitOf(job: Job): string | null {
@@ -391,7 +395,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Sta
   const { ci, ...used } = spent(job);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
-  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: named(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
+  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
@@ -440,7 +444,7 @@ function provider(name: string, ...args: string[]) {
 }
 
 // A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
-// built for them and the package cache volumes that they removed, and those they kept; a provider of your own may leave out stopped,
+// built for them and the package cache volumes that they removed, and those they kept; an extension session provider may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.
 type Removed = { stopped?: string[]; removed: string[]; images?: string[]; volumes?: string[]; kept: string[] };
 type Cleaned = { removed: boolean; reason?: string; salvaged?: string; containers?: Removed };
@@ -732,8 +736,12 @@ function capabilitiesOf(name: string, agent: WorkerAgent): Capabilities {
 }
 // The worker options of a start or continue: --permission-mode only when the provider's capabilities allow it.
 const workerArgs = (candidate: Candidate, mode: string, caps: Capabilities) => ['--agent', candidate.agent, ...(caps.permissionMode ? ['--permission-mode', mode] : []), '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
-// The --plugins option of a start or continue; none where workers.plugins is empty or the provider's capabilities disallow it.
-const pluginArgs = (caps: Capabilities, { plugins }: { plugins: string[] }) => (plugins.length && caps.plugins ? ['--plugins', JSON.stringify(plugins)] : []);
+// The --plugins option of a start or continue: verified agent plugin folders from approved extensions, or none where capabilities disallow it.
+function pluginArgs(caps: Capabilities): string[] {
+  if (!caps.plugins) return [];
+  const dirs = approvedAgentPlugins();
+  return dirs.length ? ['--plugins', JSON.stringify(dirs)] : [];
+}
 // The --sandbox option of provider for the user config's sandbox: the plain provider requires it, and runs a sandbox; no other provider
 // takes it, and a job of another provider is not started or continued outside the sandbox the config names.
 const sandboxArgs = (provider: string, sandbox: string) => {
@@ -845,20 +853,30 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     let picked: PickedAccount | null = null;
     if (capped) {
+      let cappedCaps: Capabilities | null = null;
       try {
-        const cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
-        const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
-        const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...pluginArgs(cappedCaps, poll.cfg.workers), ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
-        // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
-        started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
-        sessionProvider = capped.sessionProvider;
-        picked = cappedPicked;
-        capped.continued = true;
-        log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job}${leftOf(out)}`);
+        cappedCaps = capabilitiesOf(capped.sessionProvider, candidate.agent);
       } catch (e) {
         if ((e as { status?: unknown }).status === 3) throw e;
         log(`${job.repo}#${job.pr}: ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
         write(null);
+      }
+      if (cappedCaps) {
+        const cappedPlugins = pluginArgs(cappedCaps);
+        try {
+          const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
+          const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
+          // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
+          started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
+          sessionProvider = capped.sessionProvider;
+          picked = cappedPicked;
+          capped.continued = true;
+          log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job}${leftOf(out)}`);
+        } catch (e) {
+          if ((e as { status?: unknown }).status === 3) throw e;
+          log(`${job.repo}#${job.pr}: ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
+          write(null);
+        }
       }
       // A set-aside run continues once: in the new run, else its worktree stays for the owner, as a capped run's does.
       if (capped.waitedOut) { capped.handled = true; endWaits(capped, Date.now()); }
@@ -869,7 +887,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       started = provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
         ...(caps.worktreesBesideClone && worktreesBesideClone ? ['--worktrees-beside-clone'] : []),
-        ...pluginArgs(caps, poll.cfg.workers), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
+        ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
     }
     const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
@@ -2571,7 +2589,12 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     }
     // A run held by a pause starts once on the first poll after the resume.
     if (isPaused(cfg, repo)) { noteHeld(poll, at, `due, held: ${PAUSED}`); continue; }
-    const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
+    const skill = resolveSkillFile(run);
+    if (!skill) {
+      const pin = skillsVersion();
+      noteHeld(poll, at, `due, held: ${run} skill not found (install ${pin.package}@${pin.version} or ${pin.bundle}@${pin.marketplace})`);
+      continue;
+    }
     queueRun(poll, { repo, run, at, clone, base, build: r.models ? { candidates: r.models } : cfg.models.build, schedules: cfg.schedules, by: `its ${fired.by} trigger` }, () => {
       save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
       return runBrief({ repo, run, skill });
@@ -3383,7 +3406,7 @@ function continueLimited(poll: Poll) {
       const begun = Date.now();
       const caps = capabilitiesOf(job.sessionProvider, c.agent);
       const picked = pickedAccountOf(poll, c, room.usage, caps);
-      const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps, poll.cfg.workers), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
+      const out = provider(job.sessionProvider, 'continue', job.job, ...workerArgs(c, poll.cfg.workerPermissionMode, caps), ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(job.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
@@ -4048,7 +4071,7 @@ const configDirs = () => {
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep'; reason: string };
 
 // The cleanup's verdict on each job folder it covers (cleanup), changing nothing: each jobs.json job, then each job folder of
-// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; a provider of your own, whose
+// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
 // cleanup may not know that flag, is not asked.
 function cleanPlan(): CleanRow[] {
   const now = Date.now(), day = 24 * HOUR;
@@ -4062,7 +4085,7 @@ function cleanPlan(): CleanRow[] {
   for (const job of jobs.filter((j) => !j.continued)) {
     const row = (bytes: number | null, verdict: CleanRow['verdict'], reason: string) => rows.push({ job: job.job, repo: job.repo, pr: job.pr ?? null, age: Math.floor((now - Date.parse(job.started)) / day), bytes, verdict, reason });
     try {
-      if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: a session provider of your own'); continue; }
+      if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: an extension session provider'); continue; }
       const { daysKept: days } = loader(['--repo', job.repo]);
       const s = provider(job.sessionProvider, 'status', job.job) as Status;
       const bytes = size(s.worktree);
@@ -4303,12 +4326,59 @@ function writePulls(cfg: Config, repos: [string, string | undefined][], polled: 
 // notes.json at a watcher's start, empty, and after each of its polls.
 const writeNotes = () => { try { writeJson(NOTES, [...notes.values()]); } catch (e) { log(`notes.json not written: ${message(e)}`, 'error'); } };
 
+// Planned stop intent written before SIGTERM so the watcher records why a planned run ended (stop, update, restart, handover, shutdown).
+// Targets match both pid and process start time (as isUp checks them) so a reused PID never inherits a stale intent.
+type TargetProc = { pid: number; started: string };
+type StopIntent = { reason: PlannedReason; targets: TargetProc[]; at: string };
+const END_REASONS = ['restart', 'update'] as const;
+const isTargetProc = (v: unknown): v is TargetProc =>
+  Boolean(v && typeof v === 'object' && !Array.isArray(v) && typeof (v as TargetProc).pid === 'number' && typeof (v as TargetProc).started === 'string');
+const isStopIntent = (v: unknown): v is StopIntent =>
+  Boolean(v && typeof v === 'object' && !Array.isArray(v)
+    && (PLANNED_REASONS as readonly string[]).includes(String((v as StopIntent).reason))
+    && Array.isArray((v as StopIntent).targets) && (v as StopIntent).targets.every(isTargetProc));
+const matchesTargets = (intent: StopIntent, targets: TargetProc[]) =>
+  intent.targets.some((t) => targets.some((s) => s.pid === t.pid && s.started === t.started));
+const hasLiveStopIntent = (): boolean => {
+  try {
+    const doc = readJson<unknown>(STOP_REASON, null);
+    return isStopIntent(doc) && doc.targets.some((t) => isUp(t));
+  } catch { return false; }
+};
+const readStopIntent = (targets: TargetProc[]): StopIntent | null => {
+  try {
+    const doc = readJson<unknown>(STOP_REASON, null);
+    return isStopIntent(doc) && matchesTargets(doc, targets) ? doc : null;
+  } catch { return null; }
+};
+const writeStopIntent = (reason: PlannedReason, targets: TargetProc[]) => {
+  try { writeJson(STOP_REASON, { reason, targets, at: new Date().toISOString() }); } catch (e) { console.error(`stop-reason.json not written: ${message(e)}`); }
+};
+const clearStopIntent = (targets: TargetProc[]) => {
+  try {
+    if (!readStopIntent(targets)) return;
+    unlinkSync(STOP_REASON);
+  } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+};
+const takeStopIntent = (targets: TargetProc[]): PlannedReason | null => {
+  const intent = readStopIntent(targets);
+  if (!intent) return null;
+  try { unlinkSync(STOP_REASON); } catch { /* already gone */ }
+  return intent.reason;
+};
+
 async function run(level: LogLevel) {
   logAt(level);
   // Its supervisor names itself and when it started, and is recorded only while it is still the parent: an orphan's parent is another process.
   const [named = '', supAt = ''] = (process.env[SUPERVISOR] ?? '').split(' ');
   const sup = Number(named);
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', at: new Date().toISOString(), level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '', at: supAt } } : {}) };
+  const selfTargets: TargetProc[] = [{ pid: process.pid, started: self.started ?? '' }, ...(self.supervisor ? [{ pid: self.supervisor.pid, started: self.supervisor.started }] : [])];
+  // Drop any leftover stop intent whose targets are no longer alive (or corrupt) while keeping one targeting this run or its supervisor.
+  try {
+    const existing = readJson<unknown>(STOP_REASON, null);
+    if (existing !== null && (!isStopIntent(existing) || (!matchesTargets(existing, selfTargets) && !existing.targets.some((t) => isUp(t))))) unlinkSync(STOP_REASON);
+  } catch { /* absent or unreadable */ }
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log at every level but off and in watcher.json
   // for `status`.
   let ended = false;
@@ -4321,8 +4391,12 @@ async function run(level: LogLevel) {
   process.on('exit', (code) => end(`exit code ${code}`));
   // Before Node prints the stack and exits; an unhandled rejection arrives here too.
   process.on('uncaughtExceptionMonitor', (e, origin) => end(`${origin === 'unhandledRejection' ? 'unhandled rejection' : 'uncaught exception'}: ${message(e instanceof Error ? e : new Error(String(e)))}`));
-  // The polls run synchronously, so a signal ends the watcher between two of them.
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
+  // The polls run synchronously, so a signal ends the watcher between two of them. Only SIGTERM carries a planned stop intent.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {
+    const planned = signal === 'SIGTERM' ? takeStopIntent(selfTargets) : null;
+    end(planned ? `planned (${planned})` : `signal ${signal}`);
+    process.exit(0);
+  });
   const wake = waker();
   const probe = prober((repo, numbers) => repositoryOf(repo).pullRequestDigest(repo, numbers), (line) => log(line, 'warn'), budget.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), sessionSeen: new Map(), machine: { incident: null } };
@@ -4410,9 +4484,15 @@ async function superviseWatcher(level: LogLevel) {
   };
   process.on('exit', (code) => end(`exit code ${code}`));
   // Set before the watcher starts: until then a signal only keeps it from starting. The supervisor ends once its watcher has.
+  // Under a user service manager (launchd or systemd), an unplanned SIGTERM to the supervisor is a machine shutdown or service stop.
+  const selfProc: TargetProc = { pid: process.pid, started: startTime(process.pid) ?? '' };
   let stopped = false;
   let stop = () => { stopped = true; };
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); stop(); });
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {
+    if (signal === 'SIGTERM' && process.env['CEDARLOOM_SERVICE'] && !hasLiveStopIntent()) writeStopIntent('shutdown', [selfProc]);
+    end(`signal ${signal}`);
+    stop();
+  });
   // A watcher whose supervisor was killed runs on, and the service's manager started this one: two watchers would poll at once.
   const before = readJson<Watcher | null>(WATCHER, null);
   const left = isUp(before) ? before : null;
@@ -4420,22 +4500,30 @@ async function superviseWatcher(level: LogLevel) {
   // one counts the time since as unwatched.
   const record = () => {
     const w = readJson<Watcher | null>(WATCHER, null);
-    const kept = left && isUp(left) ? { pid: left.pid, started: left.started } : {};
-    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), ...kept, supervisor: { pid: process.pid, started: startTime(process.pid) ?? '', at }, level });
+    const kept = left && isUp(left) ? { pid: left.pid, started: left.started, ...(left.level === undefined ? {} : { level: left.level }) } : {};
+    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), level, ...kept, supervisor: { ...selfProc, at } });
   };
   record();
-  if (left) {
-    log(`supervisor: the watcher ${left.pid} of an ended supervisor runs; it ends after its poll, then this supervisor starts the watcher`, 'error');
-    try { process.kill(left.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
-    while (!stopped && isUp(left)) await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (stopped) return;
-    // Its end wrote watcher.json.
-    record();
+  try {
+    if (left) {
+      const leftTarget: TargetProc = { pid: left.pid, started: left.started };
+      log(`supervisor: the watcher ${left.pid} of an ended supervisor runs; it ends after its poll, then this supervisor starts the watcher`, 'error');
+      writeStopIntent('handover', [leftTarget]);
+      try { process.kill(left.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
+      while (!stopped && isUp(left)) await new Promise((resolve) => setTimeout(resolve, 1000));
+      // Keep the handover intent while the orphan still polls so it logs planned (handover) when it handles SIGTERM.
+      if (!isUp(left)) clearStopIntent([leftTarget]);
+      if (stopped) return;
+      // Its end wrote watcher.json.
+      record();
+    }
+    const s = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
+    stop = s.stop;
+    const gaveUp = await s.done;
+    if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
+  } finally {
+    if (!left || !isUp(left)) clearStopIntent([selfProc]);
   }
-  const s = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
-  stop = s.stop;
-  const gaveUp = await s.done;
-  if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
 }
 
 // The permission modes in which a worker runs unattended, asking nobody before it acts.
@@ -4485,13 +4573,15 @@ function start(debug: boolean) {
 // after STOP_WAIT. Without kill a watcher still in its poll is left to end after it (`ending`): a kill mid-poll can leave a worker
 // started but not yet in jobs.json. Unloads the service start wrote (service.mts); a manager that fails it is named in service, and the
 // rest still runs.
-function endWatcher(kill: boolean): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
+function endWatcher(kill: boolean, reason: PlannedReason): { watcher: 'not running' | 'stopped' | 'ending'; service?: string } {
   let service: string | undefined;
   const unloaded = () => { try { unload(DIR); } catch (e) { service = `not unloaded: ${message(e)}`; process.exitCode = 1; } };
   const ended = (watcher: 'not running' | 'stopped' | 'ending') => ({ watcher, ...(service === undefined ? {} : { service }) });
   const w = readJson<Watcher | null>(WATCHER, null);
   const first = lead(w);
   if (!w || !first) { unloaded(); return ended('not running'); }
+  const targets: TargetProc[] = [w.supervisor, w].filter((p): p is Proc => isUp(p)).map(({ pid, started }) => ({ pid, started }));
+  writeStopIntent(reason, targets);
   // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
   signal(first.pid, 'SIGTERM');
@@ -4500,26 +4590,37 @@ function endWatcher(kill: boolean): { watcher: 'not running' | 'stopped' | 'endi
   // After the wait, so the manager has no supervisor to signal once the watcher ended; one still waiting for its watcher's poll gets
   // the manager's SIGTERM and SIGKILL, which leave that watcher running. Before a kill, which the manager would answer with a restart.
   unloaded();
-  if (!lead(w)) return ended('stopped');
+  if (!lead(w)) { clearStopIntent(targets); return ended('stopped'); }
   if (!kill) return ended('ending');
   // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.
-  for (const p of [w.supervisor, w, readJson<Watcher | null>(WATCHER, null)]) if (isUp(p)) signal(p.pid, 'SIGKILL');
+  const current = readJson<Watcher | null>(WATCHER, null);
+  const aliveWatcher = isUp(current) ? current : isUp(w) ? w : null;
+  for (const p of [w.supervisor, w, current]) if (isUp(p)) signal(p.pid, 'SIGKILL');
   // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the supervisor,
   // whose id is its process id (start's detached spawn, or the service manager's).
   try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
+  clearStopIntent(targets);
+  if (aliveWatcher) {
+    const elapsed = aliveWatcher.at ? Math.max(0, Date.now() - Date.parse(aliveWatcher.at)) : 0;
+    const line = stamp('error', escaped(`ended: planned (${reason}) after ${took(elapsed)}, ${alive()}`));
+    if ((current ?? w).level !== 'off') try { appendFileSync(join(DIR, 'watcher.log'), `${line}\n`); } catch { /* best effort */ }
+    try { writeJson(WATCHER, { ...(current ?? w), ended: line }); } catch { /* the log holds it */ }
+  }
   return ended('stopped');
 }
 
-// The watcher alone, for `cedarloom update`: its workers keep running, and the next start reads them from jobs.json. Exits 1 while it
-// still ends its poll, or when the service was not unloaded.
+// The watcher alone, for `cedarloom update` and restarts: its workers keep running, and the next start reads them from jobs.json.
+// Exits 1 while it still ends its poll, or when the service was not unloaded.
 function end() {
-  const out = endWatcher(false);
+  const raw = process.env['CEDARLOOM_END_REASON'];
+  if (raw !== undefined && !(END_REASONS as readonly string[]).includes(raw)) throw new Error(`CEDARLOOM_END_REASON takes ${END_REASONS.join(' or ')}, not ${raw}`);
+  const out = endWatcher(false, (raw as (typeof END_REASONS)[number] | undefined) ?? 'restart');
   if (out.watcher === 'ending') process.exitCode = 1;
   return out;
 }
 
 function stop() {
-  const { watcher, service } = endWatcher(true);
+  const { watcher, service } = endWatcher(true, 'stop');
   // A provider that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
   const { jobs } = readJobs();
@@ -4581,7 +4682,7 @@ function status() {
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
-    started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w)),
+    started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
     ...(bypass ? { ownerAsk: 'bypass' } : {}),
   };
 }

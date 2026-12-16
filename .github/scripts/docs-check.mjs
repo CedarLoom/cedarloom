@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/scripts/token-budget.mts';
+import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/core/instruction-files.mts';
 import { isMain } from './main.mjs';
 
 // Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
@@ -91,7 +91,7 @@ if (isMain(import.meta.url)) {
   // A tracked file deleted in the working tree is gone for the docs too.
   const tracked = git.stdout.split('\0').filter((f) => f && existsSync(join(root, f)));
   const read = (f) => readFileSync(join(root, f), 'utf8');
-  const { USAGE } = await import(pathToFileURL(join(root, 'cli/src/cedarloom.mts')).href);
+  const { USAGE } = await import(pathToFileURL(join(root, 'cli/src/command.mts')).href);
   const findings = [...pathFindings(tracked, read), ...commandFindings(USAGE, read('cli/README.md')), ...orphanFindings(tracked, read)];
   for (const f of findings) console.log(`::error::${f}`);
   if (!findings.length) console.log('docs: every backticked path, CLI command and docs page checks out');

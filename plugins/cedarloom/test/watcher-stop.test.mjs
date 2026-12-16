@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installSessionProvider } from './ext-provider.mjs';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 
@@ -28,13 +29,12 @@ exit(2);
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'watcher-stop-'));
-  const provider = join(root, 'fake-provider.mjs');
-  writeFileSync(provider, FAKE_PROVIDER);
   const state = join(root, 'state');
   const watcherDir = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcherDir, { recursive: true });
   // HOME and XDG_CONFIG_HOME keep stop off the user's service files.
   const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: state };
+  const provider = installSessionProvider(FAKE_PROVIDER, { id: 'stop-ext', provider: 'p', env });
   const run = (...args) => {
     const r = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
     return { status: r.status, out: JSON.parse(r.stdout), stderr: r.stderr };
@@ -108,7 +108,7 @@ test('watcher stop: keeps an unhandled worker that refuses stop in notStopped an
 
   const stopped = run('stop');
   assert.equal(stopped.status, 1);
-  assert.deepEqual(stopped.out.notStopped, [{ job: 'stuck-worker', repo: 'o/r', pr: 12, message: 'cannot stop thread in its app' }]);
+  assert.deepEqual(stopped.out.notStopped, [{ job: 'stuck-worker', repo: 'o/r', pr: 12, message: 'extension stop-ext provider p failed (exit 2): cannot stop thread in its app' }]);
 
   const listed = run('list');
   assert.deepEqual(listed.out.map((j) => ({ job: j.job, status: j.status })), [{ job: 'stuck-worker', status: 'running' }]);

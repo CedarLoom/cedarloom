@@ -123,3 +123,43 @@ test('working rules hook: an organization rules file that is missing or too long
     assert.ok(!out.hookSpecificOutput.additionalContext.includes('# Organization rules') && !out.hookSpecificOutput.additionalContext.includes(file));
   }
 });
+
+test('working rules hook and workflow risk-classes script load canonical risk classes from @cedarloom/skills', () => {
+  const pkg = mkdtempSync(join(tmpdir(), 'working-rules-skills-'));
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@cedarloom/skills', version: '0.1.0' }));
+  mkdirSync(join(pkg, 'skills', 'spec', 'references'), { recursive: true });
+  writeFileSync(join(pkg, 'skills', 'spec', 'references', 'risk-classes.md'), [
+    '# Risk classes',
+    '',
+    'Canonical intro from skills.',
+    '',
+    '## Classes',
+    '',
+    '- **Critical**: canonical critical rule.',
+    '',
+    '## Escalation rules',
+    '',
+    '- Unsure whether critical: classify as critical.',
+    '',
+    '## Care by class',
+    '',
+    '- Omitted from global rules.',
+    '',
+  ].join('\n'));
+  const out = run(SESSION, { env: { CEDARLOOM_SKILLS_DIR: pkg } });
+  assert.ok(out.additionalContext.startsWith('# Working rules\n'));
+  assert.ok(out.additionalContext.includes('## Classify the risk\n\nCanonical intro from skills.'));
+  assert.ok(out.additionalContext.includes('### Classes\n\n- **Critical**: canonical critical rule.'));
+  assert.ok(out.additionalContext.includes('### Escalation rules'));
+  assert.ok(!out.additionalContext.includes('Omitted from global rules.'));
+  assert.ok(out.additionalContext.includes('## Claims carry evidence\n'));
+
+  const script = fileURLToPath(new URL('../skills/workflow/scripts/risk-classes.mts', import.meta.url));
+  const ok = spawnSync(process.execPath, [script], { env: { ...ENV, CEDARLOOM_SKILLS_DIR: pkg }, encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.ok(ok.stdout.includes('Canonical intro from skills.'));
+
+  const missing = spawnSync(process.execPath, [script], { env: { ...ENV, CEDARLOOM_SKILLS_DIR: join(pkg, 'absent'), HOME: join(pkg, 'empty-home'), CLAUDE_CONFIG_DIR: join(pkg, 'empty-claude'), CODEX_HOME: join(pkg, 'empty-codex'), ANTIGRAVITY_HOME: join(pkg, 'empty-agy'), COPILOT_HOME: join(pkg, 'empty-copilot') }, encoding: 'utf8' });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /@cedarloom\/skills@0\.1\.0/);
+});
