@@ -87,9 +87,7 @@ test('config: the project config names Claude candidates only; the user config n
   assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ agent: 'claude', model: 'opus', effort: 'medium' }, { agent: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'user' });
 });
 
-test('config: the monitor roles take a grade or a candidate list from the user or local config, run as the light role while unset, and a wrong value is refused', () => {
-  const unset = resolveConfig(setup({ user: { models: { light: pair('opus', 'medium') } } })).models;
-  for (const name of ['judge', 'improve', 'analyze']) assert.deepEqual(unset[name], { candidates: pair('opus', 'medium'), layer: 'user', from: 'light' });
+test('config: the monitor roles take a grade or a candidate list from the user or local config, and a wrong value is refused', () => {
   const set = setup({ user: { models: { judge: 'fast', improve: pair('fable', 'high') }, repos: { 'owner/repo': { models: { analyze: 'frontier' } } } } });
   const { judge, improve, analyze } = resolveConfig({ ...set, repo: 'owner/repo' }).models;
   assert.deepEqual(judge, { grade: 'fast', candidates: pair('haiku', 'medium'), layer: 'user' });
@@ -100,9 +98,6 @@ test('config: the monitor roles take a grade or a candidate list from the user o
     [{ user: { models: { improve: pair('sonnet', 'low') } } }, /models\.improve\[0\]\.effort: must be one of medium, high, xhigh, max/],
     [{ project: { models: { analyze: 'frontier' } } }, /cedarloom\.json: models\.analyze: a project config may not set it/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
-  // A project config that raises light leaves the monitor roles on the owner's light.
-  const raised = resolveConfig(setup({ project: { models: { light: pair('fable', 'max') } } })).models;
-  assert.deepEqual(raised.judge, { grade: 'standard', candidates: pair('sonnet', 'medium'), layer: 'default', from: 'light' });
 });
 
 test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
@@ -629,7 +624,6 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
-  assert.match(printed.stdout, /^judge: as light, claude haiku medium \(user\)$/m);
   assert.match(printed.stdout, /^build: frontier: claude opus high \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);
