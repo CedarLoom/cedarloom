@@ -13,7 +13,7 @@ import { run } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
-import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, gib, type HostSkills, LIMITS, readJson, real } from './doctor.mts';
+import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, type HostSkills, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): HostSkills {
   const records = (readJson(installedList()) as { plugins?: Record<string, unknown[]> } | undefined)?.plugins ?? {};
   const bundle = Object.hasOwn(records, `${pin.bundle}@${pin.marketplace}`);
@@ -205,6 +205,11 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   if (onPath('copilot') || copilotSkills.bundle || copilotSkills.individuals.length) {
     if (!copilotSkills.bundle && !copilotSkills.individuals.length) steps.push(`skills bundle (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
     else if (copilotSkills.bundle && copilotSkills.individuals.length) steps.push(`skills double-load (Copilot CLI): both ${skillsPin.bundle} and ${copilotSkills.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
+  }
+
+  if (cfg.extensions?.length) {
+    const extChecks = await extensionFindings(pluginFolder(), cfg.extensions);
+    for (const check of extChecks) steps.push(check.text);
   }
 
   const missing = run(process.execPath, [script('labels.mts'), 'missing', repo], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
@@ -749,7 +754,6 @@ function updateCommand(npm: string, version: string) {
 }
 // A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };
-
 // watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there, as mergeOn reads it:
 // each default branch's cedarloom.json, read at once, then one loader process for all of them.
 async function watchList(json: boolean) {
@@ -941,7 +945,7 @@ async function overview(since: number) {
     }
     repos = good;
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
-  type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; labels: { name: string }[]; checks: PrCheck[] };
+  type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; labels: { name: string }[]; checks: PrCheck[]; createdAt?: string };
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
   const [openRead, mergedRead, itemRead, blockRead, headRead] = await Promise.all([
     hostEach<({ prs: OpenPr[] | null } | null)[]>('repository', 'openPullRequests', login ? repos.map((repo) => ({ repo, args: [[{ repo, list: 100 }]] })) : []),
@@ -966,6 +970,7 @@ async function overview(since: number) {
     const read = value(comments[k], `${repo}#${p.number}: comments`);
     return {
       repo, number: p.number, title: p.title, url: p.url,
+      createdAt: typeof p.createdAt === 'string' && p.createdAt ? p.createdAt : null,
       checks: checksState(p.checks), mergeState: p.mergeStateStatus.toLowerCase(),
       watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? notes.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
       // null where the comments were not read.

@@ -21,14 +21,14 @@ import { originMatch } from '../../core/registry.mts';
 import { configHome, regenerateLine, resolveConfig } from '../../core/config.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
-import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
+import { agent, workerOf, type Worker, type Agent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: WorkerAgent; sandbox: string; account?: string } | { script: true });
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string } & ({ agent: Agent; sandbox: string; account?: string } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -36,6 +36,8 @@ export type Result = { pr: string | null; summary: string | null; followUps: str
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// An OpenCode session id as a shell word may hold it.
+const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{1,64}$/;
 const STATE = stateFolder();
 // A provider's folder of job folders: session/plain, session/terminal, session/orca.
 export const stateDir = (name: string) => join(STATE, name);
@@ -693,14 +695,14 @@ const scrubbed = (text: string, tokens: string[]) => tokens.reduce((t, token) =>
 
 // The sandbox a start or continue names, which it must name, with the worker's credentials, the install folder of each of its other
 // plugins and the sandbox's own program, refused before any worktree is made or moved: a sandbox runs Claude Code workers only (Codex
-// and Antigravity start a sandbox of their own, which srt cannot nest) on the credentials the user config names (credentialsOf), as
+// and Antigravity start a sandbox of their own, which srt cannot nest, and OpenCode's worker is untested inside one) on the credentials the user config names (credentialsOf), as
 // it reaches no other, each plugin needs its install folder, and the sandbox must pass its check here, out of every worker's reach.
 // The none sandbox refuses nothing and reads no credential.
 function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], repo: string): { box: SandboxProvider; dirs: string[]; credentials: Credentials | null; program?: string } {
   if (name === undefined) throw new Error('usage: --sandbox is required');
   const box = sandbox(name);
   if (box.name === 'none') return { box, dirs: worker.agent === 'claude' ? pluginDirs(plugins) : [], credentials: null };
-  if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
+  if (worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent === 'opencode' ? 'an OpenCode worker is untested inside it' : `${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`}`);
   const dirs = [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])];
   const cli = executable(agent(worker.agent).program);
   const credentials = credentialsOf(box, repo, cli ? [cli] : [], dirs);
@@ -1121,7 +1123,8 @@ function continueJob(id: string, argv: string[]) {
 export const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // The worker's own session id and shell command to open it, from output.jsonl: Claude Code's session_id from its result object,
-// Codex's thread_id from its thread.started event, null for Antigravity, regenerate jobs, or before the output names one.
+// Codex's thread_id from its thread.started event, OpenCode's sessionID from its first event, null for Antigravity, regenerate jobs,
+// or before the output names one.
 function sessionOf(id: string, job: Job): SessionLink | null {
   if ('script' in job || job.agent === 'antigravity') return null;
   let output = '';
@@ -1145,6 +1148,13 @@ function sessionOf(id: string, job: Job): SessionLink | null {
       }
     }
     return null;
+  }
+  for (const line of output.split('\n')) {
+    let v: { sessionID?: unknown } | null;
+    try { v = JSON.parse(line) as { sessionID?: unknown } | null; } catch { continue; }
+    if (typeof v?.sessionID === 'string' && OPENCODE_SESSION.test(v.sessionID)) {
+      return { id: v.sessionID, open: `cd ${quoted(job.worktree)} && opencode --session ${v.sessionID}` };
+    }
   }
   return null;
 }
@@ -1443,7 +1453,7 @@ function cleanup(id: string, mode: Mode) {
 }
 
 // Parses `capabilities --agent <agent>` and returns the validated worker agent.
-export function capabilitiesAgent(argv: string[]): WorkerAgent {
+export function capabilitiesAgent(argv: string[]): Agent {
   const { values } = parseArgs({ args: argv, options: { agent: { type: 'string' } }, strict: true });
   return workerOf({ agent: values['agent'] }).agent;
 }
