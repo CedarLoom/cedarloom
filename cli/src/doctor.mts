@@ -47,7 +47,8 @@ const DISK_FLOOR = 20 * 2 ** 30;
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 export const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
-// The worker agents of the plugin's providers/agent/contract.mts (WORKERS); the CLI imports no plugin code.
+// The worker agents with a signed-in account to note, of the plugin's providers/agent/contract.mts: OpenCode's API keys are no
+// sign-in. The CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 // Claude's usage lines through the cswap accounts provider, as the watcher reads them: the plugin's providers/accounts/run.mts
