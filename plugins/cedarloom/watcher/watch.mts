@@ -183,7 +183,7 @@ export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean
 }
 
 // The watcher's newest comment under heading (its login, agent text), if any.
-const lastPost = (texts: Text[], self: string, heading: string) =>
+export const lastPost = (texts: Text[], self: string, heading: string) =>
   texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(heading)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
 
 // The comment under heading that set needs-owner, or null: the watcher's newest, when it came after the label's last removal and at
