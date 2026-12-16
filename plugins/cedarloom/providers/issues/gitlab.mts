@@ -406,7 +406,7 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
       if (milestone === null) payload['milestone_id'] = 0;
       else if (milestone !== undefined) {
         const list = getJson<{ id: number; title: string; project_id?: number }[]>(
-          `${project(repo)}/milestones?title=${encodeURIComponent(milestone)}&include_ancestor_milestones=true`,
+          `${project(repo)}/milestones?title=${encodeURIComponent(milestone)}&include_ancestors=true`,
         );
         const matches = list.filter((m) => m.title === milestone);
         const found = matches.find((m) => m.project_id !== undefined) ?? matches[0];

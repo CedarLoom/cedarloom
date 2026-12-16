@@ -45,8 +45,13 @@ test('azure registry and Services reads', () => withEnv(
   () => {
     assert.equal(status('issues', 'azure').experimental, true);
     assert.equal(status('issues', 'azure').guarded, true);
+    const statesResp = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ value: [{ name: 'New', category: 'Proposed' }, { name: 'Active', category: 'InProgress' }, { name: 'Resolved', category: 'Resolved' }, { name: 'Closed', category: 'Completed' }] }),
+    });
     const { run, calls } = replay([
-      'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item',
+      statesResp, 'wiql', 'batch', 'wiql', 'batch', 'work-item', 'work-item',
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'pr-active', 'pr-abandoned', 'not-found',
       'work-item', 'updates', 'not-found', 'work-item', 'comments',
@@ -54,11 +59,11 @@ test('azure registry and Services reads', () => withEnv(
     const p = hosted({ repository: 'github', issues: 'azure' }, { issues: run }).issues;
     const repo = 'fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git';
     const listed = p.list(repo, { state: 'open', label: 'cl:ready', search: 'in:title "auth" author:@me', limit: 20 });
-    assert.match(calls[0].url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?api-version=7\.1&timePrecision=true&/);
-    assert.equal(calls[0].headers.Authorization, `Basic ${Buffer.from(':az-pat').toString('base64')}`);
-    assert.match(calls[0].body.query, /\[System\.Tags\] CONTAINS 'cl:ready'/);
-    assert.match(calls[0].body.query, /\[System\.Title\] CONTAINS 'auth'/);
-    assert.match(calls[0].body.query, /\[System\.CreatedBy\] = @Me/);
+    assert.match(calls[1].url, /^https:\/\/dev\.azure\.com\/fabrikam\/Fabrikam-Fiber-Git\/_apis\/wit\/wiql\?api-version=7\.1&timePrecision=true&/);
+    assert.equal(calls[1].headers.Authorization, `Basic ${Buffer.from(':az-pat').toString('base64')}`);
+    assert.match(calls[1].body.query, /\[System\.Tags\] CONTAINS 'cl:ready'/);
+    assert.match(calls[1].body.query, /\[System\.Title\] CONTAINS 'auth'/);
+    assert.match(calls[1].body.query, /\[System\.CreatedBy\] = @Me/);
     assert.deepEqual(listed[0], {
       number: 294,
       title: 'User authentication updates',
@@ -136,12 +141,12 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     const statesResp = JSON.stringify({
       status: 200,
       headers: {},
-      body: JSON.stringify({ value: [{ name: 'To Do', category: 'Proposed' }, { name: 'Doing', category: 'InProgress' }, { name: 'Done', category: 'Completed' }] }),
+      body: JSON.stringify({ value: [{ name: 'To Do', category: 'Proposed' }, { name: 'Doing', category: 'InProgress' }, { name: 'Done', category: 'Completed' }, { name: 'Closed', category: 'Completed' }] }),
     });
     const { run, calls } = replay([
       'work-item', 'work-item', 'work-item',
       'work-item', statesResp, 'comment-create', 'work-item',
-      'work-item', statesResp, 'work-item',
+      'work-item', 'work-item',
       'work-item', 'work-item', 'work-item', 'work-item', 'work-item',
       'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', 'pr-thread-create',
       'updates', 'updates',
@@ -161,15 +166,15 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
       { op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Duplicate-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/100' } },
     ]);
     p.reopen(repo, 294);
-    assert.deepEqual(calls[9].body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
+    assert.deepEqual(calls[8].body, [{ op: 'add', path: '/fields/System.State', value: 'Doing' }]);
     p.createLabel(repo, { name: 'noop', description: 'auto' });
     p.addLabel(repo, 294, 'new-tag');
-    assert.deepEqual(calls[11].body, [
+    assert.deepEqual(calls[10].body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; new-tag' },
     ]);
     p.removeLabel(repo, 294, 'auth');
-    assert.deepEqual(calls[13].body, [
+    assert.deepEqual(calls[12].body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready' },
     ]);
@@ -177,7 +182,7 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     const c1 = p.comments(repo, 294, true);
     const c2 = p.comments(repo, 294, true);
     assert.deepEqual(c2, c1);
-    assert.equal(calls[16].headers['If-None-Match'], '"az-cmt-1"');
+    assert.equal(calls[15].headers['If-None-Match'], '"az-cmt-1"');
     assert.equal(p.comment(repo, 294, 'Note'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/workItems/294/comments/51');
     assert.equal(
       p.commentPullRequest(repo, 22, 'PR note'),
@@ -193,9 +198,9 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(p.timeline(repo, 294), expectedEvents);
     assert.deepEqual(p.blockers(repo, 294, false), [{ repo, number: 152, state: 'OPEN' }]);
     p.addBlocker(repo, 294, '152');
-    assert.deepEqual(calls[23].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
+    assert.deepEqual(calls[22].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
     p.removeBlocker(repo, 294, '152');
-    assert.deepEqual(calls[25].body, [
+    assert.deepEqual(calls[24].body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'remove', path: '/relations/0' },
     ]);
@@ -248,7 +253,12 @@ test('azure inventory and solved', () => withEnv(
         relations: [{ rel: 'ArtifactLink', url: 'vstfs:///Git/PullRequestId/proj-1%2Frepo-1%2F22' }],
       }),
     });
-    const { run } = replay(['wiql', 'batch', 'comments', onePrWorkItem, prDone, iters, changes, 'not-found']);
+    const statesResp = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ value: [{ name: 'To Do', category: 'Proposed' }, { name: 'Doing', category: 'InProgress' }, { name: 'Shipped', category: 'Completed' }] }),
+    });
+    const { run } = replay([statesResp, 'wiql', 'batch', 'comments', onePrWorkItem, prDone, iters, changes, 'not-found']);
     const p = azureIssues(run);
     const inv = p.inventory(repo, 'open');
     assert.equal(inv.complete, true);
@@ -256,6 +266,22 @@ test('azure inventory and solved', () => withEnv(
     assert.equal(inv.issues.length, 1);
     assert.equal(inv.issues[0].number, 294);
     assert.equal(inv.issues[0].comments.totalCount, 1);
+
+    // Custom Completed-category state ('Shipped') is classified as CLOSED across reads, WIQL and events.
+    const shippedWi = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ id: 300, fields: { 'System.Title': 'Shipped item', 'System.State': 'Shipped', 'System.WorkItemType': 'Issue' } }),
+    });
+    const shippedUpdates = JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ value: [{ id: 1, revisedDate: '2026-06-08T10:00:00Z', revisedBy: { uniqueName: 'dev@example.com' }, fields: { 'System.State': { oldValue: 'Doing', newValue: 'Shipped' } } }] }),
+    });
+    const custom = replay([shippedWi, statesResp, shippedUpdates]);
+    const customP = azureIssues(custom.run);
+    assert.equal(customP.view(repo, 300).state, 'CLOSED');
+    assert.deepEqual(customP.events(repo, 300, false), [{ event: 'closed', label: null, actor: 'dev@example.com', at: '2026-06-08T10:00:00Z' }]);
 
     const solved = p.solved(repo, [294, 999]);
     assert.equal(solved.repo, repo);

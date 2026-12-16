@@ -60,9 +60,10 @@ const PATCH_TYPE = 'application/json-patch+json';
 const PREDECESSOR_REL = 'System.LinkTypes.Dependency-Reverse';
 const DUPLICATE_REL = 'System.LinkTypes.Duplicate-Reverse';
 const PR_ARTIFACT_PREFIX = 'vstfs:///Git/PullRequestId/';
-const CLOSED_STATES = new Set(['closed', 'done', 'resolved', 'completed', 'removed']);
+const DEFAULT_CLOSED_NAMES = ['Closed', 'Done', 'Resolved', 'Completed', 'Removed'];
+const CLOSED_STATES = new Set(DEFAULT_CLOSED_NAMES.map((s) => s.toLowerCase()));
 
-const stateOf = (state?: string) => (CLOSED_STATES.has((state ?? '').toLowerCase()) ? 'CLOSED' : 'OPEN');
+const stateOf = (state?: string, closed: Set<string> = CLOSED_STATES) => (closed.has((state ?? '').toLowerCase()) ? 'CLOSED' : 'OPEN');
 const identityLogin = (id?: AzureIdentity): string | null => id?.uniqueName || id?.id || null;
 const parseTags = (raw?: string): string[] => (raw ?? '').split(';').map((t) => t.trim()).filter(Boolean);
 const formatTags = (tags: string[]) => tags.join('; ');
@@ -136,7 +137,7 @@ function isConflict(error: unknown): boolean {
   return e.status === 412 || /\bHTTP 412\b/.test(String(e.stderr ?? e.message ?? ''));
 }
 
-function updatesToEvents(updates: AzureUpdate[]): IssueEvent[] {
+function updatesToEvents(updates: AzureUpdate[], closed: Set<string> = CLOSED_STATES): IssueEvent[] {
   const out: IssueEvent[] = [];
   for (const u of updates) {
     const at = u.fields?.['System.ChangedDate']?.newValue ?? u.revisedDate ?? '';
@@ -150,8 +151,8 @@ function updatesToEvents(updates: AzureUpdate[]): IssueEvent[] {
     }
     const st = u.fields?.['System.State'];
     if (st) {
-      const fromClosed = CLOSED_STATES.has((st.oldValue ?? '').toLowerCase());
-      const toClosed = CLOSED_STATES.has((st.newValue ?? '').toLowerCase());
+      const fromClosed = closed.has((st.oldValue ?? '').toLowerCase());
+      const toClosed = closed.has((st.newValue ?? '').toLowerCase());
       if (!fromClosed && toClosed) out.push({ event: 'closed', label: null, actor, at });
       else if (fromClosed && !toClosed && st.oldValue) out.push({ event: 'reopened', label: null, actor, at });
     }
@@ -201,11 +202,35 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     }
   };
 
+  type WorkItemState = { name: string; category?: string };
+  const stateCache = new Map<string, WorkItemState[]>();
+
+  const workItemStates = (base: string, project: string, workItemType = 'Issue'): WorkItemState[] => {
+    const key = `${base}\0${project}\0${workItemType}`;
+    const cached = stateCache.get(key);
+    if (cached !== undefined) return cached;
+    try {
+      const { value = [] } = getJson<{ value?: WorkItemState[] }>(
+        `${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypes/${encodeURIComponent(workItemType)}/states?api-version=${API_VERSION}`,
+      );
+      stateCache.set(key, value);
+      return value;
+    } catch (e) {
+      if (isNotFound(e)) { stateCache.set(key, []); return []; }
+      throw e;
+    }
+  };
+
+  const closedSetFor = (base: string, project: string, workItemType = 'Issue'): { names: string[]; lower: Set<string> } => {
+    const states = workItemStates(base, project, workItemType);
+    const closed = states.filter((s) => s.category === 'Completed' || s.category === 'Removed' || CLOSED_STATES.has(s.name.toLowerCase())).map((s) => s.name);
+    const names = closed.length ? closed : DEFAULT_CLOSED_NAMES;
+    return { names, lower: new Set(names.map((n) => n.toLowerCase())) };
+  };
+
   // Resolves a valid target state for the work item's process template (Basic, Agile, Scrum, CMMI).
   const resolveWorkflowState = (base: string, project: string, workItemType: string, wantClosed: boolean, reason?: string): string => {
-    const { value: states = [] } = getJson<{ value?: { name: string; category?: string }[] }>(
-      `${base}/${encodeURIComponent(project)}/_apis/wit/workitemtypes/${encodeURIComponent(workItemType)}/states?api-version=${API_VERSION}`,
-    );
+    const states = workItemStates(base, project, workItemType);
     if (wantClosed) {
       const wantRemoved = /^not[_ ]planned$/i.test(reason ?? '');
       const pick = (wantRemoved ? states.find((s) => s.category === 'Removed') : undefined)
@@ -216,7 +241,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     }
     const pick = states.find((s) => s.category === 'InProgress')
       ?? states.find((s) => s.category === 'Proposed')
-      ?? states.find((s) => !CLOSED_STATES.has(s.name.toLowerCase()));
+      ?? states.find((s) => s.category !== 'Completed' && s.category !== 'Removed' && !CLOSED_STATES.has(s.name.toLowerCase()));
     if (!pick) throw new Error(`Azure DevOps: no open state found for work item type ${workItemType}`);
     return pick.name;
   };
@@ -269,16 +294,19 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
   const readUpdates = (repo: string, n: number, cached: boolean): IssueEvent[] => {
     const { base, project } = targetOf(repo);
+    const closed = closedSetFor(base, project).lower;
     const data = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}/updates?api-version=${API_VERSION}`, cached);
-    return updatesToEvents(data.value ?? []);
+    return updatesToEvents(data.value ?? [], closed);
   };
 
   return {
     list: (repo, { state, label, search, limit }) => {
       const { base, project } = targetOf(repo);
+      const { names: closedNames, lower: closedLower } = closedSetFor(base, project);
+      const inList = closedNames.map((s) => `'${escapeWiql(s)}'`).join(', ');
       const clauses = [`[System.TeamProject] = '${escapeWiql(project)}'`];
-      if (state === 'open') clauses.push("[System.State] NOT IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
-      else if (state === 'closed') clauses.push("[System.State] IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
+      if (state === 'open') clauses.push(`[System.State] NOT IN (${inList})`);
+      else if (state === 'closed') clauses.push(`[System.State] IN (${inList})`);
       if (label !== undefined) clauses.push(`[System.Tags] CONTAINS '${escapeWiql(label)}'`);
       if (search !== undefined) {
         const parsed = parseSearch(search);
@@ -293,25 +321,30 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] DESC`;
       const ids = wiqlIds(base, project, query, limit);
-      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
-      return items.map((wi): ListedIssue => ({
-        number: wi.id,
-        title: wi.fields['System.Title'] ?? '',
-        state: stateOf(wi.fields['System.State']),
-        body: wi.fields['System.Description'] ?? '',
-        url: htmlUrl(base, project, wi),
-        labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
-        createdAt: wi.fields['System.CreatedDate'] ?? '',
-        updatedAt: wi.fields['System.ChangedDate'] ?? '',
-        closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
-      }));
+      const items = batchRead(base, project, ids, ['System.Title', 'System.Description', 'System.State', 'System.WorkItemType', 'System.Tags', 'System.CreatedDate', 'System.ChangedDate', 'Microsoft.VSTS.Common.ClosedDate']);
+      return items.map((wi): ListedIssue => {
+        const closed = wi.fields['System.WorkItemType'] ? closedSetFor(base, project, wi.fields['System.WorkItemType']).lower : closedLower;
+        return {
+          number: wi.id,
+          title: wi.fields['System.Title'] ?? '',
+          state: stateOf(wi.fields['System.State'], closed),
+          body: wi.fields['System.Description'] ?? '',
+          url: htmlUrl(base, project, wi),
+          labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
+          createdAt: wi.fields['System.CreatedDate'] ?? '',
+          updatedAt: wi.fields['System.ChangedDate'] ?? '',
+          closedAt: wi.fields['Microsoft.VSTS.Common.ClosedDate'] ?? null,
+        };
+      });
     },
 
     inventory: (repo, state): IssueInventory => {
       const { base, project } = targetOf(repo);
+      const { names: closedNames, lower: closedLower } = closedSetFor(base, project);
+      const inList = closedNames.map((s) => `'${escapeWiql(s)}'`).join(', ');
       const clauses = [`[System.TeamProject] = '${escapeWiql(project)}'`];
-      if (state === 'open') clauses.push("[System.State] NOT IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
-      else if (state === 'closed') clauses.push("[System.State] IN ('Closed', 'Done', 'Resolved', 'Completed', 'Removed')");
+      if (state === 'open') clauses.push(`[System.State] NOT IN (${inList})`);
+      else if (state === 'closed') clauses.push(`[System.State] IN (${inList})`);
       const query = `SELECT [System.Id] FROM WorkItems WHERE ${clauses.join(' AND ')} ORDER BY [System.CreatedDate] ASC`;
       const issues: Record<string, unknown>[] = [];
       const failures: { at: string; error: string }[] = [];
@@ -347,7 +380,8 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           break;
         }
         for (const wi of batch) {
-          const closed = stateOf(wi.fields['System.State']) === 'CLOSED';
+          const closedSet = wi.fields['System.WorkItemType'] ? closedSetFor(base, project, wi.fields['System.WorkItemType']).lower : closedLower;
+          const closed = stateOf(wi.fields['System.State'], closedSet) === 'CLOSED';
           const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
           const reason = wi.fields['System.Reason'] ?? '';
           const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
@@ -473,7 +507,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     view: (repo, n) => {
       const { base, project } = targetOf(repo);
       const wi = getJson<AzureWorkItem>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${n}?$expand=relations&api-version=${API_VERSION}`);
-      const closed = stateOf(wi.fields['System.State']) === 'CLOSED';
+      const closed = stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower) === 'CLOSED';
       const hasDup = (wi.relations ?? []).some((r) => r.rel === DUPLICATE_REL);
       const reason = wi.fields['System.Reason'] ?? '';
       const stateReason = !closed ? null : hasDup || /duplicate/i.test(reason) ? 'DUPLICATE' : /cut|obsolete|won'?t|removed/i.test(reason) ? 'NOT_PLANNED' : 'COMPLETED';
@@ -501,7 +535,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         url: htmlUrl(base, project, wi),
         number: wi.id,
         title: wi.fields['System.Title'] ?? '',
-        state: stateOf(wi.fields['System.State']),
+        state: stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower),
         labels: parseTags(wi.fields['System.Tags']).map((name) => ({ name })),
         repo,
         pullRequest: false,
@@ -515,7 +549,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         if (isNotFound(e)) return null;
         throw e;
       }
-      return { state: stateOf(wi.fields['System.State']), labels: parseTags(wi.fields['System.Tags']), closedBy: closingPrs(base, wi.relations) };
+      return { state: stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower), labels: parseTags(wi.fields['System.Tags']), closedBy: closingPrs(base, wi.relations) };
     },
 
     issue: (repo, n) => {
@@ -527,7 +561,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       }
       const prs = closingPrs(base, wi.relations).filter((pr) => pr.state !== 'CLOSED').slice(0, 50);
       return {
-        state: stateOf(wi.fields['System.State']),
+        state: stateOf(wi.fields['System.State'], closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower),
         title: wi.fields['System.Title'] ?? '',
         body: wi.fields['System.Description'] ?? '',
         createdAt: wi.fields['System.CreatedDate'] ?? '',
@@ -545,8 +579,9 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
           if (isNotFound(e)) return null;
           throw e;
         }
+        const closed = closedSetFor(base, project, wi.fields['System.WorkItemType'] ?? 'Issue').lower;
         const updates = getJson<{ value: AzureUpdate[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/workitems/${number}/updates?api-version=${API_VERSION}`);
-        const added = updatesToEvents(updates.value ?? [])
+        const added = updatesToEvents(updates.value ?? [], closed)
           .filter((e) => e.event === 'labeled' && e.label !== null)
           .slice(-50)
           .map((e) => ({ label: e.label!, labelUpdatedAt: e.at, at: e.at, actor: e.actor }));
@@ -703,11 +738,14 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
         .filter((r) => r.rel === PREDECESSOR_REL)
         .map((r) => workItemIdFromUrl(r.url))
         .filter((id): id is number => id !== null);
-      return batchRead(base, project, ids, ['System.State', 'System.TeamProject']).map((b): Blocker => ({
-        repo: repoForProject(repo, b.fields['System.TeamProject']),
-        number: b.id,
-        state: stateOf(b.fields['System.State']),
-      }));
+      return batchRead(base, project, ids, ['System.State', 'System.TeamProject', 'System.WorkItemType']).map((b): Blocker => {
+        const bProject = b.fields['System.TeamProject'] ?? project;
+        return {
+          repo: repoForProject(repo, b.fields['System.TeamProject']),
+          number: b.id,
+          state: stateOf(b.fields['System.State'], closedSetFor(base, bProject, b.fields['System.WorkItemType'] ?? 'Issue').lower),
+        };
+      });
     },
 
     addBlocker: (repo, n, id) => {
