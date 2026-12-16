@@ -1148,6 +1148,8 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${codexHome}/plugins/cache/cedarloom/cedarloom/local,readonly`), JSON.stringify(override.mounts));
   assert.ok(override.mounts.includes(`type=bind,source=${join(dir, 'codex.toml')},target=${codexHome}/config.toml,readonly`), JSON.stringify(override.mounts));
   assert.equal(readFileSync(join(dir, 'codex.toml'), 'utf8'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+  // Its mount points in the home are the host user's, made before the container: an engine would make them as root.
+  assert.ok(lstatSync(join(codexHome, 'plugins', 'cache', 'cedarloom', 'cedarloom', 'local')).isDirectory() && lstatSync(join(codexHome, 'config.toml')).isFile());
   // Its session lives in the container's CODEX_HOME, which the host's Codex cannot resume: status gives no link.
   let status;
   for (let i = 0; i < 100 && (status = JSON.parse(plain(['status', job]).stdout)).status === 'running'; i++) await new Promise((r) => setTimeout(r, 50));
@@ -1208,4 +1210,6 @@ mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > 
   const [, override] = calls.find(([what]) => what === 'override');
   const plugin = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
   assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${join(dir, 'home')}/.gemini/config/plugins/cedarloom,readonly`), JSON.stringify(override.mounts));
+  // Its mount point in the home is the host user's, made before the container: an engine would make it as root.
+  assert.ok(lstatSync(join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom')).isDirectory());
 });

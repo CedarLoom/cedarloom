@@ -195,6 +195,23 @@ test('scan reads sandboxed job sessions', () => {
   }
 });
 
+test('scan reads container Codex job sessions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-codex-job-'));
+  const sessions = (job) => join(root, 'state', 'cedarloom', 'session', 'plain', job, 'home', '.codex', 'sessions');
+  const rollout = (folder, id) => {
+    mkdirSync(join(folder, '2026', '12', '02'), { recursive: true });
+    writeFileSync(join(folder, '2026', '12', '02', `rollout-${id}.jsonl`), [{ type: 'session_meta', payload: { id, cwd: '/w/job-1' } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: 10, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join(''));
+  };
+  rollout(sessions('job-1'), 'c1');
+  // A link a worker planted out of its job counts nothing.
+  rollout(join(root, 'outside'), 'c2');
+  mkdirSync(join(sessions('job-2'), '..'), { recursive: true });
+  symlinkSync(join(root, 'outside'), sessions('job-2'));
+  const r = spawn(ON, ['--agent', 'codex', '--since', '2026-12-01'], { CODEX_HOME: join(root, 'none'), XDG_STATE_HOME: join(root, 'state') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.input_tokens}`), ['c1 10']);
+});
+
 test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any agent, beside those of --worktree and --agent', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
   const transcript = (cwd, input, session, sub = '') => {

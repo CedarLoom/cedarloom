@@ -1,10 +1,9 @@
-// The container sandbox providers: run a Claude Code or Codex worker in a container of its repository's shared dev container image
+// The container sandbox providers: run a Claude Code, Codex or Antigravity worker in a container of its repository's shared dev container image
 // (devcontainer.mts) on a container engine, podman or docker. The container starts once per job, from the default branch's dev container config
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
-// checks against their SHA-256 and copies into the engine's tools volume, which the container mounts read-only, never filled from an
-// image (nocopy). The
-// container joins the engine's own network, or the one sandboxNetwork names. Its tokens reach it through the engine's exec --env NAME,
+// checks against their SHA-256 or SHA-512 pin and copies into the engine's tools volume, which the container mounts read-only, never
+// filled from an image (nocopy). The container joins the engine's own network, or the one sandboxNetwork names. Its tokens reach it through the engine's exec --env NAME,
 // never in an argument. Usage of the runner, which wrap's command runs: node container.mts run <spec JSON>.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -117,11 +116,19 @@ const bind = (source: string, target: string, readonly: boolean) => {
 const at = (path: string, readonly: boolean) => bind(must(path), path, readonly);
 
 // The job's folders the worker writes, made in the job folder: the private home, with its .claude (CLAUDE_CONFIG_DIR), .codex
-// (CODEX_HOME) and .config/gh (GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; and the temp folder.
-function prepare(dir: string) {
+// (CODEX_HOME) and .config/gh (GH_CONFIG_DIR), and the agent's mount points in it (points: a folder or a file each), made at the first
+// wrap only, as the worker writes it after and no host write follows its links; and the temp folder. An engine would make a missing
+// mount point itself, as root under a rootful engine, which cleanup could not remove.
+function prepare(dir: string, points: { path: string; folder: boolean }[]) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
-  if (first) for (const sub of ['home/.claude', 'home/.codex', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+  if (first) {
+    for (const sub of ['home/.claude', 'home/.codex', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+    for (const { path, folder } of points) {
+      mkdirSync(folder ? path : dirname(path), { recursive: true, mode: 0o700 });
+      if (!folder) writeFileSync(path, '', { mode: 0o600, flag: 'wx' });
+    }
+  }
   mkdirSync(join(dir, 'tmp'), { recursive: true, mode: 0o700 });
   for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`${join(dir, sub)} is no folder: the worker replaced it`);
 }
@@ -161,14 +168,16 @@ function provider(engine: string): SandboxProvider {
       must(worktree);
       const key = join(dir, 'signing', 'key');
       if (!lstatSync(key, { throwIfNoEntry: false })?.isFile()) throw new Error(`${engine}: the signing key ${key} is no file`);
-      prepare(dir);
       const home = join(dir, 'home'), tmp = join(dir, 'tmp'), codexHome = join(home, '.codex');
       const plugins = [must(job.plugin), ...job.plugins.map(must)];
+      const points = agent === 'codex' ? [{ path: join(codexHome, CODEX_PLUGIN), folder: true }, { path: join(codexHome, 'config.toml'), folder: false }]
+        : agent === 'antigravity' ? [{ path: join(home, AGY_PLUGIN), folder: true }] : [];
+      prepare(dir, points);
       if (agent === 'codex') writeFileSync(join(dir, 'codex.toml'), CODEX_CONFIG, { mode: 0o644 });
       const own = agent === 'claude'
         ? { mounts: [join(dir, 'settings.json'), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
         : agent === 'codex'
-          ? { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(join(dir, 'codex.toml'), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] }
+          ? { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(must(join(dir, 'codex.toml')), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] }
           : { mounts: [bind(plugins[0] as string, join(home, AGY_PLUGIN), true)], env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, args: ['--settings', AGY_SETTINGS] };
       const mounts = [
         at(home, false), at(tmp, false),
