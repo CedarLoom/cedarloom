@@ -2,6 +2,7 @@
 // <agent>-notes.md. A worker runs Claude Code, Codex or Antigravity; OpenCode is an interactive agent only, so the watcher never starts
 // it as a worker. Every session provider checks its --agent, --permission-mode, --model and --effort here (docs/providers/session.md#command).
 // run.mts runs the model lists.
+import type { SECRETS } from '../../core/config.mts';
 import { antigravity } from './antigravity.mts';
 import { claude, EFFORTS, MODELS, WORKER_MODES } from './claude.mts';
 import { codex, CODEX_EFFORTS } from './codex.mts';
@@ -37,7 +38,8 @@ export type InteractiveProvider = Common & { worker: false };
 // any other end; at: when the output was last written. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
 // or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
-// throws where a worker started with the agent's flags would run without the CedarLoom hooks.
+// throws where a worker started with the agent's flags would run without the CedarLoom hooks. token: the user config key under workers
+// of a sandboxed worker's token and the variable its CLI reads it from; an agent without one runs in no sandbox but none.
 export type WorkerProvider = Common & {
   worker: true;
   flags: (w: Worker) => string[];
@@ -48,6 +50,7 @@ export type WorkerProvider = Common & {
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
   refuseUntrustedHooks?: () => void;
   refuseHooksOff?: () => void;
+  token?: { key: Exclude<typeof SECRETS[number], 'signingKey'>; env: string };
 };
 
 const PROVIDERS: { [A in Agent]: A extends WorkerAgent ? WorkerProvider : InteractiveProvider } = { claude, codex, antigravity, opencode };

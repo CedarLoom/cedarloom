@@ -153,7 +153,7 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
-export const SECRETS = ['signingKey', 'claudeToken'] as const;
+export const SECRETS = ['signingKey', 'claudeToken', 'codexToken'] as const;
 const TOKEN_PROVIDERS = [...new Set(HOSTED.flatMap((c) => names(c)))];
 type Secret = { file: string } | { command: string[] };
 const SECRET_RULE = 'must be { "file": "<absolute path>" } or { "command": ["<absolute program>", "<arg>", ...] }, which name the secret and never hold it';
@@ -1181,9 +1181,9 @@ export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(B
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
 // Inside a sandbox (CEDARLOOM_SANDBOX, which each sandbox provider but none sets) Codex and Antigravity cannot review: each starts a
-// sandbox of its own, which srt cannot nest, and a container sandbox installs neither.
+// sandbox of its own, which neither srt nor a container can hold.
 const NESTED: string[] = ['codex', 'antigravity'];
-export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which runs neither Codex nor Antigravity';
+export const SANDBOXED_REVIEW = 'cannot run inside the sandbox, which holds neither Codex\'s nor Antigravity\'s own sandbox';
 
 // The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
 // grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
@@ -1888,6 +1888,7 @@ type Schema = Record<string, unknown>;
 const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
   claudeToken: 'A sandboxed Claude worker\'s token, from claude setup-token.',
+  codexToken: 'A container-sandboxed Codex worker\'s OpenAI API key, billed at API rates.',
 };
 // A credential's source: a file or a command that prints it.
 const secretSchema = (description: string): Schema => ({ anyOf: [

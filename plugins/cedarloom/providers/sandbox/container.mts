@@ -1,4 +1,4 @@
-// The container sandbox providers: run a Claude Code worker in a container of its repository's shared dev container image
+// The container sandbox providers: run a Claude Code or Codex worker in a container of its repository's shared dev container image
 // (devcontainer.mts) on a container engine, podman or docker. The container starts once per job, from the default branch's dev container config
 // (defaultConfig), and mounts the worktree, the job's home and temp folder at the paths the worker is given, with its settings, signing
 // key, brief, plugins and user config read-only. The agent's CLI, gh and Node.js are pinned Linux builds that the runner downloads,
@@ -36,21 +36,29 @@ const TOOLS_MOUNT = `${TOOLS_VOLUME}:${TOOLS_AT}:ro,nocopy`;
 // The file the runner copies into a tool's folder after the tool: a folder without it is no finished install.
 const INSTALLED = '.cedarloom-installed';
 type Arch = 'x64' | 'arm64';
-// The pinned Linux builds, glibc ones, with the SHA-256 of each archive from the publisher's checksums (Node.js SHASUMS256.txt, gh's
-// checksums.txt, the npm registry's integrity of Claude Code's platform package). Each archive's top folder goes; bin is the folder of
-// its programs in the rest. Bumped by hand, as srt is.
+// The pinned Linux builds, glibc ones and Codex's static musl one, with the SHA-256 of each archive from the publisher's checksums
+// (Node.js SHASUMS256.txt, gh's checksums.txt, the npm registry's integrity of Claude Code's and Codex's platform packages). Each
+// archive's top folder goes; bin is the folder of its programs in the rest, for a processor where it differs. Bumped by hand, as srt is.
 const TOOLS = {
   node: { version: '24.24.0', bin: 'bin', url: (a: Arch) => `https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-${a}.tar.gz`, sha256: { x64: 'dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937', arm64: 'b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8' } },
   gh: { version: '2.107.0', bin: 'bin', url: (a: Arch) => `https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_${a === 'x64' ? 'amd64' : 'arm64'}.tar.gz`, sha256: { x64: '3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270', arm64: '2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f' } },
   claude: { version: '2.1.345', bin: '', url: (a: Arch) => `https://registry.npmjs.org/@anthropic-ai/claude-code-linux-${a}/-/claude-code-linux-${a}-2.1.345.tgz`, sha256: { x64: '3859ab80e9ccf5ac51fd39ec36b61a540c664e06c6b0e518b4b0740c36f1ec49', arm64: 'fe9128735b7bf48acf0871e7b1be3b34db93a8f9728940d9ee8fdb7de622fa04' } },
+  codex: { version: '0.178.0', bin: (a: Arch) => `vendor/${a === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl/bin`, url: (a: Arch) => `https://registry.npmjs.org/@openai/codex/-/codex-0.178.0-linux-${a}.tgz`, sha256: { x64: '8e5bdc15a331b143e1c35863af855f29c1d420d97d5548906aa412a0ba3058ef', arm64: '634b235ced4f217344ba3a3a3d6ed21decdf41c87e9a0f59477ae87c9335950d' } },
 } as const;
 type Tool = keyof typeof TOOLS;
 // A tool's folder in the volume, for one processor.
 const toolDir = (tool: Tool, arch: Arch) => `${TOOLS_AT}/${tool}-${TOOLS[tool].version}-${arch}`;
-const toolBin = (tool: Tool, arch: Arch) => join(toolDir(tool, arch), TOOLS[tool].bin).replace(/\/$/, '');
+const toolBin = (tool: Tool, arch: Arch) => {
+  const bin: string | ((a: Arch) => string) = TOOLS[tool].bin;
+  return join(toolDir(tool, arch), typeof bin === 'string' ? bin : bin(arch)).replace(/\/$/, '');
+};
 
 // The agent CLIs a container runs, by the name of the host program wrap is given.
-const AGENTS: Record<string, Tool> = { claude: 'claude' };
+const AGENTS: Record<string, Tool> = { claude: 'claude', codex: 'codex' };
+// Where a Codex worker's CODEX_HOME holds the CedarLoom plugin: the cache folder Codex loads it from, `local` before any version. The
+// config.toml beside it turns the plugin on, and Codex runs its hooks without stored trust (codex.mts flags).
+const CODEX_PLUGIN = 'plugins/cache/cedarloom/cedarloom/local';
+const CODEX_CONFIG = '[plugins."cedarloom@cedarloom"]\nenabled = true\n';
 
 // What the runner gets from wrap, none of it a secret: the engine's real file, the job folder, the worktree, the clone the job came
 // from, the mounts and network of the container, the CLI's variables but its tokens, the names of its tokens, which it takes from its own environment, the tool of
@@ -103,12 +111,12 @@ const bind = (source: string, target: string, readonly: boolean) => {
 // path at the same path in the container, from its real file: the worker opens the paths it is given, which a link may lead elsewhere.
 const at = (path: string, readonly: boolean) => bind(must(path), path, readonly);
 
-// The job's folders the worker writes, made in the job folder: the private home, with its .claude (CLAUDE_CONFIG_DIR) and .config/gh
-// (GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; and the temp folder.
+// The job's folders the worker writes, made in the job folder: the private home, with its .claude (CLAUDE_CONFIG_DIR), .codex
+// (CODEX_HOME) and .config/gh (GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; and the temp folder.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }
-  if (first) for (const sub of ['home/.claude', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
+  if (first) for (const sub of ['home/.claude', 'home/.codex', 'home/.config', 'home/.config/gh']) mkdirSync(join(dir, sub), { mode: 0o700 });
   mkdirSync(join(dir, 'tmp'), { recursive: true, mode: 0o700 });
   for (const sub of ['home', 'tmp']) if (!lstatSync(join(dir, sub)).isDirectory()) throw new Error(`${join(dir, sub)} is no folder: the worker replaced it`);
 }
@@ -133,13 +141,14 @@ function provider(engine: string): SandboxProvider {
       if (ran.status !== 0) return { refused: `${engine} info ${ran.error ? `failed (${ran.error.message})` : `exited with ${ran.status ?? ran.signal}`}: start the engine` };
       return { program: file };
     },
-    // A Claude Code worker on its configured tokens, gh, identity and signing key, which it refuses without, and with an engine that
-    // is no longer the real file check found. Its CLI loads each plugin from its install folder (--plugin-dir), mounted read-only.
+    // A Claude Code or Codex worker on its configured tokens, gh, identity and signing key, which it refuses without, and with an
+    // engine that is no longer the real file check found. Claude Code loads each plugin from its install folder (--plugin-dir) with the
+    // job's settings; Codex loads CedarLoom from its CODEX_HOME, whose plugin folder and config.toml are mounted, all read-only.
     wrap(command, job, tokens) {
-      if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error(`${engine}: a worker needs its Claude token, a token for each of its providers, gh and git identity`);
+      if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error(`${engine}: a worker needs its agent's token, a token for each of its providers, gh and git identity`);
       if (!job.program || real(job.program) !== job.program) throw new Error(`${engine}: ${job.program ?? 'no program'} is not the real engine file the start checked`);
       const agent = AGENTS[command.file.split('/').at(-1) ?? ''];
-      if (!agent) throw new Error(`${engine}: runs Claude Code workers only`);
+      if (!agent) throw new Error(`${engine}: runs Claude Code and Codex workers only`);
       const host = command.env['GH_HOST'] || 'github.com';
       if (!/^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) throw new Error(`${engine}: GH_HOST is no host name`);
       const { dir, worktree } = job;
@@ -147,11 +156,15 @@ function provider(engine: string): SandboxProvider {
       const key = join(dir, 'signing', 'key');
       if (!lstatSync(key, { throwIfNoEntry: false })?.isFile()) throw new Error(`${engine}: the signing key ${key} is no file`);
       prepare(dir);
-      const home = join(dir, 'home'), tmp = join(dir, 'tmp');
+      const home = join(dir, 'home'), tmp = join(dir, 'tmp'), codexHome = join(home, '.codex');
       const plugins = [must(job.plugin), ...job.plugins.map(must)];
+      if (agent === 'codex') writeFileSync(join(dir, 'codex.toml'), CODEX_CONFIG, { mode: 0o644 });
+      const own = agent === 'claude'
+        ? { mounts: [join(dir, 'settings.json'), ...plugins].map((p) => at(p, true)), env: { CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' }, args: plugins.flatMap((d) => ['--plugin-dir', d]) }
+        : { mounts: [bind(plugins[0] as string, join(codexHome, CODEX_PLUGIN), true), bind(join(dir, 'codex.toml'), join(codexHome, 'config.toml'), true)], env: { CODEX_HOME: codexHome }, args: [] };
       const mounts = [
         at(home, false), at(tmp, false),
-        ...[join(dir, 'settings.json'), key, join(worktree, '.cedarloom', 'brief.md'), ...plugins].map((p) => at(p, true)),
+        ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
       ];
       // gh's path in the container is known only with its processor: git's helper finds it on PATH, which the runner sets.
@@ -159,10 +172,9 @@ function provider(engine: string): SandboxProvider {
       const secrets = tokenEnv(command.env, tokens);
       const env = {
         ...hostVars(command.env),
-        HOME: home, TMPDIR: tmp, CLAUDE_CONFIG_DIR: join(home, '.claude'), XDG_CONFIG_HOME: job.configHome,
-        DISABLE_AUTOUPDATER: '1', ...git, CEDARLOOM_SANDBOX: engine,
+        HOME: home, TMPDIR: tmp, ...own.env, XDG_CONFIG_HOME: job.configHome, ...git, CEDARLOOM_SANDBOX: engine,
       };
-      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...plugins.flatMap((d) => ['--plugin-dir', d]), ...command.args] };
+      const spec: Spec = { engine: job.program, dir, worktree, repo: job.repo, mounts, ...(job.network ? { network: job.network } : {}), env, secrets: Object.keys(secrets), agent, args: [...own.args, ...command.args] };
       return { file: process.execPath, args: [SCRIPT, 'run', JSON.stringify(spec)], env: { ...engineEnv(command.env), ...secrets } };
     },
     reach: (_env, _programs, configHome) => configReads(configHome),

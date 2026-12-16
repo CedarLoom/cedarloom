@@ -838,9 +838,19 @@ test('config: sandbox config refusals', (t) => {
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 
+test('config: agent credential keys: workers.codexToken is a user-only secret named by a file or a program, and an inline value is refused without showing it', () => {
+  assert.deepEqual(resolveConfig(setup({ user: { workers: { codexToken: { command: ['/usr/bin/op', 'read', 'op://v/codex'] } } } })).workers.codexToken, { command: ['/usr/bin/op', 'read', 'op://v/codex'] });
+  assert.throws(() => resolveConfig(setup({ user: { workers: { codexToken: 'sk-test-codex-XYZ' } } })), (e) => {
+    assert.match(e.message, /workers\.codexToken/);
+    assert.equal(e.message.includes('sk-test-codex-XYZ'), false);
+    return true;
+  });
+  assert.throws(() => resolveConfig(setup({ project: { workers: { codexToken: { file: '/s/codex' } } } })), /workers: user-only, set it in the user config/);
+});
+
 test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
   const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
-  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { plugins: [], ...workers, claudeToken: null });
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { plugins: [], ...workers, claudeToken: null, codexToken: null });
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
     assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {
       assert.match(e.message, /workers\.tokens\.github/, JSON.stringify(bad));

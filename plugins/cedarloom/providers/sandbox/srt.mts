@@ -204,7 +204,7 @@ const KEPT = /^(LANG|LC_[A-Z_]+|TERM|COMPOSE_PROJECT_NAME)$/;
 const PROVIDER_HOSTS = new Set(Object.values(PROVIDER_ENV).flatMap((env) => [env.host, ...(env.extra ?? [])]));
 export const hostVars = (host: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(host).filter(([k]) => KEPT.test(k) || (PROVIDER_HOSTS.has(k) && host[k]))) as Record<string, string>;
 
-// The Claude token in CLAUDE_CODE_OAUTH_TOKEN, and each provider's token in the variable its CLI reads it from for the host its host
+// The agent's token in its CLI's variable, and each provider's token in the variable its CLI reads it from for the host its host
 // variable names in host (GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host); a provider the registry does not list is refused.
 export function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
   const env: Record<string, string> = {};
@@ -213,7 +213,7 @@ export function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens) {
     if (!spec) throw new Error(`${name} is no repository or issue provider`);
     env[spec.token(host[spec.host] || undefined)] = token;
   }
-  return { ...env, CLAUDE_CODE_OAUTH_TOKEN: tokens.claude };
+  return { ...env, [tokens.agent.env]: tokens.agent.value };
 }
 
 // The whole environment of srt and, through it, the worker: the configured tokens first (tokenEnv), so no other setting here takes a
@@ -343,7 +343,7 @@ export const srt: SandboxProvider = {
   // CLAUDE_CONFIG_DIR has none installed. It runs on its configured tokens, gh and identity, and refuses without them, and with an srt
   // that is no longer the real file check found.
   wrap(command, job, tokens) {
-    if (!job.git || !tokens?.claude || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
+    if (!job.git || !tokens?.agent.value || !Object.keys(tokens.providers).length || Object.values(tokens.providers).some((t) => !t)) throw new Error('srt: a worker needs its Claude token, a token for each of its providers, gh and git identity');
     if (!job.program || real(job.program) !== job.program) throw new Error(`srt: ${job.program ?? 'no program'} is not the real srt file the start checked`);
     // gh's real file, which git runs through a shell: a character the shell reads would split or change the command.
     const gh = must(job.git.gh);
