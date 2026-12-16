@@ -1645,6 +1645,61 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   assert.equal(check.status, 'skipped');
 });
 
+test('cli: doctor reports requested extensions', () => {
+  const { home, cli, env } = setup('{}');
+  const repoDir = realpathSync(mkdtempSync(join(tmpdir(), 'cli-ext-req-')));
+  try {
+    for (const args of [['init', '-q'], ['remote', 'add', 'origin', 'https://github.com/acme/proj.git']]) {
+      assert.equal(spawnSync('git', ['-C', repoDir, ...args]).status, 0);
+    }
+    const ratedUrl = 'https://github.com/example-org/rated-ext.git';
+    writeFileSync(join(repoDir, 'cedarloom.json'), JSON.stringify({
+      extensions: [ratedUrl, 'unrated-ext', 'unapproved-ext', 'approved-ext'],
+    }));
+
+    // Pre-populate store with one unapproved and one approved extension.
+    const extStore = join(home, 'state', 'cedarloom', 'extensions');
+    mkdirSync(extStore, { recursive: true });
+    const sha = 'a'.repeat(40);
+    writeFileSync(join(extStore, 'extensions.json'), JSON.stringify({
+      'unapproved-ext': { source: 'https://github.com/example-org/unapproved-ext.git', commit: sha, approved: false, added: '2026-12-16T00:00:00Z', manifest: { id: 'unapproved-ext', version: '1.0.0', description: 'Unapproved.' } },
+      'approved-ext': { source: 'https://github.com/example-org/approved-ext.git', commit: sha, approved: true, approvedCommit: sha, approvedAt: '2026-12-16T00:00:00Z', added: '2026-12-16T00:00:00Z', manifest: { id: 'approved-ext', version: '1.0.0', description: 'Approved.' } },
+    }));
+
+    // Pre-populate Directory cache with a rating for rated-ext only.
+    const data = join(home, 'cache', 'cedarloom', 'directory');
+    mkdirSync(join(data, 'records', 'extension'), { recursive: true });
+    writeFileSync(join(data, 'index.json'), JSON.stringify({
+      schemaVersion: 3,
+      items: [{ id: 'gh.example-org.rated-ext', kind: 'extension', name: 'rated-ext', owner: 'example-org', repo: 'rated-ext', score: 91.5, flagCount: 0 }],
+    }));
+    writeFileSync(join(data, 'records', 'extension', 'gh.example-org.rated-ext.json'), JSON.stringify({
+      schemaVersion: 10, id: 'gh.example-org.rated-ext', flags: [], ratedCommit: 'b'.repeat(40),
+    }));
+
+    const runInRepo = spawnSync(process.execPath, [CLI, 'doctor', '--json'], {
+      cwd: repoDir,
+      env: { ...env, PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') },
+      encoding: 'utf8',
+    });
+    const checks = Object.fromEntries(JSON.parse(runInRepo.stdout).checks.map((c) => [c.id, c]));
+    assert.equal(checks['extension:rated-ext'].status, 'advice');
+    assert.match(checks['extension:rated-ext'].text, /missing \(score 91\.5, no flags\); run cedarloom ext add https:\/\/github\.com\/example-org\/rated-ext\.git/);
+    assert.deepEqual(checks['extension:rated-ext'].directory.rating, { id: 'gh.example-org.rated-ext', score: 91.5, flags: [], ratedCommit: 'b'.repeat(40) });
+    assert.equal(checks['extension:unrated-ext'].status, 'advice');
+    assert.match(checks['extension:unrated-ext'].text, /missing \(no rating\); run cedarloom ext add unrated-ext/);
+    assert.equal(checks['extension:unrated-ext'].directory.rating, null);
+    assert.equal(checks['extension:unapproved-ext'].status, 'advice');
+    assert.match(checks['extension:unapproved-ext'].text, /not approved \(no rating\); run cedarloom ext approve unapproved-ext/);
+    assert.equal(checks['extension:approved-ext'], undefined);
+    // Nothing was installed by doctor.
+    assert.equal(existsSync(join(extStore, 'rated-ext')), false);
+    assert.equal(existsSync(join(extStore, 'unrated-ext')), false);
+  } finally {
+    rmSync(repoDir, { recursive: true, force: true });
+  }
+});
+
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
   const { home, cli } = setup('{}');
   const projects = join(home, 'claude', 'projects');

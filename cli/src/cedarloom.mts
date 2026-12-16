@@ -238,6 +238,11 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     else if (copilotSkills.bundle && copilotSkills.individuals.length) steps.push(`skills double-load (Copilot CLI): both ${skillsPin.bundle} and ${copilotSkills.individuals.join(', ')} are installed; keep either the bundle or individual plugins, not both`);
   }
 
+  if (cfg.extensions?.length) {
+    const extChecks = await extensionFindings(pluginFolder(), cfg.extensions);
+    for (const check of extChecks) steps.push(check.text);
+  }
+
   const missing = run(process.execPath, [script('labels.mts'), 'missing'], { input: JSON.stringify(await host<string[] | null>('issues', 'labelNames', repo, repo)) });
   if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
   const labels = missing.stdout.split('\n').filter(Boolean);
@@ -956,7 +961,19 @@ async function doctor(json: boolean) {
     return [...skillFindings(scan), ...memoryFindings(scan)];
   };
 
-  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings()]);
+  const requestedExtensions = async (): Promise<Check[]> => {
+    if (!own) return [];
+    const cwd = process.cwd();
+    if (!existsSync(join(cwd, 'cedarloom.json'))) return [];
+    const proj = await started(process.execPath, [loaderPath(), cwd, '--json'], { timeout: 60_000, killSignal: 'SIGKILL' });
+    if (proj.status !== 0) return [];
+    let resolvedCfg: Resolved | undefined;
+    try { resolvedCfg = JSON.parse(proj.stdout) as Resolved; } catch { return []; }
+    if (!resolvedCfg.extensions?.length) return [];
+    return extensionFindings(own.folder, resolvedCfg.extensions);
+  };
+
+  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings(), requestedExtensions()]);
   const checks = [...first, ...parts.flat()];
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
@@ -1331,6 +1348,77 @@ async function directoryFindings(): Promise<Check[]> {
     const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
     return { id: check, status: 'advice', text: printable(`${label}: ${text}`), directory: { source, installedCommit: commit, rating } };
   }));
+}
+
+const EXT_ID = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const normGitUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase();
+const urlIdOf = (url: string) => {
+  const seg = url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop()?.toLowerCase() ?? '';
+  return EXT_ID.test(seg) ? seg : url;
+};
+
+// Doctor and setup advice for extensions requested by a project's cedarloom.json: reports each missing or unapproved extension
+// with its Directory rating from doctor's cache (or none when unlisted/unavailable). Never installs or approves anything.
+async function extensionFindings(folder: string, requested: string[]): Promise<Check[]> {
+  if (!requested.length) return [];
+  const extScript = join(folder, 'extensions', 'ext.mts');
+  const [listRes, catRes] = await Promise.all([
+    started(process.execPath, [extScript, 'list', '--json'], LIMITS),
+    started(process.execPath, [extScript, 'list', '--catalog', '--json'], LIMITS),
+  ]);
+  if (listRes.status !== 0) {
+    return [{ id: 'extension', status: 'skipped', text: printable(`requested extensions not checked: ${listRes.stderr.split('\n')[0] || `ext list exited ${listRes.status}`}`) }];
+  }
+  type ExtRow = { id: string; source: string; commit: string; approved: boolean };
+  type CatRow = { id: string; repository: string; commit: string };
+  let installedExts: ExtRow[] = [];
+  let catalogExts: CatRow[] = [];
+  try { installedExts = (JSON.parse(listRes.stdout) as unknown[]).filter(isObject) as unknown as ExtRow[]; } catch { /* empty */ }
+  if (catRes.status === 0) {
+    try { catalogExts = (JSON.parse(catRes.stdout) as unknown[]).filter(isObject) as unknown as CatRow[]; } catch { /* empty */ }
+  }
+  let listed: Doc[] = [];
+  try {
+    const index = await directoryFile('index.json', 32 * 2 ** 20, (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
+    listed = index.items.filter(isObject);
+  } catch { /* offline or uncached Directory leaves extensions with no rating */ }
+
+  const checks = await Promise.all(requested.map(async (req): Promise<Check | null> => {
+    const isId = EXT_ID.test(req);
+    const match = isId
+      ? installedExts.find((e) => e.id === req)
+      : installedExts.find((e) => normGitUrl(e.source) === normGitUrl(req));
+    if (match?.approved) return null;
+
+    const reqId = isId ? req : (match?.id ?? urlIdOf(req));
+    const cat = catalogExts.find((c) => (isId ? c.id === req : normGitUrl(c.repository) === normGitUrl(req)));
+    const sourceUrl = match?.source || cat?.repository || (isId ? '' : req);
+    const ghRepo = githubRepo(sourceUrl) ?? null;
+
+    const entry = listed.find((item) => {
+      const owner = typeof item['owner'] === 'string' ? item['owner'] : '';
+      const repo = typeof item['repo'] === 'string' ? item['repo'] : '';
+      const name = typeof item['name'] === 'string' ? item['name'] : '';
+      const kind = typeof item['kind'] === 'string' ? item['kind'] : '';
+      if (ghRepo && owner && repo && same(`${owner}/${repo}`, ghRepo)) return true;
+      return kind === 'extension' && (item['id'] === reqId || same(name, reqId));
+    });
+    let rating: Rating | null = null;
+    if (entry && typeof entry['kind'] === 'string' && typeof entry['id'] === 'string' && DIRECTORY_ID.test(entry['id'])) {
+      try { rating = await ratingOf(entry['kind'], entry['id'], entry); } catch { rating = null; }
+    }
+    const ratingText = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}` : 'no rating';
+    const text = match
+      ? `Extension ${reqId}: not approved (${ratingText}); run cedarloom ext approve ${reqId}`
+      : `Extension ${reqId}: missing (${ratingText}); run cedarloom ext add ${req}`;
+    return {
+      id: `extension:${reqId}`,
+      status: 'advice',
+      text: printable(text),
+      directory: { source: ghRepo ?? (sourceUrl || null), installedCommit: match?.commit || null, rating },
+    };
+  }));
+  return checks.filter((c): c is Check => c !== null);
 }
 
 // watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there, as mergeOn reads it:

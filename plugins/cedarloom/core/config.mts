@@ -18,7 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { EXTENSION_PROVIDER } from '../extensions/manifest.mts';
+import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
@@ -114,7 +114,7 @@ const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
 // they run only where a session runs that gate, which is the repository's code already. regenerate, the commands a conflict in generated
 // files only is regenerated and gated by, only there too: they run only in the repository's dev container.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -268,6 +268,8 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
+  // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
+  extensions: string[];
   // The project config's commands that regenerate the files of a conflict in generated files only, and its gate, null where it sets none.
   regenerate: { commands: string[]; gate: string } | null;
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
@@ -993,7 +995,30 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...regenerateErrors(doc['regenerate'], ignored), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
+function extensionsErrors(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return ['extensions: must be a list of extension catalog ids or git URLs'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((entry, i) => {
+    const at = `extensions[${i}]`;
+    if (typeof entry !== 'string' || !entry.length || entry.length > 1000) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    if (!ID.test(entry) && parseUrl(entry) === null) {
+      errors.push(`${at}: must be an extension catalog id or git URL`);
+      return;
+    }
+    const norm = entry.toLowerCase();
+    if (seen.has(norm)) errors.push(`${at}: duplicate extension request ${shown(entry)}`);
+    else seen.add(norm);
+  });
+  return errors;
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -1489,6 +1514,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
+    extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
     regenerate: regenerate?.commands && regenerate.gate ? { commands: regenerate.commands, gate: regenerate.gate } : null,
     schedules,
     scoring,
@@ -1866,6 +1892,7 @@ const EFFECTS: Record<string, Effect[]> = {
   providers: ['security', 'merging'],
   preGate: ['security'],
   regenerate: ['security'],
+  extensions: ['security'],
   trustedAuthors: ['security', 'merging'],
   reviewBots: ['merging'],
   flow: ['merging'],
