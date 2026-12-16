@@ -275,6 +275,7 @@ const startArgs = (s) => ['start', '--repo', s.clone, '--branch', 'main', '--bri
 // folder for run, with a fake srt that runs the CLI as given, and runJob: run spawned as launch spawns it, with input on its stdin.
 async function appFixture(t) {
   const s = setup();
+  t.after(() => rmSync(s.root, { recursive: true, force: true }));
   const tls = join(s.root, 'tls');
   mkdirSync(tls);
   execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(tls, 'key.pem'), '-out', join(tls, 'cert.pem'), '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
@@ -385,6 +386,15 @@ test('sandbox credentials: a GitHub App mint that fails, at 401, 404, a timeout,
     for (const secret of [MINTED, f.privateKey.split('\n')[1], ...(jwt ? [jwt] : [])]) assert.equal(refused.stderr.includes(secret), false, reason);
     assert.deepEqual([existsSync(f.marker), f.jobs(), f.worktrees()], [false, [], 1], reason);
   }
+});
+
+test('sandbox credentials: a GitHub App mints only for a GitHub origin: an origin on another host with the same owner/repo refuses the start before any request', async (t) => {
+  const f = await appFixture(t);
+  gitAt(f.clone)('remote', 'set-url', 'origin', 'https://gitlab.com/acme/widgets.git');
+  const refused = await f.plain(startArgs(f));
+  assert.equal(refused.status, 3, refused.stderr);
+  assert.match(refused.stderr, /workers\.tokens\.github: the origin of .* names no repository on the host gh asks/);
+  assert.deepEqual(f.api.requests, []);
 });
 
 test('sandbox: renewal: with 14 minutes left run mints a new token at once and rewrites hosts.yml, which worker.log never shows; a failed renewal leaves the worker running', async (t) => {
@@ -636,6 +646,23 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   symlinkSync(elsewhere, srtTemp);
   srt.remove(dir);
   assert.deepEqual(readdirSync(elsewhere), ['kept']);
+});
+
+test('sandbox: a worker whose providers name no GitHub runs on its own token without hosts.yml, and one an earlier run left is removed', (t) => {
+  const { root, clone, bin } = setup();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { id, dir, worktree } = cloneJob(join(root, 'state'), clone);
+  const srtTemp = MAC ? join(dir, 'srt') : srtTempOf(id);
+  t.after(() => rmSync(srtTemp, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'signing'));
+  writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  mkdirSync(join(dir, 'gh'), { mode: 0o700 });
+  writeFileSync(join(dir, 'gh', 'hosts.yml'), 'github.com:\n    oauth_token: "stale-github-token"\n', { mode: 0o600 });
+  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), domains: ['models.example.com'], program: fake.cli, git: { gh: join(bin, 'gh'), name: 'Owner Name', email: 'owner@example.com' } };
+  const wrapped = srt.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: bin } }, job, { claude: TOKENS.claude, providers: { gitlab: 'test-gitlab-token-XYZ' } }).env;
+  assert.equal(wrapped.GITLAB_TOKEN, 'test-gitlab-token-XYZ');
+  assert.deepEqual([existsSync(join(dir, 'gh', 'hosts.yml')), existsSync(join(dir, 'gh', 'config.yml'))], [false, true]);
 });
 
 test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_API_TOKEN while dropping host tokens and local config directories', (t) => {

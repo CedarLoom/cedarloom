@@ -238,15 +238,16 @@ function tokenEnv(host: NodeJS.ProcessEnv, tokens: Tokens): Record<string, strin
 
 // The GitHub token as gh reads it for the host env names: hosts.yml in <job>/gh, gh's config folder (gitEnv), which the worker reads
 // and cannot write, beside a config.yml of version 1 alone, so an older gh migrates nothing. Each run and each renewal writes it
-// again. gh reads both once per process, so the next gh and git command takes a new token.
+// again. gh reads both once per process, so the next gh and git command takes a new token. A worker whose providers name no GitHub gets
+// no hosts.yml, and one an earlier run left is removed.
 function handTokens(job: SandboxJob, tokens: Tokens, env: NodeJS.ProcessEnv) {
   const token = tokens.providers['github'];
-  if (!token) throw new Error('srt: a worker needs its GitHub token');
   const gh = join(must(job.dir), 'gh');
   try { mkdirSync(gh, { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
   if (!lstatSync(gh).isDirectory()) throw new Error(`srt: ${gh} is no folder`);
   writeFresh(gh, 'config.yml', 'version: "1"\n');
-  writeFresh(gh, 'hosts.yml', `${JSON.stringify(ghHost(env))}:\n    oauth_token: ${JSON.stringify(token)}\n`);
+  if (token) writeFresh(gh, 'hosts.yml', `${JSON.stringify(ghHost(env))}:\n    oauth_token: ${JSON.stringify(token)}\n`);
+  else rmSync(join(gh, 'hosts.yml'), { force: true });
 }
 
 // The whole environment of srt and, through it, the worker: the token variables first (tokenEnv), so no other setting here takes a

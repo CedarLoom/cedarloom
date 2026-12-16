@@ -17,8 +17,8 @@ import { executable, hookFreeGit } from '../../core/git.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { stateFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
-import { originMatch } from '../../core/registry.mts';
-import { configHome, originRepo, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
+import { links, originMatch } from '../../core/registry.mts';
+import { configHome, PLUGIN_ID, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
@@ -761,9 +761,11 @@ function readCredentials(box: SandboxProvider, repo: string, programs: string[],
     const source = resolved.workers.tokens[name];
     if (!source || !('app' in source)) return token(`tokens.${name}`, source);
     const key = secret(`tokens.${name}.app.key`, source.app.key).toString('utf8');
-    const origin = originRepo(repo);
-    if (!origin) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
-    const [owner = '', repository = ''] = origin.split('/');
+    // Only a GitHub origin: a repository of another host by the same owner/repo would get a token for GitHub's namesake.
+    let origin: ReturnType<typeof originMatch>;
+    try { origin = originMatch(git(repo, 'remote', 'get-url', 'origin')); } catch { origin = undefined; }
+    if (!origin || origin.links !== links('github')) throw refuse(`workers.tokens.${name}: the origin of ${repo} names no repository on the host gh asks, and the App's token is limited to it`);
+    const [owner = '', repository = ''] = origin.repo.split('/');
     try {
       const api = apiBase(process.env['GH_HOST'] || 'github.com');
       const minted = mintNow({ client: source.app.client, key }, api, owner, repository, deadline - Date.now());

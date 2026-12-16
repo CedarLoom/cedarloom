@@ -1524,19 +1524,20 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; appBot?: string | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; appBot: string | null | undefined; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
 
 const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
 
 const APP_BOT_TTL = 60 * 60_000;
 // Resolves and caches the configured GitHub App's canonical <slug>[bot] login from GET /app (user config only), refreshed hourly.
-// Fails closed (null) on any error so no bot login is ever guessed from pull request or issue metadata.
-function resolveAppBot(memory: Memory): string | null {
+// Null without an App. Fails closed (undefined, which counts as no bot) on any error so no bot login is ever guessed from pull request
+// or issue metadata, and a check that would end for good on a missing login can wait for the next poll.
+function resolveAppBot(memory: Memory): string | null | undefined {
   let app: ReturnType<typeof configuredApp>;
   try { app = configuredApp(process.env); } catch (e) {
     delete memory.appBotCache;
     note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
-    return null;
+    return undefined;
   }
   if (!app) {
     delete memory.appBotCache;
@@ -1553,7 +1554,7 @@ function resolveAppBot(memory: Memory): string | null {
   } catch (e) {
     delete memory.appBotCache;
     note(memory, 'github app bot login', `not read: ${message(e)}`, 'warn');
-    return null;
+    return undefined;
   }
 }
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
@@ -1990,9 +1991,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const needsOwner = { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) };
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
-        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll.
+        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll, as
+        // does an App bot login not read this poll, which would leave the App's pull request without its closing reference for good.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
-        if (job?.issue !== undefined) {
+        if (job?.issue !== undefined && !(cfg.providers.repository === 'github' && poll.appBot === undefined)) {
           const added = closeLine(repo, pr.number, job.issue, poll.self ?? '', repoBot);
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
