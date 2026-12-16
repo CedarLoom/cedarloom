@@ -32,6 +32,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
 import { githubLinks, REPO_NAME } from '../providers/repository/github.mts';
+import { RISKS, type Risk } from './flow.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -56,7 +57,7 @@ export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains and terminalCommand are user-only: a project config must not raise what
 // a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -112,14 +113,14 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', 'regenerate'
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers'].includes(k)),
-  'providers.repository', 'providers.issues',
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench', 'providers', 'reviewBots'].includes(k)),
+  'providers.repository', 'providers.issues', 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
-const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'dispatchWorkflows'];
+const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 const LOG_DAYS = 90;
@@ -220,6 +221,8 @@ type Resolved = {
   merge: boolean;
   sensitivePaths: string[];
   trustedAuthors: string[];
+  // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
+  reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
   dispatchWorkflows: string[];
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
@@ -564,6 +567,20 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
+  const bots = section['reviewBots'];
+  if (bots !== undefined) {
+    const bad = unknownKeys(bots, `${prefix}reviewBots`, ['logins', 'fix'], ignored);
+    if (bad.length || !isObject(bots)) found.push(...bad);
+    else {
+      if (bots['logins'] !== undefined && !isStrings(bots['logins'])) found.push(`${prefix}reviewBots.logins: must be a list of non-empty strings`);
+      const fix = bots['fix'];
+      if (fix !== undefined) {
+        const badFix = unknownKeys(fix, `${prefix}reviewBots.fix`, [...RISKS], ignored);
+        if (badFix.length || !isObject(fix)) found.push(...badFix);
+        else for (const r of RISKS) if (fix[r] !== undefined && typeof fix[r] !== 'boolean') found.push(`${prefix}reviewBots.fix.${r}: must be true or false`);
+      }
+    }
+  }
   const providers = section['providers'];
   if (providers !== undefined) {
     const bad = unknownKeys(providers, `${prefix}providers`, [...HOSTED], ignored);
@@ -1161,7 +1178,7 @@ function candidate({ agent: name, model, effort }: Candidate, reviews = false): 
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, regenerate, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -1316,6 +1333,10 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
+  const reviewBots = {
+    logins: [...new Set(found.flatMap(({ settings }) => (settings['reviewBots'] as { logins?: string[] } | undefined)?.logins ?? []))],
+    fix: Object.fromEntries(RISKS.map((r) => [r, found.every(({ settings }) => (settings['reviewBots'] as { fix?: Partial<Record<Risk, boolean>> } | undefined)?.fix?.[r] !== false)])) as Record<Risk, boolean>,
+  };
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
@@ -1373,6 +1394,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     merge,
     sensitivePaths,
     trustedAuthors,
+    reviewBots,
     dispatchWorkflows,
     providers,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
@@ -1415,12 +1437,12 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
 const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'ownerAsk'>;
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'ownerAsk'>;
 
 // The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
 // reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = readUsage): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = readUsage): string {
   const fallback = defaultModel(agent);
   // A role's model on agent, without reading usage: a grade's row there, else its first candidate there.
   const onAgent = (r: Role) => {
@@ -1478,6 +1500,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     `- ${modelLine(result, agent, read)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
+    `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings at ${RISKS.filter((r) => result.reviewBots.fix[r]).join(', ') || 'no risk class'}`,
     `- ownerAsk: ${result.ownerAsk ?? 'strict'}: ${ASK_RULES[result.ownerAsk ?? 'strict']}`,
   ].join('\n');
 }
@@ -1613,6 +1636,7 @@ function main() {
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
+  console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`providers: ${HOSTED.map((c) => `${c} ${result.providers[c]}${result.experimental.includes(c) ? ' (experimental)' : ''}`).join(', ')}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
@@ -1687,6 +1711,7 @@ const EFFECTS: Record<string, Effect[]> = {
   preGate: ['security'],
   regenerate: ['security'],
   trustedAuthors: ['security', 'merging'],
+  reviewBots: ['merging'],
   merge: ['merging'],
   ownerAsk: ['merging'],
   resumeOnReply: ['merging'],
@@ -1754,6 +1779,10 @@ function configSchema(): Schema {
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
     sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
     trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
+    reviewBots: fields({
+      logins: { type: 'array', items: strings, default: d.reviewBots.logins, description: 'The review bots whose threads and texts the watcher\'s follow-ups fix; they add up over the layers.' },
+      fix: fields(Object.fromEntries(RISKS.map((r) => [r, bool(`true: follow-ups fix the review bots' findings on a ${r} pull request; false sends them to you. Off where any layer turns it off.`, d.reviewBots.fix[r])])), 'Whether follow-ups fix the review bots\' findings, per risk class of the pull request.'),
+    }, 'The review bots and the risk classes at which follow-ups fix their findings.'),
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),

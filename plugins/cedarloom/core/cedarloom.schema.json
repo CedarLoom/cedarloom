@@ -239,8 +239,40 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Add a review bot only if you trust its text; a bot counts only when listed. Entries add up over the config layers.",
+      "description": "Logins whose review and comment text the watcher acts on and whose pull requests it follows up and may merge, besides you and the members and collaborators with write access. Review bots go in reviewBots. Entries add up over the config layers.",
       "examples": [["dependabot[bot]"]]
+    },
+    "reviewBots": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "logins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The review bots whose review threads and texts the watcher acts on: a follow-up fixes their findings and the merge waits for them. A bot counts only when listed; unset or empty, no review bot is waited on. Entries add up over the config layers."
+        },
+        "fix": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^//": {}
+          },
+          "properties": {
+            "routine": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a routine pull request; false sends them to you. Off where any layer turns it off." },
+            "elevated": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on an elevated pull request; false sends them to you. Off where any layer turns it off." },
+            "critical": { "type": "boolean", "default": true, "description": "true: follow-ups fix the review bots' findings on a critical pull request, and on one whose risk class is unknown; false sends them to you. Off where any layer turns it off." }
+          },
+          "description": "Whether follow-ups fix the review bots' findings, per risk class of the pull request: critical for work built as critical, else the class the first line that starts with Risk names in its build issue, else in its body, else critical."
+        }
+      },
+      "description": "The review bots and the risk classes at which follow-ups fix their findings. The watcher never resolves a review bot's thread itself.",
+      "examples": [{ "logins": ["coderabbitai[bot]"] }]
     },
     "scoring": {
       "type": "object",
@@ -277,7 +309,7 @@
     },
     "ownerAsk": {
       "enum": ["strict", "balanced", "auto"],
-      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
+      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
       "examples": ["strict"]
     },
     "preGate": {
