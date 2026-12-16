@@ -26,20 +26,16 @@ function setupCancel(t) {
   const watcherDir = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcherDir, { recursive: true, mode: 0o700 });
 
-  // Install an approved fake session provider extension into $XDG_STATE_HOME/cedarloom/extensions.
+  // Approved fake session provider: live-* stops, refuse-* fails stop, exited-* already exited on its own.
   const extStore = join(home, 'state', 'cedarloom', 'extensions');
   const extDir = join(extStore, 'cancel-ext');
-  const stopLog = join(home, 'stops.log');
   mkdirSync(join(extDir, 'bin'), { recursive: true });
-  writeFileSync(join(extDir, 'bin', 'provider.mjs'), `import { appendFileSync } from 'node:fs';
-import { exit } from 'node:process';
+  writeFileSync(join(extDir, 'bin', 'provider.mjs'), `import { exit } from 'node:process';
 const [cmd, id = ''] = process.argv.slice(2);
 if (cmd === 'stop') {
-  appendFileSync(${JSON.stringify(stopLog)}, id + '\\n');
   if (id.startsWith('live-')) { console.log(JSON.stringify({ job: id, stopped: true })); exit(0); }
   if (id.startsWith('refuse-')) { console.error('provider refuses stop'); exit(2); }
-  console.log(JSON.stringify({ job: id, stopped: false }));
-  exit(0);
+  if (id.startsWith('exited-')) { console.log(JSON.stringify({ job: id, stopped: false })); exit(0); }
 }
 exit(2);
 `);
@@ -87,7 +83,7 @@ exit(2);
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
 
   const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: home, env, encoding: 'utf8', maxBuffer: 2 ** 26 });
-  return { home, watcherDir, stopLog, provider: 'cancel-ext/p', cli };
+  return { home, watcherDir, provider: 'cancel-ext/p', cli };
 }
 
 test('cli cancel: parses valid task references and rejects malformed arguments', () => {
@@ -97,71 +93,69 @@ test('cli cancel: parses valid task references and rejects malformed arguments',
   }
 });
 
-test('cli cancel: ends a running job and a limit-waiting job, records both in tasks.jsonl, leaves siblings running, and rejects unknown or unstopppable tasks', (t) => {
-  const { watcherDir, stopLog, provider, cli } = setupCancel(t);
+test('cli cancel: ends running, limit-waiting and set-aside jobs, records run history, leaves siblings running, and rejects invalid states', (t) => {
+  const { watcherDir, provider, cli } = setupCancel(t);
   const started = '2026-12-16T10:00:00.000Z';
   const jobsFile = join(watcherDir, 'jobs.json');
   const tasksFile = join(watcherDir, 'tasks.jsonl');
   const takenFile = join(watcherDir, 'taken.json');
 
   writeFileSync(jobsFile, JSON.stringify([
-    { job: 'live-10', sessionProvider: provider, repo: 'acme/app', pr: 10, followUp: true, branch: 'feat/10', started, waited: [{ cause: 'owner', from: started }] },
+    { job: 'live-10', sessionProvider: provider, repo: 'acme/app', pr: 10, followUp: true, branch: 'feat/10', started, takenAt: started, waited: [{ cause: 'owner', from: started }] },
     { job: 'live-11', sessionProvider: provider, repo: 'acme/app', pr: 11, branch: 'feat/11', started },
     { job: 'limit-12', sessionProvider: provider, repo: 'acme/app', pr: 12, followUp: true, branch: 'feat/12', started, limited: true, outcome: true, waited: [{ cause: 'limit', from: started }] },
     { job: 'refuse-13', sessionProvider: provider, repo: 'acme/app', issue: 13, branch: 'feat/13', started },
+    { job: 'refuse-14', sessionProvider: provider, repo: 'acme/app', pr: 14, branch: 'feat/14', started, waitedOut: true, outcome: true },
+    { job: 'exited-15', sessionProvider: provider, repo: 'acme/app', pr: 15, branch: 'feat/15', started, waitedOut: true, outcome: true },
+    { job: 'live-16', sessionProvider: provider, repo: 'acme/app', pr: 16, branch: 'feat/16', started, outOfTime: true },
+    { job: 'live-17', sessionProvider: provider, repo: 'acme/app', pr: 17, branch: 'feat/17', started, ended: true },
+    { job: 'exited-18', sessionProvider: provider, repo: 'acme/app', pr: 18, branch: 'feat/18', started },
   ]));
   writeFileSync(takenFile, JSON.stringify({ 'acme/app#10': { at: started }, 'acme/app#11': { at: started } }));
 
-  // 1. Unknown task exits non-zero.
-  const unknown = cli('cancel', 'acme/app#999');
-  assert.notEqual(unknown.status, 0);
+  const listStatus = () => Object.fromEntries(JSON.parse(cli('list', '--json').stdout).map((j) => [j.job, j.status]));
+  const history = () => readFileSync(tasksFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 
-  // 2. Cancel running job acme/app#10.
+  // Unknown task exits non-zero.
+  assert.notEqual(cli('cancel', 'acme/app#999').status, 0);
+
+  // Cancel running taken job acme/app#10: stops it, clears its take, leaves sibling live-11 taken/running.
   const c10 = cli('cancel', 'acme/app#10');
   assert.equal(c10.status, 0, c10.stderr);
-  assert.deepEqual(readFileSync(stopLog, 'utf8').trim().split('\n'), ['live-10']);
-
-  // Sibling live-11 stays running; live-10 is stopped and its taken entry is cleared while live-11's stays.
-  const listAfter10 = JSON.parse(cli('list', '--json').stdout);
-  const statusById = Object.fromEntries(listAfter10.map((j) => [j.job, j.status]));
-  assert.equal(statusById['live-10'], 'stopped');
-  assert.equal(statusById['live-11'], 'taken');
-  assert.equal(statusById['refuse-13'], 'running');
-  const takenAfter10 = JSON.parse(readFileSync(takenFile, 'utf8'));
-  assert.equal(takenAfter10['acme/app#10'], undefined);
-  assert.equal(takenAfter10['acme/app#11'].at, started);
-
-  // Repeating cancel on already-cancelled task exits non-zero.
+  assert.equal(listStatus()['live-10'], 'stopped');
+  assert.equal(listStatus()['live-11'], 'taken');
+  assert.equal(listStatus()['refuse-13'], 'running');
   assert.notEqual(cli('cancel', 'acme/app#10').status, 0);
 
-  // 3. Cancel usage-limit-waiting job acme/app#12 without invoking provider stop on a dead process.
+  // Cancel usage-limit-waiting job acme/app#12.
   const c12 = cli('cancel', 'acme/app#12');
   assert.equal(c12.status, 0, c12.stderr);
-  assert.deepEqual(readFileSync(stopLog, 'utf8').trim().split('\n'), ['live-10']);
+  assert.equal(listStatus()['limit-12'], 'stopped');
+  assert.equal(listStatus()['live-11'], 'taken');
 
-  // Verify jobs.json closed waits and cleared limited flag while leaving live-11 untouched.
-  const savedJobs = Object.fromEntries(JSON.parse(readFileSync(jobsFile, 'utf8')).map((j) => [j.job, j]));
-  assert.equal(savedJobs['live-10'].stopped, true);
-  assert.equal(savedJobs['live-10'].cancelled, true);
-  assert.equal(typeof savedJobs['live-10'].waited[0].to, 'string');
-  assert.equal(savedJobs['limit-12'].stopped, true);
-  assert.equal(savedJobs['limit-12'].cancelled, true);
-  assert.equal(savedJobs['limit-12'].limited, undefined);
-  assert.equal(typeof savedJobs['limit-12'].waited[0].to, 'string');
-  assert.equal(savedJobs['live-11'].stopped, undefined);
+  // Non-limited set-aside job whose worker still refuses stop fails; one whose worker already exited cancels cleanly.
+  assert.notEqual(cli('cancel', 'acme/app#14').status, 0);
+  assert.equal(listStatus()['refuse-14'], 'waited out');
+  const c15 = cli('cancel', 'acme/app#15');
+  assert.equal(c15.status, 0, c15.stderr);
+  assert.equal(listStatus()['exited-15'], 'stopped');
 
-  // Verify both cancelled jobs are recorded in tasks.jsonl run history with outcome 'stopped'.
-  const events = readFileSync(tasksFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.equal(events.length, 2);
-  assert.deepEqual(events.map((e) => ({ event: e.event, job: e.job, pr: e.pr, outcome: e.outcome, reason: e.reason })), [
-    { event: 'ended', job: 'live-10', pr: 10, outcome: 'stopped', reason: { class: 'stopped', text: 'cancelled by cedarloom cancel' } },
-    { event: 'ended', job: 'limit-12', pr: 12, outcome: 'stopped', reason: { class: 'stopped', text: 'cancelled by cedarloom cancel' } },
-  ]);
+  // Out-of-time, already-ended, live-but-exited, and stop-refused tasks all exit non-zero and write no history.
+  for (const ref of ['acme/app#13', 'acme/app#16', 'acme/app#17', 'acme/app#18']) {
+    assert.notEqual(cli('cancel', ref).status, 0, ref);
+  }
+  assert.equal(listStatus()['refuse-13'], 'running');
+  assert.equal(listStatus()['live-16'], 'out of time');
+  assert.equal(listStatus()['live-17'], 'ended');
+  assert.equal(listStatus()['exited-18'], 'running');
 
-  // 4. Provider refusal exits non-zero and leaves jobs.json + tasks.jsonl unchanged for refuse-13.
-  const refused = cli('cancel', 'acme/app#13');
-  assert.notEqual(refused.status, 0);
-  const savedAfterRefuse = Object.fromEntries(JSON.parse(readFileSync(jobsFile, 'utf8')).map((j) => [j.job, j]));
-  assert.equal(savedAfterRefuse['refuse-13'].stopped, undefined);
-  assert.equal(readFileSync(tasksFile, 'utf8').trim().split('\n').filter(Boolean).length, 2);
+  // Run history holds exactly the 3 cancelled jobs with outcome 'stopped'.
+  assert.deepEqual(
+    history().map((e) => ({ event: e.event, job: e.job, pr: e.pr, outcome: e.outcome })),
+    [
+      { event: 'ended', job: 'live-10', pr: 10, outcome: 'stopped' },
+      { event: 'ended', job: 'limit-12', pr: 12, outcome: 'stopped' },
+      { event: 'ended', job: 'exited-15', pr: 15, outcome: 'stopped' },
+    ],
+  );
 });

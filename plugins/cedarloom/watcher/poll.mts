@@ -23,7 +23,7 @@ import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } fro
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { ALERTS, branchKey, type Build, type Candidate, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { admitted, ended, endWaits, provider, queue, scopeHeld, startWorker } from './starts.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
@@ -212,8 +212,9 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
   const base = conflicted(d.reasons) ? tip(pr.baseRefName) : undefined;
   const merge = base === undefined ? undefined : { commit: base, conflicts: mergeConflicts(git, tip(pr.headRefName), base) };
-  // A run that continues a capped one answers what that one did: it stays requested.
-  const capped = cappedRun(poll.jobs, repo, pr.number);
+  // A run that continues a capped one answers what that one did: it stays requested; a concurrently cancelled set-aside job is not continued.
+  const prior = cappedRun(poll.jobs, repo, pr.number);
+  const capped = prior?.waitedOut && syncCancelled(prior) ? null : prior;
   const requested = d.texts.length > 0 || !!d.resume || capped?.requested === true;
   const job = startWorker(clone, brief({ repo, pr, ...d, labels: labelsOf(repo), ...(merge ? { merge } : {}) }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped, base === undefined ? undefined : { base: pr.baseRefName, commit: base });
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).

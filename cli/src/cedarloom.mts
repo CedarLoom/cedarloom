@@ -510,8 +510,8 @@ function take(verb: 'take' | 'release', task: string) {
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
 function cancel(task: string) {
-  const out = watcher<{ task: string; job: string; stopped: boolean; alreadyEnded?: true }>('cancel', task);
-  console.log(out.alreadyEnded ? `${task}: job ${out.job} had already ended, recorded as cancelled` : `${task}: job ${out.job} cancelled`);
+  const out = watcher<{ task: string; job: string; stopped: boolean }>('cancel', task);
+  console.log(`${task}: job ${out.job} cancelled`);
   wake();
 }
 

@@ -191,6 +191,49 @@ export const readJobs = () => {
   const all = readJson<Job[]>(JOBS, []);
   return { all, jobs: all.filter((j) => typeof j.sessionProvider === 'string') };
 };
+function applyCancellation(job: Job, c: Job) {
+  job.stopped = true;
+  job.cancelled = true;
+  if (c.outcome) job.outcome = true;
+  if (c.waited) job.waited = c.waited;
+  if (c.released !== undefined) job.released = c.released;
+  delete job.limited;
+  delete job.waitedOut;
+  delete job.paused;
+}
+// Checks disk jobs.json under its lock for an external `cedarloom cancel` of job and merges it into job; returns true when cancelled.
+export function syncCancelled(job: Job): boolean {
+  if (job.cancelled && job.stopped) return true;
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const c = disk.find((j) => j.job === job.job && j.cancelled && j.stopped);
+    if (!c) return false;
+    applyCancellation(job, c);
+    return true;
+  });
+}
+// Atomically replaces oldJob with nextJob in jobs.json under its lock unless oldJob was cancelled on disk; returns false when cancelled.
+export function replaceJobIfNotCancelled(jobs: Job[], oldJob: Job, nextJob: Job): boolean {
+  return edited(JOBS, () => {
+    const disk = readJson<Job[]>(JOBS, []);
+    const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
+    const c = cancelled.get(oldJob.job);
+    if (c) {
+      applyCancellation(oldJob, c);
+      writeJson(JOBS, jobs);
+      return false;
+    }
+    const idx = jobs.indexOf(oldJob);
+    if (idx !== -1) jobs[idx] = nextJob;
+    for (const job of jobs) {
+      const m = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
+      if (!m || job.handled || job.cancelled) continue;
+      applyCancellation(job, m);
+    }
+    writeJson(JOBS, jobs);
+    return true;
+  });
+}
 // Writes jobs.json under its lock, preserving any external `cedarloom cancel` update that landed on disk while a poll ran.
 export function writeJobs(jobs: Job[]) {
   edited(JOBS, () => {
@@ -198,16 +241,9 @@ export function writeJobs(jobs: Job[]) {
     const cancelled = new Map(disk.filter((j) => j.cancelled && j.stopped).map((j) => [j.job, j]));
     if (cancelled.size) {
       for (const job of jobs) {
-        const c = cancelled.get(job.job);
+        const c = cancelled.get(job.job) ?? (job.first === undefined ? undefined : cancelled.get(job.first));
         if (!c || job.handled || job.cancelled) continue;
-        job.stopped = true;
-        job.cancelled = true;
-        if (c.outcome) job.outcome = true;
-        if (c.waited) job.waited = c.waited;
-        delete job.limited;
-        delete job.waitedOut;
-        delete job.paused;
-        delete job.ended;
+        applyCancellation(job, c);
       }
     }
     writeJson(JOBS, jobs);

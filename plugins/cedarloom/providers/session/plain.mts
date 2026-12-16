@@ -110,7 +110,8 @@ export const startTime = (pid: number, { excludeExited = false } = {}) => {
     }
   }
   try {
-    const line = execFileSync(program('ps'), ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+    const ps = (() => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } })();
+    const line = execFileSync(ps, ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
     const [, state, started] = /^(\S+)\s+(.+)$/.exec(line) ?? [];
     return excludeExited && state?.startsWith('Z') ? null : started ?? null;
   } catch (e) {

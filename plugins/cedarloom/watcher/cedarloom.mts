@@ -38,8 +38,8 @@ import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } fr
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
-import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, TAKEN, type Takes, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
-import { ciWaited, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
+import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, TAKEN, type Takes, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
 import { openBlockers } from './issues.mts';
@@ -512,6 +512,8 @@ export function cycle(memory: Memory) {
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { running.add(live(job)); waiting.set(live(job), job); }
       if (s.status === 'needs-you' && job.asked) continue;
+      // Reconcile any concurrent `cedarloom cancel` written on disk before handling a non-running status (avoids crash/retry comments or duplicate tasks.jsonl rows).
+      syncCancelled(job);
       // `stop` found it already ended at its usage limit: it ends as stopped, as one that waited to continue would.
       if (s.limit && job.ended) { job.stopped = true; delete job.ended; }
       if (s.limit && !job.stopped && !job.outOfTime && !job.limited && !job.closed) {
@@ -1493,80 +1495,93 @@ function takeCommand(verb: string, target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo || !['take', 'release'].includes(verb)) throw new Error(`usage: cedarloom.mts ${TAKE_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
-  const { jobs } = readJobs();
-  const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
-  const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
-  return edited(TAKEN, () => {
-    let taken: Takes = {};
-    try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${TAKEN}: not read, fix or remove it first: ${message(e)}`); }
-    const held = keys.filter((k) => Object.hasOwn(taken, k));
-    if (verb === 'release') {
-      if (!held.length) throw new Error(`${target}: not taken`);
-      writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.includes(k))));
-      return { task: key, released: true };
-    }
-    const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
-    if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
-    if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
-    const at = new Date().toISOString();
-    writeJson(TAKEN, { ...taken, [key]: { at } });
-    return { task: key, job: job.job, taken: at };
+  // Canonical JOBS -> TAKEN lock order prevents a concurrent `take` from reading a pre-cancel jobs.json snapshot.
+  return edited(JOBS, () => {
+    const { jobs } = readJobs();
+    const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
+    const keys = [...new Set([key, ...mine.flatMap((j) => keysOf(j, jobs))])];
+    return edited(TAKEN, () => {
+      let taken: Takes = {};
+      try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${TAKEN}: not read, fix or remove it first: ${message(e)}`); }
+      const held = keys.filter((k) => Object.hasOwn(taken, k));
+      if (verb === 'release') {
+        if (!held.length) throw new Error(`${target}: not taken`);
+        writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.includes(k))));
+        return { task: key, released: true };
+      }
+      const job = mine.findLast((j) => !j.handled && !j.stopped && !j.outOfTime && !j.waitedOut && !j.limited && !j.ended && !j.regenerate);
+      if (!job) throw new Error(`${target}: no running job of the watcher works on it`);
+      if (held.length) throw new Error(`${target}: already taken, as ${held.join(', ')}`);
+      const at = new Date().toISOString();
+      writeJson(TAKEN, { ...taken, [key]: { at } });
+      return { task: key, job: job.job, taken: at };
+    });
   });
 }
 
+const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
+
 // `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
-// without stopping other workers, records the stopped outcome in tasks.jsonl, and drops any taken.json entry for the task.
+// without stopping other workers, records the stopped outcome in tasks.jsonl, and clears any taken.json entry for the task.
 function cancelCommand(target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo) throw new Error(`usage: cedarloom.mts ${CANCEL_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
   const initial = readJobs().jobs;
-  const matched = initial.filter((j) => !j.closed && !j.handled && !j.stopped && keysOf(j, initial).includes(key)).at(-1);
+  const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key)).at(-1);
   if (!matched) throw new Error(`${target}: no running or waiting job of the watcher works on it`);
   let stopped = false;
-  let alreadyEnded = false;
-  // A job waiting on a usage limit or set aside has no live worker process to stop.
-  if (!matched.limited && !matched.waitedOut) {
+  // A job waiting on a usage limit has no live worker process; every other job (including a non-limited set-aside job) stops its worker.
+  if (!matched.limited) {
     try {
       const out = provider(matched.sessionProvider, 'stop', matched.job) as { stopped?: boolean };
       stopped = out.stopped === true;
-      alreadyEnded = out.stopped === false;
+      // Preserve the actual outcome of a live worker that already exited on its own before cancel ran.
+      if (!matched.waitedOut && out.stopped === false) throw new Error(`${target}: worker ${matched.job} already ended`);
     } catch (e) {
-      if (missingJob(e)) alreadyEnded = true;
-      else {
+      if (e instanceof Error && e.message === `${target}: worker ${matched.job} already ended`) throw e;
+      if (missingJob(e)) {
+        if (!matched.waitedOut) throw new Error(`${target}: worker ${matched.job} already ended`);
+      } else {
         let said: unknown;
         try { said = (JSON.parse((e as { stdout?: string }).stdout ?? '') as { reason?: unknown }).reason; } catch { /* no JSON on stdout: stderr says it */ }
         throw new Error(`${target}: worker ${matched.job} not stopped: ${typeof said === 'string' && said ? escaped(said) : message(e)}`);
       }
     }
   }
+  const say = (line: string) => console.error(line);
+  // Collect transcript exit time and token scan outside JOBS lock so a slow scan never blocks the watcher poll.
+  const precomputed = matched.regenerate ? undefined : collectEnded(matched, say);
   const now = Date.now();
-  const result = edited(JOBS, () => {
+  return edited(JOBS, () => {
     const { jobs } = readJobs();
-    const job = jobs.find((j) => j.job === matched.job && !j.closed && !j.handled && !j.stopped);
+    const job = jobs.find((j) => j.job === matched.job && isCancellable(j));
     if (!job) throw new Error(`${target}: job ${matched.job} already ended`);
     job.stopped = true;
     job.cancelled = true;
+    if (isTaken(job)) job.released = new Date(now).toISOString();
     endWaits(job, now);
-    delete job.ended;
     delete job.paused;
     if (job.limited || job.waitedOut) delete job.outcome;
     delete job.limited;
     delete job.waitedOut;
-    ended(job, 'stopped', null, true, (line) => console.error(line));
+    ended(job, 'stopped', null, true, say, precomputed);
     writeJson(JOBS, jobs);
-    return { task: key, job: job.job, stopped, ...(alreadyEnded ? { alreadyEnded: true as const } : {}), keys: keysOf(job, jobs) };
-  });
-  edited(TAKEN, () => {
-    let taken: Takes = {};
-    try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw e; }
-    const keys = new Set([key, ...result.keys]);
-    if (Object.keys(taken).some((k) => keys.has(k))) {
-      writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.has(k))));
+    // Clear taken.json inside the same JOBS -> TAKEN lock order; a corrupt taken.json warns rather than failing a committed cancel.
+    try {
+      edited(TAKEN, () => {
+        let taken: Takes = {};
+        try { taken = parseTaken(readFileSync(TAKEN, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw e; }
+        const keys = new Set([key, ...keysOf(job, jobs)]);
+        if (Object.keys(taken).some((k) => keys.has(k))) {
+          writeJson(TAKEN, Object.fromEntries(Object.entries(taken).filter(([k]) => !keys.has(k))));
+        }
+      });
+    } catch (e) {
+      say(`${TAKEN}: not updated after cancel of ${target}: ${message(e)}`);
     }
+    return { task: key, job: job.job, stopped };
   });
-  const { keys: _keys, ...out } = result;
-  return out;
 }
 
 // `queue add|move|remove <owner/repo#n> [<position>]`: the cedarloom command's edit of queue.json (queued), under the lock the watcher's
