@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { reasonOf } from '../watcher/cedarloom.mts';
+import { reasonOf } from '../watcher/starts.mts';
 import { closing, fold, medians, reverts, score, scoreParts, tokenParts, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
