@@ -6,18 +6,19 @@
 // Exit 2 on a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { github, runner } from '../../../providers/repository/github.mts';
+import { resolveConfig } from '../../../core/config.mts';
+import { hosted, runner } from '../../../core/registry.mts';
 import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
 import { help } from '../../../core/help.mts';
 
 const run = runner({ stderr: 'inherit' });
-const repository = github((args, input) => {
+const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, (args, input) => {
   try { return run(args, input); } catch (e) {
-    // gh already printed its message on the inherited stderr; a gh that did not run gets the error's.
+    // The provider CLI already printed its message on the inherited stderr; one that did not run gets the error's.
     if (typeof (e as { status?: unknown }).status !== 'number') console.error((e as Error).message);
     process.exit(1);
   }
-});
+}).repository;
 const NUMBER = /^[1-9]\d*$/;
 // GraphQL node ids: the current form and the older base64 one.
 const NODE_ID = /^[\w+/=-]+$/;
@@ -27,15 +28,16 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const [command, ...rest] = process.argv.slice(2);
   const [pr = '', comment = '', file = ''] = rest;
   if (command === 'list' && rest.length === 1 && NUMBER.test(pr)) {
-    console.log(JSON.stringify(repository.unresolvedThreads(null, pr), null, 2));
+    console.log(JSON.stringify(repositoryOf().unresolvedThreads(null, pr), null, 2));
   } else if (command === 'reply' && rest.length === 3 && NUMBER.test(pr) && NUMBER.test(comment)) {
     let text: string;
     try { text = readFileSync(file, 'utf8').trimEnd(); } catch (e) { text = ''; console.error(`${file}: ${(e as Error).message}`); }
     // A text that already ends with the agent line keeps one.
     if (text.endsWith(AGENT_LINE)) text = text.slice(0, -AGENT_LINE.length);
     if (!text.trim()) { console.error(`${file}: no text to post`); process.exitCode = 2; }
-    else console.log(repository.replyInThread(null, pr, comment, agentPost(text)));
+    else console.log(repositoryOf().replyInThread(null, pr, comment, agentPost(text)));
   } else if (command === 'resolve' && rest.length && rest.every((id) => NODE_ID.test(id))) {
+    const repository = repositoryOf();
     for (const id of rest) repository.resolveThread(id);
   } else {
     console.error('usage: node threads.mts list <pr> | reply <pr> <comment id> <file> | resolve <thread id>...');
