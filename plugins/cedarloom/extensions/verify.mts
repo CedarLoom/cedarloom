@@ -133,13 +133,13 @@ export function verifyApprovedFolder(
   let commonGitDir: string;
   let topLevel: string;
   try {
-    absGitDir = localGit('rev-parse', '--absolute-git-dir').trim();
-    commonGitDir = localGit('rev-parse', '--path-format=absolute', '--git-common-dir').trim();
-    topLevel = localGit('rev-parse', '--show-toplevel').trim();
+    absGitDir = realpathSync(localGit('rev-parse', '--absolute-git-dir').trim());
+    commonGitDir = realpathSync(localGit('rev-parse', '--path-format=absolute', '--git-common-dir').trim());
+    topLevel = realpathSync(localGit('rev-parse', '--show-toplevel').trim());
   } catch (e) {
     throw new Error(`${id}: git verification failed: ${gitStderr(e)}`);
   }
-  if (realpathSync(absGitDir) !== gitDir || realpathSync(commonGitDir) !== gitDir || realpathSync(topLevel) !== realFolder) {
+  if (absGitDir !== gitDir || commonGitDir !== gitDir || topLevel !== realFolder) {
     throw new Error(`${id}: extension git directory or worktree does not match the store folder`);
   }
 

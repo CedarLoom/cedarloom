@@ -254,8 +254,8 @@ export function pluginDirs(plugins: string[], boxName?: string): string[] {
   for (const p of plugins) {
     let realPath: string | null = null;
     try {
-      const normalized = resolve(p);
-      if (normalized !== sep) {
+      const normalized = isAbsolute(p) ? resolve(p) : '';
+      if (normalized && normalized !== sep) {
         const st = lstatSync(normalized);
         if (st.isDirectory()) {
           const resolved = realpathSync(normalized);

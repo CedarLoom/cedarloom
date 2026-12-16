@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { program } from '../core/git.mts';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -324,9 +325,10 @@ esac
     const tamperedStarts = runWithCap(true, 'tampered');
     assert.deepEqual(tamperedStarts, []);
 
-    // 4. Tampered approved extension on a set-aside (capped) PR continuation fails closed without mutating capped.handled.
+    // 4. Set-aside (waitedOut) PR continuation: clean approved extension continues with --plugins and sets handled: true;
+    // tampered approved extension fails closed without calling continue/start or mutating capped.handled.
+    rmSync(join(approved.extDir, 'plugin', 'injected.txt'));
     const bareOrigin = join(root, 'capped-origin.git');
-    mkdirSync(bareOrigin, { recursive: true });
     const seed = join(root, 'capped-seed');
     mkdirSync(seed, { recursive: true });
     const sg = initRepo(seed);
@@ -340,18 +342,31 @@ esac
     sg('clone', '--bare', seed, bareOrigin);
     const cappedClone = join(root, 'capped-clone');
     sg('clone', bareOrigin, cappedClone);
+    sg('-C', cappedClone, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
+    const realGit = program('git');
+    assert.ok(realGit, 'git must be on PATH');
+    const gitShim = join(bin, 'git');
+    writeFileSync(gitShim, `#!/bin/sh
+for a in "$@"; do
+  if [ "$a" = fetch ]; then exit 0; fi
+done
+exec '${realGit}' "$@"
+`, { mode: 0o755 });
     const cappedCallsFile = join(root, 'capped-calls.jsonl');
-    writeFileSync(cappedCallsFile, '');
     const cappedProvider = join(root, 'capped-provider.mjs');
     writeFileSync(cappedProvider, `import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true })); process.exit(0); }
 if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(cappedCallsFile)}, JSON.stringify(args) + '\\n');
-console.log(JSON.stringify({ job: args[1] ?? 'j', status: 'done', result: null }));
+console.log(JSON.stringify(args[0] === 'continue' || args[0] === 'start' ? { job: 'cont-9' } : { job: args[1] ?? 'j', status: 'done', result: null }));
 `);
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: cappedProvider, maxWorkers: 2, watch: { repos: { 'o/r': { path: cappedClone } } } }));
-    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'UNSTABLE', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'FAILURE' }], updatedAt: '2026-12-09T00:00:00Z' };
+    const prObj = { number: 9, url: 'https://github.com/o/r/pull/9', title: 'capped', author: { login: 'me' }, headRefName: 'feat/9-capped', headRefOid: headOid, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:05:00Z' };
     const headJson = `{"target":{"oid":"${mainOid}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
+    const qComment = JSON.stringify({ author: 'me', association: 'OWNER', body: 'CedarLoom follow-up question:\n\nWhich port?\n\n<!-- cedarloom: agent -->', at: '2026-12-09T00:01:00Z' });
+    const replyComment = JSON.stringify({ author: 'me', association: 'OWNER', body: 'Use port 8080.', at: '2026-12-09T00:05:00Z' });
+    const commentsFile = join(root, 'capped-comments.jsonl');
+    writeFileSync(commentsFile, `${qComment}\n${replyComment}\n`);
     const ghPrev2 = readFileSync(join(bin, 'gh'), 'utf8');
     writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
@@ -360,17 +375,48 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${headJson}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${headJson.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/r"*) printf '%s\\n' '${JSON.stringify([prObj])}' ;;
-  *"reviewThreads"*) echo '{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[]},"comments":{"nodes":[]},"reviews":{"nodes":[]},"commits":{"nodes":[{"commit":{"oid":"${headOid}","committedDate":"2026-12-09T00:00:00Z"}}]}}}}}' ;;
-  *) echo '[]' ;;
+  "api repos/o/r/commits/${headOid} "*) echo 2026-12-08T00:00:00Z ;;
+  "api -i repos/o/r/issues/9/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n{"event":"labeled","label":"needs-owner","actor":"me","at":"2026-12-09T00:02:00Z"}\\n' ;;
+  "api -i repos/o/r/issues/9/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${commentsFile}' ;;
+  "api -i repos/o/r/pulls/9/"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *) ;;
 esac
 `, { mode: 0o755 });
     const prevHome2 = process.env.HOME;
     process.env.HOME = join(root, 'no-home');
-    const cappedJob = { job: 'aside-9', sessionProvider: cappedProvider, repo: 'o/r', pr: 9, branch: 'feat/9-capped', head: headOid, followUp: true, waitedOut: true, started };
-    try { poll([cappedJob], []); } finally { writeFileSync(join(bin, 'gh'), ghPrev2); process.env.HOME = prevHome2; }
-    assert.deepEqual(readFileSync(cappedCallsFile, 'utf8').trim().split('\n').filter(Boolean), []);
-    const afterJobs = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
-    assert.equal(afterJobs[0].handled, undefined);
+    const makeCapped = () => ({ job: 'aside-9', sessionProvider: cappedProvider, repo: 'o/r', pr: 9, branch: 'feat/9-capped', head: headOid, followUp: true, waitedOut: true, started });
+    try {
+      // 4a. Clean approved extension: set-aside job continues with --plugins and marks capped.handled = true.
+      writeFileSync(cappedCallsFile, '');
+      const cleanLogs = [];
+      const origLog = console.log;
+      console.log = (l) => cleanLogs.push(String(l));
+      try {
+        writeFileSync(join(dir, 'jobs.json'), JSON.stringify([makeCapped()]));
+        writeFileSync(join(dir, 'tasks.jsonl'), '');
+        cycle(memory());
+      } finally { console.log = origLog; }
+      const cleanCalls = readFileSync(cappedCallsFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      assert.equal(cleanCalls.length, 1, `calls=${JSON.stringify(cleanCalls)}\nlogs=${cleanLogs.join('\n')}`);
+      assert.equal(cleanCalls[0][0], 'continue');
+      assert.equal(cleanCalls[0][1], 'aside-9');
+      assert.deepEqual(JSON.parse(cleanCalls[0][cleanCalls[0].indexOf('--plugins') + 1]), [approved.dir]);
+      const cleanJobs = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+      assert.equal(cleanJobs.find((j) => j.job === 'aside-9')?.handled, true);
+
+      // 4b. Tampered approved extension: fails closed, calls neither continue nor start, and leaves capped.handled undefined.
+      writeFileSync(join(approved.extDir, 'plugin', 'injected.txt'), 'tampered\n');
+      writeFileSync(cappedCallsFile, '');
+      poll([makeCapped()], []);
+      assert.deepEqual(readFileSync(cappedCallsFile, 'utf8').trim().split('\n').filter(Boolean), []);
+      const tamperedJobs = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+      assert.equal(tamperedJobs.find((j) => j.job === 'aside-9')?.handled, undefined);
+    } finally {
+      rmSync(gitShim, { force: true });
+      writeFileSync(join(bin, 'gh'), ghPrev2);
+      process.env.HOME = prevHome2;
+    }
   } finally {
     rmSync(extStore, { recursive: true, force: true });
     writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: {} } }));
