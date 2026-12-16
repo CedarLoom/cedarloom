@@ -35,6 +35,9 @@ const SECRET_HOME = ['.ssh', '.config/gh', '.codex', '.claude', '.gnupg', '.aws'
 const SECRET_PATHS = ['/private/tmp/podman', '/private/var/run/docker.sock'];
 // The brief the worker reads and must not change, in its checkout (plain.mts BRIEF).
 const BRIEF = '.cedarloom/brief.md';
+// A path in the private home and in the temp folder that no one makes. Denied for writing, it pins its folder: srt then denies
+// unlinking or moving each folder above a denied path, and creating the path itself, so the worker cannot swap either folder for a link.
+const PIN = '.cedarloom';
 
 // Apple's mktemp ignores TMPDIR and makes its file in the per-user temp folder, which the sandbox denies, when given no template, with
 // or without -t. This one, first on the worker's PATH, gives it -p "$TMPDIR" then; a template or a -p of the caller's runs as given.
@@ -84,7 +87,7 @@ export function srtSettings(l: Layout) {
       denyRead: ['/', ...SECRET_HOME.map((name) => join(l.hostHome, name)), ...SECRET_PATHS],
       allowRead: [...new Set([...SYSTEM, ...LINKS, ...DEVICES, key, ...read])],
       allowWrite: write,
-      denyWrite: [join(l.worktree, BRIEF), signing],
+      denyWrite: [join(l.worktree, BRIEF), join(home, PIN), join(tmp, PIN), signing],
     },
     // gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
     enableWeakerNetworkIsolation: true,
@@ -238,8 +241,8 @@ function writeSettings(dir: string, settings: ReturnType<typeof srtSettings>) {
 
 // The job's folders the worker uses, made in the job folder: the private home, with its .claude (the worker's CLAUDE_CONFIG_DIR) and
 // .config/gh (gh's GH_CONFIG_DIR), made at the first wrap only, as the worker writes it after and no host write follows its links; the
-// temp folder; srt's own temp folder; and bin, with the mktemp shim. srt lets the worker remove or move the home and temp folder: one
-// it replaced with a link or a file refuses the run, so the settings never name a folder the worker chose.
+// temp folder; srt's own temp folder; and bin, with the mktemp shim. The settings pin the home and temp folder (PIN), and one that
+// is no folder refuses the run, so the settings never name a folder the worker chose.
 function prepare(dir: string) {
   let first = true;
   try { mkdirSync(join(dir, 'home'), { mode: 0o700 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; first = false; }

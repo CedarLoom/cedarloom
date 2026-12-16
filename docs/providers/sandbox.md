@@ -133,6 +133,7 @@ Two steps differ from the spec of [#1438](https://github.com/CedarLoom/cedarloom
 - The sandbox reads your user config as its one file, `cedarloom.json`, and of the shared clone's git folder only the objects.
 - The host writes the job's srt settings to `srt.json` in the job folder before each run, with mode `600`. Reads are denied from `/` down. They are opened for the system folders, the job's own files, the toolchain, Node.js and `gh`. So are the plugins and your user config. Your secret folders (`~/.ssh`, `~/.config/gh`, `~/.codex`, `~/.claude`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/Library/Keychains`) and the container engines' folders and sockets stay denied.
 - Temp files go to `tmp/` in the job folder. srt hands the worker `CLAUDE_CODE_TMPDIR` as its `TMPDIR`. Apple's `mktemp` ignores `TMPDIR`, so a `mktemp` in the job's `bin/` gives it that folder. srt keeps its own sockets in `srt/`, which the worker cannot reach.
+- The worker writes in `home/` and `tmp/`, but cannot remove, move or replace either folder. The settings deny writes to `.cedarloom` in each, and srt then pins every folder above a denied path.
 - The host writes the key once, before the worker runs, to `signing/key` in the job folder, with mode `400`. In `signing/` the sandbox reads that file alone and writes nothing. The key goes with the job folder at cleanup, and with a `continue` that fails. A job that cleanup keeps keeps its key until it goes.
 
 The `none` sandbox reads none of these keys and adds nothing to the worker's environment.
