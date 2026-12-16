@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
-import { claudeProjects, stateFolder } from '../core/state.mts';
+import { claudeProjects, codexSessions, stateFolder } from '../core/state.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 each sandboxed job's private home and each cswap session profile's own projects folder, Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
@@ -517,14 +517,15 @@ async function scan(args: string[], scores: boolean) {
   const now = Date.now();
   for (const { row, from, to } of watches.values()) (row.ci_waits ??= []).push([new Date(from).toISOString(), new Date(Math.max(from, to ?? now)).toISOString()]);
 
-  // Codex: <CODEX_HOME>/sessions/<year>/<month>/<day>/rollout-*.jsonl, one per session, whose session_meta record names its folder;
-  // a subagent's file names its parent thread and counts for that session, marked as a subagent's.
-  const codex = join(process.env['CODEX_HOME'] || join(homedir(), '.codex'), 'sessions');
+  // Codex: <sessions>/<year>/<month>/<day>/rollout-*.jsonl in each sessions folder (codexSessions), one per session, whose
+  // session_meta record names its folder; a subagent's file names its parent thread and counts for that session, marked as a
+  // subagent's. A job's folder is read through real folders only (files), as a worker writes it.
+  const [codex, ...codexJobs] = codexSessions();
+  const codexFiles = scanned('codex') ? [...entries(codex, true).map((e) => join(codex, e)), ...codexJobs.flatMap((root) => files(root).map((e) => join(root, e)))] : [];
   const codexSpawns: { session: string; role: string; row: Usage; from: number }[] = [];
   const codexSubagents: { session: string; role: string; firstTime: number | undefined; spent: Spent }[] = [];
-  for (const entry of scanned('codex') ? entries(codex, true) : []) {
-    const file = join(codex, entry);
-    if (!entry.endsWith('.jsonl') || !recent(file)) continue;
+  for (const file of codexFiles) {
+    if (!file.endsWith('.jsonl') || !recent(file)) continue;
     let count: Counter | undefined;
     let sessionId = '';
     let isSubagent = false;

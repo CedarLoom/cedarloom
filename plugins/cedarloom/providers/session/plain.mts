@@ -21,7 +21,7 @@ import { originMatch } from '../../core/registry.mts';
 import { configHome, regenerateLine, resolveConfig, SECRETS } from '../../core/config.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { CSWAP_ACCOUNT, cswapAccount } from '../accounts/cswap.mts';
-import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
+import { agent, workerOf, type Worker, type WorkerAgent, type WorkerProvider } from '../agent/contract.mts';
 import { DEV_CONFIGS, ENGINE_VARS } from '../sandbox/container.mts';
 import { CONTAINER_SANDBOXES, sandbox, type SandboxJob, type SandboxProvider, type Tokens } from '../sandbox/contract.mts';
 import { proxyThread, startProxy } from '../sandbox/proxy.mts';
@@ -553,6 +553,8 @@ export const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders).
 type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[] };
+// The user config key of an agent's token and the variable its CLI reads it from (WorkerProvider token).
+type AgentToken = NonNullable<WorkerProvider['token']>;
 // The most bytes a secret's file or command gives.
 const SECRET_MAX = 64 << 10;
 // A token as a worker gets it: printable ASCII without spaces, which no environment or error text mangles.
@@ -624,9 +626,9 @@ function unlockedKey(key: Buffer) {
 // provider of repo and the signing key, which the user config's workers names, and only the user config with its repos section, which
 // no worker writes; gh, which git asks for the token; and the identity of the clone repo, which only the owner's own git writes. Any of them missing or failing refuses, naming the key and never a value, and so does any other
 // error on the way. programs: the worker's CLI and the folders it reads besides (plugins).
-function credentialsOf(box: SandboxProvider, worker: Worker, repo: string, programs: string[], folders: string[]): Credentials {
+function credentialsOf(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[]): Credentials {
   const refuse = (why: string) => refusal(`refused start: ${box.name}: ${why}`);
-  try { return readCredentials(box, worker, repo, programs, folders, refuse); } catch (e) { throw (e as { refused?: unknown }).refused ? e : refuse((e as Error).message); }
+  try { return readCredentials(box, own, repo, programs, folders, refuse); } catch (e) { throw (e as { refused?: unknown }).refused ? e : refuse((e as Error).message); }
 }
 
 // The folders a sandboxed worker reads (readable) and those it or another worker writes (writable), real paths: a secret's file in either,
@@ -640,7 +642,7 @@ function workerFolders(box: SandboxProvider, repo: string, programs: string[], f
   return { readable, writable };
 }
 
-function readCredentials(box: SandboxProvider, worker: Worker, repo: string, programs: string[], folders: string[], refuse: (why: string) => Error): Credentials {
+function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, programs: string[], folders: string[], refuse: (why: string) => Error): Credentials {
   let resolved: ReturnType<typeof resolveConfig>;
   // The repository's providers come from its entry in the user config's repos section, by origin's owner/repo; never from its project config.
   try { resolved = resolveConfig({ project: repo, skipProject: true, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
@@ -673,8 +675,6 @@ function readCredentials(box: SandboxProvider, worker: Worker, repo: string, pro
     if (!TOKEN.test(value)) throw refuse(`workers.${key} gives no token: it is empty, or holds a space or a character no token has`);
     return value;
   };
-  const own = agent(worker.agent).token;
-  if (!own) throw refuse(`runs no ${worker.agent} worker`);
   const value = token(own.key, resolved.workers[own.key]);
   const providers = Object.fromEntries([...new Set(Object.values(resolved.providers))].map((name) => [name, token(`tokens.${name}`, resolved.workers.tokens[name])]));
   const tokens: Tokens = { agent: { env: own.env, value }, providers };
@@ -708,7 +708,10 @@ function sandboxOf(worker: Worker, name: string | undefined, plugins: string[], 
   if (!box.engine && worker.agent !== 'claude') throw refusal(`refused start: ${box.name}: runs Claude Code workers only, and ${worker.agent} starts a sandbox of its own, which ${box.name} cannot nest`);
   const dirs = worker.agent === 'claude' ? [...new Set([...pluginDirs(plugins, box.name), ...claudeDependencyPluginDirs()])] : [];
   const cli = executable(agent(worker.agent).program);
-  const credentials = credentialsOf(box, worker, repo, cli ? [cli] : [], dirs);
+  // An agent without a token of its own runs in no sandbox but none, refused before any credential is read.
+  const own = agent(worker.agent).token;
+  if (!own) throw refusal(`refused start: ${box.name}: runs no ${worker.agent} worker`);
+  const credentials = credentialsOf(box, own, repo, cli ? [cli] : [], dirs);
   const checked = box.check(credentials.writable);
   if ('refused' in checked) throw refusal(`refused start: ${box.name}: ${checked.refused}`);
   return { box, dirs, credentials, ...(checked.program ? { program: checked.program } : {}) };
