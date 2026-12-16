@@ -948,6 +948,7 @@ test('the filter keeps the watched repositories when a view switches while its r
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const sent: unknown[] = [];
   const reordered = { ...queue, unreached: [] };
   await changesWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/board?tab=queue');
@@ -967,6 +968,49 @@ test('the Queue view moves local entries to the top or the bottom with the queue
     { issue: 'acme/site#3', to: 'top' },
     { issue: 'acme/app#14', to: 'bottom' },
   ]);
+});
+
+test('the Queue view renders a sortable, filterable table with state pills', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const multi = {
+    starts: [
+      { ...start(20, 'Add the export', 'follow-up'), repo: 'acme/site', priority: 'low' },
+      {
+        ...start(14, 'Sort the list', 'queue', 'not picked: blocked by acme/app#12'),
+        repo: 'acme/app',
+        priority: 'high',
+      },
+      {
+        ...start(15, 'Name the files', 'queue', 'not picked: it waits for room under the worker cap'),
+        repo: 'acme/app',
+      },
+    ],
+    unreached: [],
+    findings: [],
+  };
+  await changesWith(page, { ...dashboards, 'GET /api/queue': () => [200, multi] }, '/board?tab=queue');
+  const panel = page.getByRole('main');
+  const table = panel.getByRole('table').first();
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Repository',
+    'Issue',
+    'Priority',
+    'Risk',
+    'State',
+    'Age',
+    'Move',
+  ]);
+  await table.getByRole('button', { name: 'Priority' }).click();
+  await expect(table.locator('tbody tr').first()).toContainText('#14');
+  await expect(table.locator('tbody tr').first()).toContainText('Blocked');
+  await panel.getByLabel('Repository').selectOption('acme/site');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr').first()).toContainText('Started');
+  await panel.getByLabel('Repository').selectOption('');
+  await panel.getByLabel('State').selectOption('waiting');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table.locator('tbody tr').first()).toContainText('#15');
+  await accessibleInBoth(page);
 });
 
 test('each of Changes, Queue and Bench explains an empty view and what fills it', async ({ page }) => {
@@ -1551,7 +1595,7 @@ test('in tables numbers align right, an empty cell reads none and references lin
   await accessibleInBoth(page);
 
   await opened(page, '/board?tab=queue', 'Board');
-  await expect(page.getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: '#14' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/issues/14',
   );

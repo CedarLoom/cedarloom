@@ -1,5 +1,6 @@
+import './listing.css';
 import { Stack, Table, Text, ThemeIcon, VisuallyHidden } from '@mantine/core';
-import { Inbox } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { text } from './message.ts';
 
@@ -120,6 +121,7 @@ type Column =
   | 'cedarloom_share'
   | 'cpu'
   | 'running'
+  | 'age'
   | 'part'
   | 'error_rate'
   | 'date';
@@ -168,25 +170,77 @@ const Row = ({
   </Table.Tr>
 );
 
+const SortIcon = ({ active, direction }: { active: boolean; direction: 'asc' | 'desc' | undefined }): ReactNode => {
+  if (!active) return <ArrowUpDown size={13} aria-hidden />;
+  return direction === 'asc' ? <ArrowUp size={13} aria-hidden /> : <ArrowDown size={13} aria-hidden />;
+};
+
+const ariaSortOf = (active: boolean, direction: 'asc' | 'desc' | undefined): 'ascending' | 'descending' | 'none' => {
+  if (!active) return 'none';
+  return direction === 'asc' ? 'ascending' : 'descending';
+};
+
+const HeaderCell = <C extends Column>({
+  column,
+  align,
+  sortable,
+  sort,
+  onSort,
+}: {
+  column: C;
+  align: { ta?: 'right' };
+  sortable: boolean;
+  sort: { column: C; direction: 'asc' | 'desc' } | null | undefined;
+  onSort: ((column: C) => void) | undefined;
+}): ReactNode => {
+  const label = text('ui.column', { column });
+  if (!sortable || onSort === undefined) {
+    return (
+      <Table.Th key={column} {...align}>
+        {label}
+      </Table.Th>
+    );
+  }
+  const active = sort?.column === column;
+  return (
+    <Table.Th key={column} aria-sort={ariaSortOf(active, sort?.direction)} {...align}>
+      <button type="button" className="listing-sort" onClick={() => onSort(column)}>
+        {label}
+        <SortIcon active={active} direction={sort?.direction} />
+      </button>
+    </Table.Th>
+  );
+};
+
+interface ListingProps<C extends Column> {
+  columns: readonly C[];
+  rows: readonly (readonly [string, ...ReactNode[]])[];
+  numbers?: readonly C[];
+  empty?: string;
+  open?: { key: string; detail: ReactNode } | undefined;
+  sortable?: readonly C[];
+  sort?: { column: C; direction: 'asc' | 'desc' } | null | undefined;
+  onSort?: ((column: C) => void) | undefined;
+}
+
 /**
- * A table: a header of the named columns, then a row per entry (its key, then its cells), and under the row of `open`'s
- * key, if given, its detail across every column; the `numbers` columns align right; `empty`, if given, for none.
+ * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
+ * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
+ * if given, for none.
  */
-export const Listing = ({
+export const Listing = <C extends Column>({
   columns,
   rows,
   numbers = [],
   empty,
   open,
-}: {
-  columns: readonly Column[];
-  rows: readonly (readonly [string, ...ReactNode[]])[];
-  numbers?: readonly Column[];
-  empty?: string;
-  open?: { key: string; detail: ReactNode } | undefined;
-}): ReactNode => {
+  sortable = [],
+  sort,
+  onSort,
+}: ListingProps<C>): ReactNode => {
+  const numeric = new Set<Column>(numbers);
   const align = (column: Column | undefined): { ta?: 'right' } =>
-    column !== undefined && numbers.includes(column) ? { ta: 'right' as const } : {};
+    column !== undefined && numeric.has(column) ? { ta: 'right' as const } : {};
   return rows.length === 0 && empty !== undefined ? (
     <Empty>{empty}</Empty>
   ) : (
@@ -195,9 +249,14 @@ export const Listing = ({
         <Table.Thead>
           <Table.Tr>
             {columns.map((column) => (
-              <Table.Th key={column} {...align(column)}>
-                {text('ui.column', { column })}
-              </Table.Th>
+              <HeaderCell
+                key={column}
+                column={column}
+                align={align(column)}
+                sortable={sortable.includes(column)}
+                sort={sort}
+                onSort={onSort}
+              />
             ))}
           </Table.Tr>
         </Table.Thead>

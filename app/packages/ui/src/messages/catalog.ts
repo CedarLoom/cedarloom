@@ -267,11 +267,15 @@ export const MESSAGE_IDS = [
   'ui.overview.section',
   'ui.overview.watcher',
   'ui.priority',
+  'ui.queue.all',
+  'ui.queue.empty',
+  'ui.queue.filter',
   'ui.queue.later',
   'ui.queue.move',
   'ui.queue.move-label',
   'ui.queue.moved',
   'ui.queue.order',
+  'ui.queue.state',
   'ui.queue.unreached',
   'ui.reading',
   'ui.resources.bar',
@@ -679,11 +683,15 @@ export interface MessagePlaceholders {
   'ui.overview.section': 'section';
   'ui.overview.watcher': 'pid' | 'running';
   'ui.priority': 'priority';
+  'ui.queue.all': 'filter';
+  'ui.queue.empty': never;
+  'ui.queue.filter': 'filter';
   'ui.queue.later': never;
   'ui.queue.move': 'to';
   'ui.queue.move-label': 'issue' | 'to';
   'ui.queue.moved': 'issue' | 'to';
   'ui.queue.order': never;
+  'ui.queue.state': 'state';
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
   'ui.resources.bar': 'parts' | 'total';

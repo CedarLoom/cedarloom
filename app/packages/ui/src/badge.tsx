@@ -95,6 +95,13 @@ const LOOKS = {
     'choices-made': ['neutral', Info],
   },
   start: { held: ['warn', Lock], started: ['accent', Play] },
+  queue: {
+    started: ['accent', Play],
+    waiting: ['neutral', Clock],
+    blocked: ['warn', Lock],
+    'needs-owner': ['warn', Hand],
+    held: ['warn', CirclePause],
+  },
   schedule: { on: ['ok', Check], off: ['neutral', Minus] },
   feature: {
     on: ['ok', Check],

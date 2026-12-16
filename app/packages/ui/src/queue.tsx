@@ -1,16 +1,36 @@
-import { Button, Group, Text, Title } from '@mantine/core';
+import './queue.css';
+import { Button, Group, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
+import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { Failed, focused, Load, type Received, refusalText } from './load.tsx';
+import { dataOf, Failed, focused, Load, type Received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import {
+  filterQueueRows,
+  nextSort,
+  QUEUE_COLUMNS,
+  QUEUE_STATES,
+  type QueueColumn,
+  type QueueFilter,
+  type QueueRow,
+  type QueueSort,
+  queueRepos,
+  queueRows,
+  sortQueueRows,
+} from './queue-table.ts';
 import { Scoped } from './repo-scope.tsx';
-import { ItemLink, itemOf, START_COLUMNS, startCells } from './starts.tsx';
+import { ItemLink, itemOf } from './starts.tsx';
+import { durationText, timeText } from './task-format.ts';
+import { useNow } from './when.tsx';
 
 type Queued = components['schemas']['StartQueue'];
+type Watched = components['schemas']['WatcherOverview'];
+type TaskList = components['schemas']['TaskList'];
 type To = 'top' | 'bottom';
 type Answered = { count: number; moved: { issue: string; to: To } | { failed: string } };
 
@@ -91,71 +111,169 @@ const MoveAnswer = ({ moved }: { moved: Answered['moved'] }): ReactNode =>
     </Text>
   );
 
+// Filters for repository and state above the queue table.
+const QueueFilters = ({
+  repos,
+  filter,
+  onChange,
+}: {
+  repos: readonly string[];
+  filter: QueueFilter;
+  onChange: (next: QueueFilter) => void;
+}): ReactNode => (
+  <Group align="flex-end">
+    <Choice
+      name={text('ui.queue.filter', { filter: 'repo' })}
+      value={filter.repo}
+      values={['', ...repos]}
+      label={(repo) => repo || text('ui.queue.all', { filter: 'repo' })}
+      choose={(repo) => onChange({ ...filter, repo })}
+    />
+    <Choice
+      name={text('ui.queue.filter', { filter: 'state' })}
+      value={filter.state}
+      values={['', ...QUEUE_STATES]}
+      label={(state) =>
+        state === ''
+          ? text('ui.queue.all', { filter: 'state' })
+          : text('ui.queue.state', { state: state.replaceAll('-', '_') })
+      }
+      choose={(state) => onChange({ ...filter, state })}
+    />
+  </Group>
+);
+
+const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [string, ...ReactNode[]] => {
+  const ref = itemOf(row);
+  return [
+    `${ref} ${String(row.position)}`,
+    row.repo,
+    <span className="queue-issue">
+      {row.number !== null && <ItemLink item={ref}>{`#${String(row.number)}`}</ItemLink>}
+      <span>{row.title}</span>
+    </span>,
+    text('ui.priority', { priority: row.priority }),
+    row.risk === null ? null : (
+      <StatusBadge kind="risk" status={row.risk}>
+        {text('ui.choices.risk', { risk: row.risk })}
+      </StatusBadge>
+    ),
+    <span title={row.held ?? undefined}>
+      <StatusBadge kind="queue" status={row.state}>
+        {text('ui.queue.state', { state: row.state.replaceAll('-', '_') })}
+      </StatusBadge>
+    </span>,
+    row.ageMs === null || row.since === null ? null : (
+      <span title={timeText(row.since)}>{durationText(row.ageMs)}</span>
+    ),
+    row.source === 'queue' ? moves(ref) : null,
+  ];
+};
+
+const UnreachedSection = ({
+  unreached,
+  moves,
+}: {
+  unreached: readonly string[];
+  moves: (issue: string) => ReactNode;
+}): ReactNode =>
+  unreached.length === 0 ? null : (
+    <>
+      <Title order={2} size="h4">
+        {text('ui.queue.unreached')}
+      </Title>
+      <Listing
+        columns={['what', 'move']}
+        rows={unreached.map((issue) => [issue, <ItemLink item={issue} />, moves(issue)])}
+      />
+    </>
+  );
+
+const isQueueColumn = (column: QueueColumn | 'move'): column is QueueColumn => column !== 'move';
+
+interface ListedProps {
+  queue: Queued;
+  overview: Watched | null;
+  tasks: TaskList | null;
+  keep: (ref: string) => boolean;
+  answered: Answered | null;
+  moves: (issue: string) => ReactNode;
+}
+
+// The start order table with its repository/state filters and sort controls, plus unreached local queue entries.
+const Listed = ({ queue, overview, tasks, keep, answered, moves }: ListedProps): ReactNode => {
+  const now = useNow();
+  const [filter, setFilter] = useState<QueueFilter>({ repo: '', state: '' });
+  const [sort, setSort] = useState<QueueSort | null>(null);
+  const allRows = queueRows(
+    queue.starts.filter(({ repo }) => keep(repo)),
+    { overview, tasks: tasks?.tasks ?? null },
+    now,
+  );
+  const repos = queueRepos(allRows);
+  const activeFilter: QueueFilter = {
+    repo: filter.repo !== '' && repos.includes(filter.repo) ? filter.repo : '',
+    state: filter.state,
+  };
+  const shown = sortQueueRows(filterQueueRows(allRows, activeFilter), sort);
+  return (
+    <WithFindings findings={queue.findings}>
+      <Stack gap="md">
+        {answered !== null && <MoveAnswer key={answered.count} moved={answered.moved} />}
+        <Title order={2} size="h4">
+          {text('ui.queue.order')}
+        </Title>
+        {allRows.length > 0 && <QueueFilters repos={repos} filter={activeFilter} onChange={setFilter} />}
+        <Listing
+          columns={[...QUEUE_COLUMNS, 'move']}
+          numbers={['age']}
+          sortable={QUEUE_COLUMNS}
+          sort={sort}
+          onSort={(column) => {
+            if (isQueueColumn(column)) setSort((current) => nextSort(current, column));
+          }}
+          empty={allRows.length > 0 && shown.length === 0 ? text('ui.queue.empty') : text('ui.empty')}
+          rows={shown.map((row) => queueRowCells(row, moves))}
+        />
+        <UnreachedSection unreached={queue.unreached.filter(keep)} moves={moves} />
+      </Stack>
+    </WithFindings>
+  );
+};
+
 // The start order and the unreached entries of a queue answer, with To top and To bottom on each local entry.
-const Ordered = ({ client, queue }: { client: Api; queue: Queued }): ReactNode => {
+const Ordered = ({
+  client,
+  queue,
+  overview,
+  tasks,
+}: {
+  client: Api;
+  queue: Queued;
+  overview: Watched | null;
+  tasks: TaskList | null;
+}): ReactNode => {
   const { answered, moving, move } = useMoves(client);
   const alone = queue.starts.filter(({ source }) => source === 'queue').length + queue.unreached.length === 1;
   const moves = (issue: string): ReactNode => <Moves issue={issue} alone={alone} moving={moving} move={move} />;
   return (
     <Scoped refs={[...queue.starts.map(({ repo }) => repo), ...queue.unreached]}>
-      {(keep) => <Listed queue={queue} keep={keep} answered={answered} moves={moves} />}
+      {(keep) => (
+        <Listed queue={queue} overview={overview} tasks={tasks} keep={keep} answered={answered} moves={moves} />
+      )}
     </Scoped>
   );
 };
 
-// The starts in scope keep their positions in the whole start order.
-const Listed = ({
-  queue,
-  keep,
-  answered,
-  moves,
-}: {
-  queue: Queued;
-  keep: (ref: string) => boolean;
-  answered: Answered | null;
-  moves: (issue: string) => ReactNode;
-}): ReactNode => {
-  const unreached = queue.unreached.filter(keep);
+/** What the watcher starts next, from every source, as a sortable, filterable table; local queue entries move. */
+export const Queue = ({ client }: { client: Api }): ReactNode => {
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
+  const tasks = useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS);
   return (
-    <WithFindings findings={queue.findings}>
-      {answered !== null && <MoveAnswer key={answered.count} moved={answered.moved} />}
-      <Title order={2} size="h4">
-        {text('ui.queue.order')}
-      </Title>
-      <Listing
-        columns={[...START_COLUMNS, 'move']}
-        numbers={['position']}
-        empty={text('ui.empty')}
-        rows={queue.starts.flatMap((start, index) =>
-          keep(start.repo)
-            ? [
-                [
-                  `${itemOf(start)} ${String(index)}`,
-                  ...startCells(start, index),
-                  start.source === 'queue' ? moves(itemOf(start)) : null,
-                ],
-              ]
-            : [],
-        )}
-      />
-      {unreached.length > 0 && (
-        <>
-          <Title order={2} size="h4">
-            {text('ui.queue.unreached')}
-          </Title>
-          <Listing
-            columns={['what', 'move']}
-            rows={unreached.map((issue) => [issue, <ItemLink item={issue} />, moves(issue)])}
-          />
-        </>
+    <Load queryKey={['queue']} request={() => client.GET('/api/queue')} every={REFRESH_MS}>
+      {(queue) => (
+        <Ordered client={client} queue={queue} overview={dataOf(overview.answered)} tasks={dataOf(tasks.answered)} />
       )}
-    </WithFindings>
+    </Load>
   );
 };
-
-/** What the watcher starts next, from every source, in its start order; the entries of the owner's local queue move. */
-export const Queue = ({ client }: { client: Api }): ReactNode => (
-  <Load queryKey={['queue']} request={() => client.GET('/api/queue')} every={REFRESH_MS}>
-    {(queue) => <Ordered client={client} queue={queue} />}
-  </Load>
-);

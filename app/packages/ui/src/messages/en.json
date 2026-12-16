@@ -486,6 +486,7 @@
           "cedarloom_share": ["Share of CedarLoom"],
           "cpu": ["CPU"],
           "running": ["Running for"],
+          "age": ["Age"],
           "part": ["Part"],
           "error_rate": ["Error rate"],
           "date": ["Date"],
@@ -1289,6 +1290,9 @@
     "ui.priority": [
       ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
     ],
+    "ui.queue.all": [["filter", "select", { "repo": ["All repositories"], "other": ["All states"] }]],
+    "ui.queue.empty": ["No queued items match the filters."],
+    "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["State"] }]],
     "ui.queue.later": ["The start order shows this after the watcher's next poll."],
     "ui.queue.move": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }]],
     "ui.queue.move-label": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }], ": ", ["issue"]],
@@ -1299,6 +1303,20 @@
       " of your queue."
     ],
     "ui.queue.order": ["Start order"],
+    "ui.queue.state": [
+      [
+        "state",
+        "select",
+        {
+          "started": ["Started"],
+          "waiting": ["Waiting"],
+          "blocked": ["Blocked"],
+          "needs_owner": ["Needs owner"],
+          "held": ["Held"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.queue.unreached": ["Queued, not reached by the last poll"],
     "ui.reading": [
       [

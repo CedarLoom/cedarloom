@@ -500,6 +500,7 @@
           "cedarloom_share": ["Anteil an CedarLoom"],
           "cpu": ["CPU"],
           "running": ["Läuft seit"],
+          "age": ["Alter"],
           "part": ["Anteil"],
           "error_rate": ["Fehlerrate"],
           "date": ["Datum"],
@@ -1361,6 +1362,9 @@
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
+    "ui.queue.all": [["filter", "select", { "repo": ["Alle Repositorys"], "other": ["Alle Status"] }]],
+    "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],
+    "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["Status"] }]],
     "ui.queue.later": ["Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."],
     "ui.queue.move": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }]],
     "ui.queue.move-label": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }], ": ", ["issue"]],
@@ -1371,6 +1375,20 @@
       " Ihrer Warteschlange."
     ],
     "ui.queue.order": ["Startreihenfolge"],
+    "ui.queue.state": [
+      [
+        "state",
+        "select",
+        {
+          "started": ["Gestartet"],
+          "waiting": ["Wartet"],
+          "blocked": ["Blockiert"],
+          "needs_owner": ["Benötigt Sie"],
+          "held": ["Zurückgehalten"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
     "ui.reading": [
       [
