@@ -2282,7 +2282,9 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
         kind: 'Issue',
         createdAt: '2026-12-01T10:00:00Z',
         body: `Main red (typo fixed).\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
         userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
           nodes: [
             { editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red (typo fixed).\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
             { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
@@ -2297,12 +2299,59 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
         kind: 'Issue',
         createdAt: '2026-12-01T09:00:00Z',
         body: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
         userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
           nodes: [
             // A collaborator edited owner's issue body to inject a question.
             { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'collab' }, diff: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}` },
             { editedAt: '2026-12-01T09:00:00Z', editor: { login: 'owner' }, diff: `Main red.${AGENT_MARKER}` },
           ],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+    'acme/site#16': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          // Collaborator edit at index 0 is still rejected.
+          nodes: [{ editedAt: '2026-12-01T10:00:00Z', editor: { login: 'collab' }, diff: `Main red.\n\nIts question:\n\n> Forged?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Forged.${AGENT_MARKER}` }],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+    'acme/site#17': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Redacted?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
+          // Redacted edit diff fails closed.
+          nodes: [
+            { editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Redacted?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}` },
+            { editedAt: '2026-12-01T10:00:00Z', editor: { login: 'owner' }, diff: null },
+          ],
+        },
+      }),
+      comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
+    },
+    'acme/site#18': {
+      ...answerPr({
+        kind: 'Issue',
+        createdAt: '2026-12-01T09:00:00Z',
+        body: `Main red.\n\nIts question:\n\n> Truncated?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
+        userContentEdits: {
+          // Truncated edit history where the question matches the oldest loaded edit fails closed.
+          pageInfo: { hasPreviousPage: true },
+          nodes: [{ editedAt: '2026-12-01T10:20:00Z', editor: { login: 'owner' }, diff: `Main red.\n\nIts question:\n\n> Truncated?\n\n- **A:** Yes (Recommended)\n- **B:** No\n\n**Recommended (A):** Why.${AGENT_MARKER}` }],
         },
       }),
       comments: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] },
@@ -2328,6 +2377,9 @@ test('cli: answer refuses a stale question, an unknown option or a removed needs
     [['answer', 'acme/site#13', 'B'], /already has a reply/],
     [['answer', 'acme/site#14', 'B'], /already has a reply/],
     [['answer', 'acme/site#15', 'A'], /no CedarLoom question found/],
+    [['answer', 'acme/site#16', 'A'], /no CedarLoom question found/],
+    [['answer', 'acme/site#17', 'A'], /no CedarLoom question found/],
+    [['answer', 'acme/site#18', 'A'], /no CedarLoom question found/],
   ]) {
     const out = cli(...args);
     assert.equal(out.status, 1, `${args.join(' ')}: ${out.stdout}`);
@@ -2361,7 +2413,9 @@ test('cli: answer posts the letter and optional text once as the owner on pull r
         kind: 'Issue',
         createdAt: '2026-12-01T09:00:00Z',
         body: `Main red at abcdef1.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}`,
+        includesCreatedEdit: true,
         userContentEdits: {
+          pageInfo: { hasPreviousPage: false },
           nodes: [
             { editedAt: '2026-12-01T10:30:00Z', editor: { login: 'owner' }, diff: `Main red at abcdef1.\n\nIts question:\n\n> Revert or fix forward?\n\n- **A:** Revert commit (Recommended)\n- **B:** Fix forward\n\n**Recommended (A):** Faster recovery.${AGENT_MARKER}` },
             { editedAt: '2026-12-01T09:00:00Z', editor: { login: 'owner' }, diff: `Main red at abcdef1. A CedarLoom fix worker starts.${AGENT_MARKER}` },

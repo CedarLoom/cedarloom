@@ -146,6 +146,7 @@ export type AnswerPost = {
   body: string;
   at: string;
   edits?: AnswerEdit[];
+  editsTruncated?: boolean;
 };
 export type AnswerReview = { author: string | null; association?: string; body: string; at: string; state?: string };
 export type AnswerInput = {
@@ -219,16 +220,17 @@ function resolveIssueQuestion(issue: AnswerPost, viewer: string): { post: Answer
   if (current === null) return null;
   if (!issue.edits || issue.edits.length === 0) return { post: issue, index: -1 };
   const sorted = [...issue.edits].sort((a, b) => Date.parse(a.editedAt) - Date.parse(b.editedAt));
-  let introducedIdx = sorted.length - 1;
+  let introducedIdx = -1;
   for (let i = sorted.length - 1; i >= 0; i--) {
     const rev = sorted[i]!;
-    if (rev.diff === null) break;
+    if (rev.diff === null) return null;
     if (!byAgent(rev.diff.replace(/\r\n?/g, '\n')) || blockOf(rev.diff) !== current) break;
     introducedIdx = i;
   }
+  if (introducedIdx < 0) return null;
+  if (introducedIdx === 0 && issue.editsTruncated === true) return null;
   const introduced = sorted[introducedIdx]!;
-  if (introduced.diff === null) return sameLogin(introduced.editor, viewer) ? { post: issue, index: -1 } : null;
-  if (introducedIdx > 0 && !sameLogin(introduced.editor, viewer)) return null;
+  if (!sameLogin(introduced.editor, viewer)) return null;
   return { post: { ...issue, at: introduced.editedAt }, index: -1 };
 }
 

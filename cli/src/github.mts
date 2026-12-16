@@ -93,7 +93,8 @@ type AnswerItemNode = {
   body: string;
   author: { login: string } | null;
   labels: { nodes: { name: string }[] };
-  userContentEdits?: { nodes: EditNode[] };
+  includesCreatedEdit?: boolean;
+  userContentEdits?: { pageInfo?: { hasPreviousPage: boolean }; nodes: EditNode[] };
   comments: { pageInfo: PageInfo; nodes: (CommentNode | null)[] };
   reviews?: { nodes: ReviewNode[] };
   timelineItems: { pageInfo: PageInfo; nodes: TimelineNode[] };
@@ -109,7 +110,8 @@ const ANSWER_READ = `query($owner: String!, $name: String!, $n: Int!) {
       ... on Issue {
         id fullDatabaseId url state createdAt body author { login }
         labels(first: 100) { nodes { name } }
-        userContentEdits(last: 20) { nodes { editedAt editor { login } diff } }
+        includesCreatedEdit
+        userContentEdits(last: 20) { pageInfo { hasPreviousPage } nodes { editedAt editor { login } diff } }
         comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${COMMENT_FIELDS} } }
         timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ${TIMELINE_FIELDS} } }
       }
@@ -148,7 +150,7 @@ export type AnswerRead = {
   state: string;
   labels: string[];
   needsOwner: { labelled: string | null; unlabelled: string | null };
-  issue: { id: string; databaseId: string | null; url: string; author: string | null; body: string; at: string; edits?: { editedAt: string; editor: string | null; diff: string | null }[] };
+  issue: { id: string; databaseId: string | null; url: string; author: string | null; body: string; at: string; edits?: { editedAt: string; editor: string | null; diff: string | null }[]; editsTruncated?: boolean };
   comments: { id: string; databaseId: string | null; url: string; author: string | null; association: string; body: string; at: string }[];
   reviews: { author: string | null; association: string; body: string; at: string; state?: string }[];
 };
@@ -242,6 +244,8 @@ export function answerRead(repo: string, n: string): AnswerRead {
       diff: e.diff ?? null,
     }))
     : undefined;
+  const editsTruncated = item.kind === 'Issue' && edits !== undefined && edits.length > 0
+    && (item.userContentEdits?.pageInfo?.hasPreviousPage === true || item.includesCreatedEdit === false);
 
   return {
     repo: repository.nameWithOwner,
@@ -259,6 +263,7 @@ export function answerRead(repo: string, n: string): AnswerRead {
       body: item.body,
       at: item.createdAt,
       ...(edits && edits.length > 0 ? { edits } : {}),
+      ...(editsTruncated ? { editsTruncated: true } : {}),
     },
     comments: commentNodes.map(toComment),
     reviews,
