@@ -1702,6 +1702,15 @@ function ownersOf(env: Env): OwnerLabels {
   return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped') };
 }
 
+// The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.
+export function removalOkFor(repo: string, env: Env = process.env): string | null {
+  try {
+    return resolveConfig({ project: '.', repo, skipProject: true, env }).labels.removalOk.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 // The features, the monitor's switches, mode, dispatchWorkflows, allowRemovals and the owner's labels a hook in project reads before
 // anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all
 // gives the defaults, no workflow, no removal and the error. owners is null where the user config is left out or not read, as its

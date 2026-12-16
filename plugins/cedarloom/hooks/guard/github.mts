@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import type { OwnerLabels } from '../../core/config.mts';
+import { removalOkFor, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
 import { ADMIN, BODY, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD } from './categories.mts';
 
@@ -297,7 +297,8 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   if (numbers.length !== 1 || !n || !REPO.test(given['repo'] ?? '')) return false;
   const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
   const issue = view(n);
-  if (issue.labels.some((l) => owners?.removalOk.includes(l.name.toLowerCase()))) return true;
+  const consent = owners === null ? null : removalOkFor(given['repo']!);
+  if (consent !== null && issue.labels.some((l) => l.name.toLowerCase() === consent)) return true;
   const { doneItems } = await import('../../skills/workflow/scripts/text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   if (form === 'close') {

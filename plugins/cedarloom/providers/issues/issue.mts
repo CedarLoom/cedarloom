@@ -9,7 +9,7 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings, resolveConfig, type OwnerLabels } from '../../core/config.mts';
+import { hookSettings, removalOkFor, resolveConfig, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
 import { ownerLabels } from '../../hooks/guard/github.mts';
@@ -20,8 +20,8 @@ import type { IssueProvider } from './contract.mts';
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 type LoadedProvider = { name: string; issues: IssueProvider };
 // owners: the owner's labels (core/config.mts hookSettings), which issue edit and split never add; null where the config was not
-// read, so they add no label.
-type GuardPolicy = { guard: boolean; allowRemovals: boolean; owners: OwnerLabels | null };
+// read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's).
+type GuardPolicy = { guard: boolean; allowRemovals: boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -125,8 +125,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  if (settings.error) return { guard: true, allowRemovals: false, owners: null };
-  return { guard: settings.features.guard, allowRemovals: settings.allowRemovals, owners: settings.owners };
+  if (settings.error) return { guard: true, allowRemovals: false, owners: null, removalOk: () => null };
+  return { guard: settings.features.guard, allowRemovals: settings.allowRemovals, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env) };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -157,7 +157,8 @@ function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, bo
     throw new BadInput(`refused by guard: ${name} issue body edits require allowRemovals in the user config`);
   }
   const existing = issues.view(target.repo, target.number);
-  if (existing.labels.some((l) => policy.owners?.removalOk.includes(l.name.toLowerCase()))) return;
+  const consent = policy.owners === null ? null : (policy.removalOk ? policy.removalOk(target.repo) : removalOkFor(target.repo));
+  if (consent !== null && existing.labels.some((l) => l.name.toLowerCase() === consent)) return;
   if (doneItems(body).length < doneItems(existing.body).length) {
     throw new BadInput('refused by guard: body edit drops Done when items without the owner\'s consent label (removalOk) or allowRemovals');
   }

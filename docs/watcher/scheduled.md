@@ -116,7 +116,7 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 
 The watcher sends one notice, after the poll, through the same notifications as a machine incident (the log, the desktop, `notify.ntfy` and `notify.command`) when it takes an owner step:
 
-- **cl:needs-human**: it labels a pull request or issue `cl:needs-human`, an owner issue of a failed workflow or a security alert too.
+- **needs-human**: it labels a pull request or issue `cl:needs-human`, an owner issue of a failed workflow or a security alert too.
 - **owner merge**: it holds a green pull request for your merge, as its files are on the [sensitive paths](follow-ups.md#sensitive-paths) or it weakens tests.
 - **red default branch**: it opens or updates the owner issue of a red default branch.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.

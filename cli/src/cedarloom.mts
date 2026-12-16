@@ -1510,10 +1510,17 @@ async function overview(since: number) {
   const ask = (list: Ref[]) => list.map((i) => ({ repo: i.repo, args: [i.repo, i.number] }));
   let login = '';
   let repos: string[] = [];
-  let names: Labels[] = [];
+  let names = new Map<string, Labels | Error>();
   try {
     [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, readPolledPulls())]);
     names = await labelsOf(repos);
+    const good: string[] = [];
+    for (const repo of repos) {
+      const own = names.get(repo);
+      if (!own || own instanceof Error) warn(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+      else good.push(repo);
+    }
+    repos = good;
   } catch (e) { login = ''; warn(`pull requests not read: ${(e as Error).message}`); }
   type OpenPr = { number: number; title: string; url: string; author: { login: string } | null; mergeStateStatus: string; labels: { name: string }[]; checks: PrCheck[] };
   type Merged = { number: number; title: string; url: string; closedAt: string | null };
@@ -1536,7 +1543,7 @@ async function overview(since: number) {
   const comments = await hostEach<{ author: string | null; body: string }[]>('issues', 'comments', mine.map(({ repo, p }) => ({ repo, args: [repo, p.number, false] })));
 
   const pullRequests = mine.map(({ repo, p }, k) => {
-    const reason = labelled(p, names[repos.indexOf(repo)]!.needsHuman) ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null;
+    const reason = labelled(p, (names.get(repo) as Labels).needsHuman) ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null;
     const read = value(comments[k], `${repo}#${p.number}: comments`);
     return {
       repo, number: p.number, title: p.title, url: p.url,

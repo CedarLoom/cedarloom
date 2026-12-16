@@ -513,6 +513,12 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.match(allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.
   assert.match(removalGuard({}, { allowRemovals: true, maxWorkers: 'many' })('gh issue close 6 --reason "not planned"') ?? '', REMOVED);
+  // A renamed removalOk in one repository section is consent in that repository alone, and default cl:removal-ok stops counting there.
+  const scoped = removalGuard({ 5: { labels: ['approved'] }, 6: { labels: ['cl:removal-ok'] } }, { repos: { 'acme/a': { labels: { removalOk: 'approved' } } } });
+  assert.equal(scoped('gh issue close 5 -R acme/a --reason "not planned"'), null);
+  assert.match(scoped('gh issue close 5 -R acme/b --reason "not planned"') ?? '', REMOVED);
+  assert.match(scoped('gh issue close 6 -R acme/a --reason "not planned"') ?? '', REMOVED);
+  assert.equal(scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
 test('guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', () => {

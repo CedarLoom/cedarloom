@@ -248,17 +248,28 @@ export const repoConfigOf = async (repo: string, text: string | null) => configI
 // The label names by role that the CLI reads (labels in the plugin's core/config.mts).
 export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred', string>;
 // Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
-// those of all repositories without the host. Read once per run.
-const repoLabels = new Map<string, Promise<Labels>>();
-export function labelsOf(repos: string[]): Promise<Labels[]> {
+// those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
+const repoLabels = new Map<string, Promise<Labels | Error>>();
+export async function labelsOf(repos: string[]): Promise<Map<string, Labels | Error>> {
   const unread = repos.filter((repo) => !repoLabels.has(repo));
   if (unread.length) {
-    const configs = configsOf(new Map(unread.map((repo) => [repo, null])));
-    for (const repo of unread) repoLabels.set(repo, configs.then((all) => configIn(all, repo).labels));
+    const configs = configsOf(new Map(unread.map((repo) => [repo, null]))).catch((e: Error) => e);
+    for (const repo of unread) {
+      repoLabels.set(repo, configs.then((all) => {
+        if (all instanceof Error) return all;
+        const own = all.get(repo);
+        return own === undefined ? new Error(`${repo}: no config printed`) : own instanceof Error ? own : own.labels;
+      }));
+    }
   }
-  return Promise.all(repos.map((repo) => repoLabels.get(repo)!));
+  return new Map(await Promise.all(repos.map(async (repo): Promise<[string, Labels | Error]> => [repo, await repoLabels.get(repo)!])));
 }
-export const labelsFor = async (repo: string) => (await labelsOf([repo]))[0]!;
+export async function labelsFor(repo: string): Promise<Labels> {
+  const own = (await labelsOf([repo])).get(repo);
+  if (own === undefined) throw new Error(`${repo}: no config printed`);
+  if (own instanceof Error) throw own;
+  return own;
+}
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean }; labels: Labels; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.

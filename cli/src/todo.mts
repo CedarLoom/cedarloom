@@ -163,15 +163,22 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const userCfg = await resolving();
   const cached = refresh ? null : readPolledPulls();
   const repos = await watchedRepos(userCfg, cached);
+  const resolvedLabels = await labelsOf(repos);
+  const names = new Map<string, Labels>();
   const freshRepos: [string, PolledBucket][] = [];
   const staleRepos: string[] = [];
   for (const repo of repos) {
+    const own = resolvedLabels.get(repo);
+    if (!own || own instanceof Error) {
+      notRead(`${repo}: labels not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+      continue;
+    }
+    names.set(repo, own);
     const bucket = cached?.fresh.get(repo.toLowerCase());
     if (bucket) freshRepos.push([repo, bucket]);
     else staleRepos.push(repo);
   }
   const byRepo = new Map<string, string[]>();
-  const names = new Map((await labelsOf(repos)).map((l, i) => [repos[i]!, l]));
   const step = (repo: string, pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) => isOwnersStep(pr, names.get(repo)!) || isMergeStep(pr, names.get(repo)!);
   // Repositories from pulls.json: populate repoConfigs without calling the host, then keep ownersStep and, where merge is off, mergeStep.
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);
@@ -482,11 +489,17 @@ let listedIssues: Promise<string[]> | undefined;
 // shortcut: the newest 100 issues of a repository with each label; page when one holds more.
 async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
   const repos = await watchedRepos(await resolving(), readPolledPulls());
-  const names = (await labelsOf(repos)).map(ownerIssueLabels);
-  const asks = repos.flatMap((repo, r) => names[r]!.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
+  const resolvedLabels = await labelsOf(repos);
+  const ok: [string, string[]][] = [];
+  for (const repo of repos) {
+    const own = resolvedLabels.get(repo);
+    if (!own || own instanceof Error) notRead(`${repo}: owner issues not read: ${own instanceof Error ? own.message : 'no config printed'}`);
+    else ok.push([repo, ownerIssueLabels(own)]);
+  }
+  const asks = ok.flatMap(([repo, labels]) => labels.map((label) => ({ repo, args: [repo, { state: 'open', label, limit: 100 }] })));
   const read = await hostEach<ListedIssue[]>('issues', 'list', asks);
-  return repos.flatMap((repo, r) => {
-    const lists = names[r]!.map((_, l) => read[r * 2 + l]);
+  return ok.flatMap(([repo, labels], r) => {
+    const lists = labels.map((_, l) => read[r * labels.length + l]);
     const failed = lists.find((list) => list instanceof Error || list === undefined);
     if (failed !== undefined) {
       notRead(`${repo}: owner issues not read: ${(failed as Error | undefined)?.message ?? 'no answer'}`);
