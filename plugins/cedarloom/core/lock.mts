@@ -2,7 +2,7 @@
 // command edits too (queue.json, caps.json).
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fstatSync, linkSync, openSync, readFileSync, readSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, linkSync, openSync, readFileSync, readSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { executable } from './git.mts';
 
 const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
@@ -22,7 +22,7 @@ export const startTime = (pid: number, { excludeExited = false } = {}): string |
       throw e;
     }
   }
-  const ps = executable('ps');
+  const ps = executable('ps') ?? (existsSync('/bin/ps') ? '/bin/ps' : null);
   if (!ps) throw new Error('ps is in no absolute folder of PATH');
   try {
     const line = execFileSync(ps, ['-o', 'state=', '-o', 'lstart=', '-p', String(pid)], { env: { TZ: 'UTC', LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();

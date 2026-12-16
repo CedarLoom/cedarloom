@@ -165,6 +165,10 @@ function writeAllSettings(realStore: string, allSettings: Record<string, Record<
   }
 }
 
+// The transports a fetch of a URL of scheme may use. git checks GIT_ALLOW_PROTOCOL after the user's url.<base>.insteadOf rewrites, and
+// the common one turns https://github.com/ into git@github.com:, so an https or ssh source may go over either; file stays file.
+const transports = (scheme: Scheme) => (scheme === 'file' ? 'file' : 'https:ssh');
+
 function loadCatalogOrFail(file: string) {
   try {
     return loadCatalog(file);
@@ -182,7 +186,7 @@ function loadCatalogOrFail(file: string) {
 function onSourceRef(store: string, git: string, url: string, scheme: Scheme, commit: string): void {
   const scratch = mkdtempSync(join(store, '.add-'));
   try {
-    const remoteEnv = { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store };
+    const remoteEnv = { GIT_ALLOW_PROTOCOL: transports(scheme), GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store };
     let refs: string;
     try {
       refs = hookFreeGit(scratch, git, GIT_TIMEOUT_MS, remoteEnv)(...REMOTE_CFG, 'ls-remote', '--heads', '--tags', '--', url);
@@ -231,7 +235,7 @@ function fetchAndValidate(
 ): { staging: string; commit: string; manifest: Record<string, unknown>; id: string; version: string } {
   const staging = mkdtempSync(join(store, '.add-'));
   try {
-    const remoteGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_ALLOW_PROTOCOL: scheme, GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store });
+    const remoteGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_ALLOW_PROTOCOL: transports(scheme), GIT_LFS_SKIP_SMUDGE: '1', GIT_CEILING_DIRECTORIES: store });
     const localGit = hookFreeGit(staging, git, GIT_TIMEOUT_MS, { GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_LFS_SKIP_SMUDGE: '1' });
 
     let commit = givenCommit;

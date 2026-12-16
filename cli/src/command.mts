@@ -32,6 +32,7 @@ export const USAGE = `usage: cedarloom <command>
   take <owner/repo#n>              take a task's running job from the watcher: from its next poll until release it holds the job's
                                    slot and does not stop, follow up, continue or merge it
   release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
+  cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
@@ -159,7 +160,7 @@ export type Command =
   | { name: 'list'; json: boolean }
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
-  | { name: 'take' | 'release'; task: string }
+  | { name: 'take' | 'release' | 'cancel'; task: string }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
@@ -261,7 +262,7 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
-    case 'take': case 'release':
+    case 'take': case 'release': case 'cancel':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       return { name: first, task: second };

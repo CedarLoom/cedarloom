@@ -98,6 +98,7 @@ export function mergeInto(worktree: string, commit: string) {
   if (!merging()) throw new Error(`merging ${commit} left no merge in progress: the head already holds it`);
 }
 
+const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 export { startTime };
 export const running = (job: { pid: number; started: string }) => startTime(job.pid) === job.started;
 // The worker leads its own process group (detached), so the group id is its pid. False when the group is gone.
@@ -123,7 +124,7 @@ const othersInGroup = (pgid: number) => {
     });
   }
   // ps runs in this group too: its own line is left out.
-  const ps = spawnSync(program('ps'), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+  const ps = spawnSync(psBin(), ['-A', '-o', 'pid=', '-o', 'pgid=', '-o', 'state='], { env: { LC_ALL: 'C' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
   if (ps.error) throw ps.error;
   if (ps.status !== 0) throw new Error(`ps exited with ${ps.signal ?? ps.status}`);
   return ps.stdout.split('\n').some((line) => {
