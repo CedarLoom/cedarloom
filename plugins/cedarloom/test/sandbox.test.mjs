@@ -1154,3 +1154,58 @@ printf '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a
   assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').includes('thread.started'));
   assert.equal(status.session, null);
 });
+
+test('sandbox: container sandbox antigravity: an Antigravity worker is refused without workers.antigravityToken, and with it runs its pinned CLI on the Gemini API by its key by name, without its own sandbox, with CedarLoom as its global plugin, and commits', async (t) => {
+  const { root, clone, bin, brief, plain, secrets, sources, configHome } = setup();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const log = join(root, 'engine.log');
+  fakeEngine(bin, log, 'podman');
+  const git = gitAt(clone);
+  git('config', 'user.name', 'Owner Name');
+  git('config', 'user.email', 'owner@example.com');
+  mkdirSync(join(clone, '.devcontainer'));
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), '{ "image": "docker.io/library/debian:bookworm" }\n');
+  git('add', '-A');
+  git('commit', '-qm', 'dev container');
+  git('push', '-q', 'origin', 'HEAD:main');
+  // The host's agy, which the start finds, and the pinned CLI the container runs by its program name: both record their arguments and
+  // env, commit, push a branch and write the result.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+printf '%s\\n' "$@" > "$HOME/args.txt"
+env > "$HOME/env.txt"
+echo work > work.txt && git add work.txt && git commit -qm work && git push -q origin HEAD:refs/heads/feature
+mkdir -p .cedarloom && printf '{"pr":null,"summary":"ran","followUps":[]}\\n' > .cedarloom/result.json
+`, { mode: 0o755 });
+  symlinkSync(join(bin, 'agy'), join(bin, 'antigravity'));
+  const start = () => plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'antigravity', '--permission-mode', 'auto', '--sandbox', 'podman']);
+
+  const refused = start();
+  assert.equal(refused.status, 3, refused.stderr);
+  assert.match(refused.stderr, /^refused start: podman: workers\.antigravityToken is not set in the user config/);
+
+  const key = 'test-gemini-key-XYZ';
+  writeFileSync(join(secrets, 'gemini'), `${key}\n`, { mode: 0o600 });
+  writeUser(configHome, { ...sources, antigravityToken: { file: join(secrets, 'gemini') } });
+  const started = start();
+  assert.equal(started.status, 0, started.stderr);
+  const { job, worktree } = JSON.parse(started.stdout);
+  const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
+  assert.ok(await waitFor(join(worktree, '.cedarloom', 'result.json')), readFileSync(join(dir, 'worker.log'), 'utf8'));
+  assert.equal(gitAt(join(root, 'origin.git'))('log', '-1', '--format=%an <%ae>', 'feature').toString().trim(), 'Owner Name <owner@example.com>');
+
+  const args = readFileSync(join(dir, 'home', 'args.txt'), 'utf8').split('\n');
+  assert.ok(args.includes('--dangerously-skip-permissions') && !args.includes('--mode'), args.join(' '));
+  assert.equal(args[args.indexOf('--settings') + 1], '{"modelProvider":"gemini"}');
+  const vars = readFileSync(join(dir, 'home', 'env.txt'), 'utf8');
+  assert.match(vars, new RegExp(`^GEMINI_API_KEY=${key}$`, 'm'));
+  assert.match(vars, /^AGY_CLI_DISABLE_AUTO_UPDATE=true$/m);
+  assert.doesNotMatch(vars, /^(CLAUDE_CODE_OAUTH_TOKEN|CODEX_API_KEY)=/m);
+  assert.match(vars, /^PATH=\/cedarloom-tools\/antigravity-1\.5\.32-x64:/m);
+  assert.equal(readFileSync(log, 'utf8').includes(key), false, 'the key reached an engine argument');
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const exec = calls.find(([what, verb, , user]) => what === 'podman' && verb === 'exec' && user === 'dev');
+  assert.ok(exec.includes('GEMINI_API_KEY'), JSON.stringify(exec));
+  const [, override] = calls.find(([what]) => what === 'override');
+  const plugin = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+  assert.ok(override.mounts.includes(`type=bind,source=${plugin},target=${join(dir, 'home')}/.gemini/config/plugins/cedarloom,readonly`), JSON.stringify(override.mounts));
+});

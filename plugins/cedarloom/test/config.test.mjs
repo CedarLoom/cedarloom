@@ -849,11 +849,19 @@ test('config: agent credential keys: workers.codexToken is a user-only secret na
     return true;
   });
   assert.throws(() => resolveConfig(setup({ project: { workers: { codexToken: { file: '/s/codex' } } } })), /workers: user-only, set it in the user config/);
+  // workers.antigravityToken, an Antigravity worker's Gemini API key, the same way.
+  assert.deepEqual(resolveConfig(setup({ user: { workers: { antigravityToken: { file: '/s/gemini' } } } })).workers.antigravityToken, { file: '/s/gemini' });
+  assert.throws(() => resolveConfig(setup({ user: { workers: { antigravityToken: 'test-gemini-key-XYZ' } } })), (e) => {
+    assert.match(e.message, /workers\.antigravityToken/);
+    assert.equal(e.message.includes('test-gemini-key-XYZ'), false);
+    return true;
+  });
+  assert.throws(() => resolveConfig(setup({ project: { workers: { antigravityToken: { file: '/s/gemini' } } } })), /workers: user-only, set it in the user config/);
 });
 
 test('config: a worker credential is named by an absolute file or an absolute program, and an inline value is refused without showing it', () => {
   const workers = { tokens: { github: { file: '/s/gh' } }, signingKey: { command: ['/usr/bin/op', 'read', 'op://v/key'] } };
-  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null, codexToken: null });
+  assert.deepEqual(resolveConfig(setup({ user: { workers } })).workers, { ...workers, claudeToken: null, codexToken: null, antigravityToken: null });
   assert.throws(() => resolveConfig(setup({ user: { workers: { plugins: ['a@b'] } } })), /workers\.plugins: unknown key/);
   for (const bad of ['test-gh-token-XYZ', { file: 'test-gh-token-XYZ' }, { command: [] }, { command: ['test-gh-token-XYZ'] }, { file: '/s/gh', command: ['/bin/cat'] }]) {
     assert.throws(() => resolveConfig(setup({ user: { workers: { tokens: { github: bad } } } })), (e) => {

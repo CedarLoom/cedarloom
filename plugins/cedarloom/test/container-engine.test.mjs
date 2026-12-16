@@ -121,3 +121,24 @@ test('container sandbox on a real engine: the pinned Codex runs in the job\'s co
     assert.deepEqual(left.kept, []);
   }
 });
+
+test('container sandbox on a real engine: the pinned Antigravity CLI runs in the job\'s container from the tools volume, with CedarLoom read-only as its global plugin', { skip, timeout: 900_000 }, () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'container-')));
+  const worktree = join(root, 'worktree'), dir = join(root, 'job');
+  try {
+    const { box, job, program: engine } = jobIn(root);
+    const tokens = { agent: { env: 'GEMINI_API_KEY', value: 'test-gemini-key' }, providers: { github: 'test-gh-token' } };
+    const c = box.wrap({ file: '/usr/local/bin/agy', args: ['--version'], env: process.env }, job, tokens);
+    const ran = spawnSync(c.file, c.args, { env: c.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 });
+    assert.equal(ran.status, 0, ran.stderr.slice(-4000));
+    assert.match(ran.stdout, /\b1\.5\.32\b/);
+    const plugin = join(dir, 'home', '.gemini', 'config', 'plugins', 'cedarloom');
+    const files = inside(engine, dir, `test -f '${plugin}/hooks.json' && test -f '${plugin}/.antigravity-plugin/plugin.json' && echo ok`);
+    assert.equal(files.stdout, 'ok\n', files.stderr);
+    assert.notEqual(inside(engine, dir, `echo x >> '${plugin}/planted'`).status, 0);
+  } finally {
+    const left = removeContainers(jobContainers([worktree], [ENGINE]), undefined, new Set());
+    rmSync(root, { recursive: true, force: true });
+    assert.deepEqual(left.kept, []);
+  }
+});

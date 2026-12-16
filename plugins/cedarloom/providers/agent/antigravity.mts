@@ -39,6 +39,7 @@ async function readUsage(): Promise<AgentUsage> {
 export const antigravity = {
   program: 'agy',
   worker: true,
+  token: { key: 'antigravityToken', env: 'GEMINI_API_KEY' },
   models: async (file) => {
     const out = execFileSync(file, ['models'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: LIST_MS, killSignal: 'SIGKILL', windowsHide: true });
     return out.split('\n').flatMap((line) => /^(\S+)\t/.exec(line)?.[1] ?? []);
