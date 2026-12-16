@@ -189,6 +189,7 @@ export const readJobs = () => {
 };
 // The tasks a person took via open run journals (runs/<runId>/journal.jsonl): owner/repo#n in lower case to claim metadata.
 export type Takes = Record<string, { at: string; runId: string; generation: number }>;
+export type TakesSnapshot = { claims: Takes; partial: boolean; unreadable: string[] };
 // One row per line in tasks.jsonl (tasks.mts) and choices.jsonl (choices.mts), each after a line break: a write a crash cut off stays a
 // line of its own, which rows() skips. A failed write of a row the poll goes on without loses that row, not the poll.
 export const append = (file: string, row: object) => appendFileSync(file, `\n${JSON.stringify(row)}`);
@@ -351,7 +352,7 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+export type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: TakesSnapshot; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 export type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request

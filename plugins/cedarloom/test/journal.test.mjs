@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
@@ -18,6 +19,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   acquireClaim,
   activeClaims,
@@ -36,8 +38,11 @@ import {
   runDir,
   runsRoot,
 } from '../core/journal.mts';
-import { fingerprintOf, listProposals, proposalIdOf, readProposalEvents, recordProposals } from '../watcher/proposals.mts';
+import { foldProposalEvents, fingerprintOf, listProposals, proposalIdOf, readProposalEvents, recordProposals } from '../watcher/proposals.mts';
 import { fold as foldTasks, read as readTasks } from '../watcher/tasks.mts';
+
+const JOURNAL_URL = fileURLToPath(new URL('../core/journal.mts', import.meta.url));
+const LOCK_URL = fileURLToPath(new URL('../core/lock.mts', import.meta.url));
 
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
@@ -66,8 +71,9 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   assert.throws(() => appendEvent('../escape', { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine' }, { env }));
   assert.throws(() => appendEvent('a/b', { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine' }, { env }));
 
-  // Must start with run.started.
+  // Must start with run.started and a rejected non-start append must not leave an empty run dir behind.
   assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'agent' }, { env }));
+  assert.throws(() => readdirSync(runsRoot(env)), { code: 'ENOENT' });
 
   const e1 = appendEvent(runId, {
     event: 'run.started',
@@ -77,10 +83,33 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
     issue: 42,
     pr: 99,
     branch: 'feat/42',
-    taskKeys: ['Acme/App#42', 'acme/app#99'],
+    taskKeys: ['Acme/App#42', 'acme/app#42', 'acme/app#99'],
     jobId: 'job-42',
   }, { env, at: '2026-12-16T10:00:00.000Z' });
   assert.equal(e1.seq, 1);
+  // Persisted taskKeys are normalized lowercase and deduplicated on disk.
+  const persistedFirst = JSON.parse(readFileSync(journalPath(runId, env), 'utf8').trim().split('\n')[0]);
+  assert.deepEqual(persistedFirst.taskKeys, ['acme/app#42', 'acme/app#99']);
+
+  // Malformed nested taskEvent (e.g. ci: [null], reviews: [null]) is rejected.
+  assert.throws(() => appendEvent(runId, {
+    event: 'run.ended',
+    outcome: 'merged',
+    taskEvent: {
+      event: 'closed',
+      at: '2026-12-16T10:03:00.000Z',
+      repo: 'acme/app',
+      issue: 42,
+      pr: 99,
+      state: 'merged',
+      pushed: '2026-12-16T10:01:00.000Z',
+      opened: '2026-12-16T10:01:00.000Z',
+      ci: [null],
+      reviews: [null],
+      questions: 0,
+      owner: [],
+    },
+  }, { env }));
 
   // Duplicate run.started refused.
   assert.throws(() => appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env }));
@@ -166,7 +195,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   assert.equal(e4.seq, 4);
   assert.equal(readJournal(runId, { env }).events.length, 4);
 
-  // Tampered non-newline-terminated trailing line (valid JSON, invalid schema or seq/invariant) MUST fail closed.
+  // Tampered non-newline-terminated trailing line (schema invalid OR invariant/seq invalid) MUST fail closed.
   const tamperedRun = 'run-tampered-tail';
   appendEvent(tamperedRun, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'critical' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent(tamperedRun, { event: 'gate.opened', gateId: 'g1', kind: 'owner', headSha: SHA_A }, { env, at: '2026-12-16T10:01:00.000Z' });
@@ -175,6 +204,43 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
     JSON.stringify({ seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'gate.resolved', gateId: 'g1', decision: 'approved', actor: 'bob', authenticated: false, headSha: SHA_A }),
   );
   assert.throws(() => readJournal(tamperedRun, { env }));
+
+  // Non-newline-terminated trailing line with valid schema but non-monotonic seq MUST fail closed (not be truncated).
+  const badSeqTail = 'run-bad-seq-tail';
+  appendEvent(badSeqTail, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendFileSync(
+    journalPath(badSeqTail, env),
+    JSON.stringify({ seq: 9, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 'build', kind: 'agent' }),
+  );
+  assert.throws(() => readJournal(badSeqTail, { env }));
+
+  // Direct replay-tampering checks via reduceRun() and readJournal() (wrong seq, headSha mismatch, stale claim generation, downgrade, post-end).
+  const baseStart = { seq: 1, at: '2026-12-16T10:00:00.000Z', event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'elevated' };
+  assert.throws(() => reduceRun('r', [baseStart, { seq: 3, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 's', kind: 'agent' }]));
+  assert.throws(() => reduceRun('r', [
+    baseStart,
+    { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'gate.opened', gateId: 'g', kind: 'owner', headSha: SHA_A },
+    { seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'gate.resolved', gateId: 'g', decision: 'approved', actor: 'me', authenticated: true, headSha: SHA_B },
+  ]));
+  assert.throws(() => reduceRun('r', [
+    baseStart,
+    { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'claim.acquired', holder: 'owner', generation: 1 },
+    { seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'claim.released', generation: 2 },
+  ]));
+  assert.throws(() => reduceRun('r', [
+    baseStart,
+    { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'run.escalated', fromRisk: 'elevated', toRisk: 'routine', reason: 'down' },
+  ]));
+  assert.throws(() => reduceRun('r', [
+    baseStart,
+    { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'run.ended', outcome: 'done' },
+    { seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'agent' },
+  ]));
+  const replayPostEnd = 'run-replay-post-end';
+  appendEvent(replayPostEnd, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent(replayPostEnd, { event: 'run.ended', outcome: 'done' }, { env, at: '2026-12-16T10:01:00.000Z' });
+  appendFileSync(journalPath(replayPostEnd, env), `${JSON.stringify({ seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'agent' })}\n`);
+  assert.throws(() => readJournal(replayPostEnd, { env }));
 
   // Corrupt newline-terminated line (interior or final) MUST fail closed.
   const corruptRun = 'run-corrupt-interior';
@@ -280,7 +346,14 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   appendEvent(runId, { event: 'run.ended', outcome: 'merged' }, { env, at: '2026-12-16T10:10:00.000Z' });
 
   const { events } = readJournal(runId, { env });
-  const frozen = events.map((e) => Object.freeze({ ...e }));
+  const deepFreeze = (obj) => {
+    if (obj && typeof obj === 'object') {
+      Object.freeze(obj);
+      for (const v of Object.values(obj)) deepFreeze(v);
+    }
+    return obj;
+  };
+  const frozen = deepFreeze(events.map((e) => structuredClone(e)));
   const s1 = reduceRun(runId, frozen);
   const s2 = reduceRun(runId, frozen);
   assert.deepEqual(s1, s2);
@@ -323,6 +396,13 @@ test('journal: recordArtifact enforces O_NOFOLLOW, regular-file check, 5 MiB cap
   mkdirSync(dirSrc);
   assert.throws(() => recordArtifact(runId, { sourcePath: dirSrc, name: 'dir.txt', kind: 'log' }, { env }));
 
+  // POSIX FIFO rejected immediately via O_NONBLOCK + fstatSync(fd).isFile() without hanging.
+  if (process.platform !== 'win32') {
+    const fifoSrc = join(root, 'pipe.fifo');
+    execFileSync('mkfifo', [fifoSrc]);
+    assert.throws(() => recordArtifact(runId, { sourcePath: fifoSrc, name: 'pipe.txt', kind: 'log' }, { env }));
+  }
+
   // File over 5 MiB rejected.
   const bigSrc = join(root, 'big.bin');
   writeFileSync(bigSrc, Buffer.alloc(MAX_ARTIFACT_BYTES + 1, 0x41));
@@ -347,9 +427,13 @@ test('journal: recordArtifact enforces O_NOFOLLOW, regular-file check, 5 MiB cap
   const res2 = recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a2' }, { env });
   assert.equal(res2.artifactPath, res1.artifactPath);
 
-  // Tampered existing artifact at destination fails closed on EEXIST digest check.
+  // Existing destination with non-0400 permissions fails closed on EEXIST even with identical content.
   chmodSync(res1.artifactPath, 0o600);
+  assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a-mode' }, { env }));
+
+  // Tampered existing artifact at destination fails closed on EEXIST digest check even when 0o400.
   writeFileSync(res1.artifactPath, 'tampered!\n');
+  chmodSync(res1.artifactPath, 0o400);
   assert.throws(() => recordArtifact(runId, { sourcePath: regular, name: 'note.txt', kind: 'log', id: 'a3' }, { env }));
 
   // Ended run refuses recordArtifact without creating new artifact files.
@@ -402,7 +486,14 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
     tokens: null,
   }, { env, at: '2026-12-16T10:02:00.000Z' });
 
-  // Proposals: one stays open, one is dismissed.
+  // Proposals: exercise created, dismissed, undismissed (reopened), linked (issue+url), filed+undismissed (stays filed), and dismissed suppression.
+  const fpReopen = fingerprintOf('backlog', 'acme/app', 'reopen-me');
+  const fpLink = fingerprintOf('backlog', 'acme/app', 'link-me');
+  const fpFiled = fingerprintOf('backlog', 'acme/app', 'file-me');
+  const idReopen = proposalIdOf(fpReopen);
+  const idLink = proposalIdOf(fpLink);
+  const idFiled = proposalIdOf(fpFiled);
+
   appendEvent(runId, {
     event: 'proposal.created',
     id: idKeep,
@@ -437,6 +528,67 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
     fingerprint: fpDismiss,
     reason: 'not needed',
   }, { env, at: '2026-12-16T10:03:10.000Z' });
+  appendEvent(runId, {
+    event: 'proposal.created',
+    id: idReopen,
+    fingerprint: fpReopen,
+    origin: 'backlog',
+    repo: 'acme/app',
+    key: 'reopen-me',
+    title: 'Reopen proposal',
+    why: 'Useful again',
+    impact: 'Medium',
+    evidence: 'Observed',
+    removal: false,
+    body: 'Details',
+  }, { env, at: '2026-12-16T10:03:15.000Z' });
+  appendEvent(runId, { event: 'proposal.dismissed', id: idReopen, fingerprint: fpReopen, reason: 'defer' }, { env, at: '2026-12-16T10:03:16.000Z' });
+  appendEvent(runId, { event: 'proposal.undismissed', id: idReopen, fingerprint: fpReopen, reason: 'bring back' }, { env, at: '2026-12-16T10:03:17.000Z' });
+  appendEvent(runId, {
+    event: 'proposal.created',
+    id: idLink,
+    fingerprint: fpLink,
+    origin: 'backlog',
+    repo: 'acme/app',
+    key: 'link-me',
+    title: 'Link proposal',
+    why: 'Track link',
+    impact: 'Medium',
+    evidence: 'Observed',
+    removal: false,
+    body: 'Details',
+  }, { env, at: '2026-12-16T10:03:20.000Z' });
+  appendEvent(runId, {
+    event: 'proposal.linked',
+    id: idLink,
+    fingerprint: fpLink,
+    repo: 'acme/app',
+    issue: 120,
+    url: 'https://github.com/acme/app/issues/120',
+  }, { env, at: '2026-12-16T10:03:21.000Z' });
+  appendEvent(runId, {
+    event: 'proposal.created',
+    id: idFiled,
+    fingerprint: fpFiled,
+    origin: 'backlog',
+    repo: 'acme/app',
+    key: 'file-me',
+    title: 'Filed proposal',
+    why: 'Already filed',
+    impact: 'High',
+    evidence: 'Observed',
+    removal: false,
+    body: 'Details',
+  }, { env, at: '2026-12-16T10:03:25.000Z' });
+  appendEvent(runId, {
+    event: 'proposal.filed',
+    id: idFiled,
+    fingerprint: fpFiled,
+    repo: 'acme/app',
+    issue: 121,
+    url: 'https://github.com/acme/app/issues/121',
+  }, { env, at: '2026-12-16T10:03:26.000Z' });
+  appendEvent(runId, { event: 'proposal.undismissed', id: idFiled, fingerprint: fpFiled }, { env, at: '2026-12-16T10:03:27.000Z' });
 
   appendEvent(runId, {
     event: 'run.ended',
@@ -465,8 +617,13 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
     },
   }, { env, at: '2026-12-16T10:05:00.000Z' });
 
+  // Pre-seed a crash-truncated partial line in proposals.jsonl before folding: foldRunToIndexes must recover it cleanly.
+  const proposalsFile = join(state, 'cedarloom', 'watcher', 'proposals.jsonl');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(proposalsFile, '{"event":"proposal.created","id":"deadbeef');
+
   const first = foldRunToIndexes(runId, { env });
-  assert.deepEqual(first, { tasks: 1, scores: 2, proposals: 3 });
+  assert.deepEqual(first, { tasks: 1, scores: 2, proposals: 11 });
 
   // Second fold is strictly idempotent.
   assert.deepEqual(foldRunToIndexes(runId, { env }), { tasks: 0, scores: 0, proposals: 0 });
@@ -491,9 +648,21 @@ test('journal: foldRunToIndexes idempotently folds tasks.jsonl, scores.jsonl (in
   assert.equal('event' in scoreRows[0], false);
   assert.deepEqual(scoreRows.map((r) => r.sessions), [['sess-1'], ['sess-2']]);
 
-  const proposalsFile = join(state, 'cedarloom', 'watcher', 'proposals.jsonl');
-  assert.equal(readProposalEvents(proposalsFile).length, 3);
-  assert.deepEqual(listProposals({ status: 'open', file: proposalsFile }).map((p) => p.id), [idKeep]);
+  const proposalEvents = readProposalEvents(proposalsFile);
+  assert.equal(proposalEvents.length, 11);
+  const foldedAll = foldProposalEvents(proposalEvents).proposals;
+  const byId = Object.fromEntries(foldedAll.map((p) => [p.id, p]));
+  assert.equal(byId[idKeep].status, 'open');
+  assert.equal(byId[idReopen].status, 'open');
+  assert.equal(byId[idReopen].dismissedAt, undefined);
+  assert.equal(byId[idLink].status, 'open');
+  assert.equal(byId[idLink].issue, 120);
+  assert.equal(byId[idLink].url, 'https://github.com/acme/app/issues/120');
+  assert.equal(byId[idFiled].status, 'filed');
+  assert.equal(byId[idFiled].issue, 121);
+  assert.equal(byId[idDismiss].status, 'dismissed');
+  assert.deepEqual(listProposals({ status: 'open', file: proposalsFile }).map((p) => p.id).sort(), [idKeep, idLink, idReopen].sort());
+  assert.deepEqual(listProposals({ status: 'filed', file: proposalsFile }).map((p) => p.id), [idFiled]);
   assert.deepEqual(listProposals({ status: 'dismissed', file: proposalsFile }).map((p) => p.id), [idDismiss]);
 
   // Dismissed fingerprint remains suppressed when new proposals arrive after run cleanup.
@@ -528,11 +697,81 @@ test('journal: activeClaims and effectiveClaimKeys handle non-task claims and un
   assert.ok(nonTask);
   assert.deepEqual(effectiveClaimKeys(nonTask), []);
 
-  // Corrupt another run directory -> unreadable is non-empty so callers fail closed.
+  // Chronological timezone comparison: 10:00Z (10:00 UTC) must beat 11:00+02:00 (09:00 UTC) despite lexicographical order.
+  acquireClaim('tz-older', { holder: 'owner', taskKeys: ['acme/app#20'] }, { env, at: '2026-12-16T11:00:00+02:00' });
+  acquireClaim('tz-newer', { holder: 'owner', taskKeys: ['acme/app#20'] }, { env, at: '2026-12-16T10:00:00Z' });
+  const tzSnap = activeClaims({ env });
+  assert.equal(tzSnap.claims['acme/app#20'].runId, 'tz-newer');
+
+  // Corrupt another run directory -> unreadable is non-empty so callers fail closed while preserving readable claims.
   const badDir = runDir('corrupt-run', env);
   mkdirSync(badDir, { recursive: true });
   writeFileSync(journalPath('corrupt-run', env), '{"seq":1,"event":"bad"}\n');
   const failed = activeClaims({ env });
   assert.equal(failed.unreadable.length, 1);
   assert.equal(failed.unreadable[0].runId, 'corrupt-run');
+  assert.equal(failed.claims['acme/app#10'].runId, 'task-run');
+});
+
+test('journal: withLock enforces mutual exclusion under cross-process lock contention', async (t) => {
+  const { env } = makeEnv(t);
+  const runId = 'run-lock-1';
+  appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  const lockFile = join(runDir(runId, env), 'journal.jsonl.lock');
+
+  // 1. Live child process holds journal.jsonl.lock -> appendEvent with short lockWaitMs must refuse while locked.
+  const holder = spawn(process.execPath, [
+    '-e',
+    `import { withLock } from ${JSON.stringify(LOCK_URL)};
+     withLock(${JSON.stringify(lockFile)}, () => {
+       process.stdout.write('LOCKED\\n');
+       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800);
+     }, 5000);`,
+  ], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { try { holder.kill('SIGKILL'); } catch { /* exited */ } });
+
+  await new Promise((resolve, reject) => {
+    let out = '';
+    holder.stdout.on('data', (chunk) => {
+      out += chunk.toString('utf8');
+      if (out.includes('LOCKED')) resolve();
+    });
+    holder.on('exit', (code) => reject(new Error(`holder exited early: ${code}`)));
+  });
+
+  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'blocked', kind: 'agent' }, { env, lockWaitMs: 50 }));
+
+  await new Promise((resolve, reject) => {
+    holder.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`holder exit ${code}`))));
+  });
+
+  // 2. Concurrent child processes appending to the same journal produce strictly monotonic 1..N seq with zero lost events.
+  const workers = 4;
+  const perWorker = 3;
+  const procs = Array.from({ length: workers }, (_, w) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [
+      '-e',
+      `import { appendEvent } from ${JSON.stringify(JOURNAL_URL)};
+       for (let i = 0; i < ${perWorker}; i++) {
+         appendEvent(${JSON.stringify(runId)}, { event: 'step.started', step: 'w${w}-' + i, kind: 'agent' });
+       }`,
+    ], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', (c) => { err += c.toString('utf8'); });
+    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`worker ${w} failed (${code}): ${err}`))));
+  }));
+  await Promise.all(procs);
+
+  const final = readJournal(runId, { env });
+  assert.equal(final.events.length, 1 + workers * perWorker);
+  assert.deepEqual(final.events.map((e) => e.seq), Array.from({ length: 1 + workers * perWorker }, (_, i) => i + 1));
+
+  // Unused spawnSync check avoided by checking lock symlink refusal via core/lock.mts directly.
+  const symLock = join(runDir(runId, env), 'sym.lock');
+  symlinkSync(journalPath(runId, env), symLock);
+  const symRes = spawnSync(process.execPath, [
+    '-e',
+    `import { withLock } from ${JSON.stringify(LOCK_URL)}; withLock(${JSON.stringify(symLock)}, () => {}, 50);`,
+  ], { env, encoding: 'utf8' });
+  assert.notEqual(symRes.status, 0);
 });

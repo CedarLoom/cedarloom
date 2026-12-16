@@ -19,6 +19,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  type Stats,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
@@ -490,7 +491,20 @@ export const runDir = (runId: string, env: NodeJS.ProcessEnv = process.env): str
 export const journalPath = (runId: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(runId, env), 'journal.jsonl');
 export const artifactsDir = (runId: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(runId, env), 'artifacts');
 
-// Verifies every directory component from root through segments is a real directory (no symlink) and stays contained in root.
+// Verifies every directory component from root through segments is a real owner-only directory (no symlink, no group/world
+// write bits) and stays contained in root. Assumes the user's XDG state directory hierarchy is owned by the current user (0o700).
+function assertTrustedDirStat(path: string, st: Stats): void {
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    throw new Error(`${path}: not a real directory`);
+  }
+  if ((st.mode & 0o022) !== 0) {
+    throw new Error(`${path}: directory must not be group- or world-writable`);
+  }
+  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) {
+    throw new Error(`${path}: directory is not owned by the current user`);
+  }
+}
+
 function assertContainedDir(root: string, segments: string[], create: boolean): string | null {
   if (create) mkdirSync(root, { recursive: true, mode: 0o700 });
   let rootStat;
@@ -500,9 +514,7 @@ function assertContainedDir(root: string, segments: string[], create: boolean): 
     if (!create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw e;
   }
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    throw new Error(`${root}: not a real directory`);
-  }
+  assertTrustedDirStat(root, rootStat);
   const realRoot = realpathSync(root);
   let cur = root;
   for (const seg of segments) {
@@ -521,9 +533,7 @@ function assertContainedDir(root: string, segments: string[], create: boolean): 
       if (!create && (e as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw e;
     }
-    if (st.isSymbolicLink() || !st.isDirectory()) {
-      throw new Error(`${cur}: not a real directory`);
-    }
+    assertTrustedDirStat(cur, st);
   }
   const realTarget = realpathSync(cur);
   if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${sep}`)) {
@@ -549,8 +559,8 @@ function readRegularBuffer(file: string): Buffer | null {
   }
 }
 
-// Reads a regular file up to maxBytes using bounded chunk reads on an O_NOFOLLOW | O_NONBLOCK fd.
-function readBoundedRegularBuffer(file: string, maxBytes: number): Buffer {
+// Reads a regular file up to maxBytes using bounded chunk reads on an O_NOFOLLOW | O_NONBLOCK fd, returning both buffer and stat.
+function readBoundedRegularFile(file: string, maxBytes: number): { buf: Buffer; stat: Stats } {
   const fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
   try {
     const st = fstatSync(fd);
@@ -569,7 +579,7 @@ function readBoundedRegularBuffer(file: string, maxBytes: number): Buffer {
       if (total > maxBytes) throw new Error(`${file}: exceeds ${maxBytes} byte limit`);
       chunks.push(Buffer.from(scratch.subarray(0, n)));
     }
-    return Buffer.concat(chunks, total);
+    return { buf: Buffer.concat(chunks, total), stat: st };
   } finally {
     closeSync(fd);
   }
@@ -584,6 +594,8 @@ function appendRegularText(file: string, text: string): void {
     closeSync(fd);
   }
 }
+
+const REASON_CLASSES = ['no result', 'job folder gone', 'refused', 'rerun', 'github 5xx', 'conflict', 'checks red', 'out of time', 'cap', 'stopped', 'other'] as const;
 
 function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
   if (!isObject(v)) throw new Error('taskEvent must be an object');
@@ -603,7 +615,9 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
     if (!isObject(waits) || !WAIT_CAUSES.every((c) => typeof waits[c] === 'number' && Number.isFinite(waits[c]) && waits[c] >= 0)) {
       throw new Error('taskEvent.waits must hold non-negative numbers per wait cause');
     }
-    if (!Array.isArray(v['ownerWaits'])) throw new Error('taskEvent.ownerWaits must be an array');
+    if (!Array.isArray(v['ownerWaits']) || !v['ownerWaits'].every((w) => isObject(w) && isValidIsoTimestamp(w['from']) && isValidIsoTimestamp(w['to']))) {
+      throw new Error('taskEvent.ownerWaits must be an array of { from, to } ISO intervals');
+    }
     if (v['outcome'] !== null && (typeof v['outcome'] !== 'string' || !(TASK_OUTCOMES as readonly string[]).includes(v['outcome']))) {
       throw new Error('taskEvent.outcome is invalid');
     }
@@ -611,18 +625,83 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
     if (v['agent'] !== null && typeof v['agent'] !== 'string') throw new Error('taskEvent.agent must be string or null');
     if (v['model'] !== null && typeof v['model'] !== 'string') throw new Error('taskEvent.model must be string or null');
     if (v['effort'] !== null && typeof v['effort'] !== 'string') throw new Error('taskEvent.effort must be string or null');
-    if (v['tokens'] !== 'unreadable' && !Array.isArray(v['tokens'])) throw new Error('taskEvent.tokens must be array or unreadable');
+    if (v['tokens'] !== 'unreadable') {
+      if (
+        !Array.isArray(v['tokens']) ||
+        !v['tokens'].every(
+          (t) =>
+            isObject(t) &&
+            typeof t['agent'] === 'string' &&
+            typeof t['model'] === 'string' &&
+            (t['account'] === null || typeof t['account'] === 'string') &&
+            typeof t['subagent'] === 'boolean' &&
+            typeof t['reviewer'] === 'boolean' &&
+            isNonNegInt(t['input_tokens']) &&
+            isNonNegInt(t['output_tokens']) &&
+            isNonNegInt(t['cache_creation_input_tokens']) &&
+            isNonNegInt(t['cache_read_input_tokens']),
+        )
+      ) {
+        throw new Error('taskEvent.tokens must be valid Tokens[] or unreadable');
+      }
+    }
     if (v['sessions'] !== 'unreadable' && (!Array.isArray(v['sessions']) || !v['sessions'].every((s) => typeof s === 'string'))) {
       throw new Error('taskEvent.sessions must be string[] or unreadable');
     }
-    if (v['calls'] !== null && v['calls'] !== 'unreadable' && !isObject(v['calls'])) throw new Error('taskEvent.calls is invalid');
+    if (v['calls'] !== null && v['calls'] !== 'unreadable') {
+      const c = v['calls'];
+      if (!isObject(c) || !isNonNegInt(c['failed']) || !isNonNegInt(c['repeated'])) {
+        throw new Error('taskEvent.calls must be { failed, repeated }, null, or unreadable');
+      }
+    }
+    if (v['first'] !== undefined && !isNonEmptyString(v['first'])) throw new Error('taskEvent.first must be a non-empty string');
+    if (v['overridden'] !== undefined && v['overridden'] !== true) throw new Error('taskEvent.overridden must be true');
+    if (v['waitedOut'] !== undefined && v['waitedOut'] !== true) throw new Error('taskEvent.waitedOut must be true');
+    if (v['maxGap'] !== undefined && (typeof v['maxGap'] !== 'number' || !Number.isFinite(v['maxGap']) || v['maxGap'] < 0)) {
+      throw new Error('taskEvent.maxGap must be a non-negative number');
+    }
+    if (v['reason'] !== undefined) {
+      const r = v['reason'];
+      if (!isObject(r) || typeof r['class'] !== 'string' || !(REASON_CLASSES as readonly string[]).includes(r['class']) || typeof r['text'] !== 'string') {
+        throw new Error('taskEvent.reason must be { class, text }');
+      }
+    }
+    if (v['version'] !== undefined && typeof v['version'] !== 'string') throw new Error('taskEvent.version must be a string');
     return v as TaskIndexEvent;
   }
   if (kind === 'closed') {
     if (v['state'] !== 'merged' && v['state'] !== 'closed') throw new Error('taskEvent.state must be merged or closed');
     if (!isValidIsoTimestamp(v['pushed']) || !isValidIsoTimestamp(v['opened'])) throw new Error('taskEvent.pushed/opened must be valid ISO timestamps');
-    if (!Array.isArray(v['ci']) || !Array.isArray(v['reviews']) || !isNonNegInt(v['questions']) || !Array.isArray(v['owner'])) {
-      throw new Error('taskEvent closed fields are invalid');
+    if (
+      !Array.isArray(v['ci']) ||
+      !v['ci'].every((c) => isObject(c) && isValidIsoTimestamp(c['start']) && isValidIsoTimestamp(c['end']) && (c['result'] === 'red' || c['result'] === 'green'))
+    ) {
+      throw new Error('taskEvent.ci must be an array of { start, end, result }');
+    }
+    if (
+      !Array.isArray(v['reviews']) ||
+      !v['reviews'].every(
+        (r) =>
+          isObject(r) &&
+          isValidIsoTimestamp(r['start']) &&
+          isValidIsoTimestamp(r['end']) &&
+          isObject(r['findings']) &&
+          isNonNegInt(r['findings']['blocking']) &&
+          isNonNegInt(r['findings']['important']) &&
+          isNonNegInt(r['findings']['minor']),
+      )
+    ) {
+      throw new Error('taskEvent.reviews must be an array of { start, end, findings }');
+    }
+    if (!isNonNegInt(v['questions'])) throw new Error('taskEvent.questions must be a non-negative integer');
+    if (
+      !Array.isArray(v['owner']) ||
+      !v['owner'].every((s) => isObject(s) && isValidIsoTimestamp(s['start']) && (s['end'] === null || isValidIsoTimestamp(s['end'])))
+    ) {
+      throw new Error('taskEvent.owner must be an array of { start, end } spans');
+    }
+    if (v['mergeCommit'] !== undefined && v['mergeCommit'] !== null && !isNonEmptyString(v['mergeCommit'])) {
+      throw new Error('taskEvent.mergeCommit must be a non-empty string or null');
     }
     return v as TaskIndexEvent;
   }
@@ -656,9 +735,9 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isRisk(raw['risk'])) throw new Error('run.started.risk must be routine, elevated, or critical');
       if (raw['issue'] !== undefined && raw['issue'] !== null && !isPosInt(raw['issue'])) throw new Error('run.started.issue must be a positive integer or null');
       if (raw['pr'] !== undefined && raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('run.started.pr must be a positive integer or null');
-      if (raw['taskKeys'] !== undefined) normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys');
+      const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys') : undefined;
       for (const k of ['branch', 'jobId', 'agent', 'model', 'effort', 'sessionProvider']) checkOptionalString(raw, k);
-      return raw as JournalEvent;
+      return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'step.started': {
       if (!isNonEmptyString(raw['step'])) throw new Error('step.started.step must be non-empty');
@@ -680,9 +759,9 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'claim.acquired': {
       if (!isNonEmptyString(raw['holder'])) throw new Error('claim.acquired.holder must be non-empty');
       if (!isPosInt(raw['generation'])) throw new Error('claim.acquired.generation must be a positive safe integer');
-      if (raw['taskKeys'] !== undefined) normalizeTaskKeys(raw['taskKeys'], 'claim.acquired.taskKeys');
+      const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'claim.acquired.taskKeys') : undefined;
       checkOptionalString(raw, 'reason');
-      return raw as JournalEvent;
+      return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'claim.released': {
       if (!isPosInt(raw['generation'])) throw new Error('claim.released.generation must be a positive safe integer');
@@ -1169,8 +1248,8 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       return { ...state, lastSeq: event.seq, scores: [...state.scores, score] };
     }
     case 'run.escalated': {
-      if (state.risk !== null && event.fromRisk !== state.risk) {
-        throw new Error(`run ${state.runId}: escalation fromRisk ${event.fromRisk} does not match current risk ${state.risk}`);
+      if (event.fromRisk !== state.risk) {
+        throw new Error(`run ${state.runId}: escalation fromRisk ${event.fromRisk} does not match current risk ${String(state.risk)}`);
       }
       if (riskRank(event.toRisk) <= riskRank(event.fromRisk)) {
         throw new Error(`run ${state.runId}: escalation cannot downgrade ${event.fromRisk} -> ${event.toRisk}`);
@@ -1269,11 +1348,16 @@ export function readJournal(runId: string, opts: Pick<JournalOptions, 'env'> = {
   return { events, recoveredTail, validBytes, needsNewline };
 }
 
-// Internal unlocked append: caller MUST hold journal.jsonl.lock and have verified assertContainedDir(root, [runId], true).
+// Internal unlocked append: caller MUST hold journal.jsonl.lock and have verified assertContainedDir(root, [runId], ...).
 function appendEventLocked(runId: string, payload: JournalEventPayload, opts: JournalOptions = {}): { event: JournalEvent; state: RunState } {
   const dir = join(runsRoot(opts.env), runId);
   const file = join(dir, 'journal.jsonl');
   const { events, recoveredTail, validBytes, needsNewline } = readJournal(runId, opts);
+
+  const current = reduceRun(runId, events);
+  const at = opts.at ?? new Date().toISOString();
+  const candidate = validateJournalEvent({ ...payload, seq: current.lastSeq + 1, at });
+  const nextState = applyEvent(current, candidate);
 
   if (recoveredTail) {
     const fd = openSync(file, constants.O_RDWR | NOFOLLOW | NONBLOCK);
@@ -1285,10 +1369,6 @@ function appendEventLocked(runId: string, payload: JournalEventPayload, opts: Jo
     }
   }
 
-  const current = reduceRun(runId, events);
-  const at = opts.at ?? new Date().toISOString();
-  const candidate = validateJournalEvent({ ...payload, seq: current.lastSeq + 1, at });
-  const nextState = applyEvent(current, candidate);
   const prefix = !recoveredTail && needsNewline ? '\n' : '';
   appendRegularText(file, `${prefix}${JSON.stringify(candidate)}\n`);
   return { event: candidate, state: nextState };
@@ -1296,8 +1376,12 @@ function appendEventLocked(runId: string, payload: JournalEventPayload, opts: Jo
 
 export function appendEvent(runId: string, payload: JournalEventPayload, opts: JournalOptions = {}): JournalEvent {
   validateRunId(runId);
-  const dir = assertContainedDir(runsRoot(opts.env), [runId], true)!;
-  return withLock(join(dir, 'journal.jsonl.lock'), () => appendEventLocked(runId, payload, opts).event, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+  const at = opts.at ?? new Date().toISOString();
+  validateJournalEvent({ ...payload, seq: 1, at });
+  const create = payload.event === 'run.started';
+  const dir = assertContainedDir(runsRoot(opts.env), [runId], create);
+  if (dir === null) throw new Error(`run ${runId}: ${payload.event} requires run.started first`);
+  return withLock(join(dir, 'journal.jsonl.lock'), () => appendEventLocked(runId, payload, { ...opts, at }).event, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
 }
 
 // Copies a regular file (O_NOFOLLOW | O_NONBLOCK, <= 5 MiB) into runs/<runId>/artifacts/<sha256>-<name> atomically as 0o400
@@ -1313,12 +1397,14 @@ export function recordArtifact(
   const id = input.id ?? `art-${randomUUID().slice(0, 12)}`;
   if (!isSafeBasename(id)) throw new Error(`invalid artifact id: ${String(id)}`);
   if (input.step !== undefined && !isNonEmptyString(input.step)) throw new Error('artifact step must be non-empty');
+  const at = opts.at ?? new Date().toISOString();
+  if (!isValidIsoTimestamp(at)) throw new Error('at must be a valid ISO-8601 timestamp');
 
   const root = runsRoot(opts.env);
   const dir = assertContainedDir(root, [runId], false);
   if (dir === null) throw new Error(`run ${runId}: does not exist`);
 
-  const buf = readBoundedRegularBuffer(input.sourcePath, MAX_ARTIFACT_BYTES);
+  const { buf } = readBoundedRegularFile(input.sourcePath, MAX_ARTIFACT_BYTES);
   const sha256 = createHash('sha256').update(buf).digest('hex');
   const destName = `${sha256}-${input.name}`;
   const relPath = `artifacts/${destName}`;
@@ -1332,27 +1418,38 @@ export function recordArtifact(
     const artDir = assertContainedDir(root, [runId, 'artifacts'], true)!;
     const dest = join(artDir, destName);
     const tmp = join(artDir, `.tmp-${process.pid}-${randomUUID()}`);
-    const tmpFd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+    let tmpCreated = false;
     try {
-      if (!fstatSync(tmpFd).isFile()) throw new Error(`${tmp}: not a regular file`);
-      writeFileSync(tmpFd, buf);
-      fchmodSync(tmpFd, 0o400);
-    } finally {
-      closeSync(tmpFd);
-    }
-    try {
+      const tmpFd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+      tmpCreated = true;
+      try {
+        if (!fstatSync(tmpFd).isFile()) throw new Error(`${tmp}: not a regular file`);
+        writeFileSync(tmpFd, buf);
+        fchmodSync(tmpFd, 0o400);
+      } finally {
+        closeSync(tmpFd);
+      }
       try {
         linkSync(tmp, dest);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-        const existing = readBoundedRegularBuffer(dest, MAX_ARTIFACT_BYTES);
+        const { buf: existing, stat: existingStat } = readBoundedRegularFile(dest, MAX_ARTIFACT_BYTES);
+        if ((existingStat.mode & 0o777) !== 0o400) {
+          throw new Error(`${dest}: existing artifact permissions are not immutable 0400`);
+        }
+        if (existingStat.nlink !== 1) {
+          throw new Error(`${dest}: existing artifact has unexpected hard link count ${existingStat.nlink}`);
+        }
+        if (typeof process.getuid === 'function' && existingStat.uid !== process.getuid()) {
+          throw new Error(`${dest}: existing artifact is not owned by the current user`);
+        }
         const existingSha = createHash('sha256').update(existing).digest('hex');
         if (existingSha !== sha256) {
           throw new Error(`${dest}: existing artifact digest mismatch`);
         }
       }
     } finally {
-      rmSync(tmp, { force: true });
+      if (tmpCreated) rmSync(tmp, { force: true });
     }
 
     const { event } = appendEventLocked(
@@ -1367,7 +1464,7 @@ export function recordArtifact(
         path: relPath,
         ...(input.step !== undefined ? { step: input.step } : {}),
       },
-      opts,
+      { ...opts, at },
     );
     return { event: event as Extract<JournalEvent, { event: 'artifact.recorded' }>, artifactPath: dest };
   }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
@@ -1526,8 +1623,14 @@ export function activeClaims(opts: Pick<JournalOptions, 'env'> = {}): {
     };
     for (const k of effectiveClaimKeys(run)) {
       const prev = Object.hasOwn(claims, k) ? claims[k] : undefined;
-      if (!prev || candidate.at >= prev.at) {
+      if (!prev) {
         claims[k] = candidate;
+      } else {
+        const candMs = Date.parse(candidate.at);
+        const prevMs = Date.parse(prev.at);
+        if (candMs > prevMs || (candMs === prevMs && candidate.runId > prev.runId)) {
+          claims[k] = candidate;
+        }
       }
     }
   }
@@ -1548,19 +1651,73 @@ function readFoldedMarkers(file: string): FoldedMarkers {
 
 function writeFoldedMarkersAtomic(file: string, markers: FoldedMarkers): void {
   const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+  let tmpCreated = false;
+  let renamed = false;
   try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${tmp}: not a regular file`);
-    writeFileSync(fd, `${JSON.stringify(markers, null, 2)}\n`);
-  } finally {
-    closeSync(fd);
-  }
-  try {
+    const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NOFOLLOW | NONBLOCK, 0o600);
+    tmpCreated = true;
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error(`${tmp}: not a regular file`);
+      writeFileSync(fd, `${JSON.stringify(markers, null, 2)}\n`);
+    } finally {
+      closeSync(fd);
+    }
     renameSync(tmp, file);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
+    renamed = true;
+  } finally {
+    if (tmpCreated && !renamed) rmSync(tmp, { force: true });
   }
+}
+
+// Scans a JSONL index file byte-accurately under its lock, healing a crash-truncated partial trailing JSON line (SyntaxError
+// without newline) via ftruncateSync and returning the set of existing lines plus whether a valid last line lacked a newline.
+function recoverJsonlIndex(file: string): { seen: Set<string>; needsNewline: boolean } {
+  const buf = readRegularBuffer(file);
+  if (buf === null || buf.length === 0) return { seen: new Set(), needsNewline: false };
+  const seen = new Set<string>();
+  let validBytes = 0;
+  let recoveredTail = false;
+  let needsNewline = false;
+  let pos = 0;
+  while (pos < buf.length) {
+    const nl = buf.indexOf(0x0a, pos);
+    const terminated = nl !== -1;
+    const end = terminated ? nl : buf.length;
+    if (isBlankSlice(buf, pos, end)) {
+      if (terminated) validBytes = end + 1;
+      pos = terminated ? end + 1 : buf.length;
+      continue;
+    }
+    const text = buf.subarray(pos, end).toString('utf8').trim();
+    try {
+      JSON.parse(text);
+    } catch (e) {
+      if (!terminated && e instanceof SyntaxError) {
+        recoveredTail = true;
+        break;
+      }
+      throw new Error(`${file}: invalid JSON line (${(e as Error).message})`);
+    }
+    seen.add(text);
+    if (terminated) {
+      validBytes = end + 1;
+      pos = end + 1;
+    } else {
+      validBytes = buf.length;
+      needsNewline = true;
+      pos = buf.length;
+    }
+  }
+  if (recoveredTail) {
+    const fd = openSync(file, constants.O_RDWR | NOFOLLOW | NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error(`${file}: not a regular file`);
+      ftruncateSync(fd, validBytes);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return { seen, needsNewline: !recoveredTail && needsNewline };
 }
 
 function existingLinesSet(file: string): Set<string> {
@@ -1688,7 +1845,7 @@ export function foldRunToIndexes(runId: string, opts: Pick<JournalOptions, 'env'
     const proposalsFile = join(baseState, 'watcher', 'proposals.jsonl');
     mkdirSync(dirname(proposalsFile), { recursive: true, mode: 0o700 });
     withLock(`${proposalsFile}.lock`, () => {
-      const seen = existingLinesSet(proposalsFile);
+      const { seen, needsNewline } = recoverJsonlIndex(proposalsFile);
       const batch: string[] = [];
       for (const item of proposalItems) {
         const serialized = JSON.stringify(item.row);
@@ -1700,7 +1857,8 @@ export function foldRunToIndexes(runId: string, opts: Pick<JournalOptions, 'env'
         nextProposalsSeq = Math.max(nextProposalsSeq, item.seq);
       }
       if (batch.length > 0) {
-        appendRegularText(proposalsFile, `${batch.join('\n')}\n`);
+        const prefix = needsNewline ? '\n' : '';
+        appendRegularText(proposalsFile, `${prefix}${batch.join('\n')}\n`);
       }
     }, waitMs);
   }

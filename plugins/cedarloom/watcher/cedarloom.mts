@@ -39,7 +39,7 @@ import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, effectiveClaimKeys, listRuns, releaseClaim } from '../core/journal.mts';
-import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, type Takes, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJson } from './common.mts';
+import { CAPS, CLEAN_NOW, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJson } from './common.mts';
 import { ciWaited, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
@@ -85,27 +85,36 @@ function pruneClosedClaims(jobs: Job[]) {
     releaseClaim(run.runId, { holder: 'watcher', generation: run.claim.generation, reason: 'closed' });
   }
 }
-// Active claims from open run journals, or null where runs/ or any run journal cannot be read, said once per read: the jobs
-// the poll saw taken then stay taken (takenOf).
-function readActiveTakes(say: (line: string, level: Level) => void = log): Takes | null {
+// Active claims from open run journals. Always preserves readable active claims; when runs/ or any run journal cannot be read,
+// marks partial: true so previously taken jobs stay held and affected runs fail closed.
+function readActiveTakes(say: (line: string, level: Level) => void = log): TakesSnapshot {
   try {
     const { claims, unreadable } = activeClaims();
     if (unreadable.length > 0) {
       const names = unreadable.map((u) => `${u.runId} (${u.error})`).join('; ');
       say(`runs: unreadable run journal(s), the jobs taken at the last poll stay taken: ${names}`, 'warn');
-      return null;
+      return { claims, partial: true, unreadable: unreadable.map((u) => u.runId) };
     }
-    return claims;
+    return { claims, partial: false, unreadable: [] };
   } catch (e) {
     say(`runs: not read, the jobs taken at the last poll stay taken: ${message(e)}`, 'warn');
-    return null;
+    return { claims: {}, partial: true, unreadable: [] };
   }
 }
-// When a person took job's task, by any key of it (keysOf), or null; where run journals cannot be read (null), the take the
-// poll last marked on job and no release followed.
-const takenOf = (taken: Takes | null, job: Job, jobs: Job[]): string | null => (taken === null
-  ? job.takenAt !== undefined && job.released === undefined ? job.takenAt : null
-  : keysOf(job, jobs).flatMap((k) => (Object.hasOwn(taken, k) ? [(taken[k] as { at: string }).at] : [])).sort().at(-1) ?? null);
+// When a person took job's task, by any key of it (keysOf), or null. Honors every readable active claim immediately, and when
+// run journals are partially unreadable (takes.partial) keeps previously taken jobs (and jobs whose own journal is unreadable) held.
+const takenOf = (takes: TakesSnapshot, job: Job, jobs: Job[]): string | null => {
+  const matched = keysOf(job, jobs)
+    .flatMap((k) => (Object.hasOwn(takes.claims, k) ? [(takes.claims[k] as { at: string }).at] : []))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))
+    .at(-1);
+  if (matched !== undefined) return matched;
+  if (takes.partial) {
+    if (job.takenAt !== undefined && job.released === undefined) return job.takenAt;
+    if (takes.unreadable.includes(job.job)) return job.started;
+  }
+  return null;
+};
 // Marks job for the take at (null: none): a new take sets takenAt and clears the last release, and resumes a follow-up the machine's
 // limits paused, so the person's session runs; the end of a take is marked once (released), which ends its owner wait. True when
 // job changed.

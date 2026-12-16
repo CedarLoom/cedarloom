@@ -36,7 +36,10 @@ const ISSUES_PER_POLL = 10;
 function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, branch: string): boolean {
   const mine = poll.jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === branch : j.pr === n));
   const keys = [`${repo.toLowerCase()}#${n}`, ...mine.flatMap((j) => keysOf(j, poll.jobs))];
-  return mine.some((j) => !j.handled && isTaken(j)) || (poll.takes !== null && keys.some((k) => Object.hasOwn(poll.takes ?? {}, k)));
+  if (mine.some((j) => !j.handled && isTaken(j))) return true;
+  if (keys.some((k) => Object.hasOwn(poll.takes.claims, k))) return true;
+  if (poll.takes.partial && mine.length > 0 && (poll.takes.unreadable.length === 0 || mine.some((j) => poll.takes.unreadable.includes(j.job)))) return true;
+  return false;
 }
 // A default taken by a merge at bypass, said after the merge in one comment and recorded; the merge stands without its comment, so a
 // failed post (said, the log) is recorded without a link and not posted again.

@@ -1,13 +1,27 @@
 // One holder at a time across processes: the scoring run's lock (monitor/score.mts) and the watcher's state files that the cedarloom
 // command edits too (queue.json, caps.json).
 import { randomUUID } from 'node:crypto';
-import { linkSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, linkSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { startTime } from '../providers/session/plain.mts';
 
 const pause = new Int32Array(new SharedArrayBuffer(4));
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
 
 const readLock = (lock: string): string | null => {
-  try { return readFileSync(lock, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  let fd: number;
+  try {
+    fd = openSync(lock, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${lock}: not a regular file`);
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
 };
 
 // Runs fn holding lock, a file that names its holder's process id, start time and a token of its own, published in one exclusive link,
@@ -32,7 +46,11 @@ function held<T>(lock: string, staged: string, until: number, fn: () => T): T {
     try { linkSync(staged, lock); } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       const owner = readLock(lock);
-      if (owner === null) continue;
+      if (owner === null) {
+        if (Date.now() >= until) throw new Error(`${lock}: could not acquire lock before timeout`);
+        Atomics.wait(pause, 0, 0, 5);
+        continue;
+      }
       const [pidText, started] = owner.split('\n');
       const pid = Number(pidText);
       if (!Number.isSafeInteger(pid) || pid <= 0 || !started) throw new Error(`${lock}: invalid lock holder record`);
