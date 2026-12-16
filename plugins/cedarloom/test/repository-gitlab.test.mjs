@@ -331,3 +331,20 @@ test('gitlab merge trains: a project with one requires the queue, which the prov
   assert.equal(on.mergeQueue('o/r', 133).required, true);
   assert.throws(() => on.enqueuePullRequest('o/r', 133, SHA), /merge train/);
 });
+
+test('gitlab permission: URL-encodes valid logins, returns none for unknown users, and rejects empty or unsafe logins without calling glab', () => {
+  const { on, calls } = provider({
+    users: (ep) => (ep === 'users?username=marcel.amirault' ? [{ id: 1, username: 'marcel.amirault' }] : []),
+  });
+  assert.equal(on.permission('o/r', 'alice+dev@example.com'), 'none');
+  assert.equal(on.permission('o/r', 'marcel.amirault'), 'write');
+  assert.deepEqual(
+    calls.filter((c) => c.call.startsWith('users?')).map((c) => c.call),
+    ['users?username=alice%2Bdev%40example.com', 'users?username=marcel.amirault'],
+  );
+
+  const refusing = gitlab((args) => { throw new Error(`unexpected glab call: ${args.join(' ')}`); });
+  for (const bad of ['', '.', '..', '../admin', 'alice?admin=true', 'alice&x=1', 'alice\n', '-flag']) {
+    assert.equal(refusing.permission('o/r', bad), 'none', JSON.stringify(bad));
+  }
+});

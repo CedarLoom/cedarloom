@@ -35,3 +35,36 @@ test('registry: gitlab is experimental and guarded, routes hosted calls through 
     if (prev === undefined) delete process.env.GITLAB_HOST; else process.env.GITLAB_HOST = prev;
   }
 });
+
+test('registry: gitea and forgejo are experimental and guarded, ignore bare gh runners, and resolve origins', () => {
+  for (const name of ['gitea', 'forgejo']) {
+    assert.equal(status('repository', name).experimental, true);
+    assert.equal(status('repository', name).guarded, true);
+    assert.equal(unguarded({ repository: name, issues: name }), null);
+    assert.equal(links(name).closingLine('acme/app', 4), 'Closes acme/app#4');
+  }
+  const seen = [];
+  const customRun = (args) => { seen.push(args); return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ login: 'bot' }) }); };
+  assert.equal(hosted({ repository: 'gitea', issues: 'gitea' }, { repository: customRun }).repository.login(), 'bot');
+  assert.equal(seen[0][0], 'GET');
+  // Bare Run functions are forwarded only to CLI repository providers (github, gitlab) and GitHub issues, never into HTTP providers.
+  const ghRun = () => { throw new Error('gh runner must not reach HTTP providers'); };
+  const both = hosted({ repository: 'gitea', issues: 'gitea' }, ghRun);
+  assert.equal(typeof both.repository.login, 'function');
+  assert.equal(typeof both.issues.id, 'function');
+  const prevGitea = process.env.GITEA_HOST;
+  const prevForgejo = process.env.FORGEJO_HOST;
+  try {
+    process.env.GITEA_HOST = 'gitea.example.com';
+    process.env.FORGEJO_HOST = 'codeberg.org';
+    assert.equal(originRepository('git@gitea.example.com:acme/app.git'), 'acme/app');
+    assert.equal(originRepository('https://codeberg.org/acme/app.git'), 'acme/app');
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+    process.env.GITEA_HOST = 'bad host';
+    process.env.FORGEJO_HOST = 'bad host';
+    assert.equal(originRepository('https://github.com/owner/repo.git'), 'owner/repo');
+  } finally {
+    if (prevGitea === undefined) delete process.env.GITEA_HOST; else process.env.GITEA_HOST = prevGitea;
+    if (prevForgejo === undefined) delete process.env.FORGEJO_HOST; else process.env.FORGEJO_HOST = prevForgejo;
+  }
+});
