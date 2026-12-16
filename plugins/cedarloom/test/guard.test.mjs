@@ -591,6 +591,14 @@ test('guard refuses ext approve', () => {
     'npx -p @cedarloom/cli -- node plugins/cedarloom/extensions/ext.mts approve sample-ext',
     'node --import ./cedarloom.mjs plugins/cedarloom/extensions/ext.mts approve sample-ext',
     'npx @cedarloom/cli --package foo cedarloom ext approve sample-ext',
+    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --loglevel silent approve sample-ext',
+    'npm exec --yes=false node plugins/cedarloom/extensions/ext.mts --prefix /tmp approve sample-ext',
+    'npm exec cedarloom --loglevel silent ext approve sample-ext',
+    'npm exec @cedarloom/cli --loglevel silent ext approve sample-ext',
+    'npm exec cedarloom ext --silent approve sample-ext',
+    'npx -c "cedarloom ext approve sample-ext"',
+    'npm exec -c "cedarloom ext approve sample-ext"',
+    'npx --call="cedarloom ext approve sample-ext"',
   ]) assert.match(guard(command) ?? '', /cedarloom ext approve/, command);
   for (const command of [
     'cedarloom ext list',

@@ -33,10 +33,12 @@ const WRAPPERS = new Map(Object.entries({
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a']),
 }));
-// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES).
+// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
+// npm/npx boolean flags that take no following value word when npm strips its own options before --.
+const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -406,11 +408,11 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again;
-// [] for any other program. A RUNNERS call reads as cedarloom from its first word that names the cedarloom command (CLI_FILES, or the
-// package @cedarloom/cli), the runner's own options skipped whatever values they take. A credential helper run as
-// git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every here-document body as commands, since its
-// output may run.
+// The words of a call a judge reads (JUDGES) after its keywords, wrappers and assignments, the text of sh -c, env -S, eval or
+// npx/npm -c/--call read again; [] for any other program. A RUNNERS call reads every word that names cedarloom (CLI_FILES or
+// @cedarloom/cli) or ext.mts (EXT_FILES) as a candidate cedarloom call, skipping runner options (including npm/npx options placed
+// before --). A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every
+// here-document body as commands, since its output may run.
 function guarded(words: string[], depth: number): string[][] {
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
@@ -432,6 +434,37 @@ function guarded(words: string[], depth: number): string[][] {
   if (EXT_FILES.has(name)) return [['cedarloom', 'ext', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
     const out: string[][] = [];
+    const npmLike = name === 'npm' || name === 'npx';
+    const dash = npmLike ? rest.indexOf('--') : -1;
+    const npmEnd = npmLike ? (dash > 0 ? dash : rest.length) : 0;
+    const pushWithNpmVariants = (prefix: string[], tail: string[], beforeDash: number) => {
+      out.push([...prefix, ...tail]);
+      if (!npmLike || beforeDash <= 0) return;
+      const head = tail.slice(0, beforeDash);
+      if (!head.some((w) => w.startsWith('-'))) return;
+      const after = tail.slice(beforeDash);
+      const dropBool = head.filter((w) => !w.startsWith('-'));
+      const dropVal: string[] = [];
+      for (let j = 0; j < head.length; j++) {
+        const w = head[j]!;
+        if (w.startsWith('-')) {
+          if (!w.includes('=') && !NPM_BOOL.has(w) && j + 1 < head.length && !head[j + 1]!.startsWith('-')) j += 1;
+        } else {
+          dropVal.push(w);
+        }
+      }
+      out.push([...prefix, ...dropBool, ...after], [...prefix, ...dropVal, ...after]);
+    };
+    if (npmLike) {
+      for (let k = 1; k < npmEnd; k++) {
+        const w = rest[k]!;
+        if ((w === '--call' || /^-[A-Za-z]*c$/.test(w)) && rest[k + 1] !== undefined) {
+          out.push(...guardLine(rest[k + 1]!, depth + 1, false));
+        } else if (w.startsWith('--call=')) {
+          out.push(...guardLine(w.slice(7), depth + 1, false));
+        }
+      }
+    }
     for (let k = 1; k < rest.length; k++) {
       const w = rest[k]!;
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
@@ -440,12 +473,14 @@ function guarded(words: string[], depth: number): string[][] {
       if (CLI_FILES.has(program(w)) || isPkg) {
         let next = k + 1;
         while (rest[next]?.startsWith('-') || CLI_FILES.has(program(rest[next] ?? ''))) next += 1;
-        out.push(['cedarloom', ...rest.slice(next)]);
+        pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
       }
       if (EXT_FILES.has(program(w))) {
         let next = k + 1;
         while (rest[next]?.startsWith('-')) next += 1;
-        out.push(['cedarloom', 'ext', ...rest.slice(next)]);
+        pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(next), npmEnd - next);
+        if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom', 'ext'], rest.slice(k + 1), npmEnd - (k + 1));
       }
     }
     return out;
