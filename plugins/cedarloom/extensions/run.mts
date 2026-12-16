@@ -7,7 +7,7 @@ import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseUrl } from './manifest.mts';
-import { schemaErrors, validateSchema } from './schema.mts';
+import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';
 
 // Same allowlist as CHECK_ENV in skills/workflow/scripts/text.mts: no GitHub, agent, cloud or provider tokens reach extension code.
@@ -20,6 +20,8 @@ export type RunOptions = {
   timeoutMs?: number;
   maxOutputBytes?: number;
   env?: NodeJS.ProcessEnv;
+  hasInput?: boolean;
+  input?: unknown;
 };
 
 export type ProviderRunResult =
@@ -174,6 +176,7 @@ function readExtensionSettings(realStore: string, id: string, manifest: Record<s
   for (const [key, value] of Object.entries(raw)) {
     const schema = declared.get(key);
     if (!schema) throw new Error(`settings.json: ${id} has undeclared setting ${escaped(key)}`);
+    if (hasSecretSchema(schema)) throw new Error(`settings.json: ${id}.${escaped(key)} is marked secret: tokens stay out of extensions`);
     const errs = validateSchema(schema, value);
     if (errs.length) throw new Error(`settings.json: ${id}.${escaped(key)} failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
     out[key] = value;
@@ -295,7 +298,7 @@ export function escapeLines(text: string): string {
   return text.split('\n').map((line) => escaped(line)).join('\n');
 }
 
-// Verifies approval, folder integrity, output schema, and settings, then runs one declared command and returns its validated JSON.
+// Verifies approval, folder integrity, input/output schemas, and settings, then runs one declared command or action and returns its validated JSON.
 export async function runExtensionCommand(store: string, id: string, commandName: string, opts: RunOptions = {}): Promise<unknown> {
   if (!ID.test(id)) throw new Error(`invalid extension id: ${escaped(id)}`);
   if (!NAME.test(commandName)) throw new Error(`invalid command name: ${escaped(commandName)}`);
@@ -303,27 +306,63 @@ export async function runExtensionCommand(store: string, id: string, commandName
   const { timeoutMs, maxOutputBytes, env, git } = resolveLimits(opts);
   const verified = verifyApprovedExtension(store, id, git);
   const rawCommands = own(verified.manifest, 'commands');
-  const entry = Array.isArray(rawCommands)
+  const rawActions = own(verified.manifest, 'actions');
+  const commandEntry = Array.isArray(rawCommands)
     ? rawCommands.find((c) => isObject(c) && own(c, 'name') === commandName)
     : undefined;
-  if (!isObject(entry)) throw new Error(`${id} has no command ${escaped(commandName)}`);
+  const actionEntry = Array.isArray(rawActions)
+    ? rawActions.find((a) => isObject(a) && own(a, 'name') === commandName)
+    : undefined;
+  if (isObject(commandEntry) && isObject(actionEntry)) {
+    throw new Error(`${id}: ${escaped(commandName)} matches both a command and an action`);
+  }
+  const kind = isObject(commandEntry) ? 'command' : isObject(actionEntry) ? 'action' : null;
+  const entry = commandEntry ?? actionEntry;
+  if (!kind || !isObject(entry)) throw new Error(`${id} has no command or action ${escaped(commandName)}`);
 
   const argv = own(entry, 'argv');
   const outputSchema = own(entry, 'output');
   if (!isStringArray(argv) || argv.length === 0 || !isObject(outputSchema)) {
-    throw new Error(`${id} command ${commandName} has an invalid manifest entry`);
+    throw new Error(`${id} ${kind} ${commandName} has an invalid manifest entry`);
   }
 
-  // Validate output schema BEFORE spawning any outside code.
+  // Validate output schema and optional action input BEFORE spawning any outside code.
   const sErrors = schemaErrors(outputSchema);
   if (sErrors.length) {
-    throw new Error(`extension ${id} command ${commandName} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
+    throw new Error(`extension ${id} ${kind} ${commandName} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
+  }
+
+  const extraArgs: string[] = [];
+  const hasInput = opts.hasInput === true || opts.input !== undefined;
+  if (kind === 'command') {
+    if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
+  } else {
+    const inputSchema = own(entry, 'input');
+    if (inputSchema === undefined) {
+      if (hasInput) throw new Error(`extension ${id} action ${commandName} declares no input schema`);
+    } else {
+      if (!isObject(inputSchema)) throw new Error(`extension ${id} action ${commandName} input schema is invalid`);
+      const inSchemaErrors = schemaErrors(inputSchema);
+      if (inSchemaErrors.length) {
+        throw new Error(`extension ${id} action ${commandName} input schema is invalid:\n${inSchemaErrors.map((e) => `  ${e}`).join('\n')}`);
+      }
+      if (!hasInput) throw new Error(`extension ${id} action ${commandName} requires --input`);
+      const inErrors = validateSchema(inputSchema, opts.input);
+      if (inErrors.length) {
+        throw new Error(`extension ${id} action ${commandName} input failed schema:\n${inErrors.map((e) => `  ${e}`).join('\n')}`);
+      }
+      const serialized = JSON.stringify(opts.input);
+      if (serialized === undefined || serialized.includes('\0')) {
+        throw new Error(`extension ${id} action ${commandName} input could not be serialized as JSON`);
+      }
+      extraArgs.push(serialized);
+    }
   }
 
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
-  const label = `extension ${id} command ${commandName}`;
-  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, argv.slice(1), settings, { timeoutMs, maxOutputBytes, env });
+  const label = `extension ${id} ${kind} ${commandName}`;
+  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...extraArgs], settings, { timeoutMs, maxOutputBytes, env });
 
   if (res.signal !== null || res.code !== 0) {
     const detail = res.stderr ? `: ${escaped(res.stderr)}` : '';
