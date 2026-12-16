@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/CedarLoom/app/compare/v0.14.0...v0.15.0) (2026-12-16)
+
+
+### Features
+
+* **ui:** extension views at /x/&lt;id&gt;/&lt;view&gt;, drawn from data by kind ([#435](https://github.com/CedarLoom/app/issues/435)) ([0e7e97b](https://github.com/CedarLoom/app/commit/0e7e97bf771720270a71587bdb9c43fd6d1a7577))
+
 ## [0.14.0](https://github.com/CedarLoom/app/compare/v0.13.0...v0.14.0) (2026-12-16)
 
 
