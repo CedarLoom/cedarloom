@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
-import { hosted, hostProgram, links, runner } from '../../../core/registry.mts';
+import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/repository/contract.mts';
 import { CHECK, KIND_CHECKS, KINDS, SIZES, type Field, type Values } from './text-kinds.mts';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
@@ -45,7 +45,7 @@ const brief = (s: string) => `"${s.split(/\s+/).slice(0, 8).join(' ')}..."`;
 // A #number needs owner/repo before it: the script cannot tell which repository a bare one points to.
 // Not one: an HTML entity (&#8212;) or the text of a link ([#12](url)), whose URL names the repository.
 const bareNumbers = (value: string) => [...prose(value).matchAll(/([\w./-]*)(?<!&)#(\d+)\b(?!\]\()/g)]
-  .filter(([, before]) => !/^[\w.-]+\/[\w.-]+$/.test(before ?? ''))
+  .filter(([, before]) => !REPO_NAME.test(before ?? ''))
   .map(([found]) => found);
 
 type Piece = { where: string; value: string };

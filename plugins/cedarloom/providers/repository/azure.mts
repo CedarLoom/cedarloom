@@ -88,6 +88,7 @@ type AzureBuild = {
   lastChangedDate?: string;
   definition?: { id?: number; name?: string; path?: string };
   repository?: { id?: string; name?: string; type?: string };
+  triggerInfo?: Record<string, string>;
   _links?: { web?: { href?: string } };
 };
 type AzureTimelineRecord = {
@@ -112,7 +113,12 @@ function envConfig(): EnvConfig {
   const raw = process.env['AZURE_DEVOPS_ORG_URL']?.trim().replace(/\/+$/, '');
   if (!raw) return { kind: 'services-default', origin: 'https://dev.azure.com', host: 'dev.azure.com', hasOrg: false };
   const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-  const segs = parsed.pathname.split('/').filter(Boolean);
+  const rawSegs = parsed.pathname.split('/').filter(Boolean);
+  const segs = rawSegs.map((s) => {
+    const decoded = decodeSegment(s);
+    if (decoded === undefined) throw new Error(`Invalid AZURE_DEVOPS_ORG_URL path encoding: ${s}`);
+    return decoded;
+  });
   const hostLower = parsed.host.toLowerCase();
   const hostnameLower = parsed.hostname.toLowerCase();
   if (hostnameLower === 'dev.azure.com') {
@@ -183,7 +189,7 @@ function validateSha(sha: string): string {
 
 function safePath(path: string): string {
   const clean = path.replace(/^\/+/, '');
-  if (/[\p{Cc}\p{Cf}]/u.test(clean)) throw new Error(`Invalid repository path: ${path}`);
+  if (/[\p{Cc}\p{Cf}\\]/u.test(clean)) throw new Error(`Invalid repository path: ${path}`);
   const segs = clean ? clean.split('/') : [];
   if (segs.some((s) => s === '.' || s === '..')) throw new Error(`Invalid repository path: ${path}`);
   return `/${clean}`;
@@ -493,7 +499,7 @@ function mapPolicyEvalToCheck(e: AzurePolicyEval, prUrl: string): Check | null {
   const runId = typeof rawBuildId === 'number' && Number.isSafeInteger(rawBuildId) && rawBuildId > 0 ? rawBuildId : null;
   return {
     name,
-    workflow: '',
+    workflow: runId !== null ? name : '',
     state: pending ? 'pending' : 'completed',
     conclusion,
     runId,
@@ -501,6 +507,12 @@ function mapPolicyEvalToCheck(e: AzurePolicyEval, prUrl: string): Check | null {
     completedAt: pending ? '' : (e.completedDate ?? ''),
     url: prUrl,
   };
+}
+
+const PASSING_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
+
+function checksBlocking(checks: Check[]): boolean {
+  return checks.some((c) => c.state === 'pending' || !PASSING_CONCLUSIONS.has(c.conclusion ?? ''));
 }
 
 function summarizeChecks(checks: Check[]): CheckState {
@@ -512,10 +524,13 @@ function summarizeChecks(checks: Check[]): CheckState {
 
 function mapMergeState(pr: AzurePr): { mergeable: string; mergeStateStatus: string } {
   const ms = (pr.mergeStatus ?? '').toLowerCase();
-  if (ms === 'conflicts') return { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' };
-  if (ms === 'succeeded') return { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' };
-  if (ms === 'failure' || ms === 'rejectedbypolicy') return { mergeable: 'UNKNOWN', mergeStateStatus: 'BLOCKED' };
-  return { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' };
+  const mergeable = ms === 'conflicts' ? 'CONFLICTING' : ms === 'succeeded' ? 'MERGEABLE' : 'UNKNOWN';
+  if (pr.isDraft) return { mergeable, mergeStateStatus: 'DRAFT' };
+  if (ms === 'conflicts') return { mergeable, mergeStateStatus: 'DIRTY' };
+  if (ms === 'failure' || ms === 'rejectedbypolicy') return { mergeable, mergeStateStatus: 'BLOCKED' };
+  if (mapReviewDecision(pr) === 'CHANGES_REQUESTED') return { mergeable, mergeStateStatus: 'BLOCKED' };
+  if (ms === 'succeeded') return { mergeable, mergeStateStatus: 'CLEAN' };
+  return { mergeable, mergeStateStatus: 'UNKNOWN' };
 }
 
 function mapReviewDecision(pr: AzurePr): string {
@@ -568,7 +583,7 @@ function isResolvedThread(status?: string | number): boolean {
 }
 
 function isSystemComment(c: AzureThreadComment): boolean {
-  return c.commentType === 'system' || c.commentType === 2;
+  return c.commentType === 'system' || c.commentType === 'codeChange' || c.commentType === 2 || c.commentType === 3;
 }
 
 function originFromCwd(): string {
@@ -680,11 +695,12 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     const seen = new Set<string>();
     const paths: string[] = [];
     let skip = 0;
+    let top = 100;
     let totalChanges = 0;
     for (;;) {
-      const page = reqJson<{ changeEntries?: { item?: { path?: string; isFolder?: boolean; gitObjectType?: string }; originalPath?: string }[]; nextTop?: number }>(
+      const page = reqJson<{ changeEntries?: { item?: { path?: string; isFolder?: boolean; gitObjectType?: string }; originalPath?: string }[]; nextTop?: number; nextSkip?: number }>(
         'GET',
-        `${t.gitApi}/pullrequests/${id}/iterations/${latest}/changes?$top=100&$skip=${skip}&api-version=${API_VERSION}`,
+        `${t.gitApi}/pullrequests/${id}/iterations/${latest}/changes?$top=${top}&$skip=${skip}&api-version=${API_VERSION}`,
       );
       const entries = page.changeEntries ?? [];
       for (const entry of entries) {
@@ -695,10 +711,21 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         const orig = (entry.originalPath ?? '').replace(/^\/+/, '');
         if (orig && !seen.has(orig)) { seen.add(orig); paths.push(orig); }
       }
-      if (!page.nextTop || entries.length === 0) break;
-      skip = page.nextTop;
+      if (!page.nextSkip || page.nextSkip <= skip || entries.length === 0) break;
+      skip = page.nextSkip;
+      top = page.nextTop && page.nextTop > 0 ? page.nextTop : 100;
     }
     return { paths, count: totalChanges };
+  };
+
+  const labelsOfPr = (repo: string, pr: AzurePr): { name: string }[] => {
+    if (pr.labels !== undefined) return pr.labels.filter((l) => l.active !== false).map((l) => ({ name: l.name }));
+    const t = targetOf(repo);
+    const res = reqJson<{ value?: { name: string; active?: boolean }[] }>(
+      'GET',
+      `${t.gitApi}/pullrequests/${pr.pullRequestId}/labels?api-version=${API_VERSION}`,
+    );
+    return (res.value ?? []).filter((l) => l.active !== false).map((l) => ({ name: l.name }));
   };
 
   const prChecksFor = (repo: string, pr: AzurePr): Check[] => {
@@ -732,7 +759,9 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
   };
 
   const toOpenPr = (repo: string, pr: AzurePr): OpenPullRequest => {
-    const { mergeable, mergeStateStatus } = mapMergeState(pr);
+    const baseState = mapMergeState(pr);
+    const checks = prChecksFor(repo, pr);
+    const mergeStateStatus = baseState.mergeStateStatus === 'CLEAN' && checksBlocking(checks) ? 'BLOCKED' : baseState.mergeStateStatus;
     const authorLogin = identityLogin(pr.createdBy);
     return {
       number: pr.pullRequestId,
@@ -743,10 +772,10 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       baseRefName: stripRef(pr.targetRefName),
       isDraft: Boolean(pr.isDraft),
       isCrossRepository: Boolean(pr.forkSource),
-      labels: (pr.labels ?? []).filter((l) => l.active !== false).map((l) => ({ name: l.name })),
-      mergeable,
+      labels: labelsOfPr(repo, pr),
+      mergeable: baseState.mergeable,
       mergeStateStatus,
-      checks: prChecksFor(repo, pr),
+      checks,
       createdAt: pr.creationDate ?? '',
       updatedAt: pr.closedDate ?? pr.creationDate ?? '',
       reviewDecision: mapReviewDecision(pr),
@@ -754,13 +783,22 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     };
   };
 
-  const toCiRun = (repo: string, b: AzureBuild): CiRun => {
+  const buildHeadRepo = (repo: string, b: AzureBuild): string | null => {
     const t = targetOf(repo);
+    if (!b.repository?.name) return null;
+    if (b.repository.type && b.repository.type.toLowerCase() !== 'tfsgit') return '';
+    if (b.repository.id) {
+      const meta = getRepoMeta(repo);
+      if (b.repository.id.toLowerCase() === meta.id.toLowerCase()) return repo;
+      return '';
+    }
+    return b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(/[^/]+$/, b.repository.name);
+  };
+
+  const toCiRun = (repo: string, b: AzureBuild): CiRun => {
     const status = mapBuildStatus(b.status);
     const conclusion = status === 'completed' ? mapBuildResult(b.result) : null;
-    const headRepository = b.repository?.name
-      ? (b.repository.name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(/[^/]+$/, b.repository.name))
-      : null;
+    const headRepository = buildHeadRepo(repo, b);
     return {
       id: b.id,
       name: b.definition?.name ?? b.buildNumber ?? String(b.id),
@@ -770,7 +808,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       status,
       conclusion,
       attempt: 1,
-      headSha: b.sourceVersion ?? '',
+      headSha: b.triggerInfo?.['pr.sourceSha'] || b.sourceVersion || '',
       headRepository,
       createdAt: b.queueTime ?? b.startTime ?? '',
       updatedAt: b.lastChangedDate ?? b.finishTime ?? b.startTime ?? b.queueTime ?? '',
@@ -813,7 +851,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     try {
       const res = reqJson<{ value?: boolean[] }>(
         'GET',
-        `${t.base}/_apis/security/haspermissions/${GIT_SECURITY_NAMESPACE}/${bit}?tokens=${enc(token)}&api-version=${API_VERSION}`,
+        `${t.base}/_apis/permissions/${GIT_SECURITY_NAMESPACE}/${bit}?tokens=${enc(token)}&api-version=${API_VERSION}`,
       );
       return Boolean(res.value?.[0]);
     } catch (e) {
@@ -1010,20 +1048,23 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
 
     comparedFiles: (repo, base, head): ComparedFile[] | null => {
       const t = targetOf(repo);
-      const diff = reqJson<{ changes?: { item?: { path?: string; isFolder?: boolean; gitObjectType?: string }; changeType?: string; sourceServerItem?: string }[] }>(
+      const diff = reqJson<{ allChangesIncluded?: boolean; changes?: { item?: { path?: string; isFolder?: boolean; gitObjectType?: string }; changeType?: string; originalPath?: string; sourceServerItem?: string }[] }>(
         'GET',
-        `${t.gitApi}/diffs/commits?baseVersion=${enc(base)}&baseVersionType=${versionType(base)}&targetVersion=${enc(head)}&targetVersionType=${versionType(head)}&api-version=${API_VERSION}`,
+        `${t.gitApi}/diffs/commits?baseVersion=${enc(base)}&baseVersionType=${versionType(base)}&targetVersion=${enc(head)}&targetVersionType=${versionType(head)}&$top=300&api-version=${API_VERSION}`,
       );
-      if (!Array.isArray(diff.changes)) return null;
+      if (diff.allChangesIncluded === false || !Array.isArray(diff.changes)) return null;
       return diff.changes
         .filter((c) => !c.item?.isFolder && c.item?.gitObjectType !== 'tree')
-        .map((c): ComparedFile => ({
-          path: (c.item?.path ?? '').replace(/^\/+/, ''),
-          previousPath: c.sourceServerItem ? c.sourceServerItem.replace(/^\/+/, '') : null,
-          status: mapChangeStatus(c.changeType),
-          additions: 0,
-          patch: null,
-        }));
+        .map((c): ComparedFile => {
+          const prev = c.originalPath ?? c.sourceServerItem;
+          return {
+            path: (c.item?.path ?? '').replace(/^\/+/, ''),
+            previousPath: prev ? prev.replace(/^\/+/, '') : null,
+            status: mapChangeStatus(c.changeType),
+            additions: 0,
+            patch: null,
+          };
+        });
     },
 
     treeFiles: (repo, ref) => {
@@ -1093,7 +1134,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         headRefName: stripRef(pr.sourceRefName),
         headRefOid: pr.lastMergeSourceCommit?.commitId ?? '',
         isCrossRepository: Boolean(pr.forkSource),
-        labels: (pr.labels ?? []).filter((l) => l.active !== false).map((l) => ({ name: l.name })),
+        labels: labelsOfPr(repo, pr),
         createdAt: pr.creationDate ?? '',
         closedAt: pr.closedDate ?? null,
       }));
@@ -1118,6 +1159,10 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const state = st === 'completed' ? 'MERGED' : st === 'abandoned' ? 'CLOSED' : 'OPEN';
       const authorLogin = identityLogin(pr.createdBy);
       const autoId = pr.autoCompleteSetBy?.id;
+      let { mergeStateStatus } = mapMergeState(pr);
+      if (state === 'OPEN' && mergeStateStatus === 'CLEAN' && checksBlocking(prChecksFor(repo, pr))) {
+        mergeStateStatus = 'BLOCKED';
+      }
       return {
         number: pr.pullRequestId,
         state,
@@ -1128,8 +1173,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         baseRefName: stripRef(pr.targetRefName),
         isDraft: Boolean(pr.isDraft),
         isCrossRepository: Boolean(pr.forkSource),
-        labels: (pr.labels ?? []).filter((l) => l.active !== false).map((l) => ({ name: l.name })),
-        mergeStateStatus: mapMergeState(pr).mergeStateStatus,
+        labels: labelsOfPr(repo, pr),
+        mergeStateStatus,
         autoMerge: Boolean(autoId && autoId !== NIL_GUID),
         createdAt: pr.creationDate ?? '',
         closedAt: pr.closedDate ?? null,
@@ -1385,9 +1430,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const t = targetOf(repo);
       try {
         const b = reqJson<AzureBuild>('GET', `${t.projectApi}/build/builds/${validateId(id, 'build')}?api-version=${API_VERSION}`);
-        const name = b.repository?.name;
-        if (!name) return '';
-        return name.toLowerCase() === t.gitRepo.toLowerCase() ? repo : repo.replace(/[^/]+$/, name);
+        return buildHeadRepo(repo, b) ?? '';
       } catch (e) {
         if (isNotFound(e)) return '';
         throw e;
@@ -1396,13 +1439,15 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
 
     headRuns: (repo, head) => {
       const t = targetOf(repo);
-      const sha = validateSha(head);
+      const sha = validateSha(head).toLowerCase();
       const meta = getRepoMeta(repo);
       const res = reqJson<{ value?: AzureBuild[] }>(
         'GET',
         `${t.projectApi}/build/builds?repositoryId=${enc(meta.id)}&repositoryType=TfsGit&api-version=${API_VERSION}`,
       );
-      return (res.value ?? []).filter((b) => (b.sourceVersion ?? '').toLowerCase() === sha.toLowerCase()).map((b) => toCiRun(repo, b));
+      return (res.value ?? [])
+        .filter((b) => (b.sourceVersion ?? '').toLowerCase() === sha || (b.triggerInfo?.['pr.sourceSha'] ?? '').toLowerCase() === sha)
+        .map((b) => toCiRun(repo, b));
     },
 
     branchRuns: (repo, branch) => {
@@ -1501,13 +1546,14 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         }
         return out;
       }
-      const projects = cfg.kind !== 'server' && parts[0]!.toLowerCase() === cfg.org.toLowerCase()
+      const byOrg = cfg.kind !== 'server' && parts[0]!.toLowerCase() === cfg.org.toLowerCase();
+      const projects = byOrg
         ? (parts[1] ? [{ name: parts[1] }] : (reqJson<{ value?: { name: string }[] }>('GET', `${cfg.baseUrl}/_apis/projects?api-version=${API_VERSION}`).value ?? []))
         : [{ name: parts[0]! }];
       for (const p of projects) {
         const repos = reqJson<{ value?: AzureRepo[] }>('GET', `${cfg.baseUrl}/${enc(p.name)}/_apis/git/repositories?api-version=${API_VERSION}`).value ?? [];
         for (const r of repos) {
-          out.push({ nameWithOwner: `${p.name}/${r.name}`, isArchived: Boolean(r.isDisabled), isFork: Boolean(r.isFork), viewerPermission: 'WRITE' });
+          out.push({ nameWithOwner: byOrg ? `${cfg.org}/${p.name}/${r.name}` : `${p.name}/${r.name}`, isArchived: Boolean(r.isDisabled), isFork: Boolean(r.isFork), viewerPermission: 'WRITE' });
         }
       }
       return out;
@@ -1530,7 +1576,9 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const state = summarizeChecks(provider.commitChecks(repo, headOid));
       const files = paths.map((p): string | null | false => {
         try {
-          const content = provider.rawFile(repo, p);
+          const content = reqText(
+            `${t.gitApi}/items?path=${enc(safePath(p))}&versionDescriptor.version=${enc(headOid)}&versionDescriptor.versionType=commit&api-version=${API_VERSION}`,
+          );
           return content.includes('\0') ? false : content;
         } catch (e) {
           if (isNotFound(e)) return null;

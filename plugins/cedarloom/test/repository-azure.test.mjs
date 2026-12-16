@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '../core/registry.mts';
 import { azureLinks, azureRepository } from '../providers/repository/azure.mts';
+import { ownChecks } from '../watcher/merge.mjs';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/scripts/threads.mts', import.meta.url));
@@ -121,7 +122,7 @@ test('azure repository: exercises all 71 RepositoryProvider operations against o
     const path = u.pathname;
     if (req.url.startsWith('https://app.vssps.visualstudio.com/_apis/profile/profiles/me')) return respond(fixture('repo-profile.json'));
     if (path.endsWith('/_apis/connectionData')) return respond(fixture('repo-connection-data.json'));
-    if (path.includes('/_apis/security/haspermissions/')) return respond(fixture('repo-has-permissions-admin.json'));
+    if (path.includes('/_apis/permissions/')) return respond(fixture('repo-has-permissions-admin.json'));
     if (path.endsWith('/_apis/projects')) return respond(fixture('repo-projects.json'));
     if (path.endsWith('/teams')) return respond(fixture('repo-teams.json'));
     if (path.endsWith('/members')) return respond(fixture('repo-team-members.json'));
@@ -240,14 +241,20 @@ test('azure repository: exercises all 71 RepositoryProvider operations against o
     assert.throws(() => call('enqueuePullRequest', repo, 22, HEAD_SHA), /unsupported/i);
     assert.throws(() => call('dequeuePullRequest', repo, 22), /unsupported/i);
 
-    // Checks (statuses latest iteration + uniterated + policy evaluations)
+    // Checks (statuses latest iteration + uniterated + policy evaluations, and ownChecks verifies build-policy runId)
     const checks = call('pullRequestChecks', '22', repo);
-    assert.deepEqual(checks.map((c) => [c.name, c.conclusion, c.runId]), [
-      ['ci/unit', 'SUCCESS', null],
-      ['cla', 'SUCCESS', null],
-      ['CI Build', 'SUCCESS', 501],
-      ['Optional Lint', 'NEUTRAL', null],
+    assert.deepEqual(checks.map((c) => [c.name, c.workflow, c.conclusion, c.runId]), [
+      ['ci/unit', null, 'SUCCESS', null],
+      ['cla', null, 'SUCCESS', null],
+      ['CI Build', 'CI Build', 'SUCCESS', 501],
+      ['Optional Lint', '', 'NEUTRAL', null],
     ]);
+    const checkedRuns = [];
+    const owned = ownChecks(checks, repo, (runId) => { checkedRuns.push(runId); return repo; });
+    assert.deepEqual(checkedRuns, [501]);
+    assert.equal(owned.length, 4);
+    const foreign = ownChecks(checks, repo, () => 'other/web/fork');
+    assert.equal(foreign.some((c) => c.name === 'CI Build'), false);
 
     // Reviews & threads (8)
     assert.deepEqual(call('requestedReviewers', repo, 22), { users: ['bob@example.com'], teams: ['CoreTeam'] });
@@ -430,7 +437,7 @@ test('azure repository: rejects path, SHA, repo, and thread ID injection and thr
     for (const badSha of ['main', '../etc', '1234', 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz']) {
       assert.throws(() => on.commit('acme/web/app', badSha), /Invalid commit SHA/, badSha);
     }
-    for (const badPath of ['../secret', 'a/../b', 'a\0b']) {
+    for (const badPath of ['../secret', 'a/../b', 'a\\b', '..\\secret', 'a\0b']) {
       assert.throws(() => on.rawFile('acme/web/app', badPath), /Invalid repository path/, badPath);
     }
     for (const badThread of ['azure:acme/../app#22:101', 'azure:acme/web/app#0:101', 'azure:acme/web/app#22:0', 'azure:acme/web/app.git#22:101', 'other:acme/web/app#22:101']) {
@@ -456,4 +463,134 @@ test('azure repository: rejects path, SHA, repo, and thread ID injection and thr
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('azure repository: merge-gate fail-closed checks, pagination, PR triggerInfo, labels fallback, pinned defaultBranch, and percent-encoded collections', () => {
+  // 1. comparedFiles fails closed (null) on allChangesIncluded: false and sends $top=300
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const { run, calls } = makeFakeRun(() => JSON.stringify({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({ allChangesIncluded: false, changes: [{ item: { path: '/a.ts', gitObjectType: 'blob' }, changeType: 'edit' }] }),
+    }));
+    assert.equal(azureRepository(run).comparedFiles('acme/web/app', 'main', HEAD_SHA), null);
+    assert.match(calls[0].url, /\$top=300/);
+  });
+
+  // 2. pullRequestFiles paginates with nextSkip and nextTop without looping
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const { run, calls } = makeFakeRun((req) => {
+      if (req.url.includes('/iterations?')) return respond(fixture('repo-pr-iterations.json'));
+      const skip = new URL(req.url).searchParams.get('$skip');
+      if (skip === '0') {
+        return JSON.stringify({
+          status: 200,
+          headers: {},
+          body: JSON.stringify({ changeEntries: [{ item: { path: '/a.ts', gitObjectType: 'blob' } }], nextTop: 50, nextSkip: 1 }),
+        });
+      }
+      return JSON.stringify({
+        status: 200,
+        headers: {},
+        body: JSON.stringify({ changeEntries: [{ item: { path: '/b.ts', gitObjectType: 'blob' } }] }),
+      });
+    });
+    assert.deepEqual(azureRepository(run).pullRequestFiles('acme/web/app', 22), ['a.ts', 'b.ts']);
+    assert.equal(calls.filter((c) => c.url.includes('/changes')).length, 2);
+  });
+
+  // 3. pullRequest() returns DRAFT for draft, BLOCKED for CHANGES_REQUESTED, and BLOCKED when a PR check fails
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const draftRun = makeFakeRun(() => respond(fixture('repo-pr.json'), { body: { ...fixture('repo-pr.json').body, isDraft: true } })).run;
+    assert.equal(azureRepository(draftRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'DRAFT');
+
+    const rejectedRun = makeFakeRun(() => respond(fixture('repo-pr.json'), {
+      body: { ...fixture('repo-pr.json').body, reviewers: [{ id: 'u2', uniqueName: 'bob@example.com', vote: -10, isContainer: false }] },
+    })).run;
+    assert.equal(azureRepository(rejectedRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'BLOCKED');
+
+    const redCheckRun = makeFakeRun((req) => {
+      if (req.url.includes('/statuses')) return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ state: 'failed', context: { name: 'ci' } }] }) });
+      if (req.url.includes('/policy/evaluations')) return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [] }) });
+      return respond(fixture('repo-pr.json'));
+    }).run;
+    assert.equal(azureRepository(redCheckRun).pullRequest('acme/web/app', 22).mergeStateStatus, 'BLOCKED');
+  });
+
+  // 4. Numeric commentType 3 (system) filtered out; PR validation build matches triggerInfo['pr.sourceSha']; fork repo.id rejected
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const { run } = makeFakeRun((req) => {
+      if (req.url.includes('/threads')) {
+        return JSON.stringify({
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            value: [{ id: 201, status: 'active', isDeleted: false, comments: [{ id: 1, content: 'Bob voted 10', commentType: 3, author: { uniqueName: 'sys' } }] }],
+          }),
+        });
+      }
+      if (req.url.includes('/_apis/git/repositories/app?')) return respond(fixture('repo-repo.json'));
+      if (req.url.includes('/build/builds/502')) {
+        return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ id: 502, repository: { id: 'other-fork-guid', name: 'app', type: 'TfsGit' } }) });
+      }
+      if (req.url.includes('/build/builds?')) {
+        return JSON.stringify({
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            value: [{ id: 501, status: 'completed', result: 'failed', reason: 'pullRequest', sourceVersion: MERGE_SHA, triggerInfo: { 'pr.sourceSha': HEAD_SHA }, repository: { id: fixture('repo-repo.json').body.id, name: 'app', type: 'TfsGit' } }],
+          }),
+        });
+      }
+      throw new Error(`Unexpected: ${req.url}`);
+    });
+    const on = azureRepository(run);
+    assert.deepEqual(on.unresolvedThreads('acme/web/app', 22), []);
+    assert.deepEqual(on.reviewComments('acme/web/app', 22, false), []);
+    const runs = on.headRuns('acme/web/app', HEAD_SHA);
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].headSha, HEAD_SHA);
+    assert.equal(on.runHeadRepository('acme/web/app', 502), '');
+  });
+
+  // 5. openPullRequestList fetches /labels when list endpoint omits labels; defaultBranch pins file reads to headOid
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const { run, calls } = makeFakeRun((req) => {
+      if (req.url.includes('/pullrequests?')) {
+        const prNoLabels = { ...fixture('repo-pulls.json').body.value[0] };
+        delete prNoLabels.labels;
+        return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [prNoLabels] }) });
+      }
+      if (req.url.includes('/pullrequests/22/labels')) return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ value: [{ name: 'cl:needs-owner', active: true }] }) });
+      if (req.url.includes('/statuses')) return respond(fixture('repo-statuses.json'));
+      if (req.url.includes('/policy/evaluations')) return respond(fixture('repo-policy-evals.json'));
+      if (req.url.includes('/iterations?')) return respond(fixture('repo-pr-iterations.json'));
+      if (req.url.includes('/changes')) return respond(fixture('repo-pr-changes.json'));
+      if (req.url.includes('/_apis/git/repositories/app?')) return respond(fixture('repo-repo.json'));
+      if (req.url.includes('/refs')) return respond(fixture('repo-refs.json'));
+      if (req.url.includes('/commits?')) return respond(fixture('repo-commits.json'));
+      if (req.url.includes('/items?')) return respond(fixture('repo-raw.json'));
+      throw new Error(`Unexpected: ${req.url}`);
+    });
+    const on = azureRepository(run);
+    const listed = on.openPullRequestList('acme/web/app', 5);
+    assert.deepEqual(listed[0].labels, [{ name: 'cl:needs-owner' }]);
+    on.defaultBranch('acme/web/app', ['cedarloom.json']);
+    const itemCall = calls.find((c) => c.url.includes('/items?'));
+    assert.match(itemCall.url, new RegExp(`versionDescriptor\\.version=${BASE_SHA}&versionDescriptor\\.versionType=commit`));
+  });
+
+  // 6. ownerRepositories with org in AZURE_DEVOPS_ORG_URL keeps org prefix; percent-encoded Server collection does not double-encode
+  withEnv({ AZURE_DEVOPS_ORG_URL: 'https://dev.azure.com/acme' }, () => {
+    const { run } = makeFakeRun((req) => {
+      if (req.url.includes('/_apis/projects')) return respond(fixture('repo-projects.json'));
+      return respond(fixture('repo-repos.json'));
+    });
+    assert.equal(azureRepository(run).ownerRepositories('acme')[0].nameWithOwner, 'acme/web/app');
+  });
+
+  withEnv({ AZURE_DEVOPS_ORG_URL: 'https://tfs.example.com/My%20Collection' }, () => {
+    assert.equal(azureLinks.cloneUrl('web/app'), 'https://tfs.example.com/My%20Collection/web/_git/app');
+    assert.equal(azureLinks.parseRepository('https://tfs.example.com/My%20Collection/web/_git/app'), 'web/app');
+  });
 });
