@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -21,8 +22,7 @@ const clone = (name) => {
   initRepo(path)('remote', 'add', 'origin', `https://github.com/o/${name}.git`);
   return path;
 };
-const provider = join(root, 'provider.mjs');
-writeFileSync(provider, `const args = process.argv.slice(2);
+const provider = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);

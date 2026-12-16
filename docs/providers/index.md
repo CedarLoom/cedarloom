@@ -27,7 +27,7 @@ The other capabilities:
 |---|---|---|
 | agent | `claude`, `codex`, `antigravity`; `opencode` for interactive sessions only | `agents` and the model roles ([Model map](../plugins/index.md#model-map)) |
 | accounts | `cswap`, `signed-in` | `accounts` ([Accounts providers](accounts.md)) |
-| session | `plain`, `terminal`, `orca` or a command of your own | `session` ([Session providers](session.md)) |
+| session | `plain`, `terminal`, `orca` or `<extension id>/<provider>` from an approved extension | `session` ([Session providers](session.md)) |
 | sandbox | `none`, `srt` | `sandbox` ([Sandbox](sandbox.md)) |
 | notify | `desktop`, `ntfy`, `command` | `notify` ([Config](../watcher/config.md#keys)) |
 

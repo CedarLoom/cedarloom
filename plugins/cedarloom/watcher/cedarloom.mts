@@ -18,6 +18,7 @@ import { jobContainers, program, readJob, removeContainers, RESULT, running as w
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { pickAccount, type AccountProviderName, type PickedAccount } from '../providers/accounts/contract.mts';
 import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
+import { isExtensionProvider } from '../extensions/manifest.mts';
 import { parseCapabilities, PROVIDERS, type Capabilities, type SessionLink } from '../providers/session/run.mts';
 import type { Kept as Refused } from '../providers/session/salvage.mts';
 import type { LabelHistory, Post } from '../providers/issues/contract.mts';
@@ -368,9 +369,10 @@ export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'age
   const ci = tools.flatMap((r) => r.ci_waits ?? []).filter(([from]) => Date.parse(from) >= runStart(job)).map(([from, to]) => ({ from, to }));
   return { tokens: tokensOf(scan.tokens), sessions, calls, ci };
 }
-// A session provider, model or effort name as stored; one given as a path is stored as other.
+// A model or effort name as stored; anything else becomes other. A session provider keeps built-in and <extension id>/<provider> names.
 const NAME = /^[\w.:@-]{1,100}$/;
 const named = (name: string) => (NAME.test(name) ? name : 'other');
+const namedSession = (name: string) => (NAME.test(name) || isExtensionProvider(name) ? name : 'other');
 // When job exited: the newest write of its Claude Code transcripts since its start (lastWrite), as an ISO time; null without one or
 // unread (logged), on another agent (as stalled reads them), and for one the watcher stopped out of time, whose stop is its exit.
 function exitOf(job: Job): string | null {
@@ -393,7 +395,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Sta
   const { ci, ...used } = spent(job);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
-  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: named(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
+  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
@@ -442,7 +444,7 @@ function provider(name: string, ...args: string[]) {
 }
 
 // A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
-// built for them and the package cache volumes that they removed, and those they kept; a provider of your own may leave out stopped,
+// built for them and the package cache volumes that they removed, and those they kept; an extension session provider may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.
 type Removed = { stopped?: string[]; removed: string[]; images?: string[]; volumes?: string[]; kept: string[] };
 type Cleaned = { removed: boolean; reason?: string; salvaged?: string; containers?: Removed };
@@ -4068,7 +4070,7 @@ const configDirs = () => {
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep'; reason: string };
 
 // The cleanup's verdict on each job folder it covers (cleanup), changing nothing: each jobs.json job, then each job folder of
-// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; a provider of your own, whose
+// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; an extension session provider, whose
 // cleanup may not know that flag, is not asked.
 function cleanPlan(): CleanRow[] {
   const now = Date.now(), day = 24 * HOUR;
@@ -4082,7 +4084,7 @@ function cleanPlan(): CleanRow[] {
   for (const job of jobs.filter((j) => !j.continued)) {
     const row = (bytes: number | null, verdict: CleanRow['verdict'], reason: string) => rows.push({ job: job.job, repo: job.repo, pr: job.pr ?? null, age: Math.floor((now - Date.parse(job.started)) / day), bytes, verdict, reason });
     try {
-      if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: a session provider of your own'); continue; }
+      if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: an extension session provider'); continue; }
       const { daysKept: days } = loader(['--repo', job.repo]);
       const s = provider(job.sessionProvider, 'status', job.job) as Status;
       const bytes = size(s.worktree);

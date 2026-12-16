@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { capsOf, stallOf } from '../watcher/metrics.mts';
 
@@ -25,8 +26,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer, a job p... at its prompt without a
 // result file, which nudge nudges, and a job x... ended at its usage limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
 const providerCalls = join(root, 'provider.log');
-const providerScript = join(root, 'provider.mjs');
-writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
+const providerScript = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 appendFileSync(${JSON.stringify(providerCalls)}, args.join(' ') + '\\n');

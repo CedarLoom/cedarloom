@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -913,6 +913,56 @@ test('ext run refuses unapproved', async (t) => {
   git(extDir, 'config', '--unset', 'core.worktree');
   writeFileSync(scriptPath, origScript);
   chmodSync(scriptPath, 0o755);
+
+  // 7b. .git/objects/info/alternates, symlinked .git/objects and .git/objects/info, .git/commondir, and symlinked store fail closed without running.
+  const altFile = join(extDir, '.git', 'objects', 'info', 'alternates');
+  mkdirSync(join(extDir, '.git', 'objects', 'info'), { recursive: true });
+  writeFileSync(altFile, '/tmp/other\n');
+  const altRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(altRes.status, 1);
+  assert.match(altRes.stderr, /alternates file is not allowed/);
+  assert.equal(existsSync(marker), false);
+  rmSync(altFile);
+
+  const infoDir = join(extDir, '.git', 'objects', 'info');
+  const infoBackup = join(root, 'objects-info-backup');
+  renameSync(infoDir, infoBackup);
+  symlinkSync(infoBackup, infoDir);
+  const symInfoRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(symInfoRes.status, 1);
+  assert.match(symInfoRes.stderr, /\.git\/objects\/info.*must be a directory, not a symbolic link/);
+  assert.equal(existsSync(marker), false);
+  rmSync(infoDir);
+  renameSync(infoBackup, infoDir);
+
+  const objectsDir = join(extDir, '.git', 'objects');
+  const objectsBackup = join(root, 'objects-backup');
+  renameSync(objectsDir, objectsBackup);
+  symlinkSync(objectsBackup, objectsDir);
+  const symObjectsRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(symObjectsRes.status, 1);
+  assert.match(symObjectsRes.stderr, /\.git\/objects.*must be a directory, not a symbolic link/);
+  assert.equal(existsSync(marker), false);
+  rmSync(objectsDir);
+  renameSync(objectsBackup, objectsDir);
+
+  const otherGit = join(root, 'other-git-run');
+  initRepo(otherGit);
+  const commonFile = join(extDir, '.git', 'commondir');
+  writeFileSync(commonFile, `${join(otherGit, '.git')}\n`);
+  const commonRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(commonRes.status, 1);
+  assert.match(commonRes.stderr, /git directory or worktree does not match/);
+  assert.equal(existsSync(marker), false);
+  rmSync(commonFile);
+
+  const { env: linkStoreEnv, store: linkStore } = makeEnv(join(root, 'state-run-link-store'));
+  mkdirSync(join(linkStore, '..'), { recursive: true });
+  symlinkSync(store, linkStore);
+  const linkStoreRes = await invokeExt(['run', 'sample-ext', 'status'], { env: linkStoreEnv });
+  assert.equal(linkStoreRes.status, 1);
+  assert.match(linkStoreRes.stderr, /must be a directory, not a symbolic link/);
+  assert.equal(existsSync(marker), false);
 
   // 8. Untracked file in store folder fails closed without running.
   writeFileSync(join(extDir, 'extra.txt'), 'untracked\n');

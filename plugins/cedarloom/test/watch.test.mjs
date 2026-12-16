@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
+import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 import { adoptRed, brief, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
@@ -840,14 +841,8 @@ function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
   const clone = join(root, 'r');
   mkdirSync(clone);
   initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
-  const provider = join(root, 'provider.mjs');
   const calls = join(root, 'calls.jsonl');
   writeFileSync(calls, '');
-  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
-const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
-${providerBody}
-`);
   // Install one approved extension declaring an agentPlugin in this test's XDG_STATE_HOME.
   const extStore = join(state, 'cedarloom', 'extensions');
   const extDir = join(extStore, 'helper-ext');
@@ -874,6 +869,11 @@ ${providerBody}
     },
   }));
   const expectedPluginDir = realpathSync(join(extDir, 'plugin'));
+  const provider = installSessionProvider(`import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
+${providerBody}
+`, { id: 'caps-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 2,
     session: provider,
@@ -959,7 +959,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-1' } : { job: args[
   }
 });
 
-test('watcher: provider without capabilities: a provider path that does not answer capabilities fails its starts with a logged reason', () => {
+test('watcher: provider without capabilities: an extension session provider that does not answer capabilities fails its starts with a logged reason', () => {
   const missing = runCapabilitiesPoll({
     issues: [1],
     providerBody: `if (args[0] === 'capabilities') { console.error('unknown subcommand: capabilities'); process.exit(2); }
@@ -992,14 +992,10 @@ test('watcher: session per repository: starts each repository with its watch ent
     initRepo(dir)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
     return dir;
   };
-  const makeProvider = (name) => {
-    const script = join(root, `${name}.mjs`);
-    writeFileSync(script, `const args = process.argv.slice(2);
+  const makeProvider = (name) => installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
-`);
-    return script;
-  };
+`, { id: `repo-${name}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   const defaultProvider = makeProvider('def');
   const ownerProvider = makeProvider('own');
   const repoProvider = makeProvider('rep');
@@ -1088,15 +1084,14 @@ test('watcher: taken task: a job a person took is not stopped, ended or followed
   const clone = join(root, 'r');
   mkdirSync(clone);
   initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
-  const provider = join(root, 'provider.mjs');
   const calls = join(root, 'provider.log');
   const ghCalls = join(root, 'gh.log');
-  writeFileSync(provider, `import { appendFileSync } from 'node:fs';
+  const provider = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
 const result = { pr: 7, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null };
 console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1] === 'a' ? 'done' : 'running', result: args[1] === 'a' ? result : null } : { job: args[1], stopped: true }));
-`);
+`, { id: 'taken-ext', provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([
