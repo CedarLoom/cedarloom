@@ -1,6 +1,6 @@
 # Bench suite files
 
-This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `plugins/cedarloom/bench/bench.mts`, and refuses a suite with a wrong or missing field, naming each.
+This page of [the plugin](index.md) defines the bench suite file: the tasks [the bench](bench.md) runs and the configurations it runs them in. `bench.mts` checks each suite file by these rules, in `suiteOf` of `plugins/cedarloom/bench/bench.mts`, and refuses a suite with a wrong or missing field, naming each wrong suite field and the first wrong field of each configuration and task.
 
 ## File
 
@@ -60,9 +60,9 @@ A task is one change to build in the repository `bench run` runs in.
 | --- | --- | --- |
 | `title` | yes | A text that is not empty. `bench add` writes the issue as `owner/repo#n`. |
 | `prompt` | yes | The task, a text that is not empty. The worker gets it after a fixed preamble. |
-| `successCriteria` | yes | A list of at least one shell command: the task's checks. A run solves the task when each exits 0. |
+| `successCriteria` | yes | A list of at least one shell command: the task's checks. A run solves the task when each exits 0. Before the first run, the bench refuses the suite when a task's checks all pass at its start, as a run would measure nothing. |
 | `startingRepoRefs` | yes | A list of one commit of the repository: each run starts there. |
-| `mergeRef` | no | The commit that solved the task. The task's checks must fail at its start and pass at its `mergeRef`. |
-| `referencePaths` | no, and only with `mergeRef` | A list of file paths in the repository: relative, with `/` between parts, none empty, `.`, `..` or `.git`. Each is copied from `mergeRef` over a run's clone before its checks, so those files grade it. |
+| `mergeRef` | no | The commit that solved the task. The task's checks must pass there. |
+| `referencePaths` | no, and only with `mergeRef` | A list of file paths in the repository: relative, with `/` between parts, none empty, `.`, `..` or `.git` in any case, and no `\`. Each is copied from `mergeRef` over a run's clone before its checks, so those files grade it. |
 | `tags` | no | A list of texts. A task tagged `split:heldout` is in the held-out split, any other in `dev`. |
 | `repo` | no | The task's `owner/repo`; without it, the `owner/repo` of a `title` `owner/repo#n`. `bench run` refuses a task of another repository than the one it runs in. |

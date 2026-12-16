@@ -10,6 +10,8 @@ The other plugin pages state each hook with its settings and limits:
 - [Bench](bench.md): the bench, its report and suites from finished tasks.
 - [Claude Code settings](claude-code.md): how to switch CedarLoom off per project, and Code Mode.
 
+The file formats CedarLoom reads: [Scorer files](scorers.md) for rubric scores and [Bench suite files](suites.md) for the bench.
+
 To install CedarLoom, start with [Get started](../../README.md); for the commands you type, see [Skills](../skills.md).
 
 Every hook runs `node`, so Node.js must be on the PATH, in a version the [README](../../README.md#requirements) names. Codex, Antigravity and OpenCode run the same hook scripts ([Agents](#agents)).
