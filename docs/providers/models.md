@@ -27,7 +27,7 @@ Every model also runs on `openai-compatible`, your own endpoint, under its Huggi
 
 ## Routes
 
-A pick tries the routes in this order and takes the first that is configured, serves the model and answers. It asks `GET <base URL>/models` with the key, within 5 seconds: an answer of 401 or 403, or none, leaves the route out, and `openai-compatible` must also list the model.
+A pick tries the routes in this order and takes the first that is configured, serves the model and takes the key now. It asks each configured route once, all in parallel, within 5 seconds: `GET <base URL>/models` with the key, and on OpenRouter, whose model list answers without a key, `GET <base URL>/key`. An answer other than 2xx, such as a refused key, a rate limit or an outage, or none leaves the route out, and `openai-compatible` must also list the model.
 
 | Provider | OpenCode provider id | Enable it with | Base URL |
 |---|---|---|---|
@@ -42,9 +42,8 @@ A pick tries the routes in this order and takes the first that is configured, se
 
 ## Enable a provider
 
-1. Set the provider's key variable in the environment OpenCode and CedarLoom start in, such as `export OPENROUTER_API_KEY=...` in your shell profile. OpenCode reads the same variable for its own catalog provider of that id.
-2. Add `opencode` to the user config's `agents`, so a grade names its open models: `cedarloom config set agents '["claude","opencode"]'`.
-3. For your own endpoint, serve each model under its Hugging Face repo id, which vLLM does by default, and add the provider to OpenCode's config, `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
+1. Set the provider's key variable in the environment OpenCode starts in, such as `export OPENROUTER_API_KEY=...` in your shell profile. OpenCode reads the same variable for its own catalog provider of that id.
+2. For your own endpoint, serve each model under its Hugging Face repo id, which vLLM does by default, and add the provider to OpenCode's config, `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
 
 ```json
 {
@@ -59,7 +58,7 @@ A pick tries the routes in this order and takes the first that is configured, se
 }
 ```
 
-The session's model line then names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
+Each OpenCode session then searches the routes once when it starts, and its model line names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
 
 ## Sources
 

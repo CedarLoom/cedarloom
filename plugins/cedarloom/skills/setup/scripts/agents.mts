@@ -122,7 +122,7 @@ function main() {
     else if (missing.length) notProposed.push(`${agent} (lists no model ${missing.join(', ')} of its grade rows; set grades.${agent} in the user config)`);
     else proposable.push(agent);
   }
-  if (selected.includes('opencode') && program('opencode') && !(config.agents as string[]).includes('opencode')) notProposed.push('opencode (no model list read; add it to agents in the user config to run the open models of its grades)');
+  if (selected.includes('opencode') && program('opencode') && !(config.agents as string[]).includes('opencode')) notProposed.push('opencode (no model list read; its sessions run the open models of each grade where a model provider is configured)');
   // The current agents stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
   const agents = [...config.agents.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.agents as string[]).includes(h))];
   for (const h of config.agents) if (!agents.includes(h)) notProposed.push(`${h} (leaves agents: not selected, or its list does not hold its grade rows)`);

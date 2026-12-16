@@ -468,8 +468,9 @@ function gradeTable(defaults: Grades, user: unknown): Grades {
   return table;
 }
 
-// The candidates a grade names: its row on each agent, in the order of agents; on OpenCode, each open model of its list.
-const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.flatMap((agent) => [table[agent]?.[grade] ?? []].flat().map((row) => ({ ...row, agent })));
+// The candidates a grade names: its row on each agent, in the order of agents. OpenCode's grade names none: a session there runs the
+// open model a route takes when it starts (rowOn).
+const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.flatMap((agent) => (agent === 'opencode' ? [] : [{ ...(table[agent]?.[grade] as Row), agent }]));
 
 // The candidate a grade runs on agent: its row there; on OpenCode, the first open model of its list that a route takes now (routes), as
 // that route's OpenCode model. undefined where the agent has no row, or no open model of the grade has a route: a pick treats an
@@ -1546,13 +1547,9 @@ export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | u
 // reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
 export function modelLine(result: Omit<Facts, 'trustedAuthors' | 'reviewBots' | 'flow'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = (agents) => readAccounts(agents, accountsMap(result.accounts)), routes: Routes = openRoutes): string {
   const fallback = defaultModel(agent);
-  // Each open model's route is found once for all roles.
-  const found = new Map<string, string | null>();
-  const routed: Routes = (models) => {
-    const missing = models.filter((m) => !found.has(m));
-    if (missing.length) for (const [m, route] of Object.entries(routes(missing))) found.set(m, route);
-    return Object.fromEntries(models.map((m) => [m, found.get(m) ?? null]));
-  };
+  // The routes of every open model of the grade table, found in one search for all roles at their first use.
+  let found: Record<string, string | null> | undefined;
+  const routed: Routes = () => (found ??= routes([...new Set(GRADES.flatMap((g) => (result.grades.opencode?.[g] ?? []).map((r) => r.model)))]));
   // A role's model on agent, without reading usage: a grade's row there (rowOn), else a list's first candidate there.
   const onAgent = (r: Role) => {
     const c = r.grade === undefined ? r.candidates.find((c) => c.agent === agent) : rowOn(result.grades, agent, r.grade, routed);

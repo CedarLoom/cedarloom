@@ -7,8 +7,8 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { routes, type Env } from './contract.mts';
 
-// The whole search, run as its own process, ends within ROUTES_MS: the routes answer in parallel within 5 s each.
-const ROUTES_MS = 15_000;
+// The whole search, run as its own process, ends within ROUTES_MS: the routes answer in parallel within 5 s.
+const ROUTES_MS = 10_000;
 const SELF = fileURLToPath(import.meta.url);
 
 // routes() for a synchronous caller, in a process of its own. Never throws: a failed search leaves every model without a route.

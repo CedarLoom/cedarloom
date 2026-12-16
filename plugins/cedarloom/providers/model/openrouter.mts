@@ -1,4 +1,5 @@
-// The OpenRouter model provider: the default route to the hosted open models (https://openrouter.ai/docs/quickstart).
+// The OpenRouter model provider: the default route to the hosted open models (https://openrouter.ai/docs/quickstart). Its /models
+// answers without a key, so the probe asks /key, which refuses a bad one.
 import { hosted } from './hosted.mts';
 
 export const openrouter = hosted('openrouter', 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1', {
@@ -15,4 +16,4 @@ export const openrouter = hosted('openrouter', 'OPENROUTER_API_KEY', 'https://op
   'Qwen/Qwen3-Coder-Next': 'qwen/qwen3-coder-next',
   'Qwen/Qwen4-35B-A3B': 'qwen/qwen4-35b-a3b',
   'openai/gpt-oss-20b': 'openai/gpt-oss-20b',
-});
+}, '/key');

@@ -2,5 +2,5 @@
 // reads too. It is no provider of the contract itself.
 import type { ModelProvider } from './contract.mts';
 
-export const hosted = (name: string, key: string, baseUrl: string, ids: Record<string, string>): ModelProvider =>
-  ({ name, experimental: true, endpoint: (env) => (env[key] ? { baseUrl, key: env[key] } : null), ids });
+export const hosted = (name: string, key: string, baseUrl: string, ids: Record<string, string>, probe?: string): ModelProvider =>
+  ({ name, endpoint: (env) => (env[key] ? { baseUrl, key: env[key] } : null), ids, ...(probe ? { probe } : {}) });
