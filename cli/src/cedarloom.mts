@@ -62,6 +62,9 @@ export const USAGE = `usage: cedarloom <command>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
+  take <owner/repo#n>              take a task's running job from the watcher: from its next poll until release it holds the job's
+                                   slot and does not stop, follow up, continue or merge it
+  release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
@@ -151,6 +154,7 @@ export type Command =
   | { name: 'list'; json: boolean }
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
+  | { name: 'take' | 'release'; task: string }
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
@@ -242,6 +246,10 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
+    case 'take': case 'release':
+      count(2);
+      if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
+      return { name: first, task: second };
     case 'ready':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
@@ -488,7 +496,7 @@ function configSet(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
@@ -1007,7 +1015,7 @@ async function liveCounts(print: boolean): Promise<Counts> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running' || j.status === 'taken').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
@@ -1183,6 +1191,14 @@ function cap(task: string, value: string) {
   wake();
 }
 
+// Takes a task's running job from the watcher, or hands it back, through the watcher's take and release (taken.json), and wakes the
+// watcher so its next poll holds the job or goes on with it.
+function take(verb: 'take' | 'release', task: string) {
+  const out = watcher<{ task: string; job?: string; taken?: string; released?: true }>(verb, task);
+  console.log(out.released ? `${task}: released, the watcher goes on with it from its next poll` : `${task}: job ${out.job} taken at ${out.taken}, held from the watcher's next poll until \`cedarloom release ${task}\``);
+  wake();
+}
+
 // Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
@@ -1229,15 +1245,16 @@ function issueNew(repo: string, file: string) {
   console.log(`${repo}#${out.stdout.trim()}`);
 }
 
-// The jobs an update keeps running: a worker or scheduled run that runs, is paused or waits for an answer.
-export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you' || j.status === 'paused');
+// The jobs an update keeps running: a worker or scheduled run that runs, is paused, waits for an answer or was taken by a person.
+export const inProgress = (jobs: Job[]) => jobs.filter((j) => ['running', 'needs-you', 'paused', 'taken'].includes(j.status));
 
 function stop() {
-  const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; leftover?: string }>('stop');
+  const s = watcher<{ watcher: string; service?: string; workers: { stopped?: boolean }[]; notStopped: { job: string; repo: string; pr?: number; message: string }[]; kept: { job: string; repo: string; pr?: number }[]; leftover?: string }>('stop');
   console.log(`watcher: ${s.watcher}; workers stopped: ${s.workers.filter((w) => w.stopped).length}`);
   if (s.service) console.log(`service ${s.service}`);
   if (s.leftover) console.log(s.leftover);
   for (const n of s.notStopped) console.log(`not stopped: ${n.repo}${n.pr === undefined ? '' : `#${n.pr}`} worker ${n.job}: ${n.message}`);
+  for (const k of s.kept) console.log(`kept running, taken: ${k.repo}${k.pr === undefined ? '' : `#${k.pr}`} worker ${k.job}`);
 }
 
 function start(debug: boolean) {
@@ -3257,6 +3274,7 @@ async function main(c: Command) {
     case 'list': return list(c.json);
     case 'resources': return resources(c.json, c.since);
     case 'cap': return cap(c.task, c.value);
+    case 'take': case 'release': return take(c.name, c.task);
     case 'ready': return ready(c.issue);
     case 'issue new': return issueNew(c.repo, c.file);
     case 'logs': return logs(c.follow, c.lines);

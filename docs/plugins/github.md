@@ -177,7 +177,7 @@ node plugins/cedarloom/skills/workflow/scripts/stale.mts <owner/repo#n>
 
 ## Untrusted input
 
-The [watcher](../watcher/index.md) passes workers only issue and pull request text by trusted authors: the repository owner, the config's `trustedAuthors`, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.
+The [watcher](../watcher/index.md) passes workers only issue and pull request text by trusted authors: the repository owner, the config's `trustedAuthors`, on a pull request the review bots of `reviewBots.logins` whose findings follow-ups fix, and members or collaborators with `admin` or `write` on the [permission endpoint](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user); a failed lookup passes nothing.
 
 | Text | How it reaches an agent |
 |---|---|

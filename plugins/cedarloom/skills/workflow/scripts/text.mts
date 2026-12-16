@@ -3,7 +3,8 @@
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts pr [<fields file> <out file>], in the checkout's root: with a pull request template of the checkout, else of the
 // owner of its GitHub origin, prints where it came from and its sections, or fills each section the fields name by its heading and checks
-// the body as check does; without one, the pr kind.
+// the body as check does; without one, the pr kind. Either way the body needs the five merge risk lines (a Merge risk section the
+// template lacks is added, as Done when is) or it is refused.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
 // --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items.
 // Usage: node text.mts ready <file> [--red-first]: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
@@ -18,11 +19,16 @@ import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, re
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
-import { ghProgram, github, githubLinks, runner } from '../../../providers/repository/github.mts';
-import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
+import { hosted, hostProgram, links, runner } from '../../../core/registry.mts';
+import type { RepositoryLinks } from '../../../providers/repository/contract.mts';
+import { CHECK, KIND_CHECKS, KINDS, SIZES, type Field, type Values } from './text-kinds.mts';
+import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
 import { help } from '../../../core/help.mts';
+
+const providersOf = (folder = '.') => resolveConfig({ project: folder, skipProject: true }).providers;
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
 const SAME_WORDS = 6;
@@ -101,7 +107,7 @@ function checkValue(where: string, field: Field, value: unknown, pieces: Piece[]
 
 // The filled text of kind from values, or the problems that keep it from being written; warnings never do.
 // Given its issue's body, a pull request needs one done row per Done when item.
-export function fill(kind: string, values: Values, issue?: string): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
+export function fill(kind: string, values: Values, issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
   const spec = KINDS[kind];
   if (!spec) throw new Error(`unknown kind ${kind}: ${Object.keys(KINDS).join(', ')}`);
   const pieces: Piece[] = [];
@@ -124,7 +130,7 @@ export function fill(kind: string, values: Values, issue?: string): { text: stri
   if (!problems.length) problems.push(...(KIND_CHECKS[kind]?.(values) ?? []), ...(issue === undefined ? [] : doneCount((values['done'] as unknown[] | undefined)?.length ?? 0, issue)));
   const { problems: found, warnings } = lint(pieces);
   problems.push(...found);
-  const text = problems.length ? '' : spec.render(values);
+  const text = problems.length ? '' : spec.render(values, repoLinks.closingLine);
   const count = words(text).length;
   if (spec.words !== undefined && count > spec.words) problems.push(`body: ${count} words, over ${spec.words}`);
   return problems.length ? { text: null, problems, warnings } : { text, problems: [], warnings };
@@ -134,15 +140,18 @@ export function fill(kind: string, values: Values, issue?: string): { text: stri
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
 // A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
 // Given the issue's body, the text's Done when part needs one row per Done when item of the issue.
-export const check = (text: string, template = '', issue?: string) => {
+export const check = (text: string, template = '', issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)) => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
   const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
   const result = lint(body.split(/\n\s*\n/)
     .map((block) => block.split('\n').filter((line) => !/^\s*(\||#{1,6}(\s|$))/.test(line) && !fixed.has(line.trim())).join('\n'))
     .map((value, i) => ({ where: `paragraph ${i + 1}`, value })));
   const empty = /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #\s*$/im;
-  if (empty.test(template) && (empty.test(body) || !/^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\w.-]+\/[\w.-]+#[1-9]\d*|none)\s*$/im.test(body))) {
-    result.problems.push("closing line: write Closes owner/repo#number for the task's issue, or None when it has none");
+  const example = repoLinks.closingLine('owner/repo', 1).replace(/1$/, 'number');
+  const providerClosed = repoLinks.closingLine('__R__', 0).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('__R__', '[\\w.-]+/[\\w.-]+').replace('0', '[1-9]\\d*');
+  const closed = new RegExp(`^\\s*(?:${providerClosed}|(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\\w.-]+/[\\w.-]+#[1-9]\\d*|none)\\s*$`, 'im');
+  if (empty.test(template) && (empty.test(body) || !closed.test(body))) {
+    result.problems.push(`closing line: write ${example} for the task's issue, or None when it has none`);
   }
   if (issue !== undefined) result.problems.push(...doneCount(doneItems(text).length, issue));
   return result;
@@ -170,8 +179,6 @@ const doneCount = (rows: number, issue: string) => {
   return rows === items ? [] : [`done: ${rows} rows, the issue has ${items} Done when items`];
 };
 
-// The sizes of a ready spec; larger work splits into several issues.
-export const SIZES = ['S', 'M'] as const;
 // A GitHub issue form renders each field as a heading with its value on the lines below it (GitHub Docs, "Syntax for issue forms"),
 // and an optional field left empty as this text: no value.
 const NO_RESPONSE = '_No response_';
@@ -311,7 +318,7 @@ const notFound = (error: unknown) => /HTTP 404/.test(String((error as { stderr?:
 // default in <owner>/.github, read through gh; either in any case of the name, a pull request's in .github/, the root or docs/.
 // A checkout with issue templates of its own and no work.md among them gets none: GitHub then shows no default of the owner.
 // failed: why a read of the owner's templates failed, where one did.
-export function template(kind: 'pr' | 'issue', owner: string | undefined, folder = '.', gh = ghProgram()): { text: string; from: string } | { text: null; note: string; failed?: string } {
+export function template(kind: 'pr' | 'issue', owner: string | undefined, folder = '.', cli?: string): { text: string; from: string } | { text: null; note: string; failed?: string } {
   const name = kind === 'pr' ? 'pull_request_template.md' : 'work.md';
   const places = kind === 'pr' ? ['.github', '', 'docs'] : ['.github/ISSUE_TEMPLATE'];
   const body = (text: string) => (kind === 'issue' ? text.replace(FRONT_MATTER, '') : text);
@@ -321,9 +328,11 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
     if (found) return { text: body(readOwn(folder, place, found)), from: join(place, found) };
   }
   if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
-  if (owner === undefined) return { text: null, note: `the checkout has no GitHub origin to name an owner whose default to read: ${fallback}` };
-  if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github was not read: ${fallback}` };
-  const repository = github(runner({ program: gh, env: () => ({ ...process.env, GH_PROMPT_DISABLED: '1' }), timeout: 30_000, maxBuffer: 1 << 20 }));
+  if (owner === undefined) return { text: null, note: `the checkout has no provider origin to name an owner whose default to read: ${fallback}` };
+  const providers = providersOf(folder);
+  const file = cli === undefined ? hostProgram('repository', providers.repository) : cli;
+  if (!file) return { text: null, note: `the ${providers.repository} CLI is not on PATH, so ${owner}/.github was not read: ${fallback}` };
+  const { repository } = hosted(providers, runner({ program: file, env: () => ({ ...process.env, GH_PROMPT_DISABLED: '1' }), timeout: 30_000, maxBuffer: 1 << 20 }));
   const defaults = `${owner}/.github`;
   try {
     for (const place of places) {
@@ -352,7 +361,7 @@ const originOwner = (folder: string) => {
   if (!git) return undefined;
   try {
     const url = execFileSync(git, ['-C', folder, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-    return githubLinks.parseRepository(url.trim())?.split('/')[0];
+    return links(providersOf(folder).repository).parseRepository(url.trim())?.split('/')[0];
   } catch {
     // No repository, or one without an origin.
     return undefined;
@@ -363,8 +372,8 @@ const FENCE = /^\s*(?:```|~~~)/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
 // The name of a template's text above its first heading, as a section of its own.
 const TOP = '(top)';
-// A section the fields may add where the template lacks it: the done rows.
-const ADDED = 'Done when';
+// The sections the fields may add where the template lacks them, in this order: the done rows and the merge risk lines.
+const ADDED = ['Done when', MERGE_RISK];
 // The sections of a template: the text above its first heading (TOP, line -1), where it holds any, then each heading line outside
 // code; each with the template's text under it and the line that ends it (the next heading).
 export const sections = (template: string) => {
@@ -383,14 +392,14 @@ export const sections = (template: string) => {
 };
 
 // The template with the text of each section that values name (case aside) replaced by its value; a section the values leave out
-// keeps the template's text, where check finds a closing line left empty. A Done when part the template lacks is added at the end;
+// keeps the template's text, where check finds a closing line left empty. An ADDED part the template lacks is added at the end;
 // any other name the template has no section of is a problem.
 export function fillTemplate(template: string, values: Values): { text: string; problems: [] } | { text: null; problems: string[] } {
   const key = (name: string) => name.trim().toLowerCase();
   const parts = sections(template);
   const has = (name: string) => parts.some((part) => key(part.heading) === key(name));
   const problems = Object.entries(values).flatMap(([name, value]) => [
-    ...(has(name) || key(name) === key(ADDED) ? [] : [`${name}: no section of the template, whose sections are ${parts.map((part) => part.heading).join(', ')}`]),
+    ...(has(name) || ADDED.some((added) => key(added) === key(name)) ? [] : [`${name}: no section of the template, whose sections are ${parts.map((part) => part.heading).join(', ')}`]),
     ...(isText(value) ? [] : [`${name}: a text`]),
   ]);
   if (problems.length) return { text: null, problems };
@@ -401,21 +410,25 @@ export function fillTemplate(template: string, values: Values): { text: string; 
     if (value === undefined) return lines.slice(Math.max(part.line, 0), part.end);
     return part.line < 0 ? [value, ''] : [lines[part.line] ?? '', '', value, ''];
   });
-  const added = has(ADDED) ? undefined : given.get(key(ADDED));
-  return { text: [out.join('\n').trimEnd(), added !== undefined && `## ${ADDED}\n\n${added}`].filter(Boolean).join('\n\n') + '\n', problems: [] };
+  const added = ADDED.flatMap((name) => { const value = has(name) ? undefined : given.get(key(name)); return value === undefined ? [] : [`## ${name}\n\n${value}`]; });
+  return { text: [out.join('\n').trimEnd(), ...added].filter(Boolean).join('\n\n') + '\n', problems: [] };
 }
 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
-// checked as check does; without either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
-export function pullRequest(values: Values, issue?: string, folder = '.', gh = ghProgram()): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
-  const found = template('pr', originOwner(folder), folder, gh);
+// checked as check does, with its Merge risk section's five lines (grade.mts mergeRisk), which the watcher grades the merge by; without
+// either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
+export function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
+  const repoLinks = links(providersOf(folder).repository);
+  const found = template('pr', originOwner(folder), folder, cli);
   if (found.text === null) {
     if (found.failed) throw new Error(found.failed);
-    return fill('pr', values, issue);
+    return fill('pr', values, issue, repoLinks);
   }
   const filled = fillTemplate(found.text, values);
   if (filled.text === null) return { text: null, problems: filled.problems, warnings: [], from: found.from };
-  const { problems, warnings } = check(filled.text, found.text, issue);
+  const { problems, warnings } = check(filled.text, found.text, issue, repoLinks);
+  const risk = mergeRisk(filled.text);
+  if ('problem' in risk) problems.push(`${risk.problem}; give the ${MERGE_RISK_FORM}`);
   return { text: problems.length ? null : filled.text, problems, warnings, from: found.from };
 }
 
@@ -459,7 +472,7 @@ if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
     } else if (kind === 'pr' && from === undefined && issue === undefined) {
       const found = template('pr', originOwner('.'));
       if (found.text === null && found.failed) throw new Error(found.failed);
-      const fields = found.text === null ? { words: KINDS['pr']?.words, fields: KINDS['pr']?.fields } : { from: found.from, sections: Object.fromEntries(sections(found.text).map((part) => [part.heading, part.text])) };
+      const fields = found.text === null ? { words: KINDS['pr']?.words, fields: KINDS['pr']?.fields } : { from: found.from, sections: { ...Object.fromEntries(sections(found.text).map((part) => [part.heading, part.text])), ...(sections(found.text).some((part) => part.heading.toLowerCase() === MERGE_RISK.toLowerCase()) ? {} : { [MERGE_RISK]: `added: the ${MERGE_RISK_FORM}` }) } };
       console.log(JSON.stringify(fields, null, 2));
     } else if (kind === 'pr' && from !== undefined && to !== undefined && extra === undefined) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));

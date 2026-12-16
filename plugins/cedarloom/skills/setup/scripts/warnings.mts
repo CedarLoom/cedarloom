@@ -8,15 +8,12 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { programOf } from '../../backlog/scripts/backlog.mts';
 import type { RepositoryProvider, Ruleset } from '../../../providers/repository/contract.mts';
-import { ghProgram, github, runner } from '../../../providers/repository/github.mts';
 import { resolveConfig } from '../../../core/config.mts';
+import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
 import { help } from '../../../core/help.mts';
 
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
 export type Facts = { repo: string; admin: boolean; defaultBranch: string; rulesets: Ruleset[]; stable: boolean; tag?: string | undefined };
-
-// As the GitHub repository provider's REPO_NAME: no . or .. as the repository.
-const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 
 // A ruleset ref pattern as a test: ~ALL, ~DEFAULT_BRANCH, else Ruby's File.fnmatch with FNM_PATHNAME on the full ref, as GitHub's
 // ruleset docs say: no wildcard or [set] matches /, **/ at the start of a folder is zero or more folders, any other ** is *.
@@ -94,27 +91,37 @@ export function gather(repo: string, tag: string | undefined, repository: Reposi
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)) && !help(import.meta.url, process.argv.slice(2))) {
   const [repo, tag, ...rest] = process.argv.slice(2);
-  const program = ghProgram();
-  if (!repo || !REPO.test(repo) || rest.length || !program) {
-    console.error(program ? 'usage: node warnings.mts <owner/repo> [<release tag>]' : 'gh is not in an absolute folder of PATH');
+  if (!repo || !REPO_NAME.test(repo) || rest.length) {
+    console.error('usage: node warnings.mts <owner/repo> [<release tag>]');
     process.exitCode = 2;
   } else {
-    const { facts, failed } = gather(repo, tag, github(runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })));
     const hosts: string[] = [];
-    try { hosts.push(...providerWarnings(resolveConfig({ project: null, repo }))); } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
-    const machine: string[] = [];
-    // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
-    const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
-    if (podman) {
-      const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
-      try {
-        // Rosetta applies to applehv machines only; no such machine: nothing to check.
-        const names = ((run(['list', '--format', 'json']) ?? []) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
-        if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
-      } catch (e) {
-        machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
+    let providers = { repository: 'github', issues: 'github' };
+    try {
+      const config = resolveConfig({ project: null, repo });
+      providers = config.providers;
+      hosts.push(...providerWarnings(config));
+    } catch (e) { hosts.push(`Could not read the providers of ${repo} (${firstLine(e)}): run cedarloom config show.`); }
+    const program = hostProgram('repository', providers.repository);
+    if (!program) {
+      console.error(`${providers.repository} CLI is not in an absolute folder of PATH`);
+      process.exitCode = 2;
+    } else {
+      const { facts, failed } = gather(repo, tag, hosted(providers, runner({ program, timeout: 60_000, maxBuffer: 1 << 20 })).repository);
+      const machine: string[] = [];
+      // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
+      const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;
+      if (podman) {
+        const run = (args: string[]) => JSON.parse(execFileSync(podman, ['machine', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' }));
+        try {
+          // Rosetta applies to applehv machines only; no such machine: nothing to check.
+          const names = ((run(['list', '--format', 'json']) ?? []) as { Name: string; VMType?: string }[]).filter((m) => m.VMType === 'applehv').map((m) => m.Name);
+          if (names.length) machine.push(...rosettaWarnings(run(['inspect', ...names]) as Machine[]));
+        } catch (e) {
+          machine.push(`Could not read the Podman machines (${firstLine(e)}): check that they run with Rosetta.`);
+        }
       }
+      for (const line of [...failed, ...warnings(facts), ...hosts, ...machine]) console.log(line);
     }
-    for (const line of [...failed, ...warnings(facts), ...hosts, ...machine]) console.log(line);
   }
 }

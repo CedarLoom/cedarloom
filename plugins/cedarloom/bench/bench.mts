@@ -27,7 +27,8 @@ import { accountHash } from '../monitor/account.mts';
 import { judgeOf, runChild, type Candidate, type Judge } from '../monitor/score.mts';
 import { agent, runs, WORKERS, workerOf, type Worker, type WorkerAgent } from '../providers/agent/contract.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
-import { github, REPO_NAME, runner } from '../providers/repository/github.mts';
+import { hosted, REPO_NAME, runner } from '../core/registry.mts';
+import type { SolvedIssue } from '../providers/issues/contract.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
@@ -917,10 +918,7 @@ function writeSuite(file: string, doc: Doc, fresh = false) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
-type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
-type Issue = { title: string; body: string; closedByPullRequestsReferences: { nodes: Pr[] } };
-const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } changedFiles files(first: 100) { nodes { path changeType } } } }';
-// The pull request files bench add reads, at most: GitHub gives 100 to a page.
+// The pull request files bench add reads, at most: the provider gives 100 to a page.
 const FILES = 100;
 // A test file: one in a test, tests, __tests__, spec or specs folder, test_*, or *.test.*, *.spec.*, *_test.* and the like.
 const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|specs?)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$/i;
@@ -931,46 +929,23 @@ const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 // commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
 // added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's), its
 // Size and its split. Throws each reason it cannot be one.
-function taskOf(ref: string, issue: Issue): Task {
+function taskOf(ref: string, issue: SolvedIssue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
   const repo = ref.split('#')[0]!.toLowerCase();
-  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged && p.mergeCommit !== null && p.baseRepository?.nameWithOwner.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
+  const pr = issue.closedBy.filter((p) => p.merged && p.mergeCommit !== null && p.baseRepository?.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
   const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(pr ? [] : ['no merged pull request closes it']), ...(pr && pr.changedFiles > FILES ? [`its pull request changes ${pr.changedFiles} files, more than the ${FILES} bench add reads`] : [])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!.oid, referencePaths: (pr.files?.nodes ?? []).filter((f) => f.changeType !== 'DELETED' && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `split:${splitOf(ref)}`] };
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `split:${splitOf(ref)}`] };
 }
 
-// The issues of repo by number, 50 to a GitHub GraphQL call, each one GitHub returns (not a deleted or transferred one, nor a pull
-// request), and the repository's name as GitHub writes it.
-function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<number, Issue> } {
-  const [owner = '', name = ''] = repo.split('/');
-  const found = new Map<number, Issue>();
-  // gh's stderr of the last call, which names why a call that ended with 0 printed no repository.
-  let said = '';
-  const reader = github(runner({ maxBuffer: 2 ** 30, stderrOf: (text) => { said = text; } }));
-  let full = repo;
-  for (let i = 0; i < numbers.length; i += 50) {
-    const part = numbers.slice(i, i + 50);
-    const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${ISSUE_FIELDS} }`).join(' ')} } }`;
-    // gh exits 1 when an alias fails and still prints the rest: that issue is left out.
-    let out = '', failed = 'exit status 0';
-    said = '';
-    try { out = reader.graphql(query, { owner, name }); } catch (e) {
-      const error = e as Error & { stdout?: string; status?: number | null };
-      out = error.stdout ?? '';
-      failed = typeof error.status === 'number' ? `exit status ${error.status}` : error.message.split('\n')[0] ?? '';
-    }
-    let data: unknown = null;
-    try { data = (JSON.parse(out) as Doc)['data']; } catch { /* no JSON: the error below */ }
-    const repository = isObject(data) ? data['repository'] : null;
-    if (!isObject(repository)) throw new Error(`gh api graphql: ${repo}: ${escaped(said.split('\n')[0] || failed)}`);
-    full = String(repository['nameWithOwner']);
-    for (const n of part) if (isObject(repository[`i${n}`])) found.set(n, repository[`i${n}`] as Issue);
-  }
-  return { name: full, found };
+// The issues of repo by number that the issue provider returns (not deleted, transferred or a pull request), and repo's canonical name.
+function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<number, SolvedIssue> } {
+  const providers = resolveConfig({ project: null, repo, skipProject: true }).providers;
+  const { repo: name, issues: found } = hosted(providers, runner({ maxBuffer: 2 ** 30 })).issues.solved(repo, numbers);
+  return { name, found };
 }
 
 // The configurations of a new suite, in the full harness: on each agent that runs a worker in workerPermissionMode, the build role's

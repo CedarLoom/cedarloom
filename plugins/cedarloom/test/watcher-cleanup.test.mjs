@@ -187,18 +187,19 @@ test('watcher cleanup: ended job frees disk: a finished worker loses its ignored
   const all = present();
   const gone = [join(wt, '.venv'), join(wt, 'node_modules'), join(wt, 'packages', 'p', 'dist')];
 
-  assert.deepEqual(pruneDependencies(job, 'running', wt, hookFreeGit(wt), []).removed, []);
-  assert.deepEqual(pruneDependencies(job, 'done', wt, hookFreeGit(wt), [join(wt, 'node_modules', 'a', 'f')]).removed, []);
-  assert.deepEqual(pruneDependencies(job, 'done', wt, hookFreeGit(wt), [], false).removed.map((r) => r.path).sort(), gone);
-  assert.throws(() => pruneDependencies(job, 'done', repo, hookFreeGit(repo), []), /linked worktree/);
-  // A sandboxed job's own clone, which borrows the clone's objects, is pruned as a linked worktree is.
+  assert.deepEqual(pruneDependencies(job, 'running', wt, 'none', repo, hookFreeGit(wt), []).removed, []);
+  assert.deepEqual(pruneDependencies(job, 'done', wt, 'none', repo, hookFreeGit(wt), [join(wt, 'node_modules', 'a', 'f')]).removed, []);
+  assert.deepEqual(pruneDependencies(job, 'done', wt, 'none', repo, hookFreeGit(wt), [], false).removed.map((r) => r.path).sort(), gone);
+  // The user's own clone, which a status of a sandboxed job may name too: as its repository, a subfolder of it, or with none.
+  for (const [sandbox, from] of [['none', repo], ['srt', repo], ['srt', join(repo, 'build')], ['srt', undefined]]) assert.throws(() => pruneDependencies(job, 'done', repo, sandbox, from, hookFreeGit(repo), []), /linked worktree/, `${sandbox} ${from}`);
+  // A sandboxed job's own clone, a repository of its own as prepareJob makes it, is pruned as a linked worktree is.
   const own = join(root, 'own');
-  git('clone', '-q', '--shared', repo, own);
+  git('clone', '-q', '--no-local', repo, own);
   fill(join(own, 'node_modules', 'a'));
-  assert.deepEqual(pruneDependencies(job, 'done', own, hookFreeGit(own), [], false).removed.map((r) => r.path), [join(own, 'node_modules')]);
+  assert.deepEqual(pruneDependencies(job, 'done', own, 'srt', join(repo, 'build'), hookFreeGit(own), [], false).removed.map((r) => r.path), [join(own, 'node_modules')]);
   assert.deepEqual(present(), all);
 
-  const out = pruneDependencies(job, 'done', wt, hookFreeGit(wt), []);
+  const out = pruneDependencies(job, 'done', wt, 'none', repo, hookFreeGit(wt), []);
   assert.deepEqual(out.removed.map((r) => r.path).sort(), gone);
   assert.ok(out.removed.every((r) => r.bytes >= 10_000));
   assert.deepEqual(present(), ['build/tracked.txt', 'build/gen.o', 'dist-repo/dist/.git', '.turbo', 'outside/f', 'packages/dist', 'tools/.venv']);

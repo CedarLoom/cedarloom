@@ -18,13 +18,17 @@ The required checks:
 
 ### Checks
 
-`checks.yml` runs `checks-core`, `plugin-checks`, `plugin-tests` and `cli` in parallel; the job `checks` gates all four.
+`checks.yml` runs `checks-core`, `plugin-checks`, `plugin-tests`, `cli` and `srt-linux` in parallel; the job `checks` gates all five.
 
 `.github/scripts/check.mjs` holds the steps of `checks-core` that need no container, the plugin tests and the CLI tests, in three groups: `core`, `plugin` and `cli`. Each of the three jobs runs its group with `--only <group>`; `--only` runs the group even when `--changed` finds no change in its area. Locally, `node .github/scripts/check.mjs` runs all groups and names actionlint, REUSE and zizmor as skipped. `--changed <base>` runs the `core` group and a test group only when the change since the merge base with `<base>` touches its area: `plugins/` for the plugin tests, `plugins/` and `cli/` for the CLI tests (the CLI runs the plugin's scripts), and `.github/scripts/plugin-test-env.mjs` for both. Uncommitted and untracked files count. The script prints one line per step, the last 40 lines of a failed step's output and exits 1 on a failure. In CI it prints each step's whole output, so the `::warning::` and `::error::` lines of a script become annotations. A test step with no test file fails.
 
 `cli` runs the tests in `cli/test/` on Linux, then installs the root `package.json` with pnpm and packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
 `plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job that sets up Node.js runs 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code.
+
+The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS and Linux with the pinned srt on `PATH`. Install it outside the repository, as with `npm install -g @anthropic-ai/sandbox-runtime@0.0.83`; Linux also needs the tools and the user namespaces of [Install srt](providers/sandbox.md#install-srt). Then run the plugin tests with `CEDARLOOM_SRT_LIVE=1`: a missing or other srt then fails them instead of skipping. Before a push that changes the sandbox, run them on a Mac and check that their TAP lines hold no `# SKIP`.
+
+`srt-linux` runs the live sandbox and proxy tests with `CEDARLOOM_SRT_LIVE=1` on `ubuntu-24.04`. It installs bubblewrap, socat and ripgrep with apt and lifts AppArmor's restriction of user namespaces on the runner. srt comes from `.github/srt/pnpm-lock.yaml` at the version `SRT_VERSION` in `srt.mts` pins, Claude Code as `plugin-checks` pins it, and `gh` from the runner. Inside a Podman container the live tests need `--security-opt label=disable --security-opt unmask=ALL`.
 
 `checks-core` runs:
 
@@ -90,6 +94,8 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 ## Bench
 
 `.cedarloom/bench/replay.json` is this repository's project suite `replay`: nine merged tasks of CedarLoom, each graded by its `referencePaths` from its `mergeRef`, in one configuration (`claude`, `opus`, `high`, `full`). `cedarloom bench run replay --split all` in a clone runs all nine on your own credential, with `features.bench` on, not in CI ([Bench](plugins/bench.md#bench)).
+
+`.cedarloom/bench/routine.json` is the project suite `routine`: ten merged tasks whose issue says `Risk: routine`, in five configurations that compare the build and review models on routine work. Each builds on `opus` `high` with an `opus` `high` reviewer (`full`), with a `sonnet` `medium` reviewer, without the recheck (`no-recheck`) and without review (`no-review`), and the fifth builds on `sonnet` `medium` with an `opus` `high` reviewer. `cedarloom bench run routine --split all` runs all ten, and `cedarloom bench report routine` compares the configurations.
 
 ## Evals
 

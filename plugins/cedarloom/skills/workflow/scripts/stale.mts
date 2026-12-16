@@ -7,17 +7,17 @@
 // or a failed gh or git call.
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
+import { hosted, standalone } from '../../../core/registry.mts';
 import type { ClosingPullRequest } from '../../../providers/issues/contract.mts';
-import { githubIssues } from '../../../providers/issues/github.mts';
-import { standalone } from '../../../providers/repository/github.mts';
 
 const ISSUE = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
 
 // Why the issue's work is stale, or null when it is not; undefined for an issue that does not exist. own: whether a pull request is
 // this checkout's.
-export function staleReason(repo: string, n: number, own: (pr: ClosingPullRequest) => boolean, tracker = githubIssues(standalone())): string | null | undefined {
+export function staleReason(repo: string, n: number, own: (pr: ClosingPullRequest) => boolean, tracker = hosted(resolveConfig({ project: null, repo }).providers, standalone()).issues): string | null | undefined {
   const issue = tracker.closing(repo, n);
   if (!issue) return undefined;
   if (issue.state !== 'OPEN') return `${repo}#${n} is closed`;

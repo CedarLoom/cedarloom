@@ -796,15 +796,26 @@ test('config: sandbox config refusals', (t) => {
   const on = (name) => Object.defineProperty(process, 'platform', { ...platform, value: name });
   on('darwin');
   assert.equal(resolveConfig(setup({ user: {} })).sandbox, 'none');
-  assert.equal(resolveConfig(setup({ user: { sandbox: 'seatbelt' } })).sandbox, 'seatbelt');
+  assert.deepEqual([resolveConfig(setup({ user: {} })).sandboxDomains, resolveConfig(setup({ user: { sandbox: 'srt', sandboxDomains: ['models.example.com', '*.example.org'] } })).sandboxDomains], [[], ['models.example.com', '*.example.org']]);
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
+  const domainRule = /sandboxDomains: must be a non-empty list of host names, as api\.example\.com or \*\.example\.com, with no scheme, port or path; leave it out for the open network/;
   for (const [user, message] of [
-    [{ sandbox: 'seatbelt', session: 'orca' }, /sandbox: seatbelt runs the plain session provider's workers only, and session is orca/],
-    [{ sandbox: 'seatbelt', session: 'terminal' }, /sandbox: seatbelt runs the plain session provider's workers only, and session is terminal/],
-    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, seatbelt/],
-    [{ sandbox: 'seatbelt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+    [{ sandbox: 'srt', session: 'orca' }, /sandbox: srt runs the plain session provider's workers only, and session is orca/],
+    [{ sandbox: 'srt', session: 'terminal' }, /sandbox: srt runs the plain session provider's workers only, and session is terminal/],
+    [{ sandbox: 'bwrap' }, /sandbox: must be one of none, srt$/],
+    [{ sandbox: 'srt', agents: ['codex'] }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+    ...['https://example.com', 'example.com/path', 'example.com:443', '127.0.0.1', '*', 'localhost', ''].map((domain) => [{ sandboxDomains: [domain] }, domainRule]),
+    [{ sandboxDomains: 'example.com' }, domainRule],
+    // An empty list would open the network it seems to close; a list without srt holds no worker to it.
+    [{ sandbox: 'srt', sandboxDomains: [] }, domainRule],
+    [{ sandboxDomains: ['example.com'] }, /sandboxDomains: only a worker with sandbox "srt" is held to these hosts/],
+    [{ sandbox: 'none', sandboxDomains: ['example.com'] }, /sandboxDomains: only a worker with sandbox "srt" is held to these hosts/],
   ]) assert.throws(() => resolveConfig(setup({ user })), message);
+  assert.throws(() => resolveConfig(setup({ project: { sandboxDomains: ['example.com'] } })), /sandboxDomains: user-only, set it in the user config/);
   on('linux');
-  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'seatbelt' } })), /sandbox: seatbelt runs on macOS only, and this machine runs linux/);
+  assert.equal(resolveConfig(setup({ user: { sandbox: 'srt' } })).sandbox, 'srt');
+  on('win32');
+  assert.throws(() => resolveConfig(setup({ user: { sandbox: 'srt' } })), /sandbox: srt runs workers on macOS and Linux only, and this machine runs win32/);
   assert.equal(resolveConfig(setup({ user: { sandbox: 'none', session: 'orca' } })).sandbox, 'none');
 });
 
@@ -827,12 +838,12 @@ test('config: inside a sandbox the reviewer pick leaves out Codex and Antigravit
   const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(agent === 'claude' ? 90 : 10), seven: window(0), models: {} }] }));
   const graded = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
   assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, {}).agent, 'codex');
-  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'seatbelt' }).agent, 'claude');
+  assert.equal(pickReviewer(graded.models.review[0], 'claude', graded.grades, read, { CEDARLOOM_SANDBOX: 'srt' }).agent, 'claude');
   const codexOnly = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: [[candidate('codex', 'gpt-6.2-sol', 'high')]] } } }));
-  assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'seatbelt' }), null);
+  assert.equal(pickReviewer(codexOnly.models.review[0], 'claude', codexOnly.grades, read, { CEDARLOOM_SANDBOX: 'srt' }), null);
   const was = process.env.CEDARLOOM_SANDBOX;
   t.after(() => { if (was === undefined) delete process.env.CEDARLOOM_SANDBOX; else process.env.CEDARLOOM_SANDBOX = was; });
-  process.env.CEDARLOOM_SANDBOX = 'seatbelt';
+  process.env.CEDARLOOM_SANDBOX = 'srt';
   assert.match(modelLine(codexOnly, 'claude', read), /reviewers codex gpt-6\.2-sol high cannot run inside the sandbox/);
 });
 
