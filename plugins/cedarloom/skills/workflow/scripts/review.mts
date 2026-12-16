@@ -130,7 +130,7 @@ async function main(): Promise<number> {
         }
         continue;
       }
-      const answer = provider?.reviewAnswer?.(run.stdout) ?? run.stdout;
+      const answer = (run.code === 0 ? provider?.reviewAnswer?.(run.stdout) : null) ?? run.stdout;
       console.log(`== ${run.name}: exit ${run.code}`);
       if (answer) console.log(answer.trimEnd());
       if (run.stderr) console.log(`-- stderr\n${run.stderr.trimEnd()}`);

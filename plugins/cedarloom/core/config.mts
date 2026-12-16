@@ -1612,7 +1612,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     return got.every((u) => u !== undefined) ? got : null;
   };
   const reviewer = (r: Reviewer) => ('candidates' in r
-    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
+    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run && c.agent !== agent ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
     'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',
