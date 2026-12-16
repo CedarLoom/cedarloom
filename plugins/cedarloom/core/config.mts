@@ -25,6 +25,7 @@ import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
 import { RULES, styleBody } from '../hooks/hook-config.mts';
 import { roomOf, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
+import { onlyInLowerLevel } from '../watcher/model-pick.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
@@ -43,8 +44,9 @@ export const GRADES = ['fast', 'standard', 'frontier'] as const;
 // weekly analysis). Each spends this machine's usage, so only the user or local config sets one; an unset one runs as the light role of
 // the layers before the project config.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
-const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
-// The roles of one grade or candidate list; review holds a list of reviewers instead.
+const ROLES = ['build', 'review', 'verify', 'light', ...MONITOR_ROLES, 'fableFallback'] as const;
+// The roles of one grade or candidate list; review holds a list of reviewers, verify is optional (derives from review when unset),
+// and fableFallback is "wait" or one candidate.
 const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
@@ -195,11 +197,13 @@ type Grades = Partial<Record<Agent, Record<Grade, { model: string; effort?: stri
 type Layer = 'default' | 'user' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. from: light, on a monitor role no
 // layer sets, which runs as the light role. sized: build's candidates for one issue size each, kept out of candidates (buildFor).
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light'; sized?: Sized[] };
+// byRisk: true when this role came from a per-risk-level map (models.build.<risk>, models.review.<risk>, models.verify.<risk>).
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light'; sized?: Sized[]; byRisk?: true };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
 export type Reviewer = Role | { command: string; run: string; layer: Layer };
+type ModelLevels = { build: Record<Risk, Role>; review: Record<Risk, Reviewer[]>; verify: Record<Risk, Role> };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
 // project config's keys this version does not know (projectErrors).
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
@@ -217,7 +221,7 @@ type Resolved = {
   errors: string[];
   agents: Agent[];
   grades: Grades;
-  models: Record<ListRole, Role> & { review: Reviewer[] };
+  models: Record<ListRole, Role> & { review: Reviewer[]; verify?: Role; levels: ModelLevels; fableFallback: 'wait' | Candidate };
   verifier: Candidate;
   features: Features;
   monitor: Monitor;
@@ -410,13 +414,42 @@ function candidateErrors(value: unknown, path: string, inProject: boolean, ignor
   return found;
 }
 
+// The errors of a single candidate object at path (fableFallback).
+function singleCandidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
+  if (!isObject(value)) return [`${path}: must be "wait" or a candidate { agent, model, effort }`];
+  if (Object.hasOwn(value, 'host')) return [`${path}.host: unknown key, set agent instead`];
+  const agent = value['agent'];
+  const unknown = refusal('agent', agent);
+  if (unknown) return [`${path}.${unknown}`];
+  if (inProject && agent !== 'claude') return [`${path}.agent: a project config names Claude candidates only, set it in the user or local config`];
+  return modelOnAgent(agent as Agent, value, path, false, ignored);
+}
+
+// The errors of a per-risk-level map or flat value at path: when value is an object, each key must be a risk class (routine,
+// elevated, critical), at least one present, and each entry passes checkEntry. A bare candidate object ({ agent, model }) falls
+// through to checkEntry so the error names the expected grade or list form.
+function riskRoleErrors(value: unknown, path: string, ignored: string[] | undefined, checkEntry: (entry: unknown, at: string) => string[]): string[] {
+  if (!isObject(value)) return checkEntry(value, path);
+  const present = entries(value).filter(([k]) => (RISKS as readonly string[]).includes(k));
+  if (!present.length && ('agent' in value || 'model' in value)) return checkEntry(value, path);
+  const bad = unknownKeys(value, path, [...RISKS], ignored);
+  if (!bad.length && !present.length) return [`${path}: must set at least one risk level (${RISKS.join(', ')})`];
+  return [...bad, ...present.flatMap(([risk, entry]) => checkEntry(entry, `${path}.${risk}`))];
+}
+
 // The errors of one models section at path, each "<path>...: <rule>"; inProject applies the project config's agent rule, ignored
 // takes its unknown keys (unknownKeys).
 function modelErrors(models: unknown, path: string, inProject = false, ignored?: string[]): string[] {
   const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
-  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, inProject, ignored));
-  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, role === 'build'));
+  if (models['review'] !== undefined) found.push(...riskRoleErrors(models['review'], `${path}.review`, ignored, (e, at) => reviewErrors(e, at, inProject, ignored)));
+  if (models['build'] !== undefined) found.push(...riskRoleErrors(models['build'], `${path}.build`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, true))));
+  if (models['verify'] !== undefined) found.push(...riskRoleErrors(models['verify'], `${path}.verify`, ignored, (e, at) => (isGrade(e) ? [] : candidateErrors(e, at, inProject, ignored, true, false))));
+  for (const role of LIST_ROLES.filter((r) => r !== 'build')) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, false));
+  if (models['fableFallback'] !== undefined) {
+    if (inProject) found.push(`${path}.fableFallback: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
+    else if (models['fableFallback'] !== 'wait') found.push(...singleCandidateErrors(models['fableFallback'], `${path}.fableFallback`, false, ignored));
+  }
   if (inProject) for (const role of MONITOR_ROLES) if (models[role] !== undefined) found.push(`${path}.${role}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
   return found;
 }
@@ -454,10 +487,25 @@ const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => ag
 
 // Each candidate of a checked models section at path, with its key path; a grade names none.
 function candidatesOf(models: unknown, path: string): [string, Candidate][] {
-  const section = models as Partial<Record<ListRole, unknown>> & { review?: unknown };
-  const lists: [string, Candidate[]][] = LIST_ROLES.flatMap((role) => (Array.isArray(section[role]) ? [[`${path}.${role}`, section[role]] as [string, Candidate[]]] : []));
-  for (const [i, entry] of (Array.isArray(section.review) ? section.review : []).entries()) if (Array.isArray(entry)) lists.push([`${path}.review[${i}]`, entry]);
-  return lists.flatMap(([at, list]) => list.map((c, i) => [`${at}[${i}]`, c] as [string, Candidate]));
+  const section = models as Record<string, unknown>;
+  const out: [string, Candidate][] = [];
+  const pushList = (at: string, list: unknown) => {
+    if (Array.isArray(list)) for (const [i, c] of list.entries()) out.push([`${at}[${i}]`, c as Candidate]);
+  };
+  const pushReview = (at: string, value: unknown) => {
+    if (Array.isArray(value)) for (const [i, entry] of value.entries()) if (Array.isArray(entry)) pushList(`${at}[${i}]`, entry);
+  };
+  for (const role of ['build', 'verify'] as const) {
+    const v = section[role];
+    if (isObject(v)) for (const [risk, entry] of entries(v)) pushList(`${path}.${role}.${risk}`, entry);
+    else pushList(`${path}.${role}`, v);
+  }
+  const rev = section['review'];
+  if (isObject(rev)) for (const [risk, entry] of entries(rev)) pushReview(`${path}.review.${risk}`, entry);
+  else pushReview(`${path}.review`, rev);
+  for (const role of LIST_ROLES.filter((r) => r !== 'build')) pushList(`${path}.${role}`, section[role]);
+  if (isObject(section['fableFallback'])) out.push([`${path}.fableFallback`, section['fableFallback'] as Candidate]);
+  return out;
 }
 
 // The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
@@ -1186,7 +1234,19 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   const runs = (c: Candidate) => !env['CEDARLOOM_SANDBOX'] || !NESTED.includes(c.agent);
   if (r.grade === undefined) {
     const found = r.candidates.filter((c) => c.agent === agent || c.run);
-    return found.find(runs) ?? (found.length ? null : undefined);
+    const runnable = found.filter(runs);
+    if (!runnable.length) return found.length ? null : undefined;
+    if (!r.byRisk || runnable.length < 2) return runnable[0];
+    const metered = runnable.filter((c) => (WORKERS as string[]).includes(c.agent)) as UsageCandidate[];
+    if (!metered.length) return runnable[0];
+    const usage: Usage = { state: 'on', agents: read([...new Set(metered.map((c) => c.agent))]) };
+    const room = (c: Candidate) => ((WORKERS as string[]).includes(c.agent) ? roomOf(usage, c as UsageCandidate) : null);
+    const available = runnable.filter((c) => room(c) !== 0);
+    if (!available.length) return runnable[0];
+    const known = available.filter((c) => room(c) !== null);
+    if (!known.length) return available[0];
+    const most = Math.max(...known.map((c) => room(c) as number));
+    return known.find((c) => room(c) === most) ?? available[0];
   }
   const row = grades[agent]?.[r.grade];
   const all = [...(row ? [candidate({ ...row, agent })] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
@@ -1258,27 +1318,78 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
   // Per role, the first Claude candidate of the last layer that names one: a layer naming another agent only keeps the floor before it.
-  const floors: Partial<Record<ListRole, { c: Candidate; name: string; layer: Layer }>> = {};
-  const review: Reviewer[] = [];
+  type Floor = { c: Candidate; name: string; layer: Layer };
+  const floors: Partial<Record<ListRole, Floor>> = {};
+  const buildLevels = {} as Record<Risk, Role>;
+  const buildFloors: Partial<Record<Risk, Floor>> = {};
+  const verifyLevels: Partial<Record<Risk, Role>> = {};
+  const verifyFloors: Partial<Record<Risk, Floor>> = {};
+  const reviewLevels: Record<Risk, Reviewer[]> = { routine: [], elevated: [], critical: [] };
+  const reviewDefaults: Record<Risk, Candidate[]> = { routine: [], elevated: [], critical: [] };
+  let fableFallback: 'wait' | Candidate = 'wait';
+  let fableFallbackAt: { path: string; at: string; layer: Layer } | null = null;
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.agent === 'claude').map((c) => ({ c, layer: r.layer })) : []));
-  let defaults: Candidate[] = [];
   // The light role of the owner's layers: an unset monitor role runs as it, so a project config never picks one.
   let ownersLight: Role | undefined;
   const low: string[] = [];
   const lowLayers: Layer[] = [];
+  const applyListRole = (
+    target: Partial<Record<Risk, Role>>,
+    targetFloors: Partial<Record<Risk, Floor>>,
+    roleName: 'build' | 'verify',
+    raw: unknown,
+    layer: Layer,
+    at: string,
+    lowered: string[],
+  ) => {
+    if (raw === undefined) return;
+    const byRisk = isObject(raw);
+    const items: [Risk, Grade | (Candidate & Partial<Sized>)[], string][] = byRisk
+      ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}.${k}`])
+      : RISKS.map((r) => [r, raw as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}`]);
+    const repoLayer = layer === 'local' || layer === 'project';
+    for (const [risk, value, keyPath] of items) {
+      const next = resolved(value, layer, false, roleName === 'build');
+      const floor = targetFloors[risk];
+      const below = !floor || !repoLayer ? [] : isGrade(value)
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${keyPath} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+        : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${keyPath}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
+      if (below.length) {
+        if (byRisk || risk === 'critical') lowered.push(...below);
+        continue;
+      }
+      const kept = layer === 'project' ? (target[risk]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.agent === c.agent)) : [];
+      target[risk] = { ...next, candidates: [...next.candidates, ...kept], ...(byRisk ? { byRisk: true as const } : {}) };
+      const first = firstClaude(next.candidates);
+      if (first) targetFloors[risk] = { c: first, name: label(first, next.grade), layer };
+    }
+  };
   for (const { layer, path, at, models: section } of found) {
     if (layer === 'project') ownersLight = models.light;
-    const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
+    const sec = section as Record<string, unknown>;
+    const listed = sec['review'];
     if (listed !== undefined) {
-      if (layer === 'default' || layer === 'user') review.length = 0;
-      for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
-      if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
+      const byRisk = isObject(listed);
+      const revItems: [Risk, Grade | (Grade | Candidate[] | { command: string })[]][] = byRisk
+        ? entries(listed).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Grade | Candidate[] | { command: string })[]])
+        : RISKS.map((r) => [r, listed as Grade | (Grade | Candidate[] | { command: string })[]]);
+      for (const [risk, value] of revItems) {
+        const list = reviewLevels[risk];
+        if (layer === 'default' || layer === 'user') list.length = 0;
+        for (const r of (isGrade(value) ? [value] : value).map((e) => {
+          const item = reviewer(e, layer);
+          return byRisk && 'candidates' in item ? { ...item, byRisk: true as const } : item;
+        })) if (!list.some((s) => sameReviewer(s, r))) list.push(r);
+        if (layer === 'default') reviewDefaults[risk] = claudeOf(list).map(({ c }) => c);
+      }
     }
     const lowered: string[] = [];
-    for (const role of LIST_ROLES) {
+    applyListRole(buildLevels, buildFloors, 'build', sec['build'], layer, at, lowered);
+    applyListRole(verifyLevels, verifyFloors, 'verify', sec['verify'], layer, at, lowered);
+    for (const role of LIST_ROLES.filter((r) => r !== 'build')) {
       const value = (section as Partial<Record<ListRole, Grade | Candidate[]>>)[role];
       if (!value) continue;
-      const next = resolved(value, layer, false, role === 'build');
+      const next = resolved(value, layer, false, false);
       const floor = floors[role];
       const repoLayer = layer === 'local' || layer === 'project';
       const below = !floor || !repoLayer ? [] : isGrade(value)
@@ -1291,6 +1402,11 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       const first = firstClaude(next.candidates);
       if (first) floors[role] = { c: first, name: label(first, next.grade), layer };
     }
+    if (sec['fableFallback'] !== undefined) {
+      const fb = sec['fableFallback'];
+      fableFallback = fb === 'wait' ? 'wait' : candidate(fb as Candidate);
+      fableFallbackAt = { path, at: `${at}.fableFallback`, layer };
+    }
     if (lowered.length) {
       low.push(`${path}: ${lowered.join('; ')}: a repo config cannot lower a role`);
       lowLayers.push(layer);
@@ -1298,10 +1414,31 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   }
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
+  models.build = buildLevels.critical;
+  const review = reviewLevels.critical;
   for (const role of MONITOR_ROLES) models[role] ??= { ...((ownersLight ?? models.light) as Role), from: 'light' };
-  const claude = claudeOf(review);
-  const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
-  const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  const verifierOf = (risk: Risk): Candidate => {
+    const claude = claudeOf(reviewLevels[risk]);
+    const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...reviewDefaults[risk], ...claude.map(({ c }) => c)];
+    return pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+  };
+  const resolvedVerify = Object.fromEntries(RISKS.map((risk) => [risk, verifyLevels[risk] ?? { candidates: [verifierOf(risk)], layer: 'default' }])) as Record<Risk, Role>;
+  if (verifyLevels.critical) models.verify = verifyLevels.critical;
+  const verifier = firstClaude(verifyLevels.critical?.candidates ?? []) ?? verifierOf('critical');
+  // Validate fableFallback against per-risk levels: it must never name a model listed only in a lower level than a level listing fable.
+  if (fableFallback !== 'wait' && fableFallbackAt) {
+    const buildMap = Object.fromEntries(RISKS.map((r) => [r, buildLevels[r].candidates as UsageCandidate[]])) as Record<Risk, UsageCandidate[]>;
+    const verifyMap = Object.fromEntries(RISKS.map((r) => [r, resolvedVerify[r].candidates as UsageCandidate[]])) as Record<Risk, UsageCandidate[]>;
+    for (const [roleName, map] of [['build', buildMap], ['verify', verifyMap]] as const) {
+      for (const risk of RISKS) {
+        if (map[risk].some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable') && onlyInLowerLevel(map, risk, fableFallback as UsageCandidate)) {
+          throw new Refused(`${fableFallbackAt.path}: ${fableFallbackAt.at}: ${described(fableFallback)} is listed only in a lower risk level than ${roleName}.${risk}; a level never uses a model only a lower level lists`, 'user');
+        }
+      }
+    }
+  }
+  models.levels = { build: buildLevels, review: reviewLevels, verify: resolvedVerify };
+  models.fableFallback = fableFallback;
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
@@ -1912,12 +2049,17 @@ function configSchema(): Schema {
   const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' };
   const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
+  const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
+  const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] };
+  const reviewEntry: Schema = { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] };
   const forms: Record<string, Schema> = {
     models: fields({
-      build: { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] },
-      review: { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] },
+      build: { anyOf: [buildEntry, riskMap(buildEntry)] },
+      review: { anyOf: [reviewEntry, riskMap(reviewEntry)] },
+      verify: { anyOf: [role, riskMap(role)] },
+      fableFallback: { anyOf: [{ const: 'wait' }, candidate()], default: 'wait', description: 'What runs when every account\'s Fable bucket is full: "wait" (default) or a candidate of the same risk level.' },
       ...Object.fromEntries(['light', ...MONITOR_ROLES].map((r) => [r, role])),
-    }, 'The model of each role: a grade, or candidates { agent, model, effort }; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
+    }, 'The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
     monitor: fields({
       folder: pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.'),
       ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),

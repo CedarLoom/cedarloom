@@ -101,7 +101,7 @@ async function main(): Promise<number> {
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  const { runs, agents } = plan(config.models.review, agent, config.grades, values.skip, config.accounts);
+  const { runs, agents } = plan(config.models.levels?.review?.[risk] ?? config.models.review, agent, config.grades, values.skip, config.accounts);
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });

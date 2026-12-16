@@ -25,13 +25,14 @@ import type { LabelHistory, Post } from '../providers/issues/contract.mts';
 import { ALERT_KINDS, type AlertKind, type Check, type CiRun, type ComparedFile, type OwnedRepository, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
-import { type Flow, type Risk } from '../core/flow.mts';
+import { RISKS, type Flow, type Risk } from '../core/flow.mts';
 import { formatQuestion, parseQuestion, QUESTION, quote, type Question } from '../core/question.mts';
 import { budget, calls, hosted, onRateLimit, provider as registered, REPO_NAME, unguarded, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { resolveSkillFile, skillsVersion } from '../core/skills.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { bucketKeyOf, pickModel, type FableFallback } from './model-pick.mts';
 import { capacity, endContainers, followUpThrottle, HARD_MAX, measure, measureMachine, readMachine, readings as hostReadings, reserved, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, processCwds, readResources, type Resources } from './resources.mts';
 import { checkKey, checkStates, ownChecks } from './merge.mjs';
@@ -50,7 +51,7 @@ import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, sessionOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, queued, resolve, type QueueEdit } from './queue.mts';
-import { criticalIssue, filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { criticalIssue, filesOf, inAreas, issueRisk, paths, pick, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
@@ -104,13 +105,13 @@ type Wait = { cause: WaitCause; from: string; to?: string };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 type Candidate = { agent: WorkerAgent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
-// (config.mts buildFor()).
-type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] };
-// A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
+// (config.mts buildFor()). byRisk: true when resolved from a per-risk-level map in models.build.
+type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[]; byRisk?: true };
+// A start's role for admitted(): the build role's candidates, from the repository's resolved config, its risk level (risk), and whether it starts on Claude
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
-type Role = { build: Build; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[] }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+type Role = { build: Build; risk?: Risk; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
+type Config = { files: { user?: string }; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; regenerate: { commands: string[]; gate: string } | null; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<WorkerAgent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<WorkerAgent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -683,21 +684,22 @@ function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
   }
 }
 function hostRoom(poll: Poll, role: Role) {
-  const { build, claude = false, fix = false, critical = false, retry = false, judge = false } = role;
+  const { build, risk = role.critical ? 'critical' : 'elevated', claude = false, fix = false, critical = false, retry = false, judge = false } = role;
   const alone = critical || retry;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
   // An agent that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
-  // Critical work keeps the first candidate that can run, also once its agent refused a worker, and another only where the bench shows
-  // it at most CRITICAL_MARGIN below the first (withinMargin); a retry, also of critical work, keeps the first alone: without another they wait
-  // rather than moving on.
+  // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
+  // one within CRITICAL_MARGIN of it (withinMargin), and a retry keeps the first alone.
   const usable = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
-  const candidates = (retry ? usable.slice(0, 1) : critical ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
+  const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, why]) => `${agent} (${why})`).join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
-  const measured = measure(DIR, [...new Set(candidates.map((c) => c.agent))], () => hostReadings(accountsMap(cfg.accounts)));
+  const fallback = cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
+  const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
+  const measured = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
   // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
@@ -709,10 +711,23 @@ function hostRoom(poll: Poll, role: Role) {
   const now = Date.now();
   const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
   const quiet = (h: WorkerAgent) => poll.noResult?.get(h)?.until ?? 0;
-  const order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
+  let order: Candidate[];
+  let skipWhy = '';
+  const hasFable = candidates.some((c) => c.agent === 'claude' && c.model.toLowerCase() === 'fable');
+  if (build.byRisk || hasFable) {
+    const allowed = candidates.filter((c) => quiet(c.agent) <= now);
+    const levelsMap = Object.fromEntries(RISKS.map((r) => [r, r === risk ? allowed : (cfg.models.levels?.build[r]?.candidates ?? [])])) as Record<Risk, Candidate[]>;
+    const runningMap: Partial<Record<WorkerAgent, Record<string, number>>> = {};
+    for (const a of agentsToMeasure) runningMap[a] = runningByAccount(poll, a);
+    const picked = pickModel({ risk, levels: levelsMap, usage: measured.usage, lines: cfg.usage.lines, paused, fableFallback: fallback ?? 'wait', started: poll.started as Record<string, number>, runningByAccount: runningMap, now });
+    order = picked.ordered.map((o) => o.candidate).filter((c) => quiet(c.agent) <= now);
+    skipWhy = picked.skipped.map((s) => s.reason).join(', ');
+  } else {
+    order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
+  }
   if (!order.length) {
     const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
-    return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.join(', ')}`, candidate: null, room: null, role };
+    return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.length ? why.join(', ') : skipWhy || 'every candidate is at its usage limit'}`, candidate: null, room: null, role };
   }
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
@@ -892,6 +907,8 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     const record: Job = { ...job, job: started.job, sessionProvider, agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
     poll.started[candidate.agent] = (poll.started[candidate.agent] ?? 0) + 1;
+    const bucket = bucketKeyOf(usage ?? { state: 'off', why: '' }, candidate);
+    if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
     reserved(DIR, begun, record.job);
     return record;
@@ -1567,7 +1584,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
 type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; takes: Takes | null; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; unguarded: Map<string, string | null>; queued: Map<string, Queued[]>; started: Partial<Record<string, number>>; handled: Pull[]; pulls: Map<string, PolledRepo> };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -2037,8 +2054,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
             // A critical fix waits for the owner (needs-owner), so a follow-up there is critical work; a reply lifts a label its question set.
-            // A follow-up on a pull request a critical build worker opened is critical work too.
-            const room = admitted(poll, { build: cfg.models.build, ...((!f.resume && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) || builtCritical(poll.jobs, repo, pr) ? { critical: true } : {}) });
+            // A follow-up on a pull request a critical build worker opened is critical work too; other PRs keep their build job's risk level.
+            const isCritical = (!f.resume && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) || builtCritical(poll.jobs, repo, pr);
+            const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+            const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
+            const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
+            const room = admitted(poll, { build: prBuild, risk: prRisk, ...(isCritical ? { critical: true } : {}) });
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
@@ -2344,8 +2365,12 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
   const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
-  // counts, a size's included: each issue's start checks its own.
-  const cap = admitted(poll, { build: { ...build, candidates: [...build.candidates, ...(build.sized ?? [])] } });
+  // counts, every risk level's and size's included: each issue's start checks its own.
+  const allCandidates = cfg.models.levels?.build
+    ? [...new Map(RISKS.flatMap((r) => [...cfg.models.levels!.build[r].candidates, ...(cfg.models.levels!.build[r].sized ?? [])]).map((c) => [JSON.stringify(c), c])).values()]
+    : [...build.candidates, ...(build.sized ?? [])];
+  const { byRisk: _byRisk, ...flatBuild } = build;
+  const cap = admitted(poll, { build: { ...flatBuild, candidates: allCandidates } });
   const room = cap.limit - poll.running.size;
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
@@ -2410,7 +2435,8 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     return state;
   };
   const options = { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom };
-  const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build, critical: true }) : null;
+  const criticalBuild = cfg.models.levels?.build.critical ?? build;
+  const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build: criticalBuild, risk: 'critical', critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
   const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
   const aloneCandidates = criticalRoom?.fits === false || retryRoom?.fits === false
@@ -2447,17 +2473,19 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
       // (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
-      const risky = criticalIssue(issue.body);
+      const risk = issueRisk(issue.body);
+      const risky = risk === 'critical';
       const retry = retried(issue);
-      const own = risky || retry ? build : buildFor(build, sized);
-      if (own !== build && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
+      const levelBuild = cfg.models.levels?.build[risk] ?? build;
+      const own = risky || retry ? levelBuild : buildFor(levelBuild, sized);
+      if (own !== levelBuild && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
       // Critical work and a retry that find the first candidate taken by an earlier start of this poll wait alone, as held ones do:
       // they hold neither a leftover run (hostWaits, which admitted() adds) nor a scheduled run (readyWaits).
       const first = risky || retry;
-      const now = (first ? hostRoom : admitted)(poll, { build: own, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
+      const now = (first ? hostRoom : admitted)(poll, { build: own, risk, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) });
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
