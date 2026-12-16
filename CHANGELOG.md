@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.43.0](https://github.com/CedarLoom/cedarloom/compare/v0.42.0...v0.43.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **models:** list the open-weight models at every grade, each on its model providers ([#1763](https://github.com/CedarLoom/cedarloom/issues/1763))
+* **config:** labels by role in the user config, with common default names ([#1775](https://github.com/CedarLoom/cedarloom/issues/1775))
+* **session:** extension session providers replace the absolute-path session value ([#1766](https://github.com/CedarLoom/cedarloom/issues/1766))
+* **plugin:** depend on @cedarloom/skills and remove moved skills ([#1765](https://github.com/CedarLoom/cedarloom/issues/1765))
+* **workers:** load agent plugins from approved extensions and remove workers.plugins ([#1753](https://github.com/CedarLoom/cedarloom/issues/1753))
+* **cli:** make the command's host calls through the plugin's providers ([#1733](https://github.com/CedarLoom/cedarloom/issues/1733))
+* **watcher:** one cswap account per Claude Code worker ([#1739](https://github.com/CedarLoom/cedarloom/issues/1739))
+
+### Features
+
+* **cli:** make the command's host calls through the plugin's providers ([#1733](https://github.com/CedarLoom/cedarloom/issues/1733)) ([7804d4d](https://github.com/CedarLoom/cedarloom/commit/7804d4d9647c4a501b0e8149577b84361d3f338d))
+* **config:** labels by role in the user config, with common default names ([#1775](https://github.com/CedarLoom/cedarloom/issues/1775)) ([938faaf](https://github.com/CedarLoom/cedarloom/commit/938faaf58e4c3fff902c9ae7dc30e7a570333207))
+* **models:** list the open-weight models at every grade, each on its model providers ([#1763](https://github.com/CedarLoom/cedarloom/issues/1763)) ([c35c243](https://github.com/CedarLoom/cedarloom/commit/c35c243244f230d0bb3747ef96bd913958aa5464))
+* **plugin:** depend on @cedarloom/skills and remove moved skills ([#1765](https://github.com/CedarLoom/cedarloom/issues/1765)) ([2ef7e78](https://github.com/CedarLoom/cedarloom/commit/2ef7e788047649e07f5c8ed0848f5ea07c2667e9))
+* **providers:** an experimental Colab batch provider runs the rubric judge's prompts as one vLLM batch ([#1767](https://github.com/CedarLoom/cedarloom/issues/1767)) ([966f55c](https://github.com/CedarLoom/cedarloom/commit/966f55c37914bb5d7db5d19acf74a3f4b2e438d7))
+* **session:** extension session providers replace the absolute-path session value ([#1766](https://github.com/CedarLoom/cedarloom/issues/1766)) ([ef554a1](https://github.com/CedarLoom/cedarloom/commit/ef554a1512d79b1ae5d5619e7fdd25c9ca385108))
+* **watcher:** one cswap account per Claude Code worker ([#1739](https://github.com/CedarLoom/cedarloom/issues/1739)) ([4fb4a95](https://github.com/CedarLoom/cedarloom/commit/4fb4a953e179fabf7a6f331a2015840f74fa8962))
+* **watcher:** record planned vs unplanned run end reasons ([#1758](https://github.com/CedarLoom/cedarloom/issues/1758)) ([7cc7007](https://github.com/CedarLoom/cedarloom/commit/7cc70077448fd6187f4e2f68932879ee526da782))
+* **workers:** load agent plugins from approved extensions and remove workers.plugins ([#1753](https://github.com/CedarLoom/cedarloom/issues/1753)) ([11d7922](https://github.com/CedarLoom/cedarloom/commit/11d7922d44b9680da146f36989fa5b3e4cf76b83))
+
+
+### Bug fixes
+
+* **review:** a vendor at its usage limit never blocks the review ([#1771](https://github.com/CedarLoom/cedarloom/issues/1771)) ([a57ec93](https://github.com/CedarLoom/cedarloom/commit/a57ec9390ded4b6b7bb619c0690a9822b310dc8b))
+
 ## [0.42.0](https://github.com/CedarLoom/cedarloom/compare/v0.41.0...v0.42.0) (2026-12-16)
 
 

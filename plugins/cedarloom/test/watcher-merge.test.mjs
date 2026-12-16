@@ -137,7 +137,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', resu
 `);
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
-const { cycle, merge } = await import('../watcher/cedarloom.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { merge } = await import('../watcher/poll.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
 const run = (current, queue = false) => {
   writeFileSync(calls, '');
