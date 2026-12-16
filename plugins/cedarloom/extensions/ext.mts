@@ -135,7 +135,7 @@ function readAllSettings(realStore: string): Record<string, Record<string, unkno
   }
   if (raw === undefined) return {};
   if (!isObject(raw)) fail('settings.json: must be a JSON object');
-  const out: Record<string, Record<string, unknown>> = {};
+  const out = Object.create(null) as Record<string, Record<string, unknown>>;
   for (const [k, v] of Object.entries(raw)) {
     if (!isObject(v)) fail(`settings.json: settings for ${escaped(k)} must be a JSON object`);
     out[k] = { ...v };
@@ -702,30 +702,30 @@ function removeExtension(args: string[], rt: Runtime): void {
   const id = args[0]!;
   if (!ID.test(id)) usage(`ext remove: invalid extension id: ${escaped(id)}`);
   const store = storeDir(rt.env);
+  let realStore: string | null;
   try {
-    readdirSync(store);
+    realStore = verifyStoreDir(store);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') fail(`${id} is not in the store`);
-    throw e;
+    fail(e instanceof Error ? e.message : escaped(String(e)));
   }
-  withLock(lockPath(store), () => {
-    const records = readRecords(store);
+  if (!realStore) fail(`${id} is not in the store`);
+  withLock(lockPath(realStore), () => {
+    const records = readRecords(realStore);
     const hasRecord = Object.hasOwn(records, id);
-    const folder = readdirSync(store).find((e) => e.toLowerCase() === id);
+    const folder = readdirSync(realStore).find((e) => e.toLowerCase() === id);
     if (!hasRecord && !folder) fail(`${id} is not in the store`);
+    // Validate settings.json BEFORE mutating extensions.json so a corrupt or symlinked settings file leaves state intact.
+    const allSettings = readAllSettings(realStore);
+    const hasSettings = Object.hasOwn(allSettings, id);
     if (hasRecord) {
       delete records[id];
-      writeRecords(store, records);
+      writeRecords(realStore, records);
     }
-    const realStore = verifyStoreDir(store);
-    if (realStore) {
-      const allSettings = readAllSettings(realStore);
-      if (Object.hasOwn(allSettings, id)) {
-        delete allSettings[id];
-        writeAllSettings(realStore, allSettings);
-      }
+    if (hasSettings) {
+      delete allSettings[id];
+      writeAllSettings(realStore, allSettings);
     }
-    if (folder) rmSync(join(store, folder), { recursive: true, force: true });
+    if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
   }, LOCK_WAIT_MS);
   rt.stdout(`Removed ${id}.\n`);
 }

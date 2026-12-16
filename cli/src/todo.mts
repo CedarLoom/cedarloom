@@ -473,7 +473,7 @@ const TODO_KINDS: Kind[] = [
 // The labels of an issue that waits for the owner.
 const OWNER_ISSUE_LABELS = ['needs-owner', 'cl:needs-human'];
 type Issue = { title: string; state: string; labels: string[]; url: string; createdAt: string | null };
-type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt: string };
+type ListedIssue = { number: number; title: string; state: string; url: string; labels: { name: string }[]; createdAt?: string | null };
 // Issues by owner/repo#number: the listing's, read once per run.
 const issues = new Map<string, Issue>();
 let listedIssues: Promise<string[]> | undefined;
@@ -492,7 +492,7 @@ async function readOwnerIssues(notRead: (text: string) => void): Promise<string[
       return [];
     }
     const found = new Map((lists as ListedIssue[][]).flat().map((i) => [i.number, i]));
-    return [...found.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((i) => {
+    return [...found.values()].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')).map((i) => {
       const target = `${repo}#${i.number}`;
       issues.set(target, { title: i.title, state: i.state, url: i.url, labels: i.labels.map((l) => l.name.toLowerCase()), createdAt: typeof i.createdAt === 'string' && i.createdAt ? i.createdAt : null });
       return target;
@@ -521,13 +521,19 @@ export async function openSteps(notRead = warn, refresh = false, kinds = TODO_KI
         if (reason === null) return [];
         const sensitive = (await kind.sensitive?.(target)) ?? [];
         const command = (await kind.command?.(target)) ?? null, page = (await kind.page?.(target)) ?? null;
-        const createdAt = kind.createdAt ? await kind.createdAt(target) : (isItemTarget(target) ? (prs.get(target)?.createdAt ?? issues.get(target)?.createdAt ?? null) : undefined);
+        const createdAt = kind.createdAt ? await kind.createdAt(target) : undefined;
         return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}), ...(createdAt !== undefined ? { createdAt } : {}) }];
       } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); return []; }
     }));
     return steps.flat();
   }));
-  return found.flat();
+  // Resolve createdAt for item targets of kinds without their own createdAt callback after all concurrent listings settle.
+  const cachedCreated = new Map<string, string | null>();
+  for (const [k, pr] of prs) cachedCreated.set(k.toLowerCase(), typeof pr.createdAt === 'string' && pr.createdAt ? pr.createdAt : null);
+  for (const [k, issue] of issues) if (!cachedCreated.has(k.toLowerCase())) cachedCreated.set(k.toLowerCase(), issue.createdAt);
+  return found.flat().map((step) => (step.createdAt === undefined && isItemTarget(step.target)
+    ? { ...step, createdAt: cachedCreated.get(step.target.toLowerCase()) ?? null }
+    : step));
 }
 // steps with the open issues each one's issue or pull request blocks (unblocks: an issue's own, a pull request's summed over the issues
 // it closes), those that unblock the most first; steps without a target (setup) stay ahead, and equal ones keep their order. The reads

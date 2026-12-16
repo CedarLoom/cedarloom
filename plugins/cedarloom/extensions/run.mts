@@ -352,7 +352,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
         throw new Error(`extension ${id} action ${commandName} input failed schema:\n${inErrors.map((e) => `  ${e}`).join('\n')}`);
       }
       const serialized = JSON.stringify(opts.input);
-      if (serialized === undefined || serialized.includes('\0')) {
+      if (serialized === undefined) {
         throw new Error(`extension ${id} action ${commandName} input could not be serialized as JSON`);
       }
       extraArgs.push(serialized);

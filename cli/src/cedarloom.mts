@@ -1350,11 +1350,15 @@ async function directoryFindings(): Promise<Check[]> {
   }));
 }
 
-const EXT_ID = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const EXT_ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+const SAFE_SHELL_ARG = /^[A-Za-z0-9._:/@-]+$/;
+const shellArg = (s: string) => (SAFE_SHELL_ARG.test(s) ? s : `'${s.replaceAll("'", `'\\''`)}'`);
 const normGitUrl = (u: string) => u.trim().replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase();
 const urlIdOf = (url: string) => {
-  const seg = url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop()?.toLowerCase() ?? '';
-  return EXT_ID.test(seg) ? seg : url;
+  const raw = url.trim().replace(/\/+$/, '').replace(/\.git$/i, '').split(/[/:]/).pop()?.toLowerCase() ?? '';
+  if (EXT_ID.test(raw)) return raw;
+  const cleaned = raw.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  return EXT_ID.test(cleaned) ? cleaned : 'extension';
 };
 
 // Doctor and setup advice for extensions requested by a project's cedarloom.json: reports each missing or unapproved extension
@@ -1396,21 +1400,21 @@ async function extensionFindings(folder: string, requested: string[]): Promise<C
     const ghRepo = githubRepo(sourceUrl) ?? null;
 
     const entry = listed.find((item) => {
+      if (item['kind'] !== 'extension') return false;
       const owner = typeof item['owner'] === 'string' ? item['owner'] : '';
       const repo = typeof item['repo'] === 'string' ? item['repo'] : '';
       const name = typeof item['name'] === 'string' ? item['name'] : '';
-      const kind = typeof item['kind'] === 'string' ? item['kind'] : '';
       if (ghRepo && owner && repo && same(`${owner}/${repo}`, ghRepo)) return true;
-      return kind === 'extension' && (item['id'] === reqId || same(name, reqId));
+      return item['id'] === reqId || same(name, reqId);
     });
     let rating: Rating | null = null;
-    if (entry && typeof entry['kind'] === 'string' && typeof entry['id'] === 'string' && DIRECTORY_ID.test(entry['id'])) {
-      try { rating = await ratingOf(entry['kind'], entry['id'], entry); } catch { rating = null; }
+    if (entry && typeof entry['id'] === 'string' && DIRECTORY_ID.test(entry['id'])) {
+      try { rating = await ratingOf('extension', entry['id'], entry); } catch { rating = null; }
     }
     const ratingText = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}` : 'no rating';
     const text = match
-      ? `Extension ${reqId}: not approved (${ratingText}); run cedarloom ext approve ${reqId}`
-      : `Extension ${reqId}: missing (${ratingText}); run cedarloom ext add ${req}`;
+      ? `Extension ${reqId}: not approved (${ratingText}); run cedarloom ext approve ${shellArg(reqId)}`
+      : `Extension ${reqId}: missing (${ratingText}); run cedarloom ext add ${shellArg(req)}`;
     return {
       id: `extension:${reqId}`,
       status: 'advice',
