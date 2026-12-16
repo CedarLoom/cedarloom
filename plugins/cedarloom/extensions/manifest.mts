@@ -5,7 +5,7 @@ import { escaped } from '../watcher/policy.mjs';
 // An id is the extension's folder name in the store: 2 to 64 chars, one case, no leading dot, no trailing hyphen, never a Windows device name.
 export const ID = /^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const FULL_SHA = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
-const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
+export const NAME = /^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$/;
 const VERSION = /^[\x21-\x7e]{1,64}$/;
 const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNSAFE_URL = /[\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;

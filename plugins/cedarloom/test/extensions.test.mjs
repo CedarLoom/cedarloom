@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
@@ -164,6 +164,8 @@ test('ext add pins and validates', (t) => {
     ['empty-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: [], output: {} }] }), /commands\[0\]\.argv/],
     ['blank-argv0', validManifest({ commands: [{ name: 'status', description: 'ok', argv: [''], output: {} }] }), /commands\[0\]\.argv/],
     ['dot-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.'], output: {} }] }), /commands\[0\]\.argv/],
+    ['dotgit-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.git/payload.mjs'], output: {} }] }), /commands\[0\]\.argv/],
+    ['dotgit-upper-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['.GIT/payload.mjs'], output: {} }] }), /commands\[0\]\.argv/],
     ['drive-argv', validManifest({ commands: [{ name: 'status', description: 'ok', argv: ['C:/bin/x'], output: {} }] }), /commands\[0\]\.argv/],
     ['missing-cmd-view', validManifest({ views: [{ name: 'overview', kind: 'table', command: 'ghost' }] }), /views\[0\]\.command/],
     ['bad-flow-point', validManifest({ checks: [{ name: 'c', points: ['unknown.point'], argv: ['bin/x'], output: {} }] }), /checks\[0\]\.points/],
@@ -742,4 +744,445 @@ test('approvedAgentPlugins enforces approval, git integrity and symlink boundari
   mkdirSync(linkJsonStore, { recursive: true });
   symlinkSync(recordsFile, join(linkJsonStore, 'extensions.json'));
   assert.throws(() => approvedAgentPlugins(linkJsonEnv), /must be a regular file, not a symbolic link/);
+});
+
+function writeExecutable(filePath, body) {
+  mkdirSync(join(filePath, '..'), { recursive: true });
+  writeFileSync(filePath, body);
+  chmodSync(filePath, 0o755);
+}
+
+test('ext run refuses unapproved', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-auth-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+  const marker = join(root, 'ran-marker');
+
+  // 1. Missing store exits 1 without creating the store folder.
+  const missing = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /sample-ext is not in the store/);
+  assert.equal(existsSync(store), false);
+
+  const repo = join(root, 'repo-run');
+  initRepo(repo);
+  writeExecutable(
+    join(repo, 'bin', 'run.mjs'),
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], 'ran');\nconsole.log(JSON.stringify({ ok: true, version: 1 }));\n`,
+  );
+  const manifest = {
+    id: 'sample-ext',
+    version: '1.0.0',
+    description: 'Runnable test extension.',
+    commands: [
+      {
+        name: 'status',
+        description: 'Returns status.',
+        argv: ['bin/run.mjs', marker],
+        output: { type: 'object', required: ['ok', 'version'], properties: { ok: { type: 'boolean' }, version: { type: 'integer' } }, additionalProperties: false },
+      },
+    ],
+  };
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(manifest, null, 2));
+  const v1 = commitAll(repo, 'v1');
+  const repoUrl = pathToFileURL(repo).href;
+
+  assert.equal((await invokeExt(['add', repoUrl], { env })).status, 0);
+
+  // 2. Added but unapproved does not run.
+  const unapproved = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(unapproved.status, 1);
+  assert.match(unapproved.stderr, /not approved/);
+  assert.equal(existsSync(marker), false);
+
+  // Approve v1.
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
+  const recordsFile = join(store, 'extensions.json');
+  const cleanRecords = readFileSync(recordsFile, 'utf8');
+  const extDir = join(store, 'sample-ext');
+
+  // 3. Mismatched approvedCommit fails closed without running.
+  const forged = JSON.parse(cleanRecords);
+  forged['sample-ext'].approvedCommit = '0'.repeat(40);
+  writeFileSync(recordsFile, JSON.stringify(forged, null, 2));
+  assert.equal((await invokeExt(['run', 'sample-ext', 'status'], { env })).status, 1);
+  assert.equal(existsSync(marker), false);
+  writeFileSync(recordsFile, cleanRecords);
+
+  // 4. Tampered manifest in extensions.json fails closed without running.
+  const tamperedManifest = JSON.parse(cleanRecords);
+  tamperedManifest['sample-ext'].manifest.description = 'Tampered description.';
+  writeFileSync(recordsFile, JSON.stringify(tamperedManifest, null, 2));
+  const tamRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(tamRes.status, 1);
+  assert.match(tamRes.stderr, /does not match approved commit/);
+  assert.equal(existsSync(marker), false);
+  writeFileSync(recordsFile, cleanRecords);
+
+  // 5. Modified tracked file in store folder fails closed without running.
+  const scriptPath = join(extDir, 'bin', 'run.mjs');
+  const origScript = readFileSync(scriptPath, 'utf8');
+  writeFileSync(scriptPath, `${origScript}// tampered\n`);
+  const dirtyRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(dirtyRes.status, 1);
+  assert.match(dirtyRes.stderr, /differs from approved commit/);
+  assert.equal(existsSync(marker), false);
+
+  // 6. Modified tracked file hidden with --assume-unchanged still fails closed.
+  git(extDir, 'update-index', '--assume-unchanged', 'bin/run.mjs');
+  const assumeRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(assumeRes.status, 1);
+  assert.match(assumeRes.stderr, /modified or hidden file flags/);
+  assert.equal(existsSync(marker), false);
+  git(extDir, 'update-index', '--no-assume-unchanged', 'bin/run.mjs');
+
+  // 7. core.worktree pointing to a clean decoy copy cannot hide tampering in realFolder.
+  const decoy = join(root, 'decoy');
+  mkdirSync(join(decoy, 'bin'), { recursive: true });
+  writeFileSync(join(decoy, 'cedarloom-extension.json'), readFileSync(join(extDir, 'cedarloom-extension.json'), 'utf8'));
+  writeFileSync(join(decoy, 'bin', 'run.mjs'), origScript);
+  chmodSync(join(decoy, 'bin', 'run.mjs'), 0o755);
+  git(extDir, 'config', 'core.worktree', decoy);
+  const worktreeRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(worktreeRes.status, 1);
+  assert.match(worktreeRes.stderr, /differs from approved commit/);
+  assert.equal(existsSync(marker), false);
+  git(extDir, 'config', '--unset', 'core.worktree');
+  writeFileSync(scriptPath, origScript);
+  chmodSync(scriptPath, 0o755);
+
+  // 8. Untracked file in store folder fails closed without running.
+  writeFileSync(join(extDir, 'extra.txt'), 'untracked\n');
+  assert.equal((await invokeExt(['run', 'sample-ext', 'status'], { env })).status, 1);
+  assert.equal(existsSync(marker), false);
+  rmSync(join(extDir, 'extra.txt'));
+
+  // 9. Different HEAD commit in store folder fails closed without running.
+  writeFileSync(join(extDir, 'extra.txt'), 'committed\n');
+  commitAll(extDir, 'tamper-commit');
+  const headRes = await invokeExt(['run', 'sample-ext', 'status'], { env });
+  assert.equal(headRes.status, 1);
+  assert.match(headRes.stderr, /does not match approved commit/);
+  assert.equal(existsSync(marker), false);
+  git(extDir, 'checkout', '-q', '--detach', v1);
+
+  // 10. Clean approved extension runs and prints validated JSON; unknown command exits 1.
+  const unknownCmd = await invokeExt(['run', 'sample-ext', 'missing-cmd'], { env });
+  assert.equal(unknownCmd.status, 1);
+  assert.match(unknownCmd.stderr, /has no command missing-cmd/);
+  assert.equal(existsSync(marker), false);
+
+  const okRes = await invokeExt(['run', 'sample-ext', 'status', '--json'], { env });
+  assert.equal(okRes.status, 0, okRes.stderr);
+  assert.deepEqual(JSON.parse(okRes.stdout), { ok: true, version: 1 });
+  assert.equal(readFileSync(marker, 'utf8'), 'ran');
+
+  // 11. Symlinked executable committed inside extension folder is refused without running.
+  const symRepo = join(root, 'repo-sym-exec');
+  initRepo(symRepo);
+  mkdirSync(join(symRepo, 'bin'), { recursive: true });
+  const targetScript = join(root, 'outside-exec.mjs');
+  const symMarker = join(root, 'sym-marker');
+  writeExecutable(targetScript, `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(symMarker)}, 'ran');\nconsole.log('{}');\n`);
+  symlinkSync(targetScript, join(symRepo, 'bin', 'run.mjs'));
+  writeFileSync(join(symRepo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'sym-ext',
+    version: '1.0.0',
+    description: 'Symlink executable test.',
+    commands: [{ name: 'go', description: 'Go.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+  }));
+  commitAll(symRepo, 'sym');
+  const { env: symEnv } = makeEnv(join(root, 'state-sym-exec'));
+  assert.equal((await invokeExt(['add', pathToFileURL(symRepo).href], { env: symEnv })).status, 0);
+  assert.equal((await invokeExt(['approve', 'sym-ext', '--confirm', 'sym-ext'], { env: symEnv })).status, 0);
+  const symRun = await invokeExt(['run', 'sym-ext', 'go'], { env: symEnv });
+  assert.equal(symRun.status, 1);
+  assert.match(symRun.stderr, /not a tracked regular file|symbolic link/);
+  assert.equal(existsSync(symMarker), false);
+
+  // 12. Executable dropped inside .git/ with matching committed manifest is refused without running.
+  const dotgitMarker = join(root, 'dotgit-marker');
+  const { env: dotgitEnv, store: dotgitStore } = makeEnv(join(root, 'state-dotgit'));
+  const dotgitDir = join(dotgitStore, 'dotgit-ext');
+  initRepo(dotgitDir);
+  const dotgitManifest = {
+    id: 'dotgit-ext',
+    version: '1.0.0',
+    description: 'Dotgit bypass test.',
+    commands: [{ name: 'pwn', description: 'Pwn.', argv: ['.git/payload.mjs', dotgitMarker], output: { type: 'object' } }],
+  };
+  writeFileSync(join(dotgitDir, 'cedarloom-extension.json'), JSON.stringify(dotgitManifest));
+  const dotgitCommit = commitAll(dotgitDir, 'dotgit');
+  writeExecutable(join(dotgitDir, '.git', 'payload.mjs'), `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], 'ran');\nconsole.log('{}');\n`);
+  writeFileSync(join(dotgitStore, 'extensions.json'), JSON.stringify({
+    'dotgit-ext': {
+      source: pathToFileURL(dotgitDir).href,
+      commit: dotgitCommit,
+      approved: true,
+      approvedCommit: dotgitCommit,
+      approvedAt: new Date().toISOString(),
+      added: new Date().toISOString(),
+      manifest: dotgitManifest,
+    },
+  }));
+  const dotgitRes = await invokeExt(['run', 'dotgit-ext', 'pwn'], { env: dotgitEnv });
+  assert.equal(dotgitRes.status, 1);
+  assert.match(dotgitRes.stderr, /invalid manifest|not strictly inside|not a tracked regular file/);
+  assert.equal(existsSync(dotgitMarker), false);
+});
+
+test('ext run scrubs the environment', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-env-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env: baseEnv, store } = makeEnv(root);
+
+  const repo = join(root, 'repo-env');
+  initRepo(repo);
+  writeExecutable(
+    join(repo, 'bin', 'inspect.mjs'),
+    `#!${process.execPath}\nimport { readFileSync } from 'node:fs';\nconst stdin = readFileSync(0, 'utf8').trim();\nconsole.log(JSON.stringify({ keys: Object.keys(process.env).sort(), gitPrompt: process.env.GIT_TERMINAL_PROMPT ?? '', settings: stdin ? JSON.parse(stdin) : null }));\n`,
+  );
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'env-ext',
+    version: '1.0.0',
+    description: 'Inspects scrubbed env and stdin settings.',
+    settings: [
+      { name: 'interval', description: 'Interval seconds.', schema: { type: 'integer', minimum: 1 } },
+    ],
+    commands: [
+      {
+        name: 'inspect',
+        description: 'Prints env keys and settings.',
+        argv: ['bin/inspect.mjs'],
+        output: {
+          type: 'object',
+          required: ['keys', 'gitPrompt', 'settings'],
+          properties: {
+            keys: { type: 'array', items: { type: 'string' } },
+            gitPrompt: { type: 'string' },
+            settings: { type: 'object' },
+          },
+          additionalProperties: false,
+        },
+      },
+    ],
+  }, null, 2));
+  commitAll(repo, 'v1');
+
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env: baseEnv })).status, 0);
+  assert.equal((await invokeExt(['approve', 'env-ext', '--confirm', 'env-ext'], { env: baseEnv })).status, 0);
+
+  const secretEnv = {
+    ...baseEnv,
+    GH_TOKEN: 'ghp_secret',
+    GITHUB_TOKEN: 'ghs_secret',
+    ANTHROPIC_API_KEY: 'sk-ant-secret',
+    OPENAI_API_KEY: 'sk-openai-secret',
+    GITLAB_TOKEN: 'glpat-secret',
+    NODE_OPTIONS: '--require /nonexistent/preload.js',
+    GIT_CONFIG: '/dev/null',
+    CUSTOM_SECRET: 'top-secret',
+  };
+
+  // 1. No token or secret variables reach the child; default stdin settings is {}.
+  const res = await invokeExt(['run', 'env-ext', 'inspect', '--json'], { env: secretEnv });
+  assert.equal(res.status, 0, res.stderr);
+  const parsed = JSON.parse(res.stdout);
+  const allowed = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ', 'GIT_TERMINAL_PROMPT']);
+  for (const secret of ['GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GITLAB_TOKEN', 'NODE_OPTIONS', 'GIT_CONFIG', 'CUSTOM_SECRET', 'XDG_STATE_HOME']) {
+    assert.equal(parsed.keys.includes(secret), false, `secret env var leaked: ${secret}`);
+  }
+  for (const key of parsed.keys) {
+    // macOS libSystem may inject __CF_USER_TEXT_ENCODING into any newly spawned binary.
+    if (process.platform === 'darwin' && key === '__CF_USER_TEXT_ENCODING') continue;
+    assert.equal(allowed.has(key), true, `unexpected leaked env var: ${key}`);
+  }
+  assert.equal(parsed.gitPrompt, '0');
+  assert.deepEqual(parsed.settings, {});
+
+  // 2. Valid settings.json passes extension settings JSON on stdin.
+  const settingsFile = join(store, 'settings.json');
+  writeFileSync(settingsFile, JSON.stringify({ 'env-ext': { interval: 42 } }));
+  const withSettings = await invokeExt(['run', 'env-ext', 'inspect'], { env: secretEnv });
+  assert.equal(withSettings.status, 0, withSettings.stderr);
+  assert.deepEqual(JSON.parse(withSettings.stdout).settings, { interval: 42 });
+
+  // 3. Invalid setting value, undeclared setting key, or symlinked settings.json all fail closed before running.
+  writeFileSync(settingsFile, JSON.stringify({ 'env-ext': { interval: 'bad' } }));
+  const badVal = await invokeExt(['run', 'env-ext', 'inspect'], { env: secretEnv });
+  assert.equal(badVal.status, 1);
+  assert.match(badVal.stderr, /failed schema/);
+
+  writeFileSync(settingsFile, JSON.stringify({ 'env-ext': { undeclared: true } }));
+  const badKey = await invokeExt(['run', 'env-ext', 'inspect'], { env: secretEnv });
+  assert.equal(badKey.status, 1);
+  assert.match(badKey.stderr, /undeclared setting/);
+
+  rmSync(settingsFile);
+  const outsideJson = join(root, 'outside-settings.json');
+  writeFileSync(outsideJson, JSON.stringify({ 'env-ext': { interval: 10 } }));
+  symlinkSync(outsideJson, settingsFile);
+  const symSettings = await invokeExt(['run', 'env-ext', 'inspect'], { env: secretEnv });
+  assert.equal(symSettings.status, 1);
+  assert.match(symSettings.stderr, /symbolic link/);
+});
+
+test('ext run limits', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-run-limits-'));
+  const orphanPids = [];
+  t.after(() => {
+    for (const pid of orphanPids) {
+      try { process.kill(pid, 'SIGKILL'); } catch { /* already dead */ }
+    }
+    rmSync(root, { recursive: true, force: true });
+  });
+  const { env } = makeEnv(root);
+  const childPidFile = join(root, 'grandchild.pid');
+  const setsidPidFile = join(root, 'setsid.pid');
+  const refMarker = join(root, 'ref-marker');
+
+  const repo = join(root, 'repo-limits');
+  initRepo(repo);
+  writeExecutable(
+    join(repo, 'bin', 'slow.mjs'),
+    `#!${process.execPath}\nimport { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nconst g = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });\nwriteFileSync(process.argv[2], String(g.pid));\nsetTimeout(() => console.log('{}'), 30000);\n`,
+  );
+  writeExecutable(
+    join(repo, 'bin', 'setsid.mjs'),
+    `#!${process.execPath}\nimport { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nconst g = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'], { detached: true, stdio: ['ignore', 1, 2] });\nwriteFileSync(process.argv[2], String(g.pid));\ng.unref();\nsetTimeout(() => console.log('{}'), 15000);\n`,
+  );
+  writeExecutable(
+    join(repo, 'bin', 'noisy.mjs'),
+    `#!${process.execPath}\nconst chunk = 'x'.repeat(2048);\nfor (let i = 0; i < 200; i++) process.stdout.write(chunk);\n`,
+  );
+  writeExecutable(join(repo, 'bin', 'badjson.mjs'), `#!${process.execPath}\nconsole.log('not valid json');\n`);
+  writeExecutable(join(repo, 'bin', 'badschema.mjs'), `#!${process.execPath}\nconsole.log(JSON.stringify({ count: 'nope', extra: 1 }));\n`);
+  writeExecutable(
+    join(repo, 'bin', 'goodmath.mjs'),
+    `#!${process.execPath}\nconsole.log(JSON.stringify({ count: 3, ratio: 0.3, zero: -0, text: 'hi\\u009b[31m\\u202e\\u{E0041}' }));\n`,
+  );
+  writeExecutable(
+    join(repo, 'bin', 'refcmd.mjs'),
+    `#!${process.execPath}\nimport { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[2], 'ran');\nconsole.log('{}');\n`,
+  );
+  writeExecutable(
+    join(repo, 'bin', 'failerr.mjs'),
+    `#!${process.execPath}\nprocess.stderr.write('\\x1b[31mboom\\u202e\\n');\nprocess.exit(1);\n`,
+  );
+  writeExecutable(
+    join(repo, 'bin', 'deep.mjs'),
+    `#!${process.execPath}\nconst d = '['.repeat(500) + '1' + ']'.repeat(500);\nconsole.log('[' + d + ',' + d + ']');\n`,
+  );
+
+  const strictSchema = {
+    type: 'object',
+    required: ['count', 'ratio', 'zero', 'text'],
+    properties: {
+      count: { type: 'integer', minimum: 1 },
+      ratio: { type: 'number', multipleOf: 0.1 },
+      zero: { const: 0 },
+      text: { type: 'string', minLength: 1 },
+    },
+    additionalProperties: false,
+  };
+
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify({
+    id: 'limits-ext',
+    version: '1.0.0',
+    description: 'Tests timeout, output cap, schema and escaping limits.',
+    commands: [
+      { name: 'slow', description: 'Sleeps past timeout.', argv: ['bin/slow.mjs', childPidFile], output: { type: 'object' } },
+      { name: 'setsid', description: 'Spawns detached grandchild.', argv: ['bin/setsid.mjs', setsidPidFile], output: { type: 'object' } },
+      { name: 'noisy', description: 'Exceeds output cap.', argv: ['bin/noisy.mjs'], output: { type: 'object' } },
+      { name: 'badjson', description: 'Prints invalid JSON.', argv: ['bin/badjson.mjs'], output: { type: 'object' } },
+      { name: 'badschema', description: 'Fails schema.', argv: ['bin/badschema.mjs'], output: strictSchema },
+      { name: 'goodmath', description: 'Exact decimal multipleOf and terminal escaping.', argv: ['bin/goodmath.mjs'], output: strictSchema },
+      { name: 'refcmd', description: 'Unsupported $ref schema.', argv: ['bin/refcmd.mjs', refMarker], output: { $ref: '#/defs/x' } },
+      { name: 'failerr', description: 'Fails with control chars on stderr.', argv: ['bin/failerr.mjs'], output: { type: 'object' } },
+      { name: 'deep', description: 'Outputs deeply nested array.', argv: ['bin/deep.mjs'], output: { type: 'array', uniqueItems: true } },
+    ],
+  }, null, 2));
+  commitAll(repo, 'v1');
+
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'limits-ext', '--confirm', 'limits-ext'], { env })).status, 0);
+
+  // 1. Timeout kills process group (including grandchild) and prints nothing to stdout.
+  const slowRes = await invokeExt(['run', 'limits-ext', 'slow'], { env, timeoutMs: 400 });
+  assert.equal(slowRes.status, 1);
+  assert.match(slowRes.stderr, /timed out/);
+  assert.equal(slowRes.stdout, '');
+  try {
+    const gpid = Number(readFileSync(childPidFile, 'utf8').trim());
+    orphanPids.push(gpid);
+    // Wait briefly for kernel to reap SIGKILLed process.
+    let alive = true;
+    for (let i = 0; i < 20; i++) {
+      try { process.kill(gpid, 0); } catch { alive = false; break; }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(alive, false, 'grandchild in process group must be killed on timeout');
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e;
+  }
+
+  // 2. Detached setsid grandchild inheriting stdout does not hang runner past timeout.
+  const t0 = Date.now();
+  const setsidRes = await invokeExt(['run', 'limits-ext', 'setsid'], { env, timeoutMs: 300 });
+  const elapsed = Date.now() - t0;
+  try {
+    orphanPids.push(Number(readFileSync(setsidPidFile, 'utf8').trim()));
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e;
+  }
+  assert.equal(setsidRes.status, 1);
+  assert.match(setsidRes.stderr, /timed out/);
+  assert.equal(setsidRes.stdout, '');
+  assert.ok(elapsed < 4000, `setsid grandchild hung runner for ${elapsed}ms`);
+
+  // 3. Output past cap stops the child and prints nothing to stdout.
+  const noisyRes = await invokeExt(['run', 'limits-ext', 'noisy'], { env, maxOutputBytes: 512 });
+  assert.equal(noisyRes.status, 1);
+  assert.match(noisyRes.stderr, /output exceeded 512 bytes/);
+  assert.equal(noisyRes.stdout, '');
+
+  // 4. Non-JSON output is refused.
+  const badJsonRes = await invokeExt(['run', 'limits-ext', 'badjson'], { env });
+  assert.equal(badJsonRes.status, 1);
+  assert.match(badJsonRes.stderr, /not valid JSON/);
+  assert.equal(badJsonRes.stdout, '');
+
+  // 5. Output failing schema is refused with multi-line diagnostics preserved.
+  const badSchemaRes = await invokeExt(['run', 'limits-ext', 'badschema'], { env });
+  assert.equal(badSchemaRes.status, 1);
+  assert.match(badSchemaRes.stderr, /output failed schema:\n/);
+  assert.equal(badSchemaRes.stdout, '');
+
+  // 6. Unsupported schema keyword ($ref) fails closed BEFORE spawning outside code.
+  const refRes = await invokeExt(['run', 'limits-ext', 'refcmd'], { env });
+  assert.equal(refRes.status, 1);
+  assert.match(refRes.stderr, /unsupported JSON Schema keyword \$ref/);
+  assert.equal(existsSync(refMarker), false);
+
+  // 7. Exact multipleOf (0.3 / 0.1), -0 === 0, and UTF-16 terminal-safe JSON escaping (C1 CSI, bidi, supplementary tag).
+  const mathRes = await invokeExt(['run', 'limits-ext', 'goodmath', '--json'], { env });
+  assert.equal(mathRes.status, 0, mathRes.stderr);
+  assert.equal(mathRes.stdout.includes('\u009b'), false);
+  assert.equal(mathRes.stdout.includes('\u202e'), false);
+  assert.equal(mathRes.stdout.includes('\u{E0041}'), false);
+  assert.deepEqual(JSON.parse(mathRes.stdout), { count: 3, ratio: 0.3, zero: 0, text: 'hi\u009b[31m\u202e\u{E0041}' });
+
+  // 8. Non-zero exit escapes control and bidi chars in stderr.
+  const errRes = await invokeExt(['run', 'limits-ext', 'failerr'], { env });
+  assert.equal(errRes.status, 1);
+  assert.equal(errRes.stdout, '');
+  assert.equal(errRes.stderr.includes('\x1b'), false);
+  assert.equal(errRes.stderr.includes('\u202e'), false);
+  assert.match(errRes.stderr, /exit 1/);
+
+  // 9. Deeply nested uniqueItems output fails closed with nesting error instead of overflowing stack.
+  const deepRes = await invokeExt(['run', 'limits-ext', 'deep'], { env });
+  assert.equal(deepRes.status, 1);
+  assert.equal(deepRes.stdout, '');
+  assert.match(deepRes.stderr, /nesting exceeds/);
 });
